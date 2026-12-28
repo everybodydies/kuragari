@@ -1,0 +1,504 @@
+// Seerr request sheet: a modal sheet for requesting some or all seasons of
+// a show, or a movie, and the quality to get. Rust opens it
+// (AppState.seerr-sheet-open) and fills the seasons and qualities.
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { AppState, SeerrSeason } from "state.slint";
+import { ScrollIndicator, Button, CheckBox, FocusRing, Icon, KeyFocus, Spinner, SheetEnd } from "components.slint";
+import { ChoiceRow, RowDivider, SettingRow } from "settings-widgets.slint";
+
+component SeasonRow inherits Rectangle {
+    in property <SeerrSeason> season;
+    in property <bool> locked: false;
+    // Keyboard highlight from the sheet's arrow keys.
+    in property <bool> focused: false;
+    // Tab landed on this row.
+    callback focus-in();
+    property <bool> live: season.requestable && !locked;
+    height: 56px;
+    // One checkbox per season: "Season 2, 10 episodes".
+    accessible-role: checkbox;
+    accessible-label: root.season.name;
+    accessible-description: root.season.detail != "" ? root.season.detail + (root.season.status-label != "" ? ", " + root.season.status-label : "") : root.season.status-label;
+    accessible-checkable: true;
+    accessible-checked: root.season.selected;
+    accessible-enabled: root.live;
+    accessible-action-default => { if root.live { AppState.seerr-sheet-toggle(root.season.number); } }
+    border-radius: Theme.radius-small;
+    background: Theme.row-fill(touch.pressed, root.focused || fs.has-focus || (root.live && touch.has-hover));
+    animate background { duration: Theme.fast; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        alignment: stretch;
+        Rectangle {
+            width: 22px;
+            CheckBox {
+                checked: root.season.selected;
+                enabled: root.season.requestable;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.season.name;
+                color: root.season.requestable ? Theme.text : Theme.text-secondary;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.season.detail != "": Text {
+                text: root.season.detail;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                overflow: elide;
+            }
+        }
+        // Why it can't be ticked, tinted like the pills elsewhere: green
+        // for what's on the server, accent for what's on its way.
+        if root.season.status-label != "": Text {
+            text: root.season.status-label;
+            color: root.season.status-label == "In library" || root.season.status-label == "Partly in library"
+                ? Theme.success : Theme.accent;
+            font-size: Theme.size-caption;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.live;
+        mouse-cursor: pointer;
+        clicked => { AppState.seerr-sheet-toggle(root.season.number); }
+    }
+    // A Tab stop; Space or Enter ticks it.
+    fs := KeyFocus {
+        target-height: root.height;
+        enabled: root.live;
+        activated => { AppState.seerr-sheet-toggle(root.season.number); }
+        got-focus => { root.focus-in(); }
+    }
+    if root.focused || fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+}
+
+export component RequestSheet inherits Rectangle {
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+    property <bool> open: AppState.seerr-sheet-open;
+    property <bool> busy: AppState.seerr-sheet-busy;
+    property <bool> all-selected: AppState.seerr-sheet-requestable > 0
+        && AppState.seerr-sheet-selected == AppState.seerr-sheet-requestable;
+    // Rows sit 3 px in from the list's edges so the focus ring isn't clipped.
+    property <length> list-height: Math.min(AppState.seerr-sheet-seasons.length * 56px + 6px, root.tight
+        ? Math.max(56px, root.height - 264px) : Math.max(118px, root.height - (root.has-quality ? 400px : 320px) - (root.note != "" ? 48px : 0px)));
+    // About the season of the title it was opened from.
+    property <string> note: root.loading || root.load-failed ? "" : AppState.seerr-sheet-note;
+    // Every season is asked for or there, and the note says so.
+    property <bool> nothing-left: !root.movie && !root.loading && !root.load-failed && AppState.seerr-sheet-requestable == 0;
+    // A very low window: the explanations go, so the buttons stay in it.
+    property <bool> tight: root.height < 520px;
+    property <bool> movie: AppState.seerr-sheet-movie;
+    property <bool> has-quality: AppState.seerr-sheet-qualities.length > 0;
+    property <bool> can-submit: !root.loading && !root.load-failed && (root.movie || AppState.seerr-sheet-selected > 0);
+    property <bool> loading: AppState.seerr-sheet-loading;
+    property <bool> load-failed: AppState.seerr-sheet-load-failed;
+
+    // Stays drawn while it fades out.
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later when opening, so the panel is drawn at
+    // its start first and its entrance animates.
+    property <bool> shown: false;
+    settle := Timer {
+        interval: 1ms;
+        running: root.open && !root.shown;
+        triggered => { root.shown = true; }
+    }
+    changed open => {
+        if !open { root.shown = false; }
+        if open {
+            root.cursor = -1;
+            root.live-pos = -1;
+            root.list-y = 0px;
+            keys.focus();
+        }
+    }
+    // The seasons (or the error) fade in over the spinner one tick after
+    // they arrive, while the panel's height eases to fit them.
+    property <bool> content-shown: false;
+    // Scrolled to the first ticked season, or up for a moment without one:
+    // a tick from then on is yours.
+    property <bool> placed: false;
+    Timer {
+        interval: Theme.appear;
+        running: root.content-shown && !root.loading && !root.placed;
+        triggered => { root.placed = true; }
+    }
+    changed loading => {
+        root.content-shown = false;
+        root.placed = false;
+        root.cursor = -1;
+        root.live-pos = -1;
+    }
+    changed load-failed => {
+        root.content-shown = false;
+        // Try again goes away: the sheet keeps the keys.
+        if root.open { keys.focus(); }
+    }
+    Timer {
+        interval: 1ms;
+        running: root.shown && !root.content-shown;
+        triggered => { root.content-shown = true; }
+    }
+    // A request error or the busy note fades in the same way.
+    property <bool> note-shown: true;
+    property <string> error-text: AppState.seerr-sheet-error;
+    changed error-text => { root.note-shown = false; }
+    changed busy => { root.note-shown = false; }
+    Timer {
+        interval: 1ms;
+        running: !root.note-shown;
+        triggered => { root.note-shown = true; }
+    }
+
+    // Closing while a request runs is fine: it carries on and its result
+    // arrives as a toast.
+    function close() {
+        AppState.seerr-sheet-close();
+    }
+
+    // Keyboard: Up and Down move a highlight over the seasons that can be
+    // requested, Space ticks the highlighted one, A ticks all or none,
+    // Enter sends the request, Esc cancels.
+    property <int> cursor: -1;
+    property <length> list-y: 0px;
+    property <int> count: AppState.seerr-sheet-seasons.length;
+    // The arrows step through `seerr-sheet-live` (the rows that can be
+    // ticked), however long the runs of locked seasons between them.
+    property <int> live-count: AppState.seerr-sheet-live.length;
+    property <int> live-pos: -1;
+    pure function live-at(i: int) -> bool {
+        return i >= 0 && i < root.count && AppState.seerr-sheet-seasons[i].requestable;
+    }
+    function reveal(i: int) {
+        let top = i * 56px;
+        if top < -root.list-y { root.list-y = -top; }
+        if top + 56px + 6px > -root.list-y + root.list-height { root.list-y = -(top + 56px + 6px - root.list-height); }
+    }
+    function move(dir: int) {
+        if root.live-count == 0 { return; }
+        // Arrows take over from Tab: one highlight at a time.
+        keys.focus();
+        root.live-pos = root.live-pos < 0
+            ? (dir > 0 ? 0 : root.live-count - 1)
+            : Math.clamp(root.live-pos + dir, 0, root.live-count - 1);
+        root.cursor = AppState.seerr-sheet-live[root.live-pos];
+        root.reveal(root.cursor);
+    }
+    // Tab landed on row `i`: the arrows carry on from there.
+    function tabbed-to(i: int) {
+        root.cursor = i;
+        root.reveal(i);
+        // Its place among the live rows.
+        root.live-pos = AppState.seerr-sheet-live-rank[i];
+    }
+
+    // Scrim: swallows clicks behind the sheet, closes on click.
+    scrim := Rectangle {
+        background: #000000a0;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: root.shown ? Theme.sheet-in : Theme.sheet-out; easing: root.shown ? ease-out : ease-in; }
+        TouchArea {
+            clicked => { root.close(); }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.close();
+                return accept;
+            }
+            let ready = !root.busy && !root.loading && !root.load-failed;
+            if ready && (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                root.move(event.text == Key.DownArrow ? 1 : -1);
+                return accept;
+            }
+            if ready && event.text == " " && root.live-at(root.cursor) {
+                AppState.seerr-sheet-toggle(AppState.seerr-sheet-seasons[root.cursor].number);
+                return accept;
+            }
+            if ready && (event.text == "a" || event.text == "A") && AppState.seerr-sheet-requestable > 1 {
+                AppState.seerr-sheet-select-all(!root.all-selected);
+                return accept;
+            }
+            if event.text == Key.Return && !event.repeat && !root.busy && root.can-submit {
+                AppState.seerr-sheet-submit();
+                return accept;
+            }
+            if event.text == Key.Return && root.load-failed && !root.loading {
+                AppState.seerr-sheet-retry();
+                return accept;
+            }
+            // Tab moves between the rows and buttons; SheetEnd keeps it
+            // in the sheet. Everything else stops here.
+            if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { sheet-end.focus(); }
+            event.text == Key.Tab || event.text == Key.Backtab ? reject : accept
+        }
+
+        panel := Rectangle {
+            width: Math.min(460px, root.width - 32px);
+            // Eases to the new height when the seasons or an error arrive,
+            // so the panel grows from its centre instead of jumping. Snaps
+            // while opening, so it starts at its real size.
+            height: layout.preferred-height;
+            animate height { duration: root.shown ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            clip: true;
+            x: (root.width - self.width) / 2;
+            // Rises 12 px and settles from 98 % as it opens (240 ms); drops
+            // back a little as it closes (140 ms).
+            property <length> rise: root.shown ? 0px : Theme.travel(12px);
+            animate rise { duration: Theme.ms(root.shown ? Theme.move : Theme.leave); easing: root.shown ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            y: (root.height - self.height) / 2 + self.rise;
+            opacity: root.shown ? 1 : 0;
+            transform-scale: root.shown || Prefs.reduce-motion ? 1 : 0.98;
+            animate opacity { duration: root.shown ? Theme.sheet-in : Theme.sheet-out; easing: root.shown ? ease-out : ease-in; }
+            animate transform-scale { duration: Theme.ms(root.shown ? Theme.move : Theme.leave); easing: root.shown ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            border-radius: Theme.radius-panel;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: Theme.shadow-sheet;
+
+            // Clicks on the panel must not reach the scrim.
+            TouchArea { }
+
+            layout := VerticalLayout {
+                padding: Theme.sp-5;
+                spacing: Theme.sp-4;
+
+                VerticalLayout {
+                    spacing: Theme.sp-1;
+                    Text {
+                        text: "Request " + AppState.seerr-sheet-title;
+                        color: Theme.text;
+                        font-size: Theme.size-headline;
+                        font-weight: 700;
+                        // The whole name, up to two lines: it says which
+                        // show Seerr will get.
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: 2 * 28px;
+                    }
+                    if root.movie || (!root.tight && !root.nothing-left): Text {
+                        text: root.movie ? "Seerr gets it onto your server; until then it shows as Requested."
+                            : "Choose the seasons to ask for. Seerr gets them onto your server; until then they show as Requested.";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // With "Reduce motion" on the spinner holds still, so the
+                // words say what it waits for.
+                if root.loading: HorizontalLayout {
+                    height: 112px;
+                    alignment: center;
+                    spacing: 10px;
+                    Rectangle {
+                        width: 20px;
+                        Spinner { size: 20px; }
+                    }
+                    Text {
+                        text: "Loading seasons…";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // The seasons didn't load: say why, keep the sheet, offer
+                // to try again.
+                if !root.loading && root.load-failed: HorizontalLayout {
+                    opacity: root.content-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    padding-top: Theme.sp-2;
+                    padding-bottom: Theme.sp-2;
+                    spacing: 12px;
+                    alignment: start;
+                    Rectangle {
+                        width: 20px;
+                        Icon { y: 1px; name: "alert"; size: 20px; color: Theme.danger; }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.seerr-sheet-error;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+                }
+
+                if !root.movie && !root.loading && !root.load-failed: VerticalLayout {
+                    spacing: Theme.sp-2;
+                    opacity: root.content-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    if root.note != "": Text {
+                        text: root.note;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        wrap: word-wrap;
+                    }
+                    if AppState.seerr-sheet-requestable > 1 && !(root.tight && root.note != ""): HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            compact: true;
+                            kind: "ghost";
+                            icon: root.all-selected ? "minus" : "check-circle";
+                            text: root.all-selected ? "Select none" : "Select all";
+                            enabled: !root.busy;
+                            clicked => { AppState.seerr-sheet-select-all(!root.all-selected); }
+                        }
+                    }
+                    Rectangle {
+                      height: root.list-height;
+                      list := Flickable {
+                        content-height: AppState.seerr-sheet-seasons.length * 56px + 6px;
+                        interactive: self.content-height > self.height;
+                        content-y <=> root.list-y;
+                        VerticalLayout {
+                            padding: 3px;
+                            for s[i] in AppState.seerr-sheet-seasons: SeasonRow {
+                                season: s;
+                                locked: root.busy;
+                                // The arrow highlight; a row reached by Tab draws its own ring.
+                                focused: root.cursor == i && keys.has-focus;
+                                focus-in => { root.tabbed-to(i); }
+                                // The first season ticked for you is in view.
+                                init => {
+                                    if s.selected && !root.placed {
+                                        root.placed = true;
+                                        root.list-y = -Math.clamp((root.list-height < 112px ? i : i - 1) * 56px, 0px, Math.max(0px, AppState.seerr-sheet-seasons.length * 56px + 6px - root.list-height));
+                                    }
+                                }
+                            }
+                        }
+                      }
+                      ScrollIndicator {
+                          x: parent.width - self.width;
+                          height: parent.height;
+                          viewport-height: list.height;
+                          content-height: list.content-height;
+                          content-y <=> root.list-y;
+                      }
+                    }
+                    if !root.tight && !root.nothing-left: Text {
+                        text: "↑ ↓ move · Space ticks · A all · Enter requests";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-small;
+                    }
+                }
+
+                // The quality to get. With nothing to pick, only a line saying why.
+                if root.has-quality && !root.loading && !root.load-failed && !root.nothing-left: VerticalLayout {
+                    spacing: Theme.sp-3;
+                    opacity: root.content-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    if !root.movie && !root.tight: RowDivider { inset: 0; }
+                    if AppState.seerr-sheet-qualities.length == 1: SettingRow {
+                        inset: 0;
+                        inset-y: 0;
+                        min-height: 40px;
+                        control-width: 0px;
+                        title: "Video quality";
+                        description: AppState.seerr-sheet-quality-note;
+                    }
+                    if AppState.seerr-sheet-qualities.length > 1: ChoiceRow {
+                        inset: 0;
+                        inset-y: 0;
+                        min-height: 40px;
+                        // Not "Quality": a jump from Settings' search goes by
+                        // the title, and Downloads has that one.
+                        title: "Video quality";
+                        description: AppState.seerr-sheet-quality == 0 || AppState.seerr-sheet-quality-kept ? AppState.seerr-sheet-quality-note : "For this request only.";
+                        enabled: !root.busy;
+                        options: AppState.seerr-sheet-qualities;
+                        value <=> AppState.seerr-sheet-quality;
+                    }
+                }
+
+                // A failed request: said here, next to the button, with the
+                // ticks kept so Request tries again.
+                if !root.load-failed && AppState.seerr-sheet-error != "": HorizontalLayout {
+                    spacing: 10px;
+                    opacity: root.note-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    Rectangle {
+                        width: 18px;
+                        Icon { y: 0px; name: "alert"; size: 18px; color: Theme.danger; }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.seerr-sheet-error;
+                        color: Theme.danger;
+                        font-size: Theme.size-caption;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.busy: Text {
+                    opacity: root.note-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    text: "You can close this; the request carries on and you'll get a note when it's done.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    alignment: end;
+                    Button {
+                        kind: "ghost";
+                        text: root.busy || root.nothing-left ? "Close" : "Cancel";
+                        clicked => { root.close(); }
+                    }
+                    // Seerr may not have the show under this id: look for it
+                    // by name.
+                    if root.load-failed && AppState.seerr-sheet-can-search: Button {
+                        icon: "search";
+                        text: "Search";
+                        clicked => { AppState.seerr-sheet-search(); }
+                    }
+                    if root.load-failed: Button {
+                        kind: "primary";
+                        icon: "reload";
+                        text: "Try again";
+                        busy: root.loading;
+                        clicked => { AppState.seerr-sheet-retry(); }
+                    }
+                    if !root.load-failed && !root.nothing-left: Button {
+                        kind: "primary";
+                        icon: "plus";
+                        text: root.busy ? "Requesting…"
+                            : root.loading || root.movie ? "Request"
+                            : AppState.seerr-sheet-selected == 0 && AppState.seerr-sheet-requestable > 0 ? "Pick a season"
+                            : AppState.seerr-sheet-selected == 1 ? "Request 1 season"
+                            : root.all-selected && AppState.seerr-sheet-selected > 1 ? "Request all seasons"
+                            : "Request " + AppState.seerr-sheet-selected + " seasons";
+                        busy: root.busy;
+                        enabled: root.can-submit;
+                        clicked => { AppState.seerr-sheet-submit(); }
+                    }
+                }
+            }
+        }
+        sheet-end := SheetEnd { to-start => { keys.focus(); } }
+    }
+}

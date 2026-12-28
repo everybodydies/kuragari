@@ -1,0 +1,1263 @@
+// The player's bigger menus: playback settings (speed, zoom, sleep timer,
+// sync, output, shaders, file info) and the queue of episodes that follow.
+// player.slint puts each in a frame above its button. Rust fills PlayOpts
+// (src/play_options.rs).
+
+import { Theme } from "theme.slint";
+import { AppState, Fact, Opt, Track } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { Button, CheckMark, ControlText, FocusRing, Icon, IconButton, MoreBelow, ScrollIndicator, SpoilerImage, Spinner, TextField } from "components.slint";
+import { FadeIn, Segments, Switch } from "settings-widgets.slint";
+import { SkipPart, SkipParts } from "skip-parts.slint";
+import { QualityBadge } from "details-pills.slint";
+
+// An episode in the queue: the one playing first, then those after it.
+export struct QueueItem {
+    id: string,
+    title: string,       // "S2 · E6 · Slack Tide"
+    safe-title: string,  // `title` under "Hide spoilers" when not started: "S2 · E6"
+    meta: string,        // "46 min"
+    image: image,
+    blurred: image,      // for "Hide spoilers"
+    has-image: bool,
+    spoiler: bool,       // not started yet
+    progress: float,     // 0..1
+    played: bool,
+    current: bool,
+}
+
+export global PlayOpts {
+    in property <int> zoom: 100;              // percent; 0 = fill the window
+    in property <int> audio-sync: 0;          // ms, + = sound later
+    in property <int> sub-sync: 0;            // ms, + = subtitles later
+    in property <int> sleep: 0;               // minutes picked; 0 off, -1 when this ends
+    in property <string> sleep-label: "Off";  // "24 min left"
+    in property <[Track]> outputs: [];
+    in property <string> output-label: "Automatic";
+    // The same for Settings' choice list: the picked one's id, and whether
+    // the one picked before isn't connected (then sound uses Automatic).
+    in property <[Opt]> output-options: [{ label: "Automatic", value: 0 }];
+    in-out property <int> output: 0;
+    in property <bool> output-missing: false;
+    in property <[Track]> shaders: [];        // "Off", then the files in the shader folder
+    in property <string> shader-label: "Off";
+    in property <[Fact]> info: [];
+    in-out property <bool> stats-on: false;
+    in property <[Fact]> stats: [];
+
+    // The settings menu opened, or a page that can change while it shows did:
+    // refresh the outputs, shaders and file info.
+    callback opened();
+    // Settings shows the outputs: look them up without holding up the page.
+    callback list-outputs();
+    callback set-zoom(int);
+    callback set-audio-sync(int);
+    callback set-sub-sync(int);
+    callback set-sleep(int);
+    callback set-output(int);
+    callback toggle-shader(int);
+    callback open-shader-folder();
+    callback stats-changed();
+
+    // The queue is offered for episodes only.
+    in property <bool> queue-available: false;
+    in property <[QueueItem]> queue: [];
+    in property <string> queue-state: "";     // "loading", "failed" or ""
+    in property <string> queue-more: "";      // "12 more episodes after these"
+    in-out property <bool> queue-open: false;
+    in-out property <bool> menu-open: false;  // any of the player's menus
+    callback queue-opened();                  // load the stills
+    callback queue-play(string);
+
+    // Ambient light: the picture's colours in the black bars. The video's
+    // place in the window as fractions, while there are bars to light.
+    in property <bool> ambient-on: false;
+    in property <image> ambient-frame;
+    in property <float> video-x: 0;
+    in property <float> video-y: 0;
+    in property <float> video-w: 1;
+    in property <float> video-h: 1;
+
+    pure public function ms-label(ms: int) -> string {
+        return ms == 0 ? "0 ms" : (ms > 0 ? "+" : "−") + Math.abs(ms) + " ms";
+    }
+}
+
+// A choice in a player menu: a check on the picked one, its label, a badge
+// at the end if it has one, and the app's ring when the keyboard cursor is on it.
+export component OptionRow inherits Rectangle {
+    in property <string> label;
+    in property <string> badge: "";
+    // Quiet words at the end, and whether they are about right now.
+    in property <string> detail: "";
+    in property <bool> detail-now: false;
+    // It leads to where the choice is made.
+    in property <bool> leads: false;
+    in property <bool> selected;
+    in property <bool> cursor;
+    callback picked();
+    height: 40px;
+    border-radius: 8px;
+    background: Theme.row-fill(touch.pressed, touch.has-hover || root.cursor);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.label + (root.badge != "" ? ", " + root.badge : "") + (root.detail != "" ? ", " + root.detail : "");
+    accessible-checked: root.selected;
+    accessible-action-default => { root.picked(); }
+    // The label at the weight of a picked row, only to measure: a menu as wide
+    // as its rows must not change width when the pick does.
+    picked-label := Text {
+        visible: false;
+        // Else a long name would keep the row from being narrower than it.
+        min-width: 0px;
+        text: root.label;
+        font-size: Theme.size-body;
+        font-weight: 600;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 10px;
+        Rectangle {
+            width: 18px;
+            // The check pops in from 60 % when a row is picked.
+            CheckMark { on: root.selected; size: 18px; color: Theme.accent; }
+        }
+        Text {
+            preferred-width: Math.ceil(picked-label.preferred-width / 1px) * 1px;
+            text: root.label;
+            color: root.selected ? Theme.text : Theme.text-secondary;
+            font-size: Theme.size-body;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            // Two lines fit the row: device and shader names often differ only
+            // at the end.
+            wrap: word-wrap;
+            max-lines: 2;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            color: root.detail-now ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+            max-width: 190px;
+            overflow: elide;
+            horizontal-stretch: 0;
+        }
+        if root.leads: Rectangle {
+            width: 16px;
+            Icon { name: "chevron-right"; size: 16px; color: Theme.text-secondary; }
+        }
+        if root.badge != "": VerticalLayout {
+            alignment: center;
+            // The row's own label says it.
+            QualityBadge { text: root.badge; accessible-role: none; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+    // Inset to fit the list's 6 px padding.
+    if root.cursor: FocusRing {
+        w: parent.width;
+        h: parent.height;
+        radius: 8px;
+        gap: 2px;
+    }
+}
+
+// A line of the settings menu: opens a page (its value and a chevron), or
+// flips a switch.
+component MenuRow inherits Rectangle {
+    in property <string> icon: "";
+    in property <string> title;
+    in property <string> note: "";
+    // The note is about something the user set.
+    in property <bool> note-own: false;
+    in property <string> value: "";
+    in property <bool> toggle: false;
+    in property <bool> checked: false;
+    in property <bool> cursor: false;
+    callback clicked();
+
+    height: root.note != "" ? 56px : 40px;
+    border-radius: 8px;
+    background: Theme.row-fill(touch.pressed, touch.has-hover || root.cursor);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.toggle ? root.title + (root.checked ? ": on" : ": off")
+        : root.value == "" ? root.title : root.title + ": " + root.value;
+    accessible-description: root.note;
+    accessible-checkable: root.toggle;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: root.toggle ? 10px : 6px;
+        spacing: 12px;
+        if root.icon != "": Rectangle {
+            width: 20px;
+            Icon {
+                name: root.icon;
+                size: 20px;
+                weight: 1.8px;
+                color: root.toggle && root.checked ? Theme.accent : Theme.text-secondary;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 500;
+                overflow: elide;
+            }
+            if root.note != "": Text {
+                text: root.note;
+                color: root.note-own ? Theme.accent : Theme.text-secondary;
+                font-size: Theme.size-small;
+                overflow: elide;
+            }
+        }
+        if !root.toggle && root.value != "": Text {
+            text: root.value;
+            max-width: 170px;
+            color: Theme.text-secondary;
+            font-size: Theme.size-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if !root.toggle: Rectangle {
+            width: 16px;
+            Icon { name: "chevron-right"; size: 16px; color: Theme.text-secondary; }
+        }
+        if root.toggle: VerticalLayout {
+            alignment: center;
+            // Shows the state; the whole row takes the click.
+            Switch {
+                checked: root.checked;
+                enabled: false;
+                accessible-role: none;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    if root.cursor: FocusRing {
+        w: parent.width;
+        h: parent.height;
+        radius: 8px;
+        gap: 2px;
+    }
+}
+
+// The name over a group of rows, in line with their icons.
+component GroupHead inherits HorizontalLayout {
+    in property <string> text;
+    padding-left: 10px;
+    Text {
+        text: root.text;
+        color: Theme.text-secondary;
+        font-size: Theme.size-small;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// The rows of the settings menu, or of one of its pages.
+component MenuPage inherits VerticalLayout {
+    padding: 6px;
+    spacing: 2px;
+}
+
+// What the rows over it mean, in line with their names.
+component MenuHint inherits VerticalLayout {
+    in property <string> text;
+    padding: 10px; // own value: in line with the names of the rows
+    Text {
+        text: root.text;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        wrap: word-wrap;
+    }
+}
+
+// Label and value side by side; long values wrap.
+component FactRow inherits HorizontalLayout {
+    in property <Fact> fact;
+    in property <length> label-width: 96px;
+    spacing: 12px;
+    Text {
+        width: root.label-width;
+        text: root.fact.label;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+    }
+    Text {
+        text: root.fact.value;
+        color: Theme.text;
+        font-size: Theme.size-caption;
+        // File names often have no space to break at.
+        wrap: root.fact.label == "File" ? TextWrap.char-wrap : TextWrap.word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+// Whether something has been open for a moment. Its size follows its words
+// at once until then, and glides after that: it would otherwise open at the
+// size of what it showed last time.
+export component Settled {
+    in property <bool> open;
+    out property <bool> yes: false;
+    width: 0px;
+    height: 0px;
+    changed open => { if !root.open { root.yes = false; } }
+    Timer {
+        interval: Theme.fast;
+        running: root.open && !root.yes;
+        triggered => { root.yes = true; }
+    }
+}
+
+// Playback settings: a list of rows; most open a page of choices in place.
+// Pages: 0 the list, 1 speed, 2 zoom, 3 sleep timer, 4 audio sync,
+// 5 subtitle sync, 6 audio output, 7 audio channels, 8 shaders, 9 file info,
+// 10 parts to skip, 11 one of those parts.
+export component PlaybackSettings inherits Rectangle {
+    in property <bool> open;
+    in property <length> room;
+    // A speed picked here ends a 2× hold, which the player tracks.
+    callback choose-speed(float);
+    // The keyboard shortcuts: a sheet of the player's, so this menu goes.
+    callback show-help();
+    // A part is being marked, over the video: the menu goes.
+    callback marking();
+    // The name of a part was typed: the keys are the player's again.
+    callback let-go();
+
+    out property <int> page: 0;
+    // The row under the keyboard cursor, -1 for none.
+    property <int> cursor: -1;
+
+    property <[Track]> options:
+        root.page == 1 ? [
+            { id: 50, label: "0.5×", selected: AppState.speed == 0.5 },
+            { id: 75, label: "0.75×", selected: AppState.speed == 0.75 },
+            { id: 100, label: "Normal", selected: AppState.speed == 1 },
+            { id: 125, label: "1.25×", selected: AppState.speed == 1.25 },
+            { id: 150, label: "1.5×", selected: AppState.speed == 1.5 },
+            { id: 175, label: "1.75×", selected: AppState.speed == 1.75 },
+            { id: 200, label: "2×", selected: AppState.speed == 2 },
+        ] : root.page == 2 ? [
+            { id: 100, label: "100%", selected: PlayOpts.zoom == 100 },
+            { id: 0, label: "Fill the window (crops the edges)", selected: PlayOpts.zoom == 0 },
+            { id: 110, label: "110%", selected: PlayOpts.zoom == 110 },
+            { id: 125, label: "125%", selected: PlayOpts.zoom == 125 },
+            { id: 150, label: "150%", selected: PlayOpts.zoom == 150 },
+            { id: 200, label: "200%", selected: PlayOpts.zoom == 200 },
+        ] : root.page == 3 ? [
+            { id: 0, label: "Off", selected: PlayOpts.sleep == 0 },
+            { id: -1, label: "When this ends", selected: PlayOpts.sleep == -1 },
+            { id: 15, label: "15 min", selected: PlayOpts.sleep == 15 },
+            { id: 30, label: "30 min", selected: PlayOpts.sleep == 30 },
+            { id: 45, label: "45 min", selected: PlayOpts.sleep == 45 },
+            { id: 60, label: "1 hour", selected: PlayOpts.sleep == 60 },
+            { id: 90, label: "1 hour 30 min", selected: PlayOpts.sleep == 90 },
+        ] : root.page == 6 ? PlayOpts.outputs
+        : root.page == 7 ? [
+            { id: 0, label: "Original", selected: Prefs.audio-channels == 0 },
+            { id: 1, label: "Up to 5.1", selected: Prefs.audio-channels == 1 },
+            { id: 2, label: "Stereo", selected: Prefs.audio-channels == 2 },
+        ] : root.page == 8 ? PlayOpts.shaders : [];
+    property <length> head-h: 30px;
+    property <bool> sync-page: root.page == 4 || root.page == 5;
+    property <int> sync-ms: root.page == 5 ? PlayOpts.sub-sync : PlayOpts.audio-sync;
+
+    property <bool> parts-page: root.page >= 10;
+    changed parts-page => { SkipParts.open = root.parts-page; }
+    // A video without parts to set came on behind the menu.
+    property <bool> has-parts: SkipParts.available;
+    changed has-parts => { if !root.has-parts && root.parts-page { root.page = 0; root.cursor = -1; } }
+    // The rows of a part's page: its name if it is the user's own, where it
+    // is, what to do, and taking one's own away again. One that has no place
+    // yet isn't there, so it has nothing to do or take away.
+    property <int> place-row: SkipParts.page-own ? 1 : 0;
+    property <int> mode-row: root.place-row + SkipParts.places.length;
+    property <bool> has-mode: !SkipParts.page-own || SkipParts.added;
+    property <int> part-rows: root.mode-row + (!root.has-mode ? 0 : SkipParts.page-own ? 2 : 1);
+
+    // Typing goes to the player again once the field is out of sight.
+    changed open => { if !root.open { root.end-typing(); } }
+    function end-typing() {
+        if name.has-focus { root.let-go(); }
+    }
+
+    settled := Settled { open: root.open; }
+
+    // Starts over at the list each time the menu opens.
+    public function reset() {
+        root.page = 0;
+        root.cursor = -1;
+        fl.content-y = 0;
+        PlayOpts.opened();
+    }
+
+    function open-page(p: int) {
+        root.end-typing();
+        root.page = p;
+        if p == 6 || p == 8 || p == 9 { PlayOpts.opened(); }
+        root.cursor = -1;
+        fl.content-y = 0;
+    }
+
+    // Back to the list, with the cursor on the row that opened the page if
+    // the keyboard was in use. False when already there.
+    public function back() -> bool {
+        if root.page == 0 { return false; }
+        // Esc in the field only leaves it.
+        if name.has-focus {
+            root.let-go();
+            return true;
+        }
+        let keyboard = root.cursor >= 0;
+        if root.page == 11 {
+            root.page = 10;
+            root.cursor = !keyboard ? -1 : root.row-of-part(SkipParts.page);
+            fl.content-y = 0;
+            root.reveal();
+            return true;
+        }
+        let row = root.page == 1 ? 0 : root.page == 2 ? 3 : root.page == 3 ? 1 : root.page == 4 ? 6 : root.page == 5 ? 7
+            : root.page == 6 ? 8 : root.page == 7 ? 10 : root.page == 8 ? 4 : root.page == 10 ? 14 : 12;
+        root.page = 0;
+        root.cursor = keyboard ? row : -1;
+        fl.content-y = 0;
+        root.reveal();
+        return true;
+    }
+
+    function open-part(id: int) {
+        SkipParts.page = id;
+        SkipParts.refresh();
+        root.open-page(11);
+    }
+
+    // Its row in the list. The user's own come after the usual four, in the
+    // order they were added, and a new one has the row that adds it.
+    pure function row-of-part(id: int) -> int {
+        return id == 1 ? 0 : id == 0 ? 1 : id < 10 ? id : SkipParts.page-row;
+    }
+
+    // A row of a part's page. What to do there is picked with Left and Right.
+    function pick-part(row: int) {
+        if row < root.place-row {
+            name.focus-at-end();
+        } else if row < root.mode-row {
+            root.pick-place(SkipParts.places[row - root.place-row].id);
+        } else if row > root.mode-row {
+            root.remove-part();
+        }
+    }
+    function pick-place(id: int) {
+        if id == -4 { SkipParts.mark(SkipParts.page); root.marking(); }
+        else { SkipParts.choose-place(SkipParts.page, id); }
+    }
+    function remove-part() {
+        root.end-typing();
+        SkipParts.remove(SkipParts.page);
+        root.back();
+    }
+
+    function set-sync(ms: int) {
+        if root.page == 5 {
+            PlayOpts.set-sub-sync(ms);
+        } else {
+            PlayOpts.set-audio-sync(ms);
+        }
+    }
+
+    function pick(id: int) {
+        if root.page == 1 { root.choose-speed(id / 100); }
+        else if root.page == 2 { PlayOpts.set-zoom(id); }
+        else if root.page == 3 { PlayOpts.set-sleep(id); }
+        else if root.page == 6 { PlayOpts.set-output(id); }
+        else if root.page == 7 { Prefs.audio-channels = id; Prefs.changed(); }
+        else if root.page == 8 {
+            // Shaders add up: stay for the next one.
+            PlayOpts.toggle-shader(id);
+            return;
+        }
+        root.back();
+    }
+
+    // The list's rows from the top, in their groups: playback 0, 1, 14 (parts
+    // to skip, not for every video) and 2, picture 3 to 5, sound and
+    // subtitles 6 to 10, more 11 to 13. `place` counts them as they show.
+    pure function place(row: int) -> int {
+        return row == 14 ? 2 : row >= 2 && SkipParts.available ? row + 1 : row;
+    }
+    pure function row-at(place: int) -> int {
+        return !SkipParts.available || place < 2 ? place : place == 2 ? 14 : place - 1;
+    }
+    function activate(row: int) {
+        if row == 0 { root.open-page(1); }
+        else if row == 1 { root.open-page(3); }
+        else if row == 2 { Prefs.autoplay-next = !Prefs.autoplay-next; Prefs.changed(); }
+        else if row == 3 { root.open-page(2); }
+        else if row == 4 { root.open-page(8); }
+        else if row == 5 { Prefs.ambient-light = !Prefs.ambient-light; Prefs.changed(); }
+        else if row == 6 { root.open-page(4); }
+        else if row == 7 { root.open-page(5); }
+        else if row == 8 { root.open-page(6); }
+        else if row == 9 { Prefs.loudnorm = !Prefs.loudnorm; Prefs.changed(); }
+        else if row == 10 { root.open-page(7); }
+        else if row == 11 { PlayOpts.stats-on = !PlayOpts.stats-on; PlayOpts.stats-changed(); }
+        else if row == 12 { root.open-page(9); }
+        else if row == 13 { root.show-help(); }
+        else if row == 14 { root.open-page(10); }
+    }
+
+    // Scrolls just enough to show the cursor's row, and the name of its group
+    // when it is the first in it.
+    function reveal() {
+        if root.cursor < 0 { return; }
+        // What to do is at the end, with its name over it. The last part has
+        // only the hint under it.
+        if (root.page == 11 && root.cursor >= root.mode-row) || (root.page == 10 && root.cursor > 0
+            && root.cursor >= SkipParts.parts.length - (SkipParts.next-own >= 0 ? 0 : 1)) {
+            fl.content-y = Math.min(0px, fl.height - fl.content-height);
+            return;
+        }
+        let list = root.page == 0;
+        let row = root.cursor;
+        let groups = root.page == 11 ? 1 : !list ? 0 : row < 3 || row == 14 ? 1 : row < 6 ? 2 : row < 11 ? 3 : 4;
+        let first = row == 0 || (list && (row == 3 || row == 6 || row == 11));
+        // Rows with a note are 16 px taller: 9 here, and all the parts.
+        let top = 6px + (list ? root.place(row) : row) * (root.page == 10 ? 58px : 42px) + groups * (root.head-h + 2px)
+            + (list && row > 9 && row != 14 ? 16px : 0px);
+        let bottom = top + (root.page == 10 || (list && row == 9) ? 56px : 40px);
+        let from = top - 6px - (groups > 0 && first ? root.head-h + 2px : 0px);
+        if from < -fl.content-y {
+            fl.content-y = -from;
+        } else if bottom + 6px > -fl.content-y + fl.height {
+            fl.content-y = -(bottom + 6px - fl.height);
+        }
+    }
+
+    // True when the menu used the key.
+    public function handle-key(key: string) -> bool {
+        if name.has-focus {
+            // Esc leaves the field and the arrows go on from it. All else that
+            // the field didn't use does nothing.
+            if key == Key.Escape { return false; }
+            if key != Key.DownArrow && key != Key.UpArrow && key != Key.Tab && key != Key.Backtab { return true; }
+            root.let-go();
+            root.cursor = 0;
+        }
+        if root.page != 0 && key == Key.Backspace {
+            return root.back();
+        }
+        if root.sync-page {
+            if key == Key.LeftArrow { root.set-sync(root.sync-ms - 50); return true; }
+            if key == Key.RightArrow { root.set-sync(root.sync-ms + 50); return true; }
+            if key == "0" { root.set-sync(0); return true; }
+            // Done: the value stays.
+            if key == Key.Return { return root.back(); }
+            return key == Key.UpArrow || key == Key.DownArrow || key == Key.Tab || key == Key.Backtab;
+        }
+        if root.page == 9 {
+            if key == Key.UpArrow || key == Key.DownArrow {
+                fl.content-y = Math.clamp(fl.content-y + (key == Key.UpArrow ? 60px : -60px), Math.min(0px, fl.height - fl.content-height), 0px);
+                return true;
+            }
+            if key == Key.LeftArrow { root.back(); }
+            return key == Key.LeftArrow || key == Key.RightArrow;
+        }
+        let rows = root.page == 0 ? (SkipParts.available ? 15 : 14)
+            : root.page == 10 ? SkipParts.parts.length + (SkipParts.next-own >= 0 ? 1 : 0)
+            : root.page == 11 ? root.part-rows : root.options.length;
+        if key == Key.DownArrow || key == Key.Tab {
+            root.cursor = root.page == 0 ? root.row-at(Math.min(rows - 1, root.place(root.cursor) + 1)) : Math.min(rows - 1, root.cursor + 1);
+            root.reveal();
+            return true;
+        }
+        if key == Key.UpArrow || key == Key.Backtab {
+            root.cursor = root.page == 0 ? root.row-at(Math.max(0, root.place(root.cursor) - 1)) : Math.max(0, root.cursor - 1);
+            root.reveal();
+            return true;
+        }
+        if root.page == 11 && root.cursor == root.mode-row && root.has-mode {
+            if key == Key.LeftArrow || key == Key.RightArrow { modes.step(key == Key.LeftArrow ? -1 : 1); }
+            return key == Key.LeftArrow || key == Key.RightArrow || key == Key.Return || key == " ";
+        }
+        // Left and Right never reach the video behind.
+        if key == Key.LeftArrow {
+            root.back();
+            return true;
+        }
+        if root.cursor < 0 || (root.page != 0 && root.cursor >= rows) { return key == Key.RightArrow; }
+        if key == Key.Return || key == " " || (key == Key.RightArrow && (root.page == 0 || root.page == 10)) {
+            if root.page == 0 {
+                root.activate(root.cursor);
+                // A page opened by key starts with the cursor on its first row.
+                if root.page != 0 { root.cursor = 0; }
+            } else if root.page == 10 {
+                root.open-part(root.cursor < SkipParts.parts.length ? SkipParts.parts[root.cursor].id : SkipParts.next-own);
+                root.cursor = 0;
+            } else if root.page == 11 {
+                root.pick-part(root.cursor);
+            } else {
+                root.pick(root.options[root.cursor].id);
+            }
+            return true;
+        }
+        return key == Key.RightArrow;
+    }
+
+    width: 380px;
+    height: Math.min(head.height + fl.content-height, root.room);
+    // Settled while it opens: only a page or a longer list moves it.
+    animate height { duration: settled.yes ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    clip: true;
+    // The wheel stops here: past the end of a list it would change the volume.
+    TouchArea {
+        scroll-event(e) => { accept }
+    }
+
+    // A device plugged in, or a shader dropped in the folder, shows up while
+    // its page is open.
+    Timer {
+        interval: 2s;
+        running: root.open && (root.page == 6 || root.page == 8);
+        triggered => { PlayOpts.opened(); }
+    }
+
+    head := Rectangle {
+        y: 0;
+        height: 46px;
+        HorizontalLayout {
+            padding-left: root.page == 0 ? 16px : 6px;
+            padding-right: 16px;
+            padding-top: 5px;
+            padding-bottom: 5px;
+            spacing: 6px;
+            if root.page != 0: IconButton {
+                size: 36px;
+                icon: "chevron-left";
+                label: root.page == 11 ? "Back to parts to skip" : "Back to playback settings";
+                tooltip: false;
+                clicked => { root.back(); }
+            }
+            Text {
+                text: root.page == 1 ? "Playback speed" : root.page == 2 ? "Zoom" : root.page == 3 ? "Sleep timer"
+                    : root.page == 4 ? "Audio sync" : root.page == 5 ? "Subtitle sync" : root.page == 6 ? "Audio output"
+                    : root.page == 7 ? "Audio channels" : root.page == 8 ? "Shaders" : root.page == 9 ? "File info"
+                    : root.page == 10 ? "Parts to skip" : root.page == 11 ? SkipParts.title
+                    : "Playback settings";
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.hairline;
+        }
+    }
+
+    fl := Flickable {
+        y: head.height;
+        width: root.width;
+        height: root.height - head.height;
+        content-width: self.width;
+        content-height: root.page == 0 ? list.preferred-height
+            : root.sync-page ? sync.preferred-height
+            : root.page == 9 ? facts.preferred-height
+            : root.page == 10 ? parts.preferred-height
+            : root.page == 11 ? part-page.preferred-height : choices.preferred-height;
+
+        list := MenuPage {
+            visible: root.page == 0;
+            width: fl.width;
+            height: self.preferred-height;
+            GroupHead { height: root.head-h; text: "Playback"; }
+            MenuRow {
+                icon: "speed";
+                title: "Playback speed";
+                value: AppState.speed == 1 ? "Normal" : Math.round(AppState.speed * 100) / 100 + "×";
+                cursor: root.cursor == 0;
+                clicked => { root.activate(0); }
+            }
+            MenuRow {
+                icon: "moon";
+                title: "Sleep timer";
+                value: PlayOpts.sleep-label;
+                cursor: root.cursor == 1;
+                clicked => { root.activate(1); }
+            }
+            if SkipParts.available: MenuRow {
+                icon: "skip-part";
+                title: "Parts to skip";
+                value: SkipParts.summary;
+                cursor: root.cursor == 14;
+                clicked => { root.activate(14); }
+            }
+            MenuRow {
+                icon: "next";
+                title: "Play the next episode automatically";
+                toggle: true;
+                checked: Prefs.autoplay-next;
+                cursor: root.cursor == 2;
+                clicked => { root.activate(2); }
+            }
+            GroupHead { height: root.head-h; text: "Picture"; }
+            MenuRow {
+                icon: "zoom";
+                title: "Zoom";
+                value: PlayOpts.zoom == 0 ? "Fill the window" : PlayOpts.zoom + "%";
+                cursor: root.cursor == 3;
+                clicked => { root.activate(3); }
+            }
+            MenuRow {
+                icon: "wand";
+                title: "Shaders";
+                value: PlayOpts.shader-label;
+                cursor: root.cursor == 4;
+                clicked => { root.activate(4); }
+            }
+            MenuRow {
+                icon: "glow";
+                title: "Ambient light";
+                toggle: true;
+                checked: Prefs.ambient-light;
+                cursor: root.cursor == 5;
+                clicked => { root.activate(5); }
+            }
+            GroupHead { height: root.head-h; text: "Sound and subtitles"; }
+            MenuRow {
+                icon: "sync";
+                title: "Audio sync";
+                value: PlayOpts.ms-label(PlayOpts.audio-sync);
+                cursor: root.cursor == 6;
+                clicked => { root.activate(6); }
+            }
+            MenuRow {
+                icon: "subtitles";
+                title: "Subtitle sync";
+                value: PlayOpts.ms-label(PlayOpts.sub-sync);
+                cursor: root.cursor == 7;
+                clicked => { root.activate(7); }
+            }
+            MenuRow {
+                icon: "speaker";
+                title: "Audio output";
+                value: PlayOpts.output-label;
+                cursor: root.cursor == 8;
+                clicked => { root.activate(8); }
+            }
+            MenuRow {
+                icon: "audio";
+                title: "Even out loudness";
+                note: "Audio passthrough is off while this is on";
+                toggle: true;
+                checked: Prefs.loudnorm;
+                cursor: root.cursor == 9;
+                clicked => { root.activate(9); }
+            }
+            MenuRow {
+                icon: "speakers";
+                title: "Audio channels";
+                value: Prefs.audio-channels == 1 ? "Up to 5.1" : Prefs.audio-channels == 2 ? "Stereo" : "Original";
+                cursor: root.cursor == 10;
+                clicked => { root.activate(10); }
+            }
+            GroupHead { height: root.head-h; text: "More"; }
+            MenuRow {
+                icon: "chart";
+                title: "Performance overlay";
+                toggle: true;
+                checked: PlayOpts.stats-on;
+                cursor: root.cursor == 11;
+                clicked => { root.activate(11); }
+            }
+            MenuRow {
+                icon: "info";
+                title: "File info";
+                cursor: root.cursor == 12;
+                clicked => { root.activate(12); }
+            }
+            MenuRow {
+                icon: "keyboard";
+                title: "Keyboard shortcuts";
+                value: "?";
+                cursor: root.cursor == 13;
+                clicked => { root.activate(13); }
+            }
+        }
+
+        choices := MenuPage {
+            visible: root.page != 0 && !root.sync-page && root.page < 9;
+            width: fl.width;
+            height: self.preferred-height;
+            for o[i] in root.options: OptionRow {
+                label: o.label;
+                selected: o.selected;
+                cursor: i == root.cursor;
+                picked => { root.pick(o.id); }
+            }
+            if root.page == 8: VerticalLayout {
+                padding: 10px;
+                spacing: 10px;
+                Text {
+                    text: PlayOpts.shaders.length > 1
+                        ? "Picked shaders run together, in this order."
+                        : "Put mpv shaders (.glsl files) in the shader folder and they show up here.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: "Open shader folder";
+                        icon: "folder";
+                        compact: true;
+                        clicked => { PlayOpts.open-shader-folder(); }
+                    }
+                }
+            }
+        }
+
+        parts := MenuPage {
+            visible: root.page == 10;
+            width: fl.width;
+            height: self.preferred-height;
+            for p[i] in SkipParts.parts: MenuRow {
+                title: p.title;
+                note: p.note;
+                note-own: p.own;
+                value: p.mode == 0 ? "Off" : p.mode == 1 ? "Button" : "Automatic";
+                cursor: i == root.cursor;
+                clicked => { root.open-part(p.id); }
+            }
+            if SkipParts.next-own >= 0: MenuRow {
+                icon: "plus";
+                title: "Add a part";
+                cursor: root.cursor == SkipParts.parts.length;
+                clicked => { root.open-part(SkipParts.next-own); }
+            }
+            MenuHint { text: "What you set here counts for all of " + SkipParts.scope + "."; }
+        }
+
+        part-page := MenuPage {
+            visible: root.page == 11;
+            width: fl.width;
+            height: self.preferred-height;
+            // Not an `if`: the keyboard cursor puts the focus in it.
+            Rectangle {
+                visible: SkipParts.page-own;
+                height: SkipParts.page-own ? name.height + 2 * Theme.sp-1 : 0px;
+                name := TextField {
+                    x: Theme.sp-1;
+                    y: Theme.sp-1;
+                    width: parent.width - 2 * Theme.sp-1;
+                    enabled: SkipParts.page-own && root.page == 11;
+                    label: "Name";
+                    placeholder: SkipParts.added ? SkipParts.title : "Name, such as Sponsor";
+                    text <=> SkipParts.name;
+                    take-arrows: true;
+                    arrow-pressed(down) => { root.handle-key(down ? Key.DownArrow : Key.UpArrow); }
+                    edited(text) => { SkipParts.rename(SkipParts.page, text); }
+                    accepted => { root.let-go(); }
+                }
+                FocusRing {
+                    x: name.x - self.gap;
+                    y: name.y - self.gap;
+                    w: name.width;
+                    h: name.height;
+                    gap: 0px;
+                    visible: root.cursor == 0 && SkipParts.page-own && !name.has-focus;
+                }
+            }
+            GroupHead { height: root.head-h; text: SkipParts.page == 2 ? "Where are they?" : "Where is it?"; }
+            for p[i] in SkipParts.places: OptionRow {
+                label: p.label;
+                detail: p.id >= 0 && p.id == SkipParts.current ? "Playing now" : p.detail;
+                detail-now: p.id >= 0 && p.id == SkipParts.current;
+                leads: p.id == -4;
+                selected: p.picked;
+                cursor: root.cursor == root.place-row + i;
+                picked => { root.pick-place(p.id); }
+            }
+            MenuHint { text: SkipParts.help; }
+            if root.has-mode: Rectangle { height: 1px; background: Theme.hairline; }
+            if root.has-mode: GroupHead {
+                height: root.head-h;
+                text: SkipParts.page-own ? "What to do" : "What to do in this show";
+            }
+            // Not an `if`: Left and Right step through it.
+            HorizontalLayout {
+                visible: root.has-mode;
+                height: root.has-mode ? modes.height + Theme.sp-2 : 0px;
+                padding-left: 10px; // own value: in line with the name over it
+                padding-bottom: Theme.sp-2;
+                alignment: start;
+                modes := Segments {
+                    label: SkipParts.page-own ? "What to do" : "What to do in this show";
+                    lead: SkipParts.page-own ? 74px : 112px;
+                    pitch: 74px;
+                    options: SkipParts.page-own
+                        ? [{ label: "Off", value: 0 }, { label: "Button", value: 1 }, { label: "Automatic", value: 2 }]
+                        : [{ label: "As in Settings", value: -1 }, { label: "Off", value: 0 }, { label: "Button", value: 1 }, { label: "Automatic", value: 2 }];
+                    value <=> SkipParts.own-mode;
+                    cursor: root.cursor == root.mode-row && root.page == 11;
+                    picked(v) => { SkipParts.choose-mode(SkipParts.page, v); }
+                }
+            }
+            if SkipParts.page-own && SkipParts.added: HorizontalLayout {
+                padding-left: 10px; // own value: in line with the name over it
+                padding-bottom: Theme.sp-2;
+                alignment: start;
+                Button {
+                    text: "Remove this part";
+                    icon: "trash";
+                    compact: true;
+                    focused: root.cursor == root.mode-row + 1;
+                    clicked => { root.remove-part(); }
+                }
+            }
+        }
+
+        sync := VerticalLayout {
+            visible: root.sync-page;
+            width: fl.width;
+            height: self.preferred-height;
+            padding: 16px;
+            spacing: 14px;
+            HorizontalLayout {
+                height: 44px;
+                spacing: 8px;
+                IconButton {
+                    size: 44px;
+                    icon: "minus";
+                    label: "50 ms earlier";
+                    prominent: true;
+                    tooltip: false;
+                    clicked => { root.set-sync(root.sync-ms - 50); }
+                }
+                Text {
+                    text: PlayOpts.ms-label(root.sync-ms);
+                    color: root.sync-ms == 0 ? Theme.text : Theme.accent;
+                    font-family: Theme.font-display;
+                    font-size: Theme.size-title;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    size: 44px;
+                    icon: "plus";
+                    label: "50 ms later";
+                    prominent: true;
+                    tooltip: false;
+                    clicked => { root.set-sync(root.sync-ms + 50); }
+                }
+            }
+            Text {
+                text: root.page == 5
+                    ? "Plus shows subtitles later, minus earlier. Kept while you watch this show."
+                    : "Plus plays the sound later, minus earlier. Kept for everything you play.";
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                Button {
+                    text: "Reset to 0";
+                    compact: true;
+                    enabled: root.sync-ms != 0;
+                    clicked => { root.set-sync(0); }
+                }
+            }
+        }
+
+        facts := VerticalLayout {
+            visible: root.page == 9;
+            width: fl.width;
+            height: self.preferred-height;
+            padding: 16px;
+            spacing: 10px;
+            for f in PlayOpts.info: FactRow { fact: f; }
+            if PlayOpts.info.length == 0: Text {
+                text: "Nothing is playing yet.";
+                color: Theme.text-secondary;
+                font-size: Theme.size-body;
+            }
+        }
+    }
+
+    // More rows than fit in a low window.
+    MoreBelow {
+        x: 1px;
+        width: root.width - 2px;
+        y: root.height - self.height - 1px;
+        shown: fl.content-height + fl.content-y > fl.height + 4px;
+    }
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: head.height + 4px;
+        height: fl.height - 8px;
+        viewport-height: fl.height;
+        content-height: fl.content-height;
+        content-y <=> fl.content-y;
+    }
+}
+
+// The numbers of the performance overlay, over the picture.
+export component StatsPanel inherits Rectangle {
+    width: 320px;
+    height: col.preferred-height;
+    border-radius: Theme.radius-panel;
+    background: Theme.glass;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    accessible-role: groupbox;
+    accessible-label: "Performance overlay";
+    col := VerticalLayout {
+        width: root.width;
+        padding: 14px;
+        spacing: 6px;
+        for f in PlayOpts.stats: FactRow { fact: f; label-width: 84px; }
+    }
+}
+
+// The episode playing and the ones after it. A click plays one.
+export component QueueList inherits Rectangle {
+    in property <bool> open;
+    in property <length> room;
+    callback done();     // a pick was made: close
+    property <int> cursor: -1;
+    property <length> row-h: 74px;
+
+    public function reset() {
+        root.cursor = -1;
+        fl.content-y = 0;
+        PlayOpts.queue-opened();
+    }
+
+    function play(i: int) {
+        // The one playing stays as it is.
+        if !PlayOpts.queue[i].current {
+            PlayOpts.queue-play(PlayOpts.queue[i].id);
+        }
+        root.done();
+    }
+
+    public function handle-key(key: string) -> bool {
+        let rows = PlayOpts.queue.length;
+        if rows == 0 { return false; }
+        if key == Key.DownArrow || key == Key.Tab || key == Key.UpArrow || key == Key.Backtab {
+            root.cursor = root.cursor < 0 ? Math.min(1, rows - 1)
+                : Math.clamp(root.cursor + (key == Key.DownArrow || key == Key.Tab ? 1 : -1), 0, rows - 1);
+            let top = 6px + root.cursor * (root.row-h + 2px);
+            if top - 6px < -fl.content-y {
+                fl.content-y = -(top - 6px);
+            } else if top + root.row-h + 6px > -fl.content-y + fl.height {
+                fl.content-y = -(top + root.row-h + 6px - fl.height);
+            }
+            return true;
+        }
+        if (key == Key.Return || key == " ") && root.cursor >= 0 && root.cursor < rows {
+            root.play(root.cursor);
+            return true;
+        }
+        // Not for the video behind.
+        return key == Key.LeftArrow || key == Key.RightArrow;
+    }
+
+    width: 400px;
+    height: Math.min(head.height + list.preferred-height, root.room);
+    settled := Settled { open: root.open; }
+    animate height { duration: settled.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+    clip: true;
+    // The wheel stops here: past the end of a list it would change the volume.
+    TouchArea {
+        scroll-event(e) => { accept }
+    }
+
+    head := Rectangle {
+        y: 0;
+        height: 46px;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 12px;
+            Text {
+                text: "Up next";
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: PlayOpts.sleep == -1 ? "Stops after this one"
+                    : AppState.up-next-title != "" && !(AppState.up-next-ending && Prefs.up-next-only-while-playing) ? (AppState.up-next-seconds > 0 ? "Waits while this is open" : "Countdown stopped")
+                    : PlayOpts.queue.length <= 1 ? ""
+                    : Prefs.autoplay-next ? "Plays automatically" : "Autoplay is off";
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.hairline;
+        }
+    }
+
+    fl := Flickable {
+        y: head.height;
+        width: root.width;
+        height: root.height - head.height;
+        content-width: self.width;
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            width: fl.width;
+            height: self.preferred-height;
+            padding: 6px;
+            spacing: 2px;
+            for q[i] in PlayOpts.queue: row := Rectangle {
+                property <string> title: Prefs.hide-spoilers && q.spoiler ? q.safe-title : q.title;
+                height: root.row-h;
+                border-radius: 8px;
+                background: q.current && !touch.pressed && !touch.has-hover && i != root.cursor ? Theme.fill-1 : Theme.row-fill(touch.pressed, touch.has-hover || i == root.cursor);
+                animate background { duration: Theme.fast; easing: ease-out; }
+                accessible-role: button;
+                accessible-label: (q.current ? "Now playing, " : "Play ") + row.title;
+                accessible-action-default => { root.play(i); }
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 14px;
+                    Rectangle {
+                        width: 96px;
+                        height: 54px;
+                        border-radius: 6px;
+                        background: Theme.surface-raised;
+                        clip: true;
+                        if !q.has-image: Icon { name: "tv"; size: 20px; color: Theme.text-tertiary; }
+                        if q.has-image: SpoilerImage {
+                            width: parent.width;
+                            height: parent.height;
+                            source: q.image;
+                            blurred: q.blurred;
+                            spoiler: Prefs.hide-spoilers && q.spoiler;
+                        }
+                        // A play glyph under the pointer, as on episode stills.
+                        Rectangle {
+                            background: #00000080;
+                            opacity: touch.has-hover && !q.current ? 1 : 0;
+                            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                            Icon { name: "play"; size: 20px; }
+                        }
+                        if q.progress > 0: Rectangle {
+                            y: parent.height - 3px;
+                            height: 3px;
+                            background: #00000080;
+                            Rectangle {
+                                x: 0;
+                                width: parent.width * Math.clamp(q.progress, 0, 1);
+                                background: Theme.accent-pressed;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 3px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: row.title;
+                            color: Theme.text;
+                            font-size: Theme.size-body;
+                            font-weight: 600;
+                            // Two lines fit the row beside the still.
+                            wrap: word-wrap;
+                            max-lines: 2;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: q.current ? "Now playing" : q.played && q.meta != "" ? q.meta + " · Watched" : q.played ? "Watched" : q.meta;
+                            color: q.current ? Theme.accent : Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            overflow: elide;
+                        }
+                    }
+                }
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.play(i); }
+                }
+                if i == root.cursor: FocusRing {
+                    w: parent.width;
+                    h: parent.height;
+                    radius: 8px;
+                    gap: 2px;
+                }
+            }
+            if PlayOpts.queue-state == "loading": Rectangle {
+                height: 56px;
+                Spinner { size: 18px; }
+            }
+            if PlayOpts.queue-state == "failed" || (PlayOpts.queue-state == "" && PlayOpts.queue.length <= 1): Text {
+                height: 56px;
+                text: PlayOpts.queue-state == "failed" ? "Couldn't load the next episodes." : "This is the last episode.";
+                color: Theme.text-secondary;
+                font-size: Theme.size-body;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            if PlayOpts.queue-more != "": Text {
+                height: 40px;
+                text: PlayOpts.queue-more;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // More rows than fit in a low window.
+    MoreBelow {
+        x: 1px;
+        width: root.width - 2px;
+        y: root.height - self.height - 1px;
+        shown: fl.content-height + fl.content-y > fl.height + 4px;
+    }
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: head.height + 4px;
+        height: fl.height - 8px;
+        viewport-height: fl.height;
+        content-height: fl.content-height;
+        content-y <=> fl.content-y;
+    }
+}

@@ -1,0 +1,1028 @@
+// The app window: the mpv video surface at the back, the screens on top.
+// Visual style follows DESIGN.md (tokens live in theme.slint).
+// Rust drives AppState (state.slint) and the video properties below.
+
+import { Theme } from "theme.slint";
+import "fonts/Inter-400.ttf";
+import "fonts/Inter-500.ttf";
+import "fonts/Inter-600.ttf";
+import "fonts/Inter-700.ttf";
+import "fonts/InterDisplay-700.ttf";
+import { AppState, Screen, QuickConnectStage, Card, HomeRow, DiscoverRow, DiscoverLink, Anime, AnimeLink, Library, Hero, Details, Season, Episode, FindSection, SeerrResult, Track, Chapter, ServiceStatus, SeerrSeason, DownloadRow, FilterChoice, FilterToken, FilterGroup, CalendarDay, CalendarEntry, ToastRow } from "state.slint";
+import { Format, Page, Handoff, Viewport, ZoomClip } from "components.slint";
+import { LibraryLanguages, Prefs, TrackedLibrary, ReorderRow, UpdateStep } from "prefs.slint";
+import { Rail, BackButton } from "shell.slint";
+import { ToastStack } from "toasts.slint";
+import { TipLayer } from "tooltip.slint";
+import { SignInScreen } from "signin.slint";
+import { HomeScreen, HomeBanner } from "home.slint";
+import { LibraryScreen } from "library.slint";
+import { DetailsScreen } from "details.slint";
+import { SearchScreen } from "search.slint";
+import { SettingsScreen } from "settings.slint";
+import { DownloadsScreen } from "downloads.slint";
+import { CalendarScreen } from "calendar.slint";
+import { ListsScreen } from "lists.slint";
+import { PersonScreen } from "person.slint";
+import { BrowseScreen } from "browse.slint";
+import { PlayerOverlay } from "player.slint";
+import { PlayOpts, QueueItem } from "player-menus.slint";
+import { SkipParts } from "skip-parts.slint";
+import { RequestSheet } from "request-sheet.slint";
+import { RateSheet } from "rate-sheet.slint";
+import { EntrySheet } from "entry-sheet.slint";
+import { MatchSheet } from "match-sheet.slint";
+import { RateOffer } from "rate-offer.slint";
+import { FinishedCard } from "finished-card.slint";
+import { SyncPlay, WatchTogetherSheet } from "watch-together.slint";
+import { KeysSheet, ShortcutsSheet } from "shortcuts-sheet.slint";
+import { KeyLayout } from "key-cap.slint";
+export { StartupError } from "startup-error.slint";
+export { KeysSheet } from "shortcuts-sheet.slint";
+export { KeyLayout } from "key-cap.slint";
+export { RingMoves, RingGrid, RingSpot } from "ring.slint";
+export { PlayOpts, QueueItem } from "player-menus.slint";
+export { SkipParts, SkipPart, PartPlace } from "skip-parts.slint";
+export { MarkRow } from "state.slint";
+export { SyncPlay, SyncGroup } from "watch-together.slint";
+export { SettingsSearch, SettingHit } from "settings-widgets.slint";
+
+export { ToastRow, Prefs, UpdateStep, TrackedLibrary, LibraryLanguages, ReorderRow, AppState, Screen, QuickConnectStage, Card, HomeRow, Library, Hero, Details, Season, Episode, FindSection, SeerrResult, Track, Chapter, ServiceStatus, SeerrSeason, DownloadRow, FilterChoice, FilterToken, FilterGroup, CalendarDay, CalendarEntry, Format, Theme, HomeBanner }
+
+export component AppWindow inherits Window {
+    title: "Kuragari";
+    icon: @image-url("../assets/logo/kuragari-app-icon.svg");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 480px;
+    min-height: 320px;
+    background: #000000;
+    default-font-size: Theme.size-body;
+    default-font-family: Theme.font-text;
+
+    // Set from Rust
+    in property <image> video-frame;
+    in property <string> media-title: "";
+    in property <string> status-text: "";
+    in property <bool> paused: true;
+    in property <bool> fullscreen: false;
+    in property <float> position: 0;
+    in property <float> duration: 0;
+    in property <float> buffered: 0;
+
+    // Handled in Rust
+    callback toggle-pause();
+    callback seek-relative(float, bool); // seconds, from a held key
+    callback seek-absolute(float, bool); // seconds, exact
+    callback toggle-fullscreen();
+    // PageUp / PageDown in the player: Rust seeks to the previous / next
+    // chapter and returns where it went (-1 when there is none).
+    callback chapter-step(bool) -> float;
+    // The chapter starting at a time, or "Chapter 3" when it has no name.
+    callback chapter-name(float) -> string;
+
+    property <bool> in-player: AppState.screen == Screen.player;
+    property <bool> shell-visible: AppState.screen != Screen.player && AppState.screen != Screen.signin;
+    // Into the player, the lights go down and come up on the video: the page
+    // fades out, then the dark ground lifts off the video and the controls
+    // fade up. The shell stays drawn until its fade has finished.
+    property <bool> shell-shown: root.shell-visible || (root.in-player && ground.opacity > 0.01);
+    // Pages run full-bleed under the slim icon rail (names show as tooltips).
+    property <length> edge: Theme.rail-width + Theme.edge(self.width - Theme.rail-width);
+
+    // Move keyboard focus to where it makes sense for the new screen.
+    property <Screen> current-screen: AppState.screen;
+    changed current-screen => {
+        AppState.menu-open = false;
+        // It lists the keys of the screen it was opened on.
+        KeysSheet.open = false;
+        root.focus-for-screen();
+    }
+    // Same for the keyboard shortcuts sheet.
+    property <bool> shortcuts-open: KeysSheet.open;
+    changed shortcuts-open => {
+        if !shortcuts-open { root.focus-for-screen(); }
+    }
+    // Give focus back to the screen when the Watch Together sheet closes.
+    property <bool> watch-together-open: SyncPlay.sheet-open;
+    changed watch-together-open => {
+        if !watch-together-open { root.focus-for-screen(); }
+    }
+    // Same for the Seerr season picker.
+    property <bool> seerr-sheet-open: AppState.seerr-sheet-open;
+    changed seerr-sheet-open => {
+        if !seerr-sheet-open { root.focus-for-screen(); }
+    }
+    // Same for the Rate sheet.
+    property <bool> rate-sheet-open: AppState.rate-sheet-open;
+    changed rate-sheet-open => {
+        if !rate-sheet-open {
+            root.focus-for-screen();
+            // Back to the Rate button that opened it.
+            if AppState.screen == Screen.details { details.focus-rate(); }
+        }
+    }
+
+    // Same for the list editor.
+    property <bool> entry-open: AppState.entry-open;
+    changed entry-open => {
+        if !entry-open {
+            root.focus-for-screen();
+            // Back to the pill that opened it.
+            if AppState.screen == Screen.details { details.focus-entry(); }
+        }
+    }
+
+    // Same for the Fix match sheet.
+    property <bool> match-sheet-open: AppState.match-sheet-open;
+    changed match-sheet-open => {
+        if !match-sheet-open {
+            root.focus-for-screen();
+            // Back to the button that opened it.
+            if AppState.screen == Screen.details { details.focus-match(); }
+        }
+    }
+    // And when Seerr connects or disconnects: the field or button on its card
+    // in Settings that had the focus is gone. (Simkl and AniList connect in
+    // the browser, long after: somebody may be typing elsewhere by then.)
+    property <bool> seerr-connected: AppState.seerr.connected;
+    changed seerr-connected => {
+        if AppState.screen == Screen.settings && !root.sheet-showing() { root.focus-for-screen(); }
+    }
+    // And when the rating offer goes with focus on it.
+    property <bool> offer-showing: offer.showing;
+    changed offer-showing => {
+        if !offer-showing && offer.focused && !AppState.rate-sheet-open { root.focus-for-screen(); }
+    }
+
+    // PageUp / PageDown / Home / End scroll the screen.
+    function scroll-page(dir: float) {
+        if AppState.screen == Screen.home { home.scroll-page(dir); }
+        else if AppState.screen == Screen.library { library.scroll-page(dir); }
+        else if AppState.screen == Screen.details { details.scroll-page(dir); }
+        else if AppState.screen == Screen.search { search.scroll-page(dir); }
+        else if AppState.screen == Screen.settings { settings.scroll-page(dir); }
+        else if AppState.screen == Screen.downloads { downloads.scroll-page(dir); }
+        else if AppState.screen == Screen.lists { lists.scroll-page(dir); }
+        else if AppState.screen == Screen.person { person.scroll-page(dir); }
+        else if AppState.screen == Screen.browse { browse.scroll-page(dir); }
+        else if AppState.screen == Screen.calendar { calendar.scroll-page(dir); }
+    }
+    function scroll-end(bottom: bool) {
+        if AppState.screen == Screen.home { home.scroll-end(bottom); }
+        else if AppState.screen == Screen.library { library.scroll-end(bottom); }
+        else if AppState.screen == Screen.details { details.scroll-end(bottom); }
+        else if AppState.screen == Screen.search { search.scroll-end(bottom); }
+        else if AppState.screen == Screen.settings { settings.scroll-end(bottom); }
+        else if AppState.screen == Screen.downloads { downloads.scroll-end(bottom); }
+        else if AppState.screen == Screen.lists { lists.scroll-end(bottom); }
+        else if AppState.screen == Screen.person { person.scroll-end(bottom); }
+        else if AppState.screen == Screen.browse { browse.scroll-end(bottom); }
+        else if AppState.screen == Screen.calendar { calendar.scroll-end(bottom); }
+    }
+
+    // A sheet covers the page.
+    public pure function sheet-showing() -> bool {
+        return KeysSheet.open || SyncPlay.sheet-open
+            || AppState.seerr-sheet-open || AppState.rate-sheet-open || AppState.entry-open || AppState.match-sheet-open;
+    }
+
+    function focus-sheet() {
+        if KeysSheet.open { shortcuts-sheet.take-focus(); }
+        else if SyncPlay.sheet-open { together-sheet.take-focus(); }
+        else if AppState.match-sheet-open { match-sheet.take-focus(); }
+        else if AppState.entry-open { entry-sheet.take-focus(); }
+        else if AppState.rate-sheet-open { rate-sheet.take-focus(); }
+        else if AppState.seerr-sheet-open { request-sheet.take-focus(); }
+    }
+
+    // The mouse's back button (src/mouse.rs). Unlike Esc it goes back at once:
+    // it doesn't stop to leave full screen, hide a focus ring or clear a
+    // search. Returns true when a sheet or menu is open instead, which Esc
+    // then closes.
+    public function mouse-back() -> bool {
+        if AppState.menu-open {
+            // Cleared here too: a menu torn down while open can't report it.
+            AppState.menu-open = false;
+            return true;
+        }
+        if root.sheet-showing() {
+            return true;
+        }
+        if root.in-player {
+            if !player.close-menu() { AppState.stop-playback(); }
+        } else if AppState.can-go-back {
+            AppState.back();
+        }
+        return false;
+    }
+
+    // The mouse's forward button. An open sheet or menu keeps it from
+    // changing the page underneath.
+    public function mouse-forward() {
+        if !AppState.menu-open && !root.sheet-showing() {
+            AppState.forward();
+        }
+    }
+
+    // The mouse really moved: on the player's controls that keeps them up.
+    public function pointer-moved() {
+        if root.in-player && !root.sheet-showing() { player.pointer-moved(); }
+    }
+
+    // PageUp / PageDown and the player's chapter buttons.
+    function step-chapter(forward: bool) {
+        let from = root.position;
+        let t = root.chapter-step(forward);
+        if t >= 0 {
+            player.show-chapter(root.chapter-name(t), t, from);
+        } else if forward && AppState.chapters.length > 1 {
+            player.show-note("Last chapter");
+        }
+    }
+
+    function focus-for-screen() {
+        if AppState.screen == Screen.search {
+            search.focus-field();
+        } else if AppState.screen == Screen.signin {
+            signin.focus-first();
+        } else if AppState.screen == Screen.browse && AppState.browse-focus {
+            AppState.browse-focus = false;
+            browse.focus-field();
+        } else {
+            keys.focus();
+        }
+    }
+
+    // Ambient light: a tiny blurred copy of the picture stretched behind it,
+    // so its colours fall into the black bars.
+    Image {
+        width: 100%;
+        height: 100%;
+        source: PlayOpts.ambient-frame;
+        image-fit: fill;
+        opacity: PlayOpts.ambient-on ? 0.45 : 0;
+        visible: root.in-player && self.opacity > 0.01;
+        animate opacity { duration: Theme.fade(400ms); easing: ease-out; }
+    }
+    // Video surface. mpv letterboxes inside the texture, so fill is correct
+    // here. With ambient light only the picture is drawn, not its bars.
+    Image {
+        x: root.width * PlayOpts.video-x;
+        y: root.height * PlayOpts.video-y;
+        width: root.width * PlayOpts.video-w;
+        height: root.height * PlayOpts.video-h;
+        source-clip-x: Math.round(self.source.width * PlayOpts.video-x);
+        source-clip-y: Math.round(self.source.height * PlayOpts.video-y);
+        source-clip-width: Math.round(self.source.width * PlayOpts.video-w);
+        source-clip-height: Math.round(self.source.height * PlayOpts.video-h);
+        source: root.video-frame;
+        image-fit: fill;
+        // Stays under the dark ground while it fades back on the way out.
+        visible: root.in-player || ground.opacity < 0.99;
+    }
+
+    // Ctrl+Z presses the Undo on the toast showing. A text field with focus
+    // keeps Ctrl+Z for its own text (it sees the key first).
+    function takes-undo(event: KeyEvent) -> bool {
+        if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.shift && (event.text == "z" || event.text == "Z")
+            && AppState.toast-undo {
+            AppState.toast-undo-pressed();
+            return true;
+        }
+        return false;
+    }
+
+    keys := FocusScope {
+        // Letting go of Space ends the 2× hold, or pauses after a tap.
+        key-released(event) => {
+            if root.in-player && event.text == " " {
+                player.space-released();
+                return accept;
+            }
+            return reject;
+        }
+        focus-lost(reason) => { player.space-lost(); }
+        // Under an open sheet the keys are the sheet's.
+        focus-gained(reason) => { root.focus-sheet(); }
+        key-pressed(event) => {
+            // Only Tab leaves a sheet's own keys: the window moves the focus.
+            if root.sheet-showing() {
+                return event.text == Key.Tab || event.text == Key.Backtab ? reject : accept;
+            }
+            // To the messages, from anywhere on the page.
+            if event.text == Key.F8 && toasts.take-focus() {
+                return accept;
+            }
+            if root.in-player {
+                // Space decides for itself: a hold keeps the controls away.
+                if event.text != " " {
+                    player.poke();
+                }
+                // Playback failed: Enter tries again, Esc goes back, and
+                // nothing else acts on the stopped stream. The same while it
+                // asks about a rewatch, where Enter starts one.
+                if AppState.player-error != "" || AppState.rewatch-ask != "" {
+                    if event.text == Key.Return && AppState.rewatch-ask != "" {
+                        // Not the press that opened the player, still held.
+                        if !event.repeat { player.start-rewatch(); }
+                        return accept;
+                    }
+                    if event.text == Key.Return {
+                        // A file that can't be opened fails the same way
+                        // again: there Enter transcodes when the server can,
+                        // else goes back (as the panel's lead button says).
+                        if AppState.player-error-kind != "" && AppState.player-can-transcode {
+                            AppState.player-transcode();
+                        } else if AppState.player-error-kind != "" {
+                            AppState.stop-playback();
+                        } else {
+                            AppState.player-retry();
+                        }
+                        return accept;
+                    }
+                    if event.text == Key.Escape {
+                        if !player.close-menu() {
+                            AppState.stop-playback();
+                        }
+                        return accept;
+                    }
+                    if event.text == "?" {
+                        player.show-help();
+                        return accept;
+                    }
+                    if event.text == "f" || event.text == "F" {
+                        root.toggle-fullscreen();
+                        return accept;
+                    }
+                    if event.text == Key.Tab || event.text == Key.Backtab {
+                        return reject;
+                    }
+                    return accept;
+                }
+                // Ctrl+Z presses Undo here too, such as for a part to skip.
+                if root.takes-undo(event) {
+                    return accept;
+                }
+                // A held Enter or Space picks a menu's row once.
+                if event.repeat && player.menu != 0 && (event.text == Key.Return || event.text == " ") {
+                    return accept;
+                }
+                // An open menu takes the arrows, Enter and Tab.
+                if player.menu-key(event.text) {
+                    return accept;
+                }
+                if event.text == "?" {
+                    player.show-help();
+                    return accept;
+                }
+                if event.text == "t" || event.text == "T" {
+                    player.open-tracks();
+                    return accept;
+                }
+                if event.text == "o" || event.text == "O" {
+                    player.open-settings();
+                    return accept;
+                }
+                if event.text == "q" || event.text == "Q" {
+                    player.open-queue();
+                    return accept;
+                }
+                // A held key repeats; only the press itself counts.
+                if event.text == " " {
+                    if !event.repeat {
+                        player.space-pressed();
+                    }
+                    return accept;
+                }
+                if event.text == "k" || event.text == "K" {
+                    if !event.repeat {
+                        root.toggle-pause();
+                    }
+                    return accept;
+                }
+                // Jumps say how far and where they land, above the seek bar.
+                if event.text == Key.LeftArrow || event.text == Key.RightArrow
+                    || event.text == "j" || event.text == "J" || event.text == "l" || event.text == "L" {
+                    let large = event.modifiers.shift || event.text == "j" || event.text == "J" || event.text == "l" || event.text == "L";
+                    let back = event.text == Key.LeftArrow || event.text == "j" || event.text == "J";
+                    let d = (back ? -1 : 1) * (large ? Prefs.skip-large : Prefs.skip-small);
+                    player.show-seek(d);
+                    root.seek-relative(d, event.repeat);
+                    return accept;
+                }
+                if event.text == Key.PageUp || event.text == Key.PageDown {
+                    root.step-chapter(event.text == Key.PageDown);
+                    return accept;
+                }
+                if event.text >= "0" && event.text <= "9" && event.text.character-count == 1
+                    && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt {
+                    player.jump-to-tenth(event.text.to-float());
+                    return accept;
+                }
+                // U takes back what just happened: a jump (while its notice
+                // offers that), then an automatic skip.
+                if event.text == "u" || event.text == "U" {
+                    // Held a little long is one press: the next would go back further.
+                    if event.repeat { return accept; }
+                    if player.undo-seek() || player.cancel-skip() { return accept; }
+                    return reject;
+                }
+                if event.text == Key.UpArrow {
+                    player.change-volume(5);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    player.change-volume(-5);
+                    return accept;
+                }
+                if event.text == "f" || event.text == "F" {
+                    root.toggle-fullscreen();
+                    return accept;
+                }
+                if event.text == "m" || event.text == "M" {
+                    player.toggle-mute();
+                    player.show-hud(AppState.volume > 0 ? "Volume " + Math.round(AppState.volume) + "%" : "Muted");
+                    return accept;
+                }
+                if event.text == "a" || event.text == "A" {
+                    AppState.cycle-audio();
+                    return accept;
+                }
+                if event.text == "s" || event.text == "S" {
+                    AppState.cycle-subtitle();
+                    return accept;
+                }
+                // [ and ] by place too: Ü and + on QWERTZ.
+                let bracket = KeyLayout.read(event.text);
+                if bracket == "[" || bracket == "]" || event.text == Key.Backspace {
+                    let current = AppState.speed;
+                    let next = event.text == Key.Backspace ? 1
+                        : bracket == "]"
+                        ? (current < 0.75 ? 0.75 : current < 1 ? 1 : current < 1.25 ? 1.25 : current < 1.5 ? 1.5 : current < 1.75 ? 1.75 : 2)
+                        : (current > 1.75 ? 1.75 : current > 1.5 ? 1.5 : current > 1.25 ? 1.25 : current > 1 ? 1 : current > 0.75 ? 0.75 : 0.5);
+                    player.choose-speed(next);
+                    player.show-hud(next == 1 ? "Normal speed" : "Speed " + next + "×");
+                    return accept;
+                }
+                if event.text == Key.Return && AppState.up-next-title != "" {
+                    AppState.play-next();
+                    return accept;
+                }
+                if event.text == Key.Return && SkipParts.marking >= 0 {
+                    // Not the press that opened it, still held.
+                    if SkipParts.mark-valid && !event.repeat { SkipParts.save-mark(); }
+                    return accept;
+                }
+                // The question about a part covers its button, which would
+                // skip the same wrong stretch again.
+                if event.text == Key.Return && SkipParts.asking >= 0 {
+                    return accept;
+                }
+                if event.text == Key.Return && AppState.skip-label != "" && !AppState.skip-done {
+                    // Its button may not be showing: it comes up first.
+                    if player.shows-skip-first() || player.skips-too-late() { return accept; }
+                    AppState.skip-segment();
+                    return accept;
+                }
+                if (event.text == "p" || event.text == "P") && AppState.has-previous {
+                    AppState.play-previous();
+                    return accept;
+                }
+                if event.text == "g" || event.text == "G" {
+                    SyncPlay.open-sheet();
+                    return accept;
+                }
+                if (event.text == "n" || event.text == "N") && AppState.has-next {
+                    AppState.play-next();
+                    return accept;
+                }
+                // Esc closes the innermost thing: a menu, then the up-next card or the countdown to an
+                // automatic skip, then full screen, and finally leaves the
+                // player.
+                if event.text == Key.Escape {
+                    if player.close-menu() {
+                        return accept;
+                    }
+                    if player.esc-watches-skipped() {
+                        AppState.up-next-watch-skipped();
+                        return accept;
+                    }
+                    if AppState.up-next-title != "" {
+                        AppState.up-next-cancel();
+                        return accept;
+                    }
+                    if player.esc-cancels-skip() {
+                        player.stop-skip();
+                        return accept;
+                    }
+                    if root.fullscreen {
+                        root.toggle-fullscreen();
+                        return accept;
+                    }
+                    AppState.stop-playback();
+                    return accept;
+                }
+                return reject;
+            }
+            if AppState.screen == Screen.signin {
+                return reject;
+            }
+            if root.takes-undo(event) {
+                return accept;
+            }
+            // ? (Shift+/): the keyboard shortcuts sheet. Text fields take
+            // the key first, so it only gets here outside them.
+            if event.text == "?" && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt {
+                KeysSheet.open = true;
+                return accept;
+            }
+            // What the key stands for by its place: / is on - on QWERTZ. On
+            // Search the characters count, as typing there goes to the field.
+            let key = AppState.screen == Screen.search ? event.text : KeyLayout.read(event.text);
+            // In Settings, Ctrl+F and / search the settings.
+            if AppState.screen == Screen.settings && !event.modifiers.alt
+                && (key == "/" || ((event.modifiers.control || event.modifiers.meta) && (event.text == "f" || event.text == "F"))) {
+                settings.focus-search();
+                return accept;
+            }
+            if (event.modifiers.control || event.modifiers.meta) && (event.text == "f" || event.text == "F") {
+                if AppState.screen == Screen.search {
+                    search.focus-field();
+                // On Browse it searches there.
+                } else if AppState.screen == Screen.browse {
+                    browse.focus-field();
+                } else {
+                    AppState.go-search();
+                }
+                return accept;
+            }
+            if key == "/" {
+                AppState.go-search();
+                return accept;
+            }
+            // Rail shortcuts: Ctrl+1 Home, Ctrl+2…9 the libraries in rail
+            // order, Ctrl+L My list, Ctrl+K Calendar, Ctrl+D Downloads,
+            // Ctrl+, Settings, Ctrl+G Watch Together.
+            if event.modifiers.control || event.modifiers.meta {
+                if event.text == "1" {
+                    AppState.go-home();
+                    return accept;
+                }
+                if event.text >= "2" && event.text <= "9" && event.text.character-count == 1 {
+                    let i = event.text.to-float() - 2;
+                    if i < AppState.libraries.length {
+                        AppState.open-library(AppState.libraries[i].id);
+                    }
+                    return accept;
+                }
+                if (event.text == "l" || event.text == "L") && AppState.tracked {
+                    AppState.go-lists();
+                    return accept;
+                }
+                if event.text == "k" || event.text == "K" {
+                    AppState.go-calendar();
+                    return accept;
+                }
+                if event.text == "d" || event.text == "D" {
+                    AppState.go-downloads();
+                    return accept;
+                }
+                if event.text == "," {
+                    AppState.go-settings();
+                    return accept;
+                }
+                if event.text == "g" || event.text == "G" {
+                    SyncPlay.open-sheet();
+                    return accept;
+                }
+            }
+            // Ctrl+PageDown / Ctrl+PageUp: the next or previous section of
+            // Settings, or tab of Downloads.
+            if (event.modifiers.control || event.modifiers.meta) && (event.text == Key.PageDown || event.text == Key.PageUp)
+                && (AppState.screen == Screen.settings || AppState.screen == Screen.downloads) {
+                if AppState.screen == Screen.settings {
+                    settings.step-section(event.text == Key.PageDown ? 1 : -1);
+                } else {
+                    downloads.step-tab(event.text == Key.PageDown ? 1 : -1);
+                }
+                return accept;
+            }
+            // [ and ] do too: smaller keyboards have no PageUp and PageDown.
+            if (key == "[" || key == "]") && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt {
+                if AppState.screen == Screen.settings {
+                    settings.step-section(key == "]" ? 1 : -1);
+                    return accept;
+                }
+                if AppState.screen == Screen.downloads {
+                    downloads.step-tab(key == "]" ? 1 : -1);
+                    return accept;
+                }
+            }
+            if event.text == Key.PageDown || event.text == Key.PageUp {
+                root.scroll-page(event.text == Key.PageDown ? 1 : -1);
+                return accept;
+            }
+            if (event.text == Key.Home || event.text == Key.End) && !search.field-focused && !browse.field-focused {
+                root.scroll-end(event.text == Key.End);
+                return accept;
+            }
+            // Reload Home (it also reloads by itself when you come back to it).
+            if AppState.screen == Screen.home && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+                AppState.refresh-home();
+                return accept;
+            }
+            if AppState.screen == Screen.library && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+                AppState.library-refresh();
+                return accept;
+            }
+            if AppState.screen == Screen.calendar && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+                AppState.calendar-refresh();
+                return accept;
+            }
+            // Calendar: arrows over the entries, [ and ] step a week or month,
+            // T today, W / M the view, F the menu (see CalendarScreen).
+            if AppState.screen == Screen.calendar && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt {
+                // Tab and Shift+Tab walk the entries in reading order.
+                if event.text == Key.Tab && !event.modifiers.shift {
+                    if AppState.calendar-key("next") { return accept; }
+                }
+                if event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift) {
+                    if AppState.calendar-key("previous") { return accept; }
+                }
+                if calendar.handle-key(key) { return accept; }
+            }
+            if AppState.screen == Screen.lists && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+                AppState.lists-refresh();
+                return accept;
+            }
+            if AppState.screen == Screen.downloads && AppState.downloads-tab == 2 && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+                AppState.requests-refresh();
+                return accept;
+            }
+            // Shift+F10 and Shift+Enter are the Menu key: the ringed card's
+            // actions menu. Where there is none, Shift+Enter is Enter.
+            if event.text != Key.Menu && KeyLayout.is-menu(event) {
+                if (AppState.screen == Screen.home && home.handle-key(Key.Menu))
+                    || (AppState.screen == Screen.search && search.handle-key(Key.Menu))
+                    || (AppState.screen == Screen.lists && lists.handle-key(Key.Menu))
+                    || (AppState.screen == Screen.downloads && downloads.handle-key(Key.Menu))
+                    || (AppState.screen == Screen.person && person.handle-key(Key.Menu))
+                    || (AppState.screen == Screen.calendar && calendar.handle-key(Key.Menu))
+                    || (AppState.screen == Screen.browse && browse.handle-key(Key.Menu)) {
+                    return accept;
+                }
+            }
+            // AniList lists: arrow keys over both grids, [ and ] switch lists.
+            if AppState.screen == Screen.lists && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && lists.handle-key(key) {
+                return accept;
+            }
+            // Someone's page: arrow keys over both grids.
+            if AppState.screen == Screen.person && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && person.handle-key(event.text) {
+                keys.focus();
+                return accept;
+            }
+            // Browse: arrow keys over its grid, [ and ] step the season.
+            if AppState.screen == Screen.browse && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && browse.handle-key(key) {
+                return accept;
+            }
+            // Home's arrow-key navigation over the banner and cards.
+            if AppState.screen == Screen.home && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && home.handle-key(event.text) {
+                // One focus at a time: the arrow ring takes over from a
+                // control Tab had reached.
+                keys.focus();
+                return accept;
+            }
+            if AppState.screen == Screen.details && (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                && (event.text == "a" || event.text == "A") && details.select-all() {
+                return accept;
+            }
+            // Details: P or Space plays, R rates, W marks watched, D downloads.
+            if AppState.screen == Screen.details && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && details.handle-key(key, event.modifiers.shift, event.repeat) {
+                return accept;
+            }
+            // Library and Search: arrow keys over the results.
+            if AppState.screen == Screen.library && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt
+                // While the card asks for a rating, R is its key.
+                && !((event.text == "r" || event.text == "R") && offer.showing && !event.modifiers.shift)
+                && library.handle-key(event.text, event.modifiers.shift, event.repeat) {
+                return accept;
+            }
+            if AppState.screen == Screen.downloads && (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                && (event.text == "a" || event.text == "A") && downloads.select-all() {
+                return accept;
+            }
+            // Downloads: arrow keys over the show and movie cards.
+            if AppState.screen == Screen.downloads && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && downloads.handle-key(event.text) {
+                return accept;
+            }
+            if AppState.screen == Screen.search && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && search.handle-key(event.text) {
+                // Down from the field: the results take the keys now.
+                if event.text == Key.DownArrow { keys.focus(); }
+                return accept;
+            }
+            if event.text == Key.Escape {
+                if root.fullscreen {
+                    root.toggle-fullscreen();
+                    return accept;
+                }
+                if AppState.can-go-back {
+                    AppState.back();
+                    return accept;
+                }
+            }
+            // R rates what was just finished, where the page has no R of its
+            // own (Details' Rate, a Seerr card's Request).
+            if (event.text == "r" || event.text == "R") && offer.showing
+                && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt {
+                AppState.rate-offer-pick(0);
+                return accept;
+            }
+            reject
+        }
+
+        // Window background behind the chrome (hides the video surface).
+        // Entering the player it lifts away after the page has faded.
+        ground := Rectangle {
+            background: Theme.bg;
+            opacity: root.in-player ? 0 : 1;
+            visible: self.opacity > 0.01;
+            // Leaving, it comes back over the video at once, 200 ms.
+            animate opacity {
+                duration: root.in-player ? Theme.fade(420ms) : Theme.fade(200ms);
+                delay: root.in-player ? 140ms : 0ms;
+                easing: ease-in-out;
+            }
+        }
+
+        // Same page change as the other screens; the sheet also has its
+        // own first arrival (signin.slint), for the window opening on it.
+        Page {
+            active: AppState.screen == Screen.signin;
+            signin := SignInScreen { }
+        }
+        Rectangle {
+            visible: root.shell-shown;
+            Page {
+                active: AppState.screen == Screen.home;
+                home := HomeScreen {
+                    edge: root.edge;
+                    page-keys: keys.has-focus;
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.library;
+                library := LibraryScreen {
+                    edge: root.edge;
+                    // The rail is on the left only.
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
+                    in-front: AppState.screen == Screen.library && !root.in-player && !root.sheet-showing();
+                    leave-bar => { keys.focus(); }
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.details;
+                details := DetailsScreen {
+                    edge: root.edge;
+                    poster-flying: handoff.flying;
+                    refocus => { root.focus-for-screen(); }
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.search;
+                search := SearchScreen {
+                    edge: root.edge;
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
+                    leave-field => { keys.focus(); }
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.settings;
+                settings := SettingsScreen {
+                    edge: root.edge;
+                    leave-search => { keys.focus(); }
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.downloads;
+                downloads := DownloadsScreen {
+                    edge: root.edge;
+                    return-focus => { keys.focus(); }
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.calendar;
+                calendar := CalendarScreen {
+                    leave-bar => { keys.focus(); }
+                    edge: root.edge;
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.lists;
+                lists := ListsScreen {
+                    leave-bar => { keys.focus(); }
+                    edge: root.edge;
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.person;
+                person := PersonScreen {
+                    edge: root.edge;
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
+                }
+            }
+            Page {
+                active: AppState.screen == Screen.browse;
+                browse := BrowseScreen {
+                    leave-field => { keys.focus(); }
+                    edge: root.edge;
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
+                }
+            }
+        }
+
+        // Poster handoff: the artwork of the card that opened Details flies
+        // from the card to the Details poster (420 ms, out quint) while the
+        // page changes, then holds there until the page's own poster is up
+        // and fades off it. Until it lands the page keeps the poster's place
+        // empty, so there is one cover on screen. Cards only launch it with
+        // their image loaded and without Reduce motion (Handoff.launch); it
+        // stops at once if the page goes elsewhere, is scrolled, or has no
+        // poster column.
+        handoff := Rectangle {
+            property <int> serial: Handoff.serial;
+            property <duration> started: 0ms;
+            property <bool> flying: false;
+            property <float> p: self.flying ? Math.clamp((animation-tick() - self.started) / 420ms, 0, 1) : 1;
+            // 0 on the card, 1 on the poster (out quint).
+            property <float> t: 1 - Math.pow(1 - self.p, 5);
+            property <bool> on: false;
+            property <bool> landed: self.on && !self.flying;
+            property <bool> target-ok: AppState.screen == Screen.details && details.poster-slot-w > 0 && !details.scrolled;
+            // Off the artwork once Details shows the same picture under it,
+            // or after a beat if the page's poster is slow (its placeholder
+            // or the artwork then fades in on its own).
+            property <bool> page-poster: AppState.details.has-poster && !AppState.details-loading;
+            property <bool> held-long: false;
+            property <bool> done: self.landed && (self.page-poster || self.held-long);
+            changed serial => {
+                self.held-long = false;
+                // Held on the card until the new page's first frame is up
+                // (a heavy one), then on the clock: out quint covers most
+                // of the way early, so a late first frame would eat it.
+                self.started = animation-tick() + 10s;
+                self.flying = true;
+                self.on = true;
+                lift-off.running = true;
+                lift-off.restart();
+            }
+            lift-off := Timer {
+                interval: 1ms;
+                running: false;
+                triggered => {
+                    self.running = false;
+                    handoff.started = animation-tick();
+                    flight.running = true;
+                    flight.restart();
+                }
+            }
+            flight := Timer {
+                interval: 420ms;
+                running: false;
+                triggered => {
+                    self.running = false;
+                    handoff.flying = false;
+                }
+            }
+            Timer {
+                interval: 1200ms;
+                running: handoff.landed && !handoff.page-poster && !handoff.held-long;
+                triggered => { handoff.held-long = true; }
+            }
+            // Stops at once if the page goes elsewhere (or never came:
+            // offline, a download plays instead), is scrolled, or has no
+            // poster column.
+            changed target-ok => { if !self.target-ok { self.on = false; self.flying = false; } }
+            Timer {
+                interval: 60ms;
+                running: handoff.on && !handoff.target-ok;
+                triggered => { self.running = false; handoff.on = false; handoff.flying = false; }
+            }
+
+            property <length> to-x: details.poster-slot-x;
+            property <length> to-y: details.poster-slot-y;
+            property <length> to-w: details.poster-slot-w;
+            x: Handoff.x + (self.to-x - Handoff.x) * self.t;
+            y: Handoff.y + (self.to-y - Handoff.y) * self.t;
+            width: Handoff.width + (self.to-w - Handoff.width) * self.t;
+            height: Handoff.height + (self.to-w * 1.5 - Handoff.height) * self.t;
+            visible: self.on && self.opacity > 0.01 && self.to-w > 0;
+            // Fades off after the page's own poster has faded up under it
+            // (300 ms), so the change can't be seen; a cancel is quicker.
+            opacity: self.on && !self.done ? 1 : 0;
+            animate opacity {
+                // Shown at once on a launch; a cancel is instant too (the
+                // page under it is changing anyway).
+                duration: self.flying || !self.on ? 0ms : 220ms;
+                delay: self.on && self.page-poster ? 280ms : 0ms;
+                easing: ease-out;
+            }
+            border-radius: Theme.radius-card;
+            clip: true;
+            background: Theme.surface;
+            // It lifts into the Details poster's shadow, which takes over
+            // once it lands (two would show darker).
+            drop-shadow-blur: 32px * self.t;
+            drop-shadow-offset-y: 12px * self.t;
+            drop-shadow-color: self.flying ? #000000a0 : transparent;
+            ZoomClip {
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: Handoff.image;
+                    image-fit: cover;
+                    transform-scale: Handoff.zoom + (1 - Handoff.zoom) * handoff.t;
+                }
+            }
+            Rectangle {
+                border-radius: Theme.radius-card;
+                border-width: 1px;
+                border-color: #ffffff14;
+            }
+        }
+
+        // Rail and back button fade out with the page on the way into the player.
+        if root.shell-shown: Rectangle {
+            opacity: root.shell-visible ? 1 : 0;
+            animate opacity { duration: Theme.fast; easing: ease-out; }
+            BackButton {
+                x: root.edge;
+                y: 16px;
+            }
+            Rail {
+                x: 0;
+                y: 0;
+                height: root.height;
+                reach: Theme.edge(root.width - Theme.rail-width);
+            }
+        }
+
+        player := PlayerOverlay {
+            visible: root.in-player || self.opacity > 0.01;
+            active: root.in-player;
+            // Fades up with the video, a beat after the page has gone, and
+            // out in 160 ms on the way back while the page rises in.
+            opacity: root.in-player ? 1 : 0;
+            animate opacity { duration: root.in-player ? Theme.fade(360ms) : Theme.fade(160ms); delay: root.in-player ? 260ms : 0ms; easing: root.in-player ? ease-out-quint : ease-in; }
+            release-focus => { if root.in-player { keys.focus(); } }
+            media-title: root.media-title;
+            status-text: root.status-text;
+            paused: root.paused;
+            fullscreen: root.fullscreen;
+            position: root.position;
+            duration: root.duration;
+            buffered: root.buffered;
+            toggle-pause => { root.toggle-pause(); }
+            seek-relative(s, held) => { root.seek-relative(s, held); }
+            seek-absolute(s, exact) => { root.seek-absolute(s, exact); }
+            toggle-fullscreen => { root.toggle-fullscreen(); }
+            step-chapter(forward) => { root.step-chapter(forward); }
+        }
+
+        offer := RateOffer {
+            allowed: root.shell-visible;
+            in-player: root.in-player;
+        }
+        // Under the sheets. In the player it waits until you leave.
+        FinishedCard {
+            in-player: root.in-player;
+            return-focus => { root.focus-for-screen(); }
+        }
+
+        request-sheet := RequestSheet { }
+        rate-sheet := RateSheet { }
+        entry-sheet := EntrySheet { }
+        match-sheet := MatchSheet { }
+        together-sheet := WatchTogetherSheet { }
+        shortcuts-sheet := ShortcutsSheet { }
+
+        toasts := ToastStack {
+            return-focus => { if !root.sheet-showing() { root.focus-for-screen(); } }
+            // Above the player's controls and the selection bar of the downloads.
+            bottom: root.in-player ? 112px
+                : (AppState.screen == Screen.downloads || AppState.screen == Screen.details) && AppState.downloads-selecting ? 100px : 32px;
+        }
+
+        TipLayer { sheet: root.sheet-showing(); }
+    }
+
+    changed height => { Viewport.height = root.height; }
+    changed width => { Viewport.width = root.width; }
+    init => {
+        Viewport.width = root.width;
+        Viewport.height = root.height;
+        root.focus-for-screen();
+    }
+}

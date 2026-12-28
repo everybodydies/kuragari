@@ -1,0 +1,1104 @@
+// Search: one field over the library, the user's lists, titles to request
+// (with Seerr) and AniList's and Simkl's catalogues, together or apart
+// (src/lists/search.rs).
+// Each is a section, in the order picked in Settings
+// (AppState.search-sections). A grid with sections under it shows two rows
+// and a button for the rest; the last one reads on as it is scrolled.
+
+import { Theme } from "theme.slint";
+import { KeyLayout } from "key-cap.slint";
+import { Placeholders } from "arrive.slint";
+import { AppState, FindSection, Screen, SeerrResult } from "state.slint";
+import { RingGrid, RingMoves, RingSpot } from "ring.slint";
+import { Prefs } from "prefs.slint";
+import { FilterMenu } from "filter-menu.slint";
+import { CardMenu } from "card-menu.slint";
+import { NoticeSlot } from "calendar.slint";
+import { Button, CardRow, EmptyState, ErrorState, FocusRing, GridRing, Handoff, Icon, IconButton, KeyFocus, LoadingMore, LongFade, MediaCard, PosterGrid, OfflineStrip, ScrollIndicator, SmoothScroll, SectionTitle, SkeletonGrid, Spinner, TextField, Format, SectionHead } from "components.slint";
+
+// Fades in once when it appears (a state block swapping in as the query
+// settles). Fade only, no rise: this happens on every search.
+component Settle inherits Rectangle {
+    property <bool> settled: false;
+    Timer {
+        interval: 1ms;
+        running: !root.settled;
+        triggered => { root.settled = true; }
+    }
+    opacity: self.settled ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+}
+
+// A recent search: click (or Tab and Enter) runs it again; x forgets it.
+component RecentRow inherits Rectangle {
+    in property <string> query;
+    callback run();
+    accessible-role: button;
+    accessible-label: "Search for " + root.query;
+    accessible-action-default => { root.run(); }
+    height: 40px;
+    border-radius: Theme.radius-control;
+    background: Theme.row-fill(touch.pressed, touch.has-hover);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.run(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 12px;
+        Rectangle {
+            width: 16px;
+            Icon { name: "clock"; size: 16px; color: Theme.text-secondary; }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.query;
+            color: Theme.text;
+            font-size: Theme.size-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                size: 28px;
+                icon-size: 14px;
+                icon: "close";
+                icon-color: Theme.text-secondary;
+                label: "Forget " + root.query;
+                tooltip: false;
+                clicked => { AppState.search-forget(root.query); }
+            }
+        }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.run(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+}
+
+// A results section whose source failed: its title, why, and Try again.
+component SourceError inherits VerticalLayout {
+    in property <string> title;
+    in property <string> message;
+    callback retry();
+    spacing: 12px;
+    SectionTitle { text: root.title; }
+    Rectangle {
+        height: row.preferred-height;
+        border-radius: Theme.radius-card;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        row := HorizontalLayout {
+            padding: 14px;
+            padding-left: 16px;
+            spacing: 12px;
+            Rectangle {
+                width: 20px;
+                Icon { name: "alert"; size: 20px; color: Theme.danger; }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.message;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    compact: true;
+                    icon: "reload";
+                    text: "Try again";
+                    clicked => { root.retry(); }
+                }
+            }
+        }
+    }
+}
+
+// Seerr results as the same request cards Home and collections use, with
+// the same status pills. Shows with some seasons on the server can still be
+// requested (the season picker offers the missing ones). Titles already on
+// the server are left out by Rust when the library half lists them;
+// otherwise they say "In library".
+component SeerrGrid inherits LongFade {
+    in property <[SeerrResult]> items;
+    in property <length> min-card: 150px;
+    in property <length> gap: Theme.card-gap;
+    in property <length> row-gap: 28px;
+    in property <int> focus-index: -1;
+    // As many rows as are drawn, 0 for all.
+    in property <int> max-rows: 0;
+    callback requested();
+    out property <int> cols: Math.max(1, Math.floor((self.width + gap) / (min-card + gap)));
+    property <length> card-w: (self.width - gap * (cols - 1)) / cols;
+    out property <length> card-h: card-w * 3 / 2 + 54px;
+    property <int> all-rows: Math.ceil(items.length / cols);
+    property <int> rows: root.max-rows > 0 ? Math.min(root.max-rows, all-rows) : all-rows;
+    height: rows * card-h + Math.max(0, rows - 1) * row-gap;
+    for r[i] in root.items: MediaCard {
+        visible: Math.floor(i / root.cols) < root.rows;
+        ring: false;
+        property <bool> requesting: r.status-label == "Requesting…";
+        property <bool> requestable: r.status == "none" || r.status == "" || (r.status == "partial" && r.media-type == "tv");
+        x: Math.mod(i, root.cols) * (root.card-w + root.gap);
+        y: Math.floor(i / root.cols) * (root.card-h + root.row-gap);
+        width: root.card-w;
+        quiet-absent: true;
+        dim-absent: false;
+        full-title: true;
+        focused: i == root.focus-index;
+        card: {
+            id: r.tmdb-id,
+            kind: "request",
+            title: r.title,
+            subtitle: (r.media-type == "tv" ? "Series" : "Movie") + (r.year != "" ? " · " + r.year : ""),
+            image: r.poster,
+            has-image: r.has-poster,
+            status: self.requesting ? "requesting"
+                : r.status == "partial" ? (self.requestable ? "partial" : "in-library")
+                : self.requestable ? "missing"
+                : r.status == "processing" ? "on-its-way"
+                : r.status == "available" ? "in-library" : "requested",
+        };
+        // Its page. Only the button requests.
+        absent-opens: true;
+        activated => {
+            Handoff.fly(self.card, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
+            AppState.lists-open(r.media-type + ":" + r.tmdb-id);
+        }
+        // The Request button on the art.
+        request => {
+            if self.requestable && !self.requesting {
+                AppState.request(r.tmdb-id, r.media-type);
+                root.requested();
+            }
+        }
+    }
+    GridRing {
+        index: root.focus-index < root.items.length ? root.focus-index : -1;
+        cols: root.cols;
+        card-w: root.card-w;
+        pitch-x: root.card-w + root.gap;
+        pitch-y: root.card-h + root.row-gap;
+    }
+}
+
+export component SearchScreen inherits Rectangle {
+    // The ring moves with the page, so it never stays off screen.
+    public function scroll-page(dir: float) {
+        flick.page(dir);
+        if root.kb {
+            let next = RingMoves.page(root.at, dir, RingMoves.rows(flick.height, Math.max(root.lib-card-h, root.seerr-card-h, root.find-card-h[0], root.find-card-h[1])), root.grids);
+            // Down from the last row there is: the page goes on to what is
+            // below it (Seerr's error).
+            if next != root.at || dir < 0 {
+                root.at = next;
+                root.reveal-focus();
+            }
+        }
+        root.maybe-load-more();
+    }
+    public function scroll-end(bottom: bool) {
+        flick.to-end(bottom);
+        if root.kb { root.at = RingMoves.end(bottom, root.grids); }
+        root.maybe-load-more();
+    }
+    in property <length> edge: 48px;
+    // Right-hand padding: the rail is only on the left.
+    in property <length> end-edge: edge;
+
+    property <bool> narrow: root.width < 900px;
+    property <bool> has-query: AppState.search-text != "";
+    property <bool> lib-failed: AppState.search-library-error != "";
+    // Connected, and not turned off in Settings > Seerr.
+    property <bool> seerr-on: AppState.seerr-enabled && Prefs.seerr-in-search;
+    // Offline it is no news that Seerr didn't answer either.
+    property <bool> seerr-failed: root.seerr-on && !AppState.search-offline && AppState.search-seerr-error != "";
+    // It has only titles that the library's results have too.
+    property <bool> seerr-hidden: root.seerr-on && AppState.search-hidden-note != "";
+    // Every source failed: one error for the page.
+    property <bool> all-failed: has-query && !AppState.search-busy && lib-failed && (!root.seerr-on || seerr-failed)
+        && !root.find-loading && root.find-n == 0 && root.own-n == 0;
+    // Offline the downloads are the answer: nobody waits for Seerr then.
+    property <length> source-error-h;
+    property <bool> busy: AppState.search-busy || (root.seerr-on && AppState.search-seerr-busy && !AppState.search-offline);
+    property <bool> nothing-shown: has-query && !root.busy
+        && !lib-failed && !seerr-failed
+        && AppState.search-library.length == 0
+        && !root.find-loading && !root.find-failed && root.find-n == 0
+        && root.own-n == 0
+        && (!root.seerr-on || (AppState.search-seerr.length == 0 && !root.seerr-hidden));
+    // Nothing came back, but the filters may be what's in the way.
+    property <bool> all-hidden: nothing-shown && AppState.search-filter-active > 0;
+    property <bool> no-results: nothing-shown && !all-hidden;
+
+    // The server went away or came back, wherever that was noticed: search
+    // where the results should come from now.
+    property <bool> offline: AppState.offline;
+    // Going offline doesn't ask the server: an answer would count as being
+    // back online, and with a server that only half works that never ends.
+    changed offline => {
+        if root.has-query && root.offline && !AppState.search-offline {
+            AppState.search-went-offline();
+        } else if root.has-query && !root.offline && AppState.search-offline {
+            AppState.search(AppState.search-text);
+        }
+    }
+    // There are downloads to search in the server's place.
+    property <bool> downloads-only: AppState.offline && AppState.downloads-playable;
+
+    // The window's key handler takes over (it calls handle-key).
+    callback leave-field();
+    out property <bool> field-focused: field.has-focus;
+    public function focus-field() {
+        root.kb = false;
+        field.focus-at-end();
+    }
+    function clear() {
+        AppState.search-text = "";
+        AppState.search("");
+        root.focus-field();
+    }
+    function run-recent(q: string) {
+        AppState.search-text = q;
+        AppState.search(q);
+        root.focus-field();
+    }
+    // A search you went on with (opened, played or requested something from)
+    // is kept as a recent search.
+    function remember() {
+        if root.has-query && (root.lib-n > 0 || root.own-n > 0 || root.seerr-n > 0 || root.find-n > 0) {
+            AppState.search-remember(AppState.search-text);
+        }
+    }
+    property <bool> here: AppState.screen == Screen.search;
+    changed here => {
+        if !root.here {
+            root.remember();
+        }
+    }
+
+    // ----- Sections -----
+    // The keys of AppState.search-sections, top to bottom: five of them, or
+    // four with AniList and Simkl together.
+    property <[string]> sections: AppState.search-sections;
+    property <length> section-gap: 40px;
+    property <length> min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+    pure function can-show(key: string) -> bool {
+        return key == "library" || (key == "request" ? root.seerr-on
+            : key == "lists" ? root.find-where != ""
+            : key != "" && AppState.finds[root.slot-of(key)].place != "");
+    }
+    // Which of AppState.finds the section `key` is.
+    pure function slot-of(key: string) -> int {
+        return key == "simkl" ? 1 : 0;
+    }
+    pure function is-find(key: string) -> bool {
+        return key == "services" || key == "anilist" || key == "simkl";
+    }
+    // Nothing comes under the section at `n`.
+    pure function is-last(n: int) -> bool {
+        return !((n < 1 && root.can-show(root.sections[1])) || (n < 2 && root.can-show(root.sections[2])) || (n < 3 && root.can-show(root.sections[3])) || (n < 4 && root.can-show(root.sections[4])));
+    }
+    pure function place-of(key: string) -> int {
+        return root.sections[0] == key ? 0 : root.sections[1] == key ? 1 : root.sections[2] == key ? 2 : root.sections[3] == key ? 3 : 4;
+    }
+    property <bool> seerr-last: root.is-last(root.place-of("request"));
+    // The one of AppState.finds with nothing under it, or -1.
+    property <int> find-last: root.is-last-find(4) ? root.slot-of(root.sections[4])
+        : root.is-last-find(3) ? root.slot-of(root.sections[3])
+        : root.is-last-find(2) ? root.slot-of(root.sections[2])
+        : root.is-last-find(1) ? root.slot-of(root.sections[1])
+        : root.is-last-find(0) ? root.slot-of(root.sections[0]) : -1;
+    pure function is-last-find(n: int) -> bool {
+        return root.is-find(root.sections[n]) && root.can-show(root.sections[n]) && root.is-last(n);
+    }
+    // Rows a grid with something under it shows until it is asked for more.
+    property <int> few: 2;
+    property <int> seerr-rows: root.few;
+    property <[int]> find-rows: [2, 2];
+    property <string> query: AppState.search-text;
+    changed query => {
+        root.seerr-rows = root.few;
+        root.find-rows = [root.few, root.few];
+    }
+    // The button for the rest goes once used, and the keys with it: the ring
+    // takes them, on the first card that wasn't there.
+    function ring-after(key: string, shown: int, count: int) {
+        root.at = { grid: root.place-of(key), index: Math.min(shown, count - 1) };
+        root.kb = true;
+        root.leave-field();
+        root.reveal-focus();
+    }
+    function more-found(slot: int) {
+        root.find-rows[slot] += 4;
+        if root.find-rows[slot] * root.find-cols >= AppState.finds[slot].items.length && AppState.finds[slot].more {
+            AppState.find-load-more(slot);
+        }
+    }
+    function maybe-load-more() {
+        if root.find-last >= 0 && AppState.finds[root.find-last].more && !AppState.finds[root.find-last].loading
+            && !AppState.finds[root.find-last].refreshing
+            && -flick.content-y + flick.height > flick.content-height - 900px {
+            AppState.find-load-more(root.find-last);
+        }
+    }
+    // Also when the first page doesn't fill the window.
+    property <length> content-h: flick.content-height;
+    changed content-h => { root.maybe-load-more(); }
+
+    // ----- Keyboard -----
+    // Down (or Enter) in the field moves a focus ring onto the results; the
+    // arrows move it over the library posters, the user's lists, the Request
+    // cards and AniList's and Simkl's titles, in the order they are in.
+    // Enter opens a poster, Space or P plays, R requests a title
+    // (Enter never does, as on Home, so looking around never sends a
+    // request), E edits its entry. Up from the first row or Esc goes back to
+    // the field, Esc in the field clears it, and typing goes to the field.
+    property <bool> kb: false;
+    // Bumped by the Menu key: the ringed card opens its actions menu.
+    property <int> menu-pulse: 0;
+    property <RingSpot> at;      // grid: a place in `sections`
+    property <string> at-key: root.at.grid >= 0 ? root.sections[root.at.grid] : "";
+    pure function grid-of(key: string) -> RingGrid {
+        return key == "library" ? { count: root.lib-n, cols: root.lib-cols }
+            : key == "lists" ? { count: root.own-n, row: true }
+            : key == "request" ? { count: root.seerr-last ? root.seerr-n : Math.min(root.seerr-n, root.seerr-rows * root.seerr-cols), cols: root.seerr-cols }
+            : root.is-find(key) ? { count: root.find-ringed(root.slot-of(key)), cols: root.find-cols }
+            : { count: 0, cols: 1 };
+    }
+    // How many titles the keys go over. While others load, none: they are
+    // about to be replaced.
+    pure function find-ringed(slot: int) -> int {
+        return AppState.finds[slot].refreshing ? 0
+            : slot == root.find-last ? AppState.finds[slot].items.length
+            : Math.min(AppState.finds[slot].items.length, root.find-rows[slot] * root.find-cols);
+    }
+    property <[RingGrid]> grids: [root.grid-of(root.sections[0]), root.grid-of(root.sections[1]), root.grid-of(root.sections[2]), root.grid-of(root.sections[3]), root.grid-of(root.sections[4])];
+    // As many as the library is asked for (src/library/search.rs).
+    property <int> lib-most: 40;
+    // Seerr is still answering for what is typed now.
+    property <bool> seerr-late: root.seerr-on && AppState.search-seerr-busy && !AppState.search-offline;
+    property <int> lib-n: AppState.search-library.length;
+    property <int> own-n: AppState.search-own.length;
+    property <int> seerr-n: root.seerr-on ? AppState.search-seerr.length : 0;
+    // Nothing to show yet: the placeholders do.
+    property <bool> waiting: root.busy && root.lib-n == 0 && root.own-n == 0 && root.find-n == 0 && AppState.search-seerr.length == 0;
+    // AniList's and Simkl's titles.
+    property <int> find-n: AppState.finds[0].items.length + AppState.finds[1].items.length;
+    property <string> find-where: AppState.finds[0].place + (AppState.finds[1].place != "" ? " and " + AppState.finds[1].place : "");
+    property <bool> find-loading: root.has-query && (AppState.finds[0].loading || AppState.finds[1].loading);
+    property <bool> find-failed: root.has-query && (root.has-failed(AppState.finds[0]) || root.has-failed(AppState.finds[1]));
+    // Offline it is no news that they didn't answer either.
+    pure function has-failed(f: FindSection) -> bool {
+        return f.place != "" && !AppState.search-offline && f.error != "" && f.items.length == 0;
+    }
+    property <int> lib-cols: 1;
+    property <int> seerr-cols: 1;
+    property <int> find-cols: Math.max(1, Math.floor((root.width - root.edge - root.end-edge + Theme.card-gap) / (root.min-card + Theme.card-gap)));
+    property <length> lib-card-h: 0px;
+    property <length> seerr-card-h: 0px;
+    property <[length]> find-card-h: [0px, 0px];
+    // Where each grid starts on the page.
+    property <length> lib-y: 0px;
+    property <length> seerr-y: 0px;
+    property <[length]> find-y: [0px, 0px];
+    property <length> own-y: 0px;
+    property <length> own-h: 0px;
+    // The results under the ring changed: it goes, and the keys go back to
+    // the field. Seerr answers after the library, so its cards arriving
+    // leave a ring on the library's posters alone.
+    changed lib-n => { root.drop-ring("library"); }
+    changed own-n => { root.drop-ring("lists"); }
+    changed seerr-n => { root.drop-ring("request"); }
+    property <bool> first-refreshing: AppState.finds[0].refreshing;
+    changed first-refreshing => { root.drop-find-ring(0); }
+    property <bool> second-refreshing: AppState.finds[1].refreshing;
+    changed second-refreshing => { root.drop-find-ring(1); }
+    // More titles come at the end; with fewer, the ring is on another.
+    property <[int]> find-before: [0, 0];
+    property <int> first-n: AppState.finds[0].items.length;
+    changed first-n => { root.found-changed(0, root.first-n); }
+    property <int> second-n: AppState.finds[1].items.length;
+    changed second-n => { root.found-changed(1, root.second-n); }
+    function found-changed(slot: int, n: int) {
+        if n < root.find-before[slot] { root.drop-find-ring(slot); }
+        root.find-before[slot] = n;
+    }
+    function drop-find-ring(slot: int) {
+        if root.is-find(root.at-key) && root.slot-of(root.at-key) == slot { root.drop-ring(root.at-key); }
+    }
+    changed sections => { root.drop-ring(root.at-key); }
+    function drop-ring(section: string) {
+        if !root.kb || root.at-key != section { return; }
+        // Not while a title opened from here has the keys.
+        if AppState.screen == Screen.search { root.focus-field(); } else { root.kb = false; }
+    }
+    // The same when the library's results take over from the downloads (or
+    // the other way round): the ring would be on another title.
+    property <bool> from-downloads: AppState.search-offline;
+    changed from-downloads => { root.kb = false; }
+
+    function enter-results() -> bool {
+        let first = RingMoves.end(false, root.grids);
+        if root.lib-n + root.own-n + root.seerr-n + root.find-ringed(0) + root.find-ringed(1) == 0 {
+            return false;
+        }
+        root.kb = true;
+        root.at = first;
+        root.reveal-focus();
+        return true;
+    }
+    function reveal-focus() {
+        if root.at-key == "lists" {
+            flick.reveal(root.own-y, root.own-h);
+            return;
+        }
+        let h = root.at-key == "library" ? root.lib-card-h : root.at-key == "request" ? root.seerr-card-h : root.find-card-h[root.slot-of(root.at-key)];
+        let top = root.at-key == "library" ? root.lib-y : root.at-key == "request" ? root.seerr-y : root.find-y[root.slot-of(root.at-key)];
+        let cols = root.at-key == "library" ? root.lib-cols : root.at-key == "request" ? root.seerr-cols : root.find-cols;
+        flick.reveal(top + Math.floor(root.at.index / cols) * (h + 28px), h);
+        root.maybe-load-more();
+    }
+    public function handle-key(text: string) -> bool {
+        if !root.kb {
+            if text == Key.DownArrow {
+                return root.enter-results();
+            }
+            if text == Key.Escape && root.has-query {
+                root.clear();
+                return true;
+            }
+            return false;
+        }
+        if text == Key.Escape {
+            root.focus-field();
+            return true;
+        }
+        if RingMoves.is-arrow(text) {
+            let next = RingMoves.step(root.at, text, root.grids);
+            if next.grid < 0 {
+                root.focus-field();
+                flick.content-y = 0;
+                return true;
+            }
+            root.at = next;
+            root.reveal-focus();
+            return true;
+        }
+        if root.at-key == "library" {
+            let c = AppState.search-library[root.at.index];
+            // The Menu key (Shift+F10 comes as Menu): its actions menu.
+            if text == Key.Menu {
+                root.menu-pulse += 1;
+                return true;
+            }
+            if text == Key.Return {
+                AppState.open-item(c.id, c.kind);
+                return true;
+            }
+            if text == " " || text == "p" || text == "P" {
+                if c.kind == "movie" || c.kind == "episode" || c.kind == "other" {
+                    AppState.play(c.id, true);
+                } else {
+                    AppState.open-item(c.id, c.kind);
+                }
+                return true;
+            }
+        } else if root.at-key == "lists" || root.is-find(root.at-key) {
+            let c = root.at-key == "lists" ? AppState.search-own[root.at.index] : AppState.finds[root.slot-of(root.at-key)].items[root.at.index];
+            let missing = c.kind == "request";
+            if text == Key.Menu {
+                root.menu-pulse += 1;
+                return true;
+            }
+            if text == Key.Return {
+                if missing { AppState.lists-open(c.id); } else { AppState.open-item(c.id, c.kind); }
+                return true;
+            }
+            // Nothing to play in a title that isn't there: P types.
+            if text == " " || (!missing && (text == "p" || text == "P")) {
+                if !missing { AppState.play(c.id, true); }
+                return true;
+            }
+            if text == "e" || text == "E" {
+                AppState.entry-edit(c.list-id, c.title);
+                return true;
+            }
+            if text == "r" || text == "R" {
+                if c.status == "missing" {
+                    AppState.request-card(c.id);
+                    root.remember();
+                }
+                return true;
+            }
+        } else {
+            let r = AppState.search-seerr[root.at.index];
+            if text == Key.Return {
+                AppState.lists-open(r.media-type + ":" + r.tmdb-id);
+                return true;
+            }
+            // Nothing to play.
+            if text == " " {
+                return true;
+            }
+            if text == "r" || text == "R" {
+                if (r.status == "none" || r.status == "" || (r.status == "partial" && r.media-type == "tv")) && r.status-label != "Requesting…" {
+                    AppState.request(r.tmdb-id, r.media-type);
+                    root.remember();
+                }
+                return true;
+            }
+        }
+        // Typing goes back to the field.
+        // (Special keys arrive as private-use characters from U+F700: not text.)
+        if text.character-count == 1 && text >= " " && text < "\u{F700}" && text != Key.Tab && text != Key.Backtab && text != Key.Delete {
+            AppState.search-text += text;
+            AppState.search(AppState.search-text);
+            root.focus-field();
+            return true;
+        }
+        if text == Key.Backspace {
+            root.focus-field();
+            return true;
+        }
+        return false;
+    }
+
+    background: Theme.bg;
+    out property <bool> scrolled: flick.content-y < -8px;
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.search;
+        top-inset: Theme.top-bar-height + 88px;
+        width: root.width;
+        height: root.height;
+        content-height: col.preferred-height;
+        flicked => { root.maybe-load-more(); }
+
+        // Offline: what search covers, with a way to try the server again.
+        // Always there, closed while online, so it opens and folds from
+        // where it is; the results below follow its height.
+        strip := OfflineStrip {
+            // With the gap under it, which closes along with it.
+            property <length> room: self.height + Math.min(32px, self.height);
+            x: root.edge;
+            y: Theme.top-bar-height + 96px;
+            width: root.width - root.edge - root.end-edge;
+            visible: self.height > 0px;
+            showing: root.downloads-only;
+            open-room: true;
+            message: "Search covers your downloads for now. What you watch syncs when your server is back.";
+            can-retry: true;
+            busy: AppState.reconnecting;
+            retry => {
+                AppState.reconnecting = true;
+                AppState.refresh-home();
+            }
+        }
+
+        Placeholders {
+            x: root.edge;
+            // Under the message about the one source that failed, if any.
+            y: col.padding-top + (root.has-query && !root.all-failed && (root.lib-failed || root.seerr-failed) ? root.source-error-h + root.section-gap : 0px);
+            width: root.width - root.edge - root.end-edge;
+            loading: root.waiting;
+            SkeletonGrid {
+                count: 12;
+                min-card: root.min-card;
+            }
+        }
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-top: Theme.top-bar-height + 96px + strip.room;
+            padding-bottom: 56px;
+
+            all := VerticalLayout {
+                for key[n] in root.sections: section := VerticalLayout {
+                    // Moves with what is above it, such as the offline strip.
+                    property <length> top: all.y + self.y;
+                    property <FindSection> f: AppState.finds[root.slot-of(key)];
+                    property <int> ringed: root.kb && root.at.grid == n ? root.at.index : -1;
+
+                    if key == "library" && root.lib-n > 0: lib-sec := Settle {
+                        VerticalLayout {
+                            padding-bottom: root.section-gap;
+                            spacing: 16px;
+                            SectionHead {
+                                title: AppState.search-offline ? "In your downloads" : "In your library";
+                                note: (root.lib-n >= root.lib-most ? "the first " : "") + Format.count(root.lib-n);
+                            }
+                            PosterGrid {
+                                items: AppState.search-library;
+                                glide-ring: true;
+                                play-key: "Space";
+                                full-titles: true;
+                                focus-index: section.ringed;
+                                card-menu: true;
+                                menu-pulse: root.menu-pulse;
+                                menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                                min-card: root.min-card;
+                                property <length> top: section.top + lib-sec.y + self.y;
+                                init => { root.lib-cols = self.cols; root.lib-card-h = self.card-height; root.lib-y = self.top; }
+                                changed cols => { root.lib-cols = self.cols; }
+                                changed card-height => { root.lib-card-h = self.card-height; }
+                                changed top => { root.lib-y = self.top; }
+                            }
+                        }
+                    }
+                    // One source failed: say so where its results would be.
+                    if key == "library" && root.has-query && !root.all-failed && root.lib-failed: Settle {
+                        changed height => { root.source-error-h = self.height - root.section-gap; }
+                        init => { root.source-error-h = self.height - root.section-gap; }
+                        VerticalLayout {
+                            padding-bottom: root.section-gap;
+                            SourceError {
+                                title: "In your library";
+                                message: AppState.search-library-error;
+                                retry => { AppState.search-retry(); }
+                            }
+                        }
+                    }
+
+                    // What the library lacks of the user's AniList and Simkl lists.
+                    if key == "lists" && root.own-n > 0: own-sec := Settle {
+                        height: own-row.height + root.section-gap;
+                        property <length> top: section.top + self.y;
+                        changed top => { root.own-y = self.top; }
+                        init => { root.own-y = self.top; root.own-h = own-row.height; }
+                        own-row := CardRow {
+                            // To the window's edge, like the other rows of cards.
+                            x: -root.edge;
+                            y: 0;
+                            width: root.width;
+                            title: "On your lists";
+                            // As wide as in the grids around it.
+                            poster-w: (root.width - root.edge - root.end-edge - Theme.card-gap * (root.find-cols - 1)) / root.find-cols;
+                            cards: AppState.search-own;
+                            wide: false;
+                            edge: root.edge;
+                            end-edge: root.end-edge;
+                            dim-absent: false;
+                            request-button: false;
+                            absent-opens: true;
+                            full-titles: true;
+                            tab-stops: true;
+                            r-requests: true;
+                            card-menu: true;
+                            focus-col: section.ringed;
+                            menu-pulse: root.menu-pulse;
+                            menu-requested(c, x, y, key) => { card-menu.open(c, false, true, x, y, key); }
+                            changed height => { root.own-h = self.height; }
+                        }
+                        // Another search starts at its first title.
+                        property <string> query: AppState.search-text;
+                        changed query => { own-row.to-start(); }
+                    }
+
+                    if key == "request" && root.has-query && !root.all-failed && root.seerr-failed: Settle {
+                        changed height => { root.source-error-h = self.height - root.section-gap; }
+                        init => { root.source-error-h = self.height - root.section-gap; }
+                        VerticalLayout {
+                            padding-bottom: root.section-gap;
+                            SourceError {
+                                title: "Request";
+                                message: AppState.search-seerr-error;
+                                retry => { AppState.search-retry(); }
+                            }
+                        }
+                    }
+                    if key == "request" && root.seerr-on && (root.seerr-n > 0 || root.seerr-hidden || (root.seerr-late && root.lib-n + root.own-n + root.find-n > 0)): seerr-sec := Settle {
+                        VerticalLayout {
+                            padding-bottom: root.section-gap;
+                            spacing: 6px;
+                            SectionHead {
+                                title: "Request";
+                                note: root.seerr-late || root.seerr-n == 0 ? "" : Format.count(root.seerr-n);
+                                VerticalLayout {
+                                    alignment: center;
+                                    opacity: root.seerr-late ? 1 : 0;
+                                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                    Spinner { size: 16px; tint: Theme.text-secondary; }
+                                }
+                            }
+                            if AppState.search-seerr-note != "": Text {
+                                text: AppState.search-seerr-note;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-body;
+                                wrap: word-wrap;
+                            }
+                            if root.seerr-hidden: HorizontalLayout {
+                                alignment: start;
+                                spacing: Theme.sp-1;
+                                Text {
+                                    horizontal-stretch: 0;
+                                    text: AppState.search-hidden-note;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.size-body;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                // Taller than the text, it would push the lines apart.
+                                Rectangle {
+                                    width: show.width;
+                                    show := Button {
+                                        y: (parent.height - self.height) / 2;
+                                        width: self.preferred-width;
+                                        compact: true;
+                                        kind: "ghost";
+                                        text: AppState.search-hidden-shown ? "Hide" : "Show";
+                                        clicked => { AppState.search-show-hidden(!AppState.search-hidden-shown); }
+                                    }
+                                }
+                            }
+                            Rectangle { height: 10px; }
+                            // Its room, so what is under it stays put.
+                            if root.seerr-n == 0 && root.seerr-late && !root.seerr-last: SkeletonGrid {
+                                count: root.few * root.find-cols;
+                                min-card: root.min-card;
+                            }
+                            SeerrGrid {
+                                // The titles of the search before.
+                                level: root.seerr-late ? 0.45 : 1;
+                                animate level { duration: Theme.fade(Theme.fast); easing: ease-out; }
+                                items: AppState.search-seerr;
+                                max-rows: root.seerr-last ? 0 : root.seerr-rows;
+                                focus-index: section.ringed;
+                                requested => { root.remember(); }
+                                min-card: root.min-card;
+                                property <length> top: section.top + seerr-sec.y + self.y;
+                                init => { root.seerr-cols = self.cols; root.seerr-card-h = self.card-h; root.seerr-y = self.top; }
+                                changed cols => { root.seerr-cols = self.cols; }
+                                changed card-h => { root.seerr-card-h = self.card-h; }
+                                changed top => { root.seerr-y = self.top; }
+                            }
+                            if !root.seerr-last && root.seerr-n > root.seerr-rows * root.seerr-cols: HorizontalLayout {
+                                alignment: start;
+                                padding-top: Theme.sp-4;
+                                Button {
+                                    text: "Show all " + root.seerr-n;
+                                    icon: "chevron-down";
+                                    clicked => {
+                                        let shown = root.seerr-rows * root.seerr-cols;
+                                        let keyed = self.has-focus;
+                                        root.seerr-rows = 1000;
+                                        if keyed { root.ring-after("request", shown, root.seerr-n); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // What AniList and Simkl have.
+                    if root.is-find(key) && !root.waiting && !root.all-failed && root.has-query
+                        && (section.f.items.length > 0 || section.f.loading || root.has-failed(section.f)): find-sec := Settle {
+                        property <int> slot: root.slot-of(key);
+                        property <int> n: section.f.items.length;
+                        property <bool> last: root.find-last == self.slot;
+                        property <bool> failed: root.has-failed(section.f);
+                        // As many as its rows show.
+                        property <int> room: root.find-rows[self.slot] * root.find-cols;
+                        VerticalLayout {
+                            padding-bottom: root.section-gap;
+                            if find-sec.failed: SourceError {
+                                title: "On " + section.f.place;
+                                message: section.f.error;
+                                retry => { AppState.find-retry(find-sec.slot); }
+                            }
+                            if !find-sec.failed: HorizontalLayout {
+                                alignment: start;
+                                padding-bottom: Theme.sp-4;
+                                spacing: Theme.sp-3;
+                                SectionTitle { text: "On " + section.f.place; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    property <bool> busy: section.f.loading && (find-sec.n == 0 || section.f.refreshing);
+                                    opacity: self.busy ? 1 : 0;
+                                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                    Spinner { size: 16px; tint: Theme.text-secondary; }
+                                }
+                            }
+                            // One service didn't answer: the other's titles stand under this.
+                            if section.f.note != "" && find-sec.n > 0 && !AppState.search-offline: VerticalLayout {
+                                padding-bottom: Theme.sp-4;
+                                NoticeSlot {
+                                    on: true;
+                                    icon: "alert";
+                                    icon-color: Theme.warning;
+                                    text: section.f.note;
+                                    action: "Try again";
+                                    act => { AppState.find-retry(find-sec.slot); }
+                                }
+                            }
+                            if find-sec.n == 0 && section.f.loading: SkeletonGrid {
+                                count: root.few * root.find-cols;
+                                min-card: root.min-card;
+                            }
+                            // While another search loads the titles of the last one stay, dimmed.
+                            if find-sec.n > 0: found := LongFade {
+                                height: found-grid.height;
+                                property <length> top: section.top + find-sec.y + self.y;
+                                changed top => { root.find-y[find-sec.slot] = self.top; }
+                                init => { root.find-y[find-sec.slot] = self.top; }
+                                // They make way for others: Rust turns loading off a beat
+                                // before it swaps them, and they fade out first.
+                                property <bool> leaving: section.f.refreshing && !section.f.loading;
+                                level: self.leaving ? 0 : section.f.refreshing ? 0.45 : 1;
+                                animate level {
+                                    duration: Theme.fade(self.leaving ? Theme.leave : section.f.refreshing ? Theme.fast : Theme.appear);
+                                    easing: self.leaving ? ease-in : ease-out;
+                                }
+                                found-grid := PosterGrid {
+                                    y: 0;
+                                    items: section.f.items;
+                                    max-rows: find-sec.last ? 0 : root.find-rows[find-sec.slot];
+                                    enter: true;
+                                    short-wave: true;
+                                    glide-ring: true;
+                                    full-titles: true;
+                                    play-key: "Space";
+                                    absent-opens: true;
+                                    dim-absent: false;
+                                    request-button: false;
+                                    card-menu: true;
+                                    menu-pulse: root.menu-pulse;
+                                    menu-requested(c, x, y, key) => { card-menu.open(c, false, true, x, y, key); }
+                                    min-card: root.min-card;
+                                    focus-index: section.ringed;
+                                    init => { root.find-card-h[find-sec.slot] = self.card-height; }
+                                    changed card-height => { root.find-card-h[find-sec.slot] = self.card-height; }
+                                }
+                                // They aren't what was typed: they take no clicks.
+                                if section.f.refreshing: TouchArea { }
+                            }
+                            if !find-sec.last && find-sec.n > 0 && (find-sec.n > find-sec.room || section.f.more): HorizontalLayout {
+                                alignment: start;
+                                padding-top: Theme.sp-5;
+                                Button {
+                                    text: "Show more";
+                                    icon: "chevron-down";
+                                    clicked => {
+                                        let shown = find-sec.room;
+                                        let keyed = self.has-focus;
+                                        root.more-found(find-sec.slot);
+                                        if keyed { root.ring-after(key, shown, find-sec.n); }
+                                    }
+                                }
+                            }
+                            // The next page: its room is kept while there is one.
+                            if find-sec.last && find-sec.n > 0 && section.f.more: VerticalLayout {
+                                padding-top: Theme.sp-6;
+                                LoadingMore { showing: section.f.loading && !section.f.refreshing; }
+                            }
+                        }
+                    }
+                }
+            }
+            // Nothing typed yet: recent searches, or what search does, and
+            // the keys that get you around it.
+            if !root.has-query && AppState.search-recent.length == 0: Settle {
+                HorizontalLayout {
+                    alignment: center;
+                    padding-top: 32px;
+                    EmptyState {
+                        width: Math.min(460px, col.width - root.edge - root.end-edge);
+                        icon: "search";
+                        title: "Find something to watch";
+                        message: root.downloads-only ? "Search your downloads by title."
+                            : root.seerr-on ? "Search your library by title, or find new movies and shows to request."
+                            : "Search your library by title.";
+                        Text {
+                            text: "Press " + KeyLayout.slash + " or " + KeyLayout.ctrl + "+F to search from anywhere, and ↓ to move into the results.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-small;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            if !root.has-query && AppState.search-recent.length > 0: Settle {
+                HorizontalLayout {
+                    alignment: start;
+                    VerticalLayout {
+                        width: Math.min(460px, col.width - root.edge - root.end-edge);
+                        spacing: 4px;
+                        VerticalLayout {
+                            padding-top: 8px;
+                            spacing: 2px;
+                            Text {
+                                text: "Recent searches";
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                font-weight: 600;
+                            }
+                            Rectangle { height: 8px; }
+                            for q in AppState.search-recent: RecentRow {
+                                query: q;
+                                run => { root.run-recent(q); }
+                            }
+                        }
+                        Rectangle { height: 20px; }
+                        Text {
+                            text: "Press " + KeyLayout.slash + " or " + KeyLayout.ctrl + "+F to search from anywhere, and ↓ to move into the results.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-small;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            if root.all-failed: Settle {
+                HorizontalLayout {
+                    alignment: center;
+                    padding-top: 32px;
+                    ErrorState {
+                        width: Math.min(460px, col.width - root.edge - root.end-edge);
+                        offline: AppState.offline;
+                        title: AppState.offline ? "You're offline" : "Search didn't work";
+                        message: AppState.offline ? "Search needs your server, and nothing is downloaded to search offline."
+                            : AppState.search-library-error
+                                + (root.seerr-on ? " Seerr couldn't be searched either." : "");
+                        retry => { AppState.search-retry(); }
+                    }
+                }
+            }
+            if root.no-results: Settle {
+                HorizontalLayout {
+                    alignment: center;
+                    padding-top: 32px;
+                    EmptyState {
+                        width: Math.min(460px, col.width - root.edge - root.end-edge);
+                        icon: "search";
+                        title: "No matches for “" + AppState.search-text + "”";
+                        message: AppState.search-offline
+                            ? "Only what's downloaded can be searched until your server is back."
+                            : "Check the spelling or try a shorter title.";
+                    }
+                }
+            }
+            if root.all-hidden: Settle {
+                HorizontalLayout {
+                    alignment: center;
+                    padding-top: 32px;
+                    EmptyState {
+                        width: Math.min(460px, col.width - root.edge - root.end-edge);
+                        icon: "filter";
+                        title: "No matches for “" + AppState.search-text + "” with these filters";
+                        message: "Clear the filters to search everything.";
+                        HorizontalLayout {
+                            alignment: center;
+                            padding-top: 8px;
+                            Button {
+                                text: "Clear filters";
+                                kind: "secondary";
+                                clicked => { AppState.filter-reset("search"); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: Theme.top-bar-height + 88px;
+        height: root.height - self.y - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+        scrolled => { root.maybe-load-more(); }
+    }
+
+    // Nothing shows above the field as it scrolls past.
+    Rectangle {
+        y: 0;
+        height: Theme.top-bar-height;
+        background: Theme.bg;
+    }
+    // The field stays put while results scroll beneath it.
+    Rectangle {
+        y: Theme.top-bar-height;
+        height: 88px;
+        background: @linear-gradient(180deg, Theme.bg 0%, Theme.bg 75%, Theme.bg.with-alpha(0.0) 100%);
+        TouchArea { }
+        field := TextField {
+            x: root.edge;
+            y: 20px;
+            width: Math.min(760px, root.width - root.edge - root.end-edge - menu.width - 12px);
+            large: true;
+            icon: "search";
+            placeholder: root.downloads-only ? "Search your downloads" : root.find-where != "" ? (root.narrow ? "Search your library and more" : "Search your library, " + (root.seerr-on ? "Seerr, " : "") + root.find-where)
+                : root.seerr-on ? "Search your library and Seerr" : "Search your library";
+            label: "Search";
+            // Room for the clear button or spinner drawn over the field.
+            trailing-space: (AppState.search-text != "" ? 36px : 0px) + (AppState.search-busy ? 28px : 0px);
+            text <=> AppState.search-text;
+            edited(t) => {
+                flick.content-y = 0;
+                AppState.search(t);
+            }
+            // Enter or Down moves onto the results.
+            accepted => { if root.enter-results() { root.leave-field(); } }
+            take-arrows: true;
+            arrow-pressed(down) => { if down && root.enter-results() { root.leave-field(); } }
+        }
+        // While the search runs, a spinner beside the clear button.
+        if AppState.search-busy: Settle {
+            x: root.edge + field.width - 74px;
+            y: field.y + (field.height - self.height) / 2;
+            width: 22px;
+            height: 22px;
+            accessible-role: text;
+            accessible-label: "Searching";
+            Spinner { size: 18px; tint: Theme.text-secondary; }
+        }
+        IconButton {
+            property <bool> shown: AppState.search-text != "";
+            enabled: self.shown;
+            opacity: self.shown ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Theme.fade(self.shown ? Theme.fast : 0ms); easing: ease-out; }
+            x: root.edge + field.width - 46px;
+            y: field.y + (field.height - self.height) / 2;
+            size: 32px;
+            icon-size: 16px;
+            icon: "close";
+            icon-color: Theme.text-secondary;
+            label: "Clear search";
+            tooltip: false;
+            clicked => { root.clear(); }
+        }
+        // Beside the field, and as tall as it.
+        menu := FilterMenu {
+            large: field.large;
+            tip-keys: [];
+            x: root.edge + field.width + 12px;
+            y: field.y;
+            label: "Filter";
+            active: AppState.search-filter-active;
+            groups: AppState.search-filters;
+            // Lined up with the button's right side when there isn't room.
+            align-right: root.width - root.edge - menu.x < 340px;
+            panel-width: Math.min(340px, root.width - root.edge - root.end-edge);
+            max-panel-height: root.height - Theme.top-bar-height - 120px;
+            toggled(g, c) => { AppState.filter-toggled("search", g, c); }
+            direction-picked(g, d) => { AppState.filter-direction("search", g, d); }
+            reset => { AppState.filter-reset("search"); }
+        }
+    }
+
+    // The card actions menu (right-click, Menu key, Shift+F10).
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
+}

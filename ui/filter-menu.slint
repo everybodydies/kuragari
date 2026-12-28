@@ -1,0 +1,607 @@
+// One button that opens a sort-and-filter panel. Used by Library, Search
+// and Downloads; anything with a list to narrow can reuse it.
+//
+// The panel is a stack of groups (FilterGroup in state.slint): a sort group
+// picks one order and, top right, its direction ("Newest first"); a
+// single-choice group picks one chip; a multi-choice group picks any number
+// (a check marks each). Picks apply as they are made. Rust owns the state
+// (src/filters.rs) and answers `toggled`, `direction-picked` and `reset`.
+//
+// Keys while open: arrows move a focus ring over the direction buttons,
+// chips and "Show all"; Enter or Space picks; Esc closes.
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { AppState, FilterGroup } from "state.slint";
+import { Button, CheckMark, ControlText, FocusRing, Icon, KeyFocus, MoreBelow, PressArea, Pressable, ScrollIndicator, Spinner, Viewport } from "components.slint";
+import { HoverTip } from "tooltip.slint";
+import { MenuPanel } from "menu.slint";
+
+// A choice in the panel: fills its grid cell.
+component ChoiceChip inherits Pressable {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> multi;
+    in property <bool> focused;
+    // A pick that doesn't narrow anything (the order, "All", "Any"): lit in
+    // grey, so the accent only ever means "this hides something".
+    in property <bool> quiet;
+    property <bool> lit: selected && !quiet;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    height: 32px;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: lit ? Theme.accent-pressed.with-alpha(0.4) : selected ? #ffffff29 : #ffffff0d;
+    background: lit ? Theme.accent-soft
+        : selected ? Theme.fill-3
+        : touch.pressed ? Theme.surface-pressed
+        : touch.has-hover ? Theme.surface-hover : Theme.surface-raised;
+    pressed: touch.pressed;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        // Multi-choice picks carry a check, so "any of these" reads at a
+        // glance; a single choice is just lit. The check pops in from 60 %
+        // while the label makes room for it.
+        if root.multi: Rectangle {
+            width: root.selected ? 20px : 0px;
+            clip: true;
+            animate width { duration: Theme.ms(Theme.appear); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            CheckMark {
+                x: 0;
+                width: 14px;
+                on: root.selected;
+                size: 14px;
+                weight: 2.4px;
+                color: Theme.accent;
+            }
+        }
+        ControlText {
+            text: root.text;
+            color: root.lit ? Theme.accent : Theme.text;
+            font-size: Theme.size-caption;
+            // One weight in both states, so the label doesn't widen as you
+            // pick: colour and the check show the choice.
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    if root.focused: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius-control + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Two-way switch for a sort group's direction.
+component DirectionSwitch inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> value;
+    in property <int> focused: -1;
+    callback picked(int);
+
+    height: 26px;
+    width: row.preferred-width;
+    border-radius: 7px;
+    background: Theme.fill-1;
+    border-width: 1px;
+    border-color: #ffffff0d;
+
+    row := HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for label[i] in root.labels: Pressable {
+            pressed: seg.pressed;
+            width: t.preferred-width + 18px;
+            border-radius: 5px;
+            background: root.value == i ? Theme.fill-3 : Theme.row-fill(seg.pressed, seg.has-hover);
+            accessible-role: button;
+            accessible-label: label;
+            accessible-checkable: true;
+            accessible-checked: root.value == i;
+            accessible-action-default => { root.picked(i); }
+            t := ControlText {
+                text: label;
+                color: root.value == i ? Theme.text : Theme.text-secondary;
+                font-size: Theme.size-small;
+                font-weight: root.value == i ? 600 : 500;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            if root.focused == i: Rectangle {
+                x: -2px;
+                y: -2px;
+                width: parent.width + 4px;
+                height: parent.height + 4px;
+                border-radius: 7px;
+                border-width: 2px;
+                border-color: Theme.accent;
+            }
+            seg := PressArea {
+                w: parent.width;
+                h: parent.height;
+                scale: parent.transform-scale;
+                clicked => { root.picked(i); }
+            }
+        }
+    }
+}
+
+export component FilterMenu inherits Rectangle {
+    // On the button: the current order ("Date added"), or "Filter" where
+    // nothing is sorted.
+    in property <string> label: "Filter";
+    // Filter groups narrowing the list; shows as a count on the button.
+    in property <int> active: 0;
+    in property <[FilterGroup]> groups;
+    // As tall as a `large` TextField, for a button beside one.
+    in property <bool> large: false;
+    in property <length> panel-width: 360px;
+    // The tallest the panel may get; it scrolls past that.
+    in property <length> max-panel-height: 560px;
+    // Line the panel's right edge up with the button's (it sits at the
+    // right of a toolbar); false lines up the left edges.
+    in property <bool> align-right: true;
+    // Off where there is nothing to sort (an error in place of the list):
+    // the button dims and doesn't open.
+    in property <bool> enabled: true;
+    // The key that opens it, where the screen has one, and a second line
+    // for the tooltip.
+    in property <[string]> tip-keys: ["F"];
+    in property <string> tip-detail: "";
+    // A change is loading: after 400 ms (a fast server never shows it) a
+    // small spinner fades in where the chevron is, so a dimmed list on a
+    // slow server reads as working, not frozen.
+    in property <bool> busy: false;
+    property <bool> busy-shown: false;
+    changed busy => { if !root.busy { root.busy-shown = false; } }
+    Timer {
+        interval: 400ms;
+        running: root.busy && !root.busy-shown;
+        triggered => { root.busy-shown = true; }
+    }
+    // The button has keyboard focus (Tab, or focus-button()).
+    out property <bool> has-focus: kf.has-focus;
+    // The panel opened, however it was asked for.
+    callback opened();
+    public function open() { root.show(); }
+    public function focus-button() { kf.focus(); }
+    callback toggled(int, int);            // group, choice
+    callback direction-picked(int, int);   // group, 0 ascending / 1 descending
+    callback reset();
+
+    property <bool> lit: root.active > 0;
+    // The one group showing every choice past its limit, -1 for none.
+    property <int> expanded: -1;
+    // Keyboard focus: group and position; in a sort group -2 and -1 are the
+    // direction buttons, and in a long group `shown(g)` is "Show all".
+    property <int> cur-g: -1;
+    property <int> cur-c: 0;
+
+    pure function count(g: int) -> int { return root.groups[g].choices.length; }
+    pure function more(g: int) -> bool { return root.groups[g].limit > 0 && root.count(g) > root.groups[g].limit; }
+    pure function shown(g: int) -> int { return root.more(g) && root.expanded != g ? root.groups[g].limit : root.count(g); }
+    pure function first(g: int) -> int { return root.groups[g].kind == "sort" && root.groups[g].directions.length == 2 ? -2 : 0; }
+    pure function last(g: int) -> int { return root.more(g) ? root.shown(g) : root.shown(g) - 1; }
+
+    function step(forward: bool) {
+        if root.groups.length == 0 { return; }
+        if root.cur-g < 0 {
+            root.cur-g = 0;
+            root.cur-c = root.first(0);
+            return;
+        }
+        if forward {
+            if root.cur-c < root.last(root.cur-g) {
+                root.cur-c += 1;
+            } else if root.cur-g < root.groups.length - 1 {
+                root.cur-g += 1;
+                root.cur-c = root.first(root.cur-g);
+            }
+        } else {
+            if root.cur-c > root.first(root.cur-g) {
+                root.cur-c -= 1;
+            } else if root.cur-g > 0 {
+                root.cur-g -= 1;
+                root.cur-c = root.last(root.cur-g);
+            }
+        }
+    }
+
+    function activate() {
+        if root.cur-g < 0 { return; }
+        if root.cur-c < 0 {
+            root.direction-picked(root.cur-g, root.cur-c + 2);
+        } else if root.more(root.cur-g) && root.cur-c == root.shown(root.cur-g) {
+            root.expanded = root.expanded == root.cur-g ? -1 : root.cur-g;
+        } else {
+            root.toggled(root.cur-g, root.cur-c);
+        }
+    }
+
+    // The button grows and shrinks with its label instead of jumping.
+    // From the badge's settled width: following it while it moves would hold
+    // the button back until it stops.
+    width: trigger-row.preferred-width - badge.width + badge.goal;
+    animate width { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    height: root.large ? 48px : 32px;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: "Sort and filter: " + root.label + (root.active > 0 ? ", " + root.active + (root.active == 1 ? " filter on" : " filters on") : "");
+    accessible-action-default => { root.show(); }
+
+    function show() {
+        if !root.enabled { return; }
+        root.cur-g = -1;
+        root.closing = false;
+        root.opened();
+        popup.show();
+    }
+    property <bool> closing: false;
+
+    // The button: a chip that lights while a filter is on.
+    trigger := Pressable {
+        opacity: root.enabled ? 1 : 0.4;
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        border-radius: Theme.radius-control;
+        border-width: 1px;
+        border-color: root.lit ? Theme.accent-pressed.with-alpha(0.4) : #ffffff0d;
+        background: root.lit ? Theme.accent-soft
+            : touch.pressed ? Theme.surface-pressed
+            : touch.has-hover && root.enabled ? Theme.surface-hover : Theme.surface-raised;
+        pressed: touch.pressed && root.enabled;
+
+        trigger-row := HorizontalLayout {
+            padding-left: root.large ? Theme.sp-4 : 10px;
+            padding-right: root.large ? Theme.sp-4 : 10px;
+            // Gaps are explicit so the badge's slot can close to nothing.
+            spacing: 0px;
+            Rectangle {
+                width: 16px;
+                Icon { name: "filter"; size: 16px; weight: 2.2px; color: root.lit ? Theme.accent : Theme.text-secondary; }
+            }
+            Rectangle { width: root.large ? 8px : 6px; }
+            ControlText {
+                text: root.label;
+                color: root.lit ? Theme.accent : Theme.text;
+                font-size: root.large ? Theme.size-body : Theme.size-caption;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
+            // The count of filters on. It pops in from 60 % when the first
+            // goes on, and shrinks away with its slot when the last comes
+            // off, so the badge and the button's width move together.
+            badge := Rectangle {
+                property <bool> on: root.active > 0;
+                // Keeps the last count while the badge fades out.
+                property <int> shown: 1;
+                changed on => { if self.on { self.shown = root.active; } }
+                init => { if self.on { self.shown = root.active; } }
+                property <length> badge-w: Math.max(18px, n.preferred-width + 10px);
+                property <length> goal: self.on ? self.badge-w + 6px : 0px;
+                width: self.goal;
+                animate width { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                clip: true;
+                Rectangle {
+                    x: 6px;
+                    width: badge.badge-w;
+                    opacity: badge.on ? 1 : 0;
+                    transform-scale: badge.on || Prefs.reduce-motion ? 1 : 0.6;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    animate transform-scale { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    height: 18px;
+                    border-radius: 9px;
+                    background: Theme.accent;
+                    n := Text {
+                        text: badge.on ? root.active : badge.shown;
+                        color: Theme.on-accent;
+                        font-size: 11px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Rectangle { width: root.large ? 8px : 6px; }
+            Rectangle {
+                width: 14px;
+                Icon {
+                    name: "chevron-down";
+                    size: 14px;
+                    weight: 2.2px;
+                    color: root.lit ? Theme.accent : Theme.text-secondary;
+                    opacity: root.busy-shown ? 0 : 1;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                }
+                Spinner {
+                    size: 14px;
+                    tint: Theme.text-secondary;
+                    opacity: root.busy-shown ? 1 : 0;
+                    visible: self.opacity > 0.01;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                }
+            }
+        }
+        touch := PressArea {
+            w: trigger.width;
+            h: trigger.height;
+            scale: trigger.transform-scale;
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+            clicked => { root.show(); }
+        }
+        // Tab reaches it; Enter or Space opens the panel.
+        kf := KeyFocus {
+            target-height: root.height;
+            enabled: root.enabled;
+            activated => { root.show(); }
+        }
+        if kf.has-focus: FocusRing { w: trigger.width; h: trigger.height; }
+    }
+
+    HoverTip {
+        text: "Sort and filter";
+        keys: root.tip-keys;
+        detail: root.tip-detail;
+        side: below;
+        shown: (touch.has-hover || kf.has-focus) && root.enabled && !root.closing;
+        focused: kf.has-focus;
+        pressed: touch.pressed;
+    }
+
+    property <bool> menu-open: popup.is-open;
+    changed menu-open => { AppState.menu-open = self.menu-open; }
+    popup := PopupWindow {
+        close-policy: no-auto-close;
+        forward-focus: keys;
+        width: Viewport.width;
+        height: Viewport.height;
+
+        panel := MenuPanel {
+            panel-x: root.absolute-position.x + (root.align-right ? root.width - root.panel-width : 0px);
+            panel-y: root.absolute-position.y + root.height + Theme.sp-1;
+            panel-width: root.panel-width;
+            panel-height: Math.min(body.preferred-height + foot.preferred-height, root.max-panel-height);
+            label: "Sort and filter";
+            closing <=> root.closing;
+            closed => { popup.close(); }
+
+            // Scrolls the panel so the focused group is in view.
+            function reveal() {
+                // Groups are laid out in order; approximate by the share of groups
+                // above, which is enough for a panel a screen or two tall.
+                if flick.content-height > flick.height {
+                    let share = root.cur-g / Math.max(1, root.groups.length - 1);
+                    flick.content-y = -(flick.content-height - flick.height) * share;
+                }
+            }
+
+            keys := FocusScope {
+                focus-on-click: false;
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if root.closing {
+                        return accept;
+                    }
+                    if event.text == Key.Escape {
+                        root.closing = true;
+                        return accept;
+                    }
+                    if event.text == Key.DownArrow || event.text == Key.RightArrow || (event.text == Key.Tab && !event.modifiers.shift) {
+                        root.step(true);
+                        panel.reveal();
+                        return accept;
+                    }
+                    if event.text == Key.UpArrow || event.text == Key.LeftArrow || event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift) {
+                        root.step(false);
+                        panel.reveal();
+                        return accept;
+                    }
+                    if event.text == Key.Return || event.text == " " {
+                        root.activate();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+
+            flick := Flickable {
+                y: 0;
+                height: panel.fits - foot.preferred-height;
+                content-height: body.preferred-height;
+                interactive: self.content-height > self.height;
+
+                body := VerticalLayout {
+                    width: flick.width;
+                    padding: 16px;
+                    padding-bottom: 12px;
+                    spacing: 18px;
+
+                    for g[gi] in root.groups: grp := VerticalLayout {
+                        spacing: 10px;
+                        property <int> cols: Math.max(1, g.columns);
+                        property <int> visible-count: root.shown(gi);
+                        property <length> gap: 6px;
+                        property <length> cell-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+
+                        HorizontalLayout {
+                            height: 26px;
+                            spacing: 8px;
+                            Text {
+                                text: g.title;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            if g.note != "": Text {
+                                text: g.note;
+                                color: Theme.accent;
+                                font-size: Theme.size-small;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                            if g.kind == "sort" && g.directions.length == 2: DirectionSwitch {
+                                labels: g.directions;
+                                value: g.direction;
+                                focused: root.cur-g == gi && root.cur-c < 0 ? root.cur-c + 2 : -1;
+                                picked(d) => {
+                                    root.cur-g = -1;
+                                    root.direction-picked(gi, d);
+                                }
+                            }
+                        }
+                        Rectangle {
+                            property <int> rows: Math.ceil(grp.visible-count / grp.cols);
+                            // "Show all" opens the block instead of snapping it;
+                            // the chips it reveals fade in a row at a time.
+                            height: self.rows * 32px + Math.max(0, self.rows - 1) * grp.gap;
+                            animate height { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                            // Clipped 4 px out, clear of the chips' focus ring.
+                            Rectangle {
+                                x: -4px;
+                                y: -4px;
+                                width: parent.width + 8px;
+                                height: parent.height + 8px;
+                                clip: true;
+                                for c[ci] in g.choices: ChoiceChip {
+                                    property <bool> past: g.limit > 0 && ci >= g.limit;
+                                    visible: self.opacity > 0.01;
+                                    opacity: ci < grp.visible-count ? 1 : 0;
+                                    animate opacity {
+                                        duration: Theme.fade(ci < grp.visible-count ? Theme.appear : Theme.fast);
+                                        delay: self.past && ci < grp.visible-count ? Theme.ms(Math.min(Math.floor((ci - g.limit) / grp.cols), 6) * 24ms) : 0ms;
+                                        easing: ease-out;
+                                    }
+                                    x: 4px + Math.mod(ci, grp.cols) * (grp.cell-w + grp.gap);
+                                    y: 4px + Math.floor(ci / grp.cols) * (32px + grp.gap);
+                                    width: grp.cell-w;
+                                    text: c.label;
+                                    selected: c.selected;
+                                    multi: g.kind == "multi";
+                                    quiet: g.kind == "sort" || (g.kind == "single" && ci == 0);
+                                    focused: root.cur-g == gi && root.cur-c == ci;
+                                    clicked => {
+                                        root.cur-g = -1;
+                                        root.toggled(gi, ci);
+                                    }
+                                }
+                            }
+                        }
+                        if root.more(gi): HorizontalLayout {
+                            alignment: start;
+                            Pressable {
+                                pressed: more-touch.pressed;
+                                width: more-text.preferred-width + 16px;
+                                height: 26px;
+                                border-radius: 6px;
+                                background: Theme.row-fill(more-touch.pressed, more-touch.has-hover);
+                                accessible-role: button;
+                                accessible-label: more-text.text;
+                                accessible-action-default => { root.expanded = root.expanded == gi ? -1 : gi; }
+                                more-text := Text {
+                                    text: root.expanded == gi ? "Show fewer" : "Show all " + root.count(gi);
+                                    color: Theme.accent;
+                                    font-size: Theme.size-caption;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                    horizontal-alignment: center;
+                                }
+                                if root.cur-g == gi && root.cur-c == root.shown(gi): Rectangle {
+                                    border-radius: 6px;
+                                    border-width: 2px;
+                                    border-color: Theme.accent;
+                                }
+                                more-touch := PressArea {
+                                    w: parent.width;
+                                    h: parent.height;
+                                    scale: parent.transform-scale;
+                                    clicked => {
+                                        root.cur-g = -1;
+                                        root.expanded = root.expanded == gi ? -1 : gi;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // More below: the list fades there, and a bar says where it is.
+            MoreBelow {
+                x: 0;
+                y: flick.height - self.height;
+                width: parent.width;
+                border-radius: 0px;
+                shown: flick.content-height + flick.content-y > flick.height + 4px;
+            }
+            ScrollIndicator {
+                x: parent.width - self.width;
+                y: 4px;
+                height: flick.height - 8px;
+                viewport-height: flick.height;
+                content-height: flick.content-height;
+                content-y <=> flick.content-y;
+            }
+
+            // Footer: what's on, and the way back to everything.
+            foot := Rectangle {
+                y: panel.fits - self.height;
+                height: self.preferred-height;
+                preferred-height: 52px;
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: Theme.hairline;
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.active == 0 ? "Showing everything"
+                            : root.active == 1 ? "1 filter on" : root.active + " filters on";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Clear filters";
+                            kind: "ghost";
+                            compact: true;
+                            enabled: root.active > 0;
+                            clicked => { root.reset(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

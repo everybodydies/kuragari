@@ -1,0 +1,314 @@
+// The card actions menu: right-click a card, or press the Menu key or
+// Shift+F10 on the focused one (Home, Library, Details, the Calendar, Search's library results,
+// AniList's "In your library").
+//
+// One instance per screen, placed at the screen's top left with no size;
+// cards report where they want it in window coordinates (MediaCard
+// `menu-requested`) and the screen calls `open`. Its look, and how it opens
+// and closes, are every menu's (menu.slint).
+//
+// It only lists what applies to the card: Play or Resume, Play from start
+// (what was started), Mark watched or unwatched, Add to or Remove from
+// favourites (films, shows, collections),
+// Download (films, episodes, the rest of a show) or Show in Downloads (films, episodes),
+// Remove from Continue Watching (that row only), Open details (an
+// episode's lead to its show), Request (Seerr cards that can be requested),
+// Edit AniList or Simkl entry (cards of that service).
+// A series page's episode cards (`open-episode`) get both kinds of
+// Play, Mark watched,
+// Download, Mark watched up to here and Mark Season 2 watched instead.
+// Play, Open and Request go straight to their AppState callbacks; the rest
+// go to Rust as `card-action` (src/card_menu.rs), which changes the cards
+// at once and takes it back if the server says no.
+//
+// Keys: Up and Down (Home and End) move the ring, Enter or Space picks,
+// Esc or Tab closes; focus goes back to where it was (the card, or the
+// screen's arrow ring) because the popup hands it back when it closes.
+
+import { Theme } from "theme.slint";
+import { AppState, Card, Episode } from "state.slint";
+import { Format, Spoilers, Viewport } from "components.slint";
+import { Prefs } from "prefs.slint";
+import { MenuPanel, MenuRow } from "menu.slint";
+
+export component CardMenu inherits Rectangle {
+    width: 0px;
+    height: 0px;
+    // The screen's size: near its right or bottom edge the menu opens to
+    // the other side of the spot, instead of being pushed against the edge.
+    in property <length> area-width;
+    in property <length> area-height;
+    // Off where a show's card is one of its episodes (the Calendar): Mark
+    // watched would mark the whole show.
+    in property <bool> marks-shows: true;
+    property <length> panel-width: 288px;
+
+    property <Card> card;
+    // A Continue Watching card: offers Remove from Continue Watching.
+    property <bool> in-resume;
+    // Seerr cards that R requests on this screen (Home).
+    property <bool> can-request;
+    property <length> at-x;
+    property <length> at-y;
+    // An episode on its series' page, and whether one before it is left.
+    property <bool> on-page;
+    property <bool> behind;
+    property <string> season: AppState.selected-season < AppState.seasons.length ? AppState.seasons[AppState.selected-season].name : "";
+    property <bool> season-played: AppState.selected-season < AppState.seasons.length && AppState.seasons[AppState.selected-season].played;
+    // What row 4 does: "add", "show" (it is in Downloads), or "" for
+    // nothing.
+    property <string> download;
+    // The ring's row (0..11 below), or -1 for none (opened by the pointer).
+    property <int> cur: -1;
+    // Opened with the keyboard: the first row is ringed straight away.
+    property <bool> by-key;
+    property <bool> closing: false;
+    // The picked row, done once the menu has closed.
+    property <int> picked: -1;
+
+    property <bool> playable: card.kind == "movie" || card.kind == "episode" || card.kind == "extra" || card.kind == "other";
+    property <bool> jellyfin: card.kind != "request" && card.kind != "download-show";
+
+    // Rows: 0 Play / Resume, 1 Play from start, 2 Mark watched / unwatched,
+    // 3 Add to / Remove from favourites, 4 Download / Show in Downloads,
+    // 5 Remove from Continue Watching, 6 Open details for an episode (its
+    // show), 7 Open details, 8 Request, 9 Edit its AniList or Simkl entry,
+    // 10 Mark watched up to here, 11 Mark the season watched / unwatched.
+    pure function on(i: int) -> bool {
+        return i == 0 ? root.playable && root.card.status != "current"
+            : i == 1 ? root.playable && root.card.status != "current" && root.card.progress > 0 && !root.card.played
+            : i == 4 ? root.download != "" && !AppState.offline
+            : root.on-page ? i == 2 || (i == 10 && root.behind) || (i == 11 && AppState.episodes.length > 1) || (i == 6 && !AppState.offline && !Prefs.episode-click-opens)
+            : i == 2 ? root.jellyfin && (root.marks-shows || root.card.kind != "series") && root.card.kind != "folder" && root.card.kind != "collection"
+            : i == 3 ? (root.card.kind == "movie" || root.card.kind == "series" || root.card.kind == "collection") && !AppState.offline
+            : i == 5 ? root.in-resume && root.playable && !AppState.offline
+            : i == 6 ? root.card.kind == "episode"
+            // An episode's details are its place on the series page: row 6.
+            // An extra has none.
+            : i == 7 ? (root.jellyfin || root.card.kind == "request") && root.card.status != "current" && root.card.kind != "episode" && root.card.kind != "extra"
+            : i == 8 ? root.card.kind == "request" && root.card.status == "missing" && root.can-request
+            : i == 9 ? root.card.list-id != ""
+            : false;
+    }
+    pure function icon(i: int) -> string {
+        return i == 0 ? "play" : i == 1 ? "restart" : i == 2 ? "check-circle"
+            : i == 3 ? (root.card.favourite ? "heart-filled" : "heart") : i == 4 ? "download" : i == 5 ? "close"
+            : i == 6 ? "info" : i == 7 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "folder" : "info")
+            : i == 8 ? "plus" : i == 9 ? "edit" : i == 10 ? "list" : "stack";
+    }
+    pure function label(i: int) -> string {
+        return i == 0 ? (root.card.progress > 0 && !root.card.played ? "Resume from " + Format.started-percent(root.card.progress) + "%" : "Play")
+            : i == 1 ? "Play from start"
+            : i == 2 ? (root.card.played ? "Mark unwatched" : "Mark watched")
+            : i == 3 ? (root.card.favourite ? "Remove from favourites" : "Add to favourites")
+            : i == 4 ? (root.download == "show" ? "Show in Downloads" : root.card.kind == "series" ? "Download all episodes" : "Download")
+            : i == 5 ? "Remove from Continue Watching"
+            : i == 6 ? "Open details"
+            : i == 7 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "Open" : "Open details")
+            : i == 8 ? "Request"
+            : i == 9 ? "Edit " + AppState.entry-service-of(root.card.list-id) + " entry"
+            : i == 10 ? "Mark watched up to here"
+            : "Mark " + (root.season.character-count > 16 ? "this season" : root.season) + (root.season-played ? " unwatched" : " watched");
+    }
+    pure function count() -> int {
+        return (root.on(0) ? 1 : 0) + (root.on(1) ? 1 : 0) + (root.on(2) ? 1 : 0) + (root.on(3) ? 1 : 0)
+            + (root.on(4) ? 1 : 0) + (root.on(5) ? 1 : 0) + (root.on(6) ? 1 : 0) + (root.on(7) ? 1 : 0)
+            + (root.on(8) ? 1 : 0) + (root.on(9) ? 1 : 0) + (root.on(10) ? 1 : 0) + (root.on(11) ? 1 : 0);
+    }
+    pure function first() -> int {
+        return root.on(0) ? 0 : root.on(1) ? 1 : root.on(2) ? 2 : root.on(3) ? 3 : root.on(4) ? 4 : root.on(5) ? 5 : root.on(6) ? 6 : root.on(7) ? 7 : root.on(8) ? 8 : root.on(9) ? 9 : root.on(10) ? 10 : root.on(11) ? 11 : -1;
+    }
+    pure function last() -> int {
+        return root.on(11) ? 11 : root.on(10) ? 10 : root.on(9) ? 9 : root.on(8) ? 8 : root.on(7) ? 7 : root.on(6) ? 6 : root.on(5) ? 5 : root.on(4) ? 4 : root.on(3) ? 3 : root.on(2) ? 2 : root.on(1) ? 1 : root.on(0) ? 0 : -1;
+    }
+    function step(down: bool) {
+        if root.cur < 0 {
+            root.cur = down ? root.first() : root.last();
+            return;
+        }
+        let i = root.cur;
+        // Twelve rows at most: try each in turn, wrapping round.
+        let n1 = Math.mod(i + (down ? 1 : 11), 12);
+        let n2 = Math.mod(i + (down ? 2 : 10), 12);
+        let n3 = Math.mod(i + (down ? 3 : 9), 12);
+        let n4 = Math.mod(i + (down ? 4 : 8), 12);
+        let n5 = Math.mod(i + (down ? 5 : 7), 12);
+        let n6 = Math.mod(i + (down ? 6 : 6), 12);
+        let n7 = Math.mod(i + (down ? 7 : 5), 12);
+        let n8 = Math.mod(i + (down ? 8 : 4), 12);
+        let n9 = Math.mod(i + (down ? 9 : 3), 12);
+        let n10 = Math.mod(i + (down ? 10 : 2), 12);
+        let n11 = Math.mod(i + (down ? 11 : 1), 12);
+        root.cur = root.on(n1) ? n1 : root.on(n2) ? n2 : root.on(n3) ? n3 : root.on(n4) ? n4 : root.on(n5) ? n5
+            : root.on(n6) ? n6 : root.on(n7) ? n7 : root.on(n8) ? n8 : root.on(n9) ? n9 : root.on(n10) ? n10 : root.on(n11) ? n11 : i;
+    }
+
+    // Opens the menu for card `c` with its top left at (x, y) in window
+    // coordinates (the popup keeps itself inside the window). Nothing to
+    // offer, nothing opens.
+    public function open(c: Card, resume-row: bool, request: bool, x: length, y: length, key: bool) {
+        root.on-page = false;
+        root.show-for(c, resume-row, request, x, y, key);
+    }
+
+    // The same for an episode on its series' page.
+    public function open-episode(ep: Episode, x: length, y: length, key: bool) {
+        root.on-page = true;
+        root.behind = ep.behind;
+        root.show-for({ id: ep.id, title: ep.number == "" ? ep.title : ep.number + " · " + ep.title, safe-title: ep.safe-title, kind: "episode", progress: ep.progress, played: ep.played },
+            false, false, x, y, key);
+    }
+
+    function show-for(c: Card, resume-row: bool, request: bool, x: length, y: length, key: bool) {
+        root.card = c;
+        root.in-resume = resume-row;
+        root.can-request = request;
+        // A show's card in the Calendar is one of its episodes.
+        root.download = c.kind == "series" && !root.marks-shows ? "" : AppState.card-download-state(c.id, c.kind);
+        if root.count() == 0 {
+            return;
+        }
+        let px = x - root.absolute-position.x;
+        let py = y - root.absolute-position.y;
+        // Header, rows, padding and the popup's shadow room.
+        let h = 30px + root.count() * 36px + 8px + 8px;
+        root.at-x = px + root.panel-width > root.area-width - 12px ? Math.max(12px, px - root.panel-width) : px;
+        root.at-y = py + h > root.area-height - 12px ? Math.max(12px, py - h) : py;
+        root.by-key = key;
+        root.cur = key ? root.first() : -1;
+        root.closing = false;
+        root.picked = -1;
+        popup.show();
+    }
+
+    function pick(i: int) {
+        if !root.closing {
+            root.picked = i;
+            root.closing = true;
+        }
+    }
+    // Focus is back where it was by now, for actions that move to another
+    // screen.
+    function act(i: int) {
+        let c = root.card;
+        if i == 0 {
+            AppState.play(c.id, true);
+        } else if i == 1 {
+            AppState.play(c.id, false);
+        } else if i == 2 && root.on-page {
+            AppState.toggle-played(c.id);
+        } else if i == 2 {
+            AppState.card-action(c.played ? "unwatched" : "watched", c.id, c.kind);
+        } else if i == 3 {
+            AppState.card-action(c.favourite ? "unfavourite" : "favourite", c.id, c.kind);
+        } else if i == 4 && root.download == "show" {
+            AppState.card-show-download(c.id);
+        } else if i == 4 {
+            AppState.card-download(c.id, c.kind, c.title);
+        } else if i == 5 {
+            AppState.card-action("unresume", c.id, c.kind);
+        } else if i == 6 && root.on-page {
+            AppState.open-item(c.id, "episode-page");
+        } else if i == 6 {
+            AppState.card-action("series", c.id, c.kind);
+        } else if i == 7 && c.kind == "request" {
+            AppState.lists-open(c.id);
+        } else if i == 7 {
+            AppState.open-item(c.id, c.kind);
+        } else if i == 8 {
+            AppState.request-card(c.id);
+        } else if i == 9 {
+            AppState.entry-edit(c.list-id, c.title);
+        } else if i == 10 {
+            AppState.mark-up-to(c.id);
+        } else if i == 11 {
+            AppState.mark-open-season();
+        }
+    }
+
+    property <bool> menu-open: popup.is-open;
+    changed menu-open => { AppState.menu-open = self.menu-open; }
+    popup := PopupWindow {
+        close-policy: no-auto-close;
+        forward-focus: keys;
+        width: Viewport.width;
+        height: Viewport.height;
+
+        MenuPanel {
+            panel-x: root.absolute-position.x + root.at-x;
+            panel-y: root.absolute-position.y + root.at-y;
+            panel-width: root.panel-width;
+            panel-height: body.preferred-height;
+            closing <=> root.closing;
+            closed => {
+                popup.close();
+                if root.picked >= 0 { root.act(root.picked); }
+            }
+            label: "Actions for " + Spoilers.title(root.card);
+
+            keys := FocusScope {
+                focus-on-click: false;
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab {
+                        root.closing = true;
+                        return accept;
+                    }
+                    if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                        root.step(event.text == Key.DownArrow);
+                        return accept;
+                    }
+                    if event.text == Key.Home || event.text == Key.End {
+                        root.cur = event.text == Key.Home ? root.first() : root.last();
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && root.cur >= 0 {
+                        // Not from a key still held down.
+                        if !event.repeat { root.pick(root.cur); }
+                        return accept;
+                    }
+                    // The menu keys again close it, like a toggle.
+                    if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                        root.closing = true;
+                        return accept;
+                    }
+                    // Nothing else reaches the screen while it's open.
+                    accept
+                }
+            }
+
+            body := VerticalLayout {
+                padding: 4px;
+                spacing: 0px;
+                // Which card this is for: the keyboard opens it away from
+                // the pointer, so name it.
+                HorizontalLayout {
+                    height: 30px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: Spoilers.title(root.card);
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                for i in 12: Rectangle {
+                    height: root.on(i) ? 36px : 0px;
+                    visible: root.on(i);
+                    MenuRow {
+                        width: parent.width;
+                        icon: root.icon(i);
+                        text: root.label(i);
+                        lit: root.cur == i;
+                        ringed: root.by-key && root.cur == i;
+                        hovered => { root.cur = i; }
+                        picked => { root.pick(i); }
+                    }
+                }
+            }
+        }
+    }
+}

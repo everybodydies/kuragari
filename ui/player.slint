@@ -1,0 +1,2827 @@
+// Player overlay drawn over the mpv video: top bar with back button and
+// title, bottom controls over a gradient with seek bar, transport, tracks
+// and volume; plus the skip and up-next cards, the HUD, track and speed
+// menus, the shortcut sheet and the error panel. The playback settings and
+// queue menus are in player-menus.slint.
+
+import { Theme } from "theme.slint";
+import { AppState, Chapter, Track } from "state.slint";
+import { Button, ControlText, FocusRing, Format, Icon, IconButton, KeyFocus, MoreBelow, PressArea, Pressable, FloatingBack, ScrollIndicator, Spinner } from "components.slint";
+import { HoverTip } from "tooltip.slint";
+import { Prefs } from "prefs.slint";
+import { SyncPlay, GroupPill } from "watch-together.slint";
+import { KeysSheet } from "shortcuts-sheet.slint";
+import { MarkPanel, SkipParts, WhereCard } from "skip-parts.slint";
+import { OptionRow, PlaybackSettings, PlayOpts, QueueList, Settled, StatsPanel } from "player-menus.slint";
+
+// Out quint, the app's easing for moves.
+// cubic-bezier(0.22, 1, 0.36, 1)
+
+// The transport's glyphs: solid white shapes with softly rounded corners,
+// heavier than the app's line icons so they carry over any picture.
+component TransportIcon inherits Path {
+    in property <string> name;
+    in property <length> size: 26px;
+    width: root.size;
+    height: root.size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: Theme.text;
+    // The outline of the same colour rounds the corners.
+    stroke: Theme.text;
+    stroke-width: root.size * 2 / 24;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    commands:
+        root.name == "play" ? "M 7.5 5 L 18.5 12 L 7.5 19 Z" :
+        root.name == "pause" ? "M 7 5.5 L 9 5.5 L 9 18.5 L 7 18.5 Z M 15 5.5 L 17 5.5 L 17 18.5 L 15 18.5 Z" :
+        root.name == "previous" ? "M 18.5 6.5 L 10.5 12 L 18.5 17.5 Z M 5.5 6.5 L 5.5 17.5" :
+        root.name == "next" ? "M 5.5 6.5 L 13.5 12 L 5.5 17.5 Z M 18.5 6.5 L 18.5 17.5" :
+        root.name == "chapter-back" ? "M 10.5 7.5 L 3.8 12 L 10.5 16.5 Z M 20.2 7.5 L 13.5 12 L 20.2 16.5 Z" :
+        root.name == "chapter-forward" ? "M 3.8 7.5 L 10.5 12 L 3.8 16.5 Z M 13.5 7.5 L 20.2 12 L 13.5 16.5 Z" :
+        "";
+}
+
+// Play / pause glyph: the two cross-fade and scale as they swap.
+component PlayPauseIcon inherits Rectangle {
+    in property <bool> paused;
+    in property <length> size: 34px;
+    width: size;
+    height: size;
+    TransportIcon {
+        name: "play";
+        size: root.size;
+        opacity: root.paused ? 1 : 0;
+        transform-scale: root.paused ? 1 : 0.6;
+        animate opacity { duration: Theme.quick; easing: ease-out; }
+        animate transform-scale { duration: Theme.ms(220ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+    TransportIcon {
+        name: "pause";
+        size: root.size;
+        opacity: root.paused ? 0 : 1;
+        transform-scale: root.paused ? 0.6 : 1;
+        animate opacity { duration: Theme.quick; easing: ease-out; }
+        animate transform-scale { duration: Theme.ms(220ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+}
+
+// Jump button face: an open circular arrow with the jump length inside,
+// turning anticlockwise for back and clockwise for forward.
+component JumpIcon inherits Rectangle {
+    in property <bool> forward;
+    in property <int> seconds;
+    width: 32px;
+    height: 32px;
+    // Three quarters of a ring, open beside the arrowhead.
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Theme.text;
+        stroke-width: 2.6px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: root.forward
+            ? "M 12 4.8 A 8.2 8.2 0 1 0 20.2 13"
+            : "M 12 4.8 A 8.2 8.2 0 1 1 3.8 13";
+    }
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: Theme.text;
+        stroke: Theme.text;
+        stroke-width: 1.4px;
+        stroke-line-join: round;
+        commands: root.forward
+            ? "M 12.4 1.6 L 16.4 4.8 L 12.4 8 Z"
+            : "M 11.6 1.6 L 7.6 4.8 L 11.6 8 Z";
+    }
+    Text {
+        // On the ring's centre, a little below the icon's.
+        y: (parent.height - self.height) / 2 + 1.5px;
+        width: parent.width;
+        horizontal-alignment: center;
+        text: root.seconds;
+        color: Theme.text;
+        font-size: root.seconds >= 100 ? 8px : 11px;
+        font-weight: 700;
+    }
+}
+
+component FullscreenIcon inherits Path {
+    in property <bool> active;
+    width: 20px;
+    height: 20px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: Theme.text;
+    stroke-width: 1.8px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+    commands: active
+        ? "M 9 4 L 9 9 L 4 9 M 15 4 L 15 9 L 20 9 M 9 20 L 9 15 L 4 15 M 15 20 L 15 15 L 20 15"
+        : "M 4 9 L 4 4 L 9 4 M 20 9 L 20 4 L 15 4 M 4 15 L 4 20 L 9 20 M 20 15 L 20 20 L 15 20";
+}
+
+// Holds a transient surface (menu, card, panel, status) through its exit:
+// in, it fades up while rising `rise` (out quint); out, it fades in
+// `Theme.sheet-out` while sinking back. Place it with `y: … + self.drop`.
+// Reduce motion keeps only the fades.
+component Reveal inherits Rectangle {
+    in property <bool> open;
+    in property <length> rise: 8px;
+    in property <duration> fade-in: 160ms;
+    in property <duration> move-in: 220ms;
+    in property <duration> delay-in: 0ms;
+    in property <duration> fade-out: 140ms;
+    // Settles from this scale as it arrives (1 for none).
+    in property <float> scale-from: 1;
+    out property <length> drop: Theme.travel(root.rise);
+    property <float> scale: root.scale-from;
+    opacity: 0;
+    visible: self.opacity > 0.01;
+    transform-scale: Prefs.reduce-motion ? 1 : root.scale;
+    states [
+        shown when root.open: {
+            opacity: 1;
+            drop: 0px;
+            scale: 1;
+            in {
+                animate opacity { delay: root.delay-in; duration: Theme.fade(root.fade-in); easing: ease-out; }
+                animate drop, scale { delay: root.delay-in; duration: Theme.ms(root.move-in); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            }
+            out {
+                animate opacity { duration: Theme.fade(root.fade-out); easing: ease-in; }
+                animate drop, scale { duration: Theme.ms(root.fade-out); easing: ease-in; }
+            }
+        }
+    ]
+    @children
+    // While it fades out, its buttons no longer take clicks.
+    if !root.open: TouchArea {}
+}
+
+// A button to the left of the skip button while that counts down.
+component BesideSkip inherits Reveal {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> says;
+    in property <string> tip;
+    in property <string> key;
+    // The left edge of what it stands beside.
+    in property <length> right;
+    callback picked();
+    // It went while it had the keys.
+    callback let-go();
+    property <length> beside: self.right - self.width - Theme.sp-2;
+    // Stays put as it leaves: the skip button gets narrower then.
+    property <length> kept: self.beside;
+    changed beside => { if self.open { self.kept = self.beside; } }
+    changed open => {
+        if self.open { self.kept = self.beside; }
+        else if keys.has-focus { self.let-go(); }
+    }
+    rise: 12px;
+    fade-in: 200ms;
+    move-in: 300ms;
+    x: self.open ? self.beside : self.kept;
+    width: row.preferred-width;
+    height: 44px;
+    accessible-role: button;
+    accessible-label: self.says;
+    accessible-action-default => { self.picked(); }
+    keys := KeyFocus {
+        enabled: root.open;
+        activated => { root.picked(); }
+        changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+    }
+    Pressable {
+        pressed: touch.pressed;
+        border-radius: Theme.radius-control;
+        background: touch.pressed ? Theme.glass-pressed
+            : touch.has-hover ? Theme.glass-hover : Theme.glass-strong;
+        border-width: 1px;
+        border-color: #ffffff33;
+        row := HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            spacing: Theme.sp-2;
+            if root.icon != "": Rectangle {
+                width: 16px;
+                Icon { name: root.icon; size: 16px; color: Theme.text; }
+            }
+            Text {
+                text: root.text;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        touch := PressArea {
+            w: parent.width;
+            h: parent.height;
+            scale: parent.transform-scale;
+            clicked => { root.picked(); }
+        }
+    }
+    if keys.has-focus: FocusRing {
+        w: root.width;
+        h: root.height;
+    }
+    HoverTip {
+        text: root.tip;
+        keys: [root.key];
+        shown: root.open && (touch.has-hover || keys.has-focus);
+        focused: keys.has-focus;
+        pressed: touch.pressed;
+    }
+}
+
+// A menu, card or panel of its own over the picture.
+component FloatPanel inherits Reveal {
+    border-radius: Theme.radius-panel;
+    background: Theme.glass-strong;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow-float;
+}
+
+// A panel in the middle that playback waits for: why it failed, or a question
+// before it starts. The picture dims behind it.
+component CentrePanel inherits FloatPanel {
+    in property <length> room-w;
+    in property <length> room-h;
+    // Wide enough for its buttons (they never elide).
+    in property <length> buttons-w;
+    rise: 10px;
+    fade-in: 200ms;
+    move-in: 300ms;
+    width: Math.min(Math.max(480px, root.buttons-w + 2 * Theme.sp-5), root.room-w - 2 * Theme.sp-5);
+    y: (root.room-h - self.height) / 2 + self.drop;
+    drop-shadow-blur: 32px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: Theme.shadow-sheet;
+    TouchArea { }
+    @children
+}
+
+// The player's short notices: volume, speed and tracks near the top, jumps
+// above the seek bar. A change while it's up swells it briefly, so every
+// press is acknowledged.
+component HudPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> open;
+    in property <bool> bump;
+    // The 2× badge: the fast-forward icon beside the rate.
+    in property <bool> hold: false;
+    in property <length> limit;
+    // It offers something: a click takes it, as its key does.
+    in property <bool> offers: false;
+    callback clicked();
+    // How far it still has to travel to its resting place (0 to 1).
+    out property <float> away: root.open ? 0 : 1;
+    accessible-role: AccessibleRole.text;
+    if root.offers && root.open: TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => { root.clicked(); }
+        clicked => { root.clicked(); }
+    }
+    accessible-label: !root.open ? "" : root.hold ? "Playing at 2× speed" : root.text;
+    transform-scale: root.bump && root.open && !Prefs.reduce-motion ? 1.04 : 1;
+    animate transform-scale { duration: root.bump ? 80ms : 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    width: Math.min(row.preferred-width, root.limit);
+    animate width { duration: settled.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+    settled := Settled { open: root.open; }
+    height: 40px;
+    border-radius: 20px;
+    background: Theme.glass-strong;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    opacity: root.open ? 1 : 0;
+    visible: self.opacity > 0.01;
+    // It leaves faster than it came, easing in (140 ms).
+    animate opacity { duration: root.open ? Theme.controls-fade : Theme.fade(140ms); easing: root.open ? ease-out : ease-in; }
+    animate away { duration: root.open ? Theme.slow : Theme.ms(140ms); easing: root.open ? ease-out-quint : ease-in; }
+    row := HorizontalLayout {
+        width: parent.width;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        if root.hold: VerticalLayout {
+            alignment: center;
+            Icon { name: "fast-forward"; size: 16px; color: Theme.text; }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.size-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// How many player controls hold keyboard focus (0 or 1; counted so the
+// order in which one loses and the next gains it doesn't matter).
+global PlayerFocus {
+    in-out property <int> count: 0;
+    // The controls are up, or on their way: theirs are the tips that hide
+    // with them (the Skip card's doesn't).
+    in-out property <bool> controls-up: false;
+    // They take the mouse. Hidden, they leave it to the video.
+    in-out property <bool> takes-mouse: false;
+}
+
+// A player control: icon button with a name for screen readers and a
+// tooltip that names the action and its key.
+component PlayerButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> tip;
+    in property <[string]> tip-keys;
+    in property <string> tip-detail: "";
+    // The bottom row's tips clear the seek bar above it, all at one height.
+    property <length> tip-gap: 38px - (root.size - 44px) / 2;
+    in property <bool> active;
+    in property <length> size: 44px;
+    // A 2 px accent mark under the icon: the control's thing is on
+    // (subtitles showing).
+    in property <bool> on: false;
+    // Hides the tip, e.g. while the control's own menu is open.
+    in property <bool> tip-enabled: true;
+    in property <bool> enabled: true;
+    out property <bool> focused: btn.has-focus;
+    changed focused => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.focused ? 1 : -1)); }
+    callback clicked();
+
+    width: size;
+    height: size;
+    btn := IconButton {
+        icon: root.icon;
+        label: root.label;
+        size: root.size;
+        icon-size: 22px;
+        active: root.active;
+        takes-mouse: PlayerFocus.takes-mouse;
+        enabled: root.enabled;
+        // The button's own tip is worded for the eye, `label` for the ear.
+        tooltip: false;
+        clicked => { root.clicked(); }
+        @children
+    }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - 9px;
+        width: 16px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+        opacity: root.on ? 1 : 0;
+        animate opacity { duration: Theme.fade(160ms); easing: ease-out; }
+    }
+    HoverTip {
+        text: root.tip;
+        keys: root.tip-keys;
+        detail: root.tip-detail;
+        gap: root.tip-gap;
+        shown: root.tip-enabled && PlayerFocus.controls-up && (btn.hovered || btn.has-focus);
+        focused: btn.has-focus;
+        pressed: btn.pressed;
+    }
+}
+
+// Seek bar: track, buffered range, accent fill and a thumb.
+// While dragging it shows the drag position and only seeks precisely on
+// release. A plain click is that one precise seek: the keyframe before the
+// spot can be seconds early, and the picture would go there first.
+component SeekBar inherits Rectangle {
+    in property <float> position;   // seconds
+    // For screen readers, right even while `position` stands still.
+    in property <float> read-position: root.position;
+    in property <float> duration;   // seconds
+    in property <float> buffered;   // seconds (end of the cache)
+    in property <[Chapter]> chapters;
+    in property <bool> show-chapters: true;
+    // The part being marked, in seconds; nothing unless `to` is after `from`.
+    in property <float> range-from: 0;
+    in property <float> range-to: 0;
+    out property <bool> dragging: touch.pressed;
+    // Where the thumb is while dragging.
+    out property <float> drag-time: root.drag-fraction * root.duration;
+    callback begin();               // pointer went down, before the first scrub
+    callback scrub(float);          // fast keyframe seek while dragging
+    callback seek(float);           // exact seek on release
+    // Keyboard and screen-reader steps (±1); arrows also reach the player
+    // keys, which jump by the user's small jump.
+    callback step(int);
+    // Enter or Space while focused: play / pause, as everywhere in the player.
+    callback activated();
+
+    property <float> drag-fraction: 0;
+    // Where the press began, and whether it has moved enough to be a drag.
+    property <length> press-x;
+    property <bool> moved-off: false;
+    property <float> fraction: duration > 0
+        ? (dragging ? drag-fraction : Math.clamp(position / duration, 0, 1))
+        : 0;
+    out property <bool> active: touch.has-hover || touch.pressed;
+    property <bool> thumb: AppState.trickplay-available && AppState.trickplay-ready && AppState.trickplay-w > 0;
+    property <length> thumb-w: 192px;
+    property <length> thumb-h: root.thumb ? root.thumb-w * AppState.trickplay-h / Math.max(1, AppState.trickplay-w) : 0px;
+    // The hover preview's height: the time row, under the frame if any.
+    out property <length> preview-height: 28px + (root.thumb ? root.thumb-h + 4px : 0px);
+    property <float> hover-fraction: Math.clamp(touch.mouse-x / Math.max(1px, root.width), 0, 1);
+    property <float> preview-fraction: root.dragging ? root.drag-fraction : root.hover-fraction;
+    property <float> preview-time: root.preview-fraction * root.duration;
+    // Right after a click the fill and thumb glide to the new spot, so the
+    // jump reads as cause and effect; a drag then follows the pointer.
+    property <bool> glide: false;
+    // A keyboard jump waits for mpv to land, so its glide window is longer.
+    property <bool> glide-long: false;
+    glide-timer := Timer {
+        interval: root.glide-long ? 500ms : 160ms;
+        running: false;
+        triggered => { root.glide = false; root.glide-long = false; self.running = false; }
+    }
+    // Keyboard jumps (arrows, J/L, 0–9, chapters, U) glide like a click.
+    public function glide-once() {
+        if root.dragging { return; }
+        root.glide = true;
+        root.glide-long = true;
+        glide-timer.running = false;
+        glide-timer.running = true;
+    }
+    // A Tab stop with the shared ring; the arrows bubble to the player keys.
+    kf := KeyFocus {
+        // Space goes on to the player keys, which tell a tap from a hold.
+        space-activates: false;
+        activated => { root.activated(); }
+        changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+    }
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    // Ask Rust for the trickplay frame under the pointer.
+    changed preview-time => {
+        if root.active && AppState.trickplay-available {
+            AppState.trickplay-at(root.preview-time);
+        }
+    }
+
+    accessible-role: slider;
+    accessible-label: "Seek";
+    accessible-value: Format.time(root.read-position) + " of " + Format.time(root.duration);
+
+    height: 24px;
+
+    function fraction-at(x: length) -> float {
+        return Math.clamp(x / root.width, 0, 1);
+    }
+
+    // Track
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: active ? 6px : 4px;
+        border-radius: self.height / 2;
+        background: Theme.track;
+        animate height { duration: Theme.fast; easing: ease-out; }
+
+        Rectangle {
+            x: 0;
+            width: duration > 0 ? parent.width * Math.clamp(buffered / duration, 0, 1) : 0;
+            border-radius: parent.border-radius;
+            background: Theme.buffered;
+        }
+        // Where the pointer is, a lighter wash up to it.
+        Rectangle {
+            x: 0;
+            width: parent.width * root.hover-fraction;
+            border-radius: parent.border-radius;
+            background: #ffffff26;
+            opacity: root.active && !root.dragging ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Theme.fast; easing: ease-out; }
+        }
+        Rectangle {
+            x: 0;
+            width: parent.width * fraction;
+            border-radius: parent.border-radius;
+            background: Theme.accent;
+            animate width { duration: root.glide ? Theme.ms(140ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        }
+
+        // Chapter marks: a small dark gap where each chapter starts.
+        for c in (root.show-chapters && root.duration > 0) ? root.chapters : []: Rectangle {
+            visible: c.time > 0.5 && c.time < root.duration - 0.5;
+            x: parent.width * (c.time / root.duration) - 1.5px;
+            width: 3px;
+            background: #000000b0;
+        }
+        if root.duration > 0 && root.range-to > root.range-from: Rectangle {
+            x: parent.width * Math.clamp(root.range-from / root.duration, 0, 1);
+            y: -4px;
+            width: Math.max(4px, parent.width * (Math.clamp(root.range-to / root.duration, 0, 1) - Math.clamp(root.range-from / root.duration, 0, 1)));
+            height: parent.height + 8px;
+            border-radius: 3px; // own value: square enough to show where it ends
+            background: Theme.accent-soft;
+            border-width: 2px;
+            border-color: Theme.accent;
+        }
+    }
+
+    // Hover preview: trickplay frame (when there are any), then the
+    // chapter name and time.
+    // It fades and rises 4 px as the pointer arrives, and fades out as it leaves.
+    if root.duration > 0: hover-box := Reveal {
+        open: root.active;
+        rise: 4px;
+        fade-in: 120ms;
+        move-in: 160ms;
+        fade-out: 80ms;
+        width: Math.max(hover-layout.preferred-width, root.thumb ? root.thumb-w + 8px : 0px);
+        height: root.preview-height;
+        x: Math.clamp(root.width * root.preview-fraction - self.width / 2, 0, root.width - self.width);
+        y: -self.height - 8px + self.drop;
+        border-radius: 8px;
+        background: Theme.glass-strong;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-float;
+
+        if root.thumb: Rectangle {
+            x: 4px;
+            y: 4px;
+            width: parent.width - 8px;
+            height: root.thumb-h;
+            border-radius: 5px;
+            clip: true;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: AppState.trickplay-tile;
+                source-clip-x: AppState.trickplay-x;
+                source-clip-y: AppState.trickplay-y;
+                source-clip-width: AppState.trickplay-w;
+                source-clip-height: AppState.trickplay-h;
+                // Of another scene, until the wanted one is there.
+                opacity: AppState.trickplay-late ? 0.35 : 1;
+                image-fit: fill;
+            }
+        }
+        hover-layout := HorizontalLayout {
+            y: parent.height - self.height;
+            width: parent.width;
+            height: 28px;
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 5px;
+            padding-bottom: 5px;
+            spacing: 0;
+            alignment: center;
+            // Name of the chapter under the pointer, if any.
+            for c[i] in root.show-chapters ? root.chapters : []: HorizontalLayout {
+                if c.title != "" && c.time <= root.preview-time
+                    && (i + 1 >= root.chapters.length || root.chapters[i + 1].time > root.preview-time): HorizontalLayout {
+                    padding-right: 8px;
+                    Text {
+                        vertical-alignment: center;
+                        text: c.title;
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        max-width: 220px;
+                        overflow: elide;
+                    }
+                }
+            }
+            Text {
+                vertical-alignment: center;
+                text: Format.time(root.preview-time);
+                color: Theme.text;
+                font-size: Theme.size-caption;
+                font-weight: 600;
+            }
+        }
+    }
+
+    // Thumb: a box that glides, with the disc growing in its middle. A place
+    // that depended on the disc's own animated width would wait for it.
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        x: root.width * fraction - 9px;
+        y: (root.height - self.height) / 2;
+        Rectangle {
+            width: active ? 18px : 14px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.text;
+            drop-shadow-blur: 6px;
+            drop-shadow-color: Theme.shadow-float;
+            animate width { duration: Theme.fast; easing: ease-out; }
+        }
+        animate x { duration: root.glide ? Theme.ms(140ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+
+    if kf.has-focus: FocusRing {
+        w: root.width;
+        h: root.height;
+        radius: root.height / 2;
+    }
+    touch := TouchArea {
+        enabled: PlayerFocus.takes-mouse;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.begin();
+                root.glide = true;
+                root.glide-long = false;
+                glide-timer.running = false;
+                glide-timer.running = true;
+                root.press-x = self.mouse-x;
+                root.moved-off = false;
+                root.drag-fraction = root.fraction-at(self.mouse-x);
+            } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                root.seek(root.drag-time);
+            }
+        }
+        moved => {
+            if self.pressed && (root.moved-off || Math.abs(self.mouse-x - root.press-x) > 3px) {
+                root.moved-off = true;
+                let to = root.fraction-at(self.mouse-x);
+                // Up and down along the bar isn't a new spot.
+                if to != root.drag-fraction {
+                    root.drag-fraction = to;
+                    root.scrub(root.drag-time);
+                }
+            }
+        }
+    }
+}
+
+// Volume slider over 0..max (Settings > Player controls "Maximum volume"). Past
+// 100 % the fill turns accent, with a tick at 100 %.
+component VolumeSlider inherits Rectangle {
+    in property <float> value;  // 0..max
+    in property <float> max: 100;
+    callback changed-to(float);
+    // Keyboard steps (←/→ while focused, or a screen reader): ±5.
+    callback step(int);
+    callback activated();
+    out property <bool> dragging: touch.pressed;
+    property <bool> active: touch.has-hover || touch.pressed;
+    // Steps glide; a drag follows the pointer.
+    property <duration> glide: touch.pressed ? 0ms : Theme.ms(120ms);
+    vkf := KeyFocus {
+        space-activates: false;
+        activated => { root.activated(); }
+        changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+        other-key(k) => {
+            if k == Key.LeftArrow || k == Key.DownArrow { root.step(-1); return true; }
+            if k == Key.RightArrow || k == Key.UpArrow { root.step(1); return true; }
+            return false;
+        }
+    }
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    property <float> top: Math.max(100, root.max);
+    property <float> fraction: Math.clamp(value / root.top, 0, 1);
+    property <float> unity: 100 / root.top;  // where 100 % sits
+    height: 24px;
+
+    accessible-role: slider;
+    accessible-label: "Volume";
+    accessible-value: Math.round(root.value) + "%";
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.track;
+        Rectangle {
+            x: 0;
+            width: parent.width * Math.min(root.fraction, root.unity);
+            border-radius: 2px;
+            background: Theme.text;
+            animate width { duration: root.glide; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        }
+        Rectangle {
+            x: parent.width * root.unity;
+            width: parent.width * Math.max(0, root.fraction - root.unity);
+            border-radius: 2px;
+            background: Theme.accent;
+            animate width { duration: root.glide; easing: ease-out-quint; }
+        }
+        if root.unity < 1: Rectangle {
+            x: parent.width * root.unity - 1px;
+            y: -2px;
+            width: 2px;
+            height: parent.height + 4px;
+            border-radius: 1px;
+            background: #ffffff66;
+        }
+    }
+    // The thumb, made as the seek bar's.
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        x: root.width * root.fraction - 7px;
+        y: (root.height - self.height) / 2;
+        Rectangle {
+            width: root.active ? 14px : 10px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.fraction > root.unity ? Theme.accent : Theme.text;
+            animate width { duration: Theme.fast; easing: ease-out; }
+            animate background { duration: Theme.fast; easing: ease-out; }
+        }
+        animate x { duration: root.glide; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+    if vkf.has-focus: FocusRing {
+        w: root.width;
+        h: root.height;
+        radius: root.height / 2;
+    }
+    touch := TouchArea {
+        enabled: PlayerFocus.takes-mouse;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.changed-to(Math.round(Math.clamp(self.mouse-x / root.width, 0, 1) * root.top));
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.changed-to(Math.round(Math.clamp(self.mouse-x / root.width, 0, 1) * root.top));
+            }
+        }
+    }
+}
+
+// Glass menu listing tracks, with a check on the selected one. `cursor`
+// is the row under keyboard focus (-1 for none).
+component TrackMenu inherits Rectangle {
+    in property <string> title;
+    in property <[Track]> tracks;
+    // Some are still on their way.
+    in property <bool> loading: false;
+    in property <int> cursor: -1;
+    // Inside a shared box (audio & subtitles): no chrome of its own.
+    in property <bool> bare: false;
+    // The tallest it may get; past that it scrolls.
+    in property <length> room: 360px;
+    // Its height with all the room it wants.
+    out property <length> wanted: Math.min(list.preferred-height, 360px);
+    // As wide as its longest row, up to 300 px; past that a name wraps.
+    out property <length> wanted-w: Math.clamp(list.preferred-width, 160px, 300px);
+    callback picked(int);
+    // The row of the track that is on, where the keyboard starts.
+    out property <int> picked-row: Math.clamp(root.last-picked, 0, Math.max(0, root.tracks.length - 1));
+    property <int> last-picked: 0;
+
+    // Opens with the track that is on in the middle, when it is further down.
+    public function show-picked() {
+        let top = 42px + root.picked-row * 42px;
+        fl.content-y = -Math.clamp(top + 20px - fl.height / 2, 0px, Math.max(0px, list.preferred-height - fl.height));
+    }
+
+    // The frame around it (a Reveal) fades and rises it in and out.
+    width: 300px;
+    height: Math.min(self.wanted, root.room);
+    border-radius: bare ? 0px : Theme.radius-panel;
+    background: bare ? transparent : Theme.glass-strong;
+    border-width: bare ? 0px : 1px;
+    border-color: Theme.hairline;
+    drop-shadow-blur: bare ? 0px : 24px;
+    drop-shadow-offset-y: bare ? 0px : 8px;
+    drop-shadow-color: Theme.shadow-float;
+    clip: true;
+
+    // The wheel stops here: past the end of a list it would change the volume.
+    TouchArea {
+        scroll-event(e) => { accept }
+    }
+
+    // The keyboard cursor stays in view: a row above or below the visible
+    // band scrolls just enough to show it (6 px padding, 34 px title, rows
+    // of 40 px with 2 px between).
+    changed cursor => {
+        if root.cursor >= 0 {
+            let top = 6px + 34px + 2px + root.cursor * 42px;
+            let max-y = Math.max(0px, list.preferred-height - fl.height);
+            if top - 6px < -fl.content-y {
+                fl.content-y = -Math.clamp(root.cursor == 0 ? 0px : top - 6px, 0px, max-y);
+            } else if top + 40px + 6px > -fl.content-y + fl.height {
+                fl.content-y = -Math.clamp(top + 40px + 6px - fl.height, 0px, max-y);
+            }
+        }
+    }
+
+    fl := Flickable {
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            HorizontalLayout {
+                padding-left: 10px;
+                Text {
+                    height: 34px;
+                    text: root.title;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            if root.tracks.length == 0: Text {
+                height: 40px;
+                horizontal-alignment: center;
+                text: root.loading ? "Still loading" : "None in this file";
+                color: Theme.text-secondary;
+                font-size: Theme.size-body;
+                vertical-alignment: center;
+            }
+            for t[i] in root.tracks: OptionRow {
+                label: t.label;
+                badge: t.forced ? "Forced" : "";
+                selected: t.selected;
+                cursor: i == root.cursor;
+                picked => { root.picked(t.id); }
+                init => { if t.selected { root.last-picked = i; } }
+                changed selected => { if self.selected { root.last-picked = i; } }
+            }
+        }
+    }
+
+    MoreBelow {
+        x: root.bare ? 0px : 1px;
+        width: root.width - 2 * self.x;
+        y: root.height - self.height - 1px;
+        shown: fl.content-height + fl.content-y > fl.height + 4px;
+    }
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: 4px;
+        height: fl.height - 8px;
+        viewport-height: fl.height;
+        content-height: fl.content-height;
+        content-y <=> fl.content-y;
+    }
+}
+
+export component PlayerOverlay inherits Rectangle {
+    in property <string> media-title;
+    // A new episode: the old "Back to …" offer no longer applies.
+    changed media-title => { root.undo-to = -1; root.end-hold(); }
+    property <string> episode-line: AppState.player-subtitle;
+    changed episode-line => { root.undo-to = -1; root.end-hold(); }
+    in property <string> status-text;
+    in property <bool> paused: true;
+    changed paused => {
+        if root.paused {
+            if root.hold-source == 2 && !root.hold-fired {
+                // `paused` can arrive a moment after the tap that caused it,
+                // when Space is already down again: that is a tap too.
+                hold-timer.running = false;
+            } else {
+                root.end-hold();
+            }
+        }
+    }
+    in property <bool> fullscreen;
+    in property <float> position;
+    in property <float> duration;
+    in property <float> buffered;
+    in property <bool> active: true;
+
+    callback toggle-pause();
+    callback seek-relative(float, bool);  // seconds, from a held key
+    callback seek-absolute(float, bool);
+    callback toggle-fullscreen();
+    // The chapter buttons: one chapter back (false) or forward (true).
+    callback step-chapter(bool);
+    // The controls went away: give keyboard focus back to the player keys,
+    // so a Tab-focused control doesn't keep Space and Enter.
+    callback release-focus();
+
+    // 0 = no menu, 1 = audio & subtitles, 3 = speed, 4 = playback
+    // settings, 5 = queue
+    out property <int> menu: 0;
+    // Holds the countdowns of the Skip and Up next cards, hidden meanwhile.
+    changed menu => { PlayOpts.menu-open = root.menu != 0; }
+    // Keyboard cursor in the open menu: column 0 audio / 1 subtitles (or
+    // the speed list), row within it.
+    property <int> menu-col: 0;
+    property <int> menu-row: 0;
+    property <bool> recently-active: true;
+    property <string> hud-text;
+    property <bool> hud-visible: false;
+    // Jumps show in their own pill above the seek bar; one of the two is up
+    // at a time, sharing the timer.
+    property <string> jump-text;
+    property <bool> jump-visible: false;
+    // Kept up 4 s instead of 1.4 s (the undo offer after a long jump).
+    property <bool> hud-long: false;
+    // A brief swell when the HUD is already up and its text changes again.
+    property <bool> hud-bump: false;
+    // Where a long jump started, while "Back to …" (U) is on offer; -1 none.
+    property <float> undo-to: -1;
+    property <float> seek-from: 0;
+    // Holding Space or the left mouse button plays at 2× until it's let go.
+    // What is held: 0 nothing, 1 the mouse button, 2 Space.
+    property <int> hold-source: 0;
+    // The press has lasted long enough to be a hold, so letting go isn't a
+    // click or tap any more. Stays set until the next press.
+    property <bool> hold-fired: false;
+    // 2× is playing because of the hold.
+    out property <bool> holding: false;
+    // The HUD shows the 2× badge (also while it fades out).
+    property <bool> hud-hold: false;
+    property <length> wheel-sum: 0;
+    property <bool> error: AppState.player-error != "";
+    // "Start a rewatch?" waits for its answer.
+    property <bool> asks-rewatch: AppState.rewatch-ask != "";
+    changed asks-rewatch => {
+        // Its buttons are gone: the keys go back to the player.
+        if !root.asks-rewatch { root.release-focus(); }
+    }
+    // Nothing plays behind the panel in the middle.
+    property <bool> held: root.error || root.asks-rewatch;
+    // The controls fade out under that panel: don't leave focus on one.
+    changed held => {
+        root.end-hold();
+        if root.held && PlayerFocus.count > 0 {
+            PlayerFocus.count = 0;
+            root.release-focus();
+        }
+    }
+    // Buffering only counts once it has lasted 350 ms, so a short bump
+    // after a seek doesn't flash the whole control set up.
+    property <bool> status-up: false;
+    changed status-text => {
+        if root.status-text == "" {
+            status-timer.running = false;
+            root.status-up = false;
+        } else if !root.status-up && !status-timer.running {
+            status-timer.running = true;
+        }
+    }
+    status-timer := Timer {
+        interval: 350ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.status-up = root.status-text != "";
+        }
+    }
+    out property <bool> controls-visible: paused || recently-active || seek-bar.dragging || volume-dragging || status-up || menu != 0 || root.marking || held;
+    property <bool> volume-dragging: false;
+    // The slider goes in a narrow window, and can't tell any more.
+    changed compact => { root.volume-dragging = false; }
+    // A part to skip is being marked, over the video.
+    property <bool> marking: SkipParts.marking >= 0;
+    // They are up, or on their way.
+    property <bool> controls-up: root.entered && root.controls-visible;
+    // What the seek bar and the times beside it follow. While the controls are
+    // fully away they stay a few seconds behind: every change redraws the whole
+    // window, about eight times a second on top of the video. No further, or a
+    // jump that brings the controls back would glide from an old place. Screen
+    // readers get the real position.
+    property <bool> clock-live: root.controls-visible || overlay.opacity > 0;
+    property <float> shown-position: root.clock-live ? root.position : root.held-position;
+    property <float> shown-buffered: root.clock-live ? root.buffered : root.held-buffered;
+    property <float> held-position;
+    property <float> held-buffered;
+    changed position => {
+        if Math.abs(root.position - root.held-position) >= 5 {
+            root.held-position = root.position;
+            root.held-buffered = root.buffered;
+        }
+    }
+    changed controls-up => {
+        PlayerFocus.controls-up = root.controls-up;
+        // The pointer hides and comes back with them.
+        AppState.refresh-pointer();
+    }
+    // Narrow windows drop what other places offer too: the volume slider and
+    // speed first, then the chapter buttons, then mute.
+    property <bool> compact: root.width < 780px;
+    property <bool> chapter-buttons: AppState.chapters.length > 1 && root.width >= 620px;
+    property <[float]> speeds: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+    // Track changes from Rust (A / S keys) show in the same HUD.
+    property <int> rust-hud: AppState.player-hud-seq;
+    changed rust-hud => { root.show-hud(AppState.player-hud); }
+
+    public function poke() {
+        root.recently-active = true;
+        // `running` starts a stopped timer; only restart() renews one that
+        // runs (off and on again in one go changes nothing).
+        hide-timer.running = true;
+        hide-timer.restart();
+    }
+
+    // The mouse moved (src/mouse.rs). The video sees its own part of that,
+    // but not what the buttons and bars on the panel take.
+    public function pointer-moved() {
+        if panel-touch.has-hover { root.poke(); }
+    }
+
+    function begin-hold(source: int) {
+        root.hold-source = source;
+        root.hold-fired = false;
+        // Controls that are up stay until the press is a tap or a hold: as
+        // they hide, a control with the focus loses it, and the press with it.
+        if root.recently-active { root.poke(); }
+        hold-timer.running = true;
+        hold-timer.restart();
+    }
+
+    // Let go, or cut short (paused, another episode, focus lost).
+    public function end-hold() {
+        hold-timer.running = false;
+        root.hold-source = 0;
+        if root.holding {
+            root.holding = false;
+            AppState.hold-speed(false);
+            if root.hud-hold {
+                root.hud-visible = false;
+            }
+        }
+    }
+
+    // Space: a tap pauses when it's let go, a hold plays at 2×. While
+    // paused there is nothing to speed up, so it resumes on the press.
+    public function space-pressed() {
+        if root.paused {
+            root.toggle-pause();
+            root.poke();
+        } else if root.hold-source == 0 {
+            root.begin-hold(2);
+        }
+    }
+    public function space-released() {
+        if root.hold-source != 2 { return; }
+        root.end-hold();
+        if !root.hold-fired {
+            root.toggle-pause();
+            root.poke();
+        }
+    }
+    // The keyboard focus went elsewhere: the release won't arrive here.
+    public function space-lost() {
+        if root.hold-source == 2 { root.end-hold(); }
+    }
+
+    // The same for the seek bar and volume slider, which pass Space on while
+    // they have the focus themselves. A hold that has started already moved
+    // the focus to the player keys.
+    property <int> focused-controls: PlayerFocus.count;
+    changed focused-controls => {
+        if root.focused-controls == 0 && !root.holding { root.space-lost(); }
+    }
+
+    // A speed picked while holding wins over the hold.
+    public function choose-speed(speed: float) {
+        root.end-hold();
+        AppState.set-speed(speed);
+    }
+
+    // Esc: the open menu. True when something closed.
+    public function close-menu() -> bool {
+        // A page of the playback settings goes back to their list first.
+        if root.menu == 4 && settings-menu.back() { return true; }
+        if root.menu != 0 {
+            root.menu = 0;
+            return true;
+        }
+        if root.marking {
+            SkipParts.marking = -1;
+            return true;
+        }
+        if SkipParts.asking >= 0 {
+            SkipParts.asking = -1;
+            return true;
+        }
+        return false;
+    }
+
+    // Enter, for a button that comes and goes with the controls: when it
+    // isn't showing, the first press only brings it up.
+    public function shows-skip-first() -> bool {
+        if skip.open || !AppState.skip-ahead { return false; }
+        root.poke();
+        return true;
+    }
+
+    // Enter on "Start a rewatch?" is its lead button.
+    public function start-rewatch() { ask.start(0); }
+
+    // The sheet is the window's (shortcuts-sheet.slint).
+    public function show-help() {
+        root.menu = 0;
+        KeysSheet.open = true;
+        root.poke();
+    }
+
+    public function open-tracks() {
+        root.open-menu(1);
+        root.poke();
+    }
+
+    public function open-settings() {
+        root.open-menu(4);
+        root.poke();
+    }
+
+    public function open-queue() {
+        if !PlayOpts.queue-available { return; }
+        root.open-menu(5);
+        root.poke();
+    }
+
+    // The keyboard cursor appears with the first arrow press.
+    function open-menu(which: int) {
+        if root.menu == which {
+            root.menu = 0;
+            return;
+        }
+        root.menu = which;
+        if which == 1 {
+            audio-menu.show-picked();
+            subs-menu.show-picked();
+        }
+        if which == 4 { settings-menu.reset(); }
+        if which == 5 { queue-menu.reset(); }
+        // Opened from a Tab-focused button: the arrows and Enter are the
+        // menu's now, not the button's.
+        if PlayerFocus.count > 0 { root.release-focus(); }
+        root.menu-col = which == 1 && AppState.audio-tracks.length <= 1 && AppState.subtitle-tracks.length > 0 ? 1 : 0;
+        root.menu-row = -1;
+    }
+
+    // Arrow keys, Enter and Tab inside an open menu. True when handled.
+    public function menu-key(key: string) -> bool {
+        if root.menu == 0 { return false; }
+        // Enter stays in every menu even without a cursor: they hide the skip
+        // and up-next cards it would press.
+        if root.menu == 4 { return settings-menu.handle-key(key) || key == Key.Return; }
+        if root.menu == 5 { return queue-menu.handle-key(key) || key == Key.Return; }
+        let rows = root.menu == 3 ? root.speeds.length
+            : root.menu-col == 0 ? AppState.audio-tracks.length : AppState.subtitle-tracks.length;
+        // The first arrow press puts the cursor on the current choice.
+        if root.menu-row < 0 && (key == Key.UpArrow || key == Key.DownArrow) {
+            root.menu-row = root.menu != 3 ? (root.menu-col == 0 ? audio-menu.picked-row : subs-menu.picked-row)
+                : AppState.speed <= 0.5 ? 0 : AppState.speed <= 0.75 ? 1 : AppState.speed <= 1 ? 2
+                : AppState.speed <= 1.25 ? 3 : AppState.speed <= 1.5 ? 4 : AppState.speed <= 1.75 ? 5 : 6;
+            return true;
+        }
+        if key == Key.UpArrow {
+            root.menu-row = Math.max(0, root.menu-row - 1);
+            return true;
+        }
+        if key == Key.DownArrow {
+            root.menu-row = Math.min(Math.max(0, rows - 1), root.menu-row + 1);
+            return true;
+        }
+        if root.menu == 1 && (key == Key.LeftArrow || key == Key.RightArrow || key == Key.Tab) {
+            let col = key == Key.LeftArrow ? 0 : key == Key.RightArrow ? 1 : 1 - root.menu-col;
+            if col == root.menu-col && root.menu-row >= 0 { return true; }
+            root.menu-col = col;
+            root.menu-row = root.menu-col == 0 ? audio-menu.picked-row : subs-menu.picked-row;
+            return true;
+        }
+        if key == Key.Return && root.menu-row < 0 { return true; }
+        if (key == Key.Return || key == " ") && root.menu-row >= 0 {
+            if root.menu == 3 {
+                root.choose-speed(root.speeds[root.menu-row]);
+                root.menu = 0;
+            } else if root.menu-col == 0 && root.menu-row < AppState.audio-tracks.length {
+                AppState.set-audio(AppState.audio-tracks[root.menu-row].id);
+            } else if root.menu-col == 1 && root.menu-row < AppState.subtitle-tracks.length {
+                AppState.set-subtitle(AppState.subtitle-tracks[root.menu-row].id);
+            }
+            return true;
+        }
+        // Left and Right have nothing to do in the speed menu, and mustn't
+        // seek the video behind it.
+        return key == Key.LeftArrow || key == Key.RightArrow;
+    }
+
+    // Volume has a stop at 100 %: a step up that would cross it lands on
+    // 100, and further steps are held there until input pauses for 600 ms
+    // (each held step renews the wait). After the pause the next step goes
+    // on into the boost, so a fast wheel flick can't clip the audio.
+    property <bool> at-detent: false;
+    detent-timer := Timer {
+        interval: 600ms;
+        running: false;
+        triggered => { self.running = false; root.at-detent = false; }
+    }
+    public function change-volume(delta: float) {
+        let raw = Math.clamp(AppState.volume + delta, 0, Prefs.max-volume);
+        let crossing = AppState.volume < 100 && raw > 100;
+        let held = root.at-detent && AppState.volume == 100;
+        if delta > 0 && (crossing || held) {
+            AppState.set-volume(100);
+            root.at-detent = true;
+            detent-timer.running = false;
+            detent-timer.running = true;
+            root.show-hud("Volume 100% · up again to boost");
+            return;
+        }
+        root.at-detent = false;
+        AppState.set-volume(raw);
+        root.show-hud("Volume " + Math.round(raw) + "%");
+    }
+
+    public function show-hud(text: string) {
+        if root.hud-visible { root.bump-hud(); }
+        root.hud-text = text;
+        root.hud-hold = false;
+        root.hud-visible = true;
+        root.jump-visible = false;
+        root.restart-hud();
+    }
+
+    // Something about jumping, where the jumps are told.
+    public function show-note(text: string) {
+        // The way back from the last jump stays on offer.
+        if root.undo-to < 0 { root.show-jump(text); }
+        root.poke();
+    }
+
+    // The same for jumps, above the seek bar.
+    function show-jump(text: string) {
+        if root.jump-visible { root.bump-hud(); }
+        root.jump-text = text;
+        root.jump-visible = true;
+        root.hud-visible = false;
+        root.restart-hud();
+    }
+
+    function bump-hud() {
+        root.hud-bump = true;
+        bump-timer.running = false;
+        bump-timer.running = true;
+    }
+
+    function restart-hud() {
+        root.hud-long = false;
+        root.undo-to = -1;
+        hud-timer.running = false;
+        hud-timer.running = true;
+    }
+
+    // The 2× badge stays up for as long as the hold lasts.
+    function show-hold() {
+        root.show-hud("2×");
+        root.hud-hold = true;
+        hud-timer.running = false;
+    }
+
+    // A keyboard jump: say how far and where it lands ("−10 s · 27:15").
+    public function show-seek(delta: float) {
+        let target = Math.clamp(root.position + delta, 0, Math.max(0, root.duration));
+        seek-bar.glide-once();
+        root.show-jump((delta < 0 ? "−" : "+") + Math.abs(delta) + " s · " + Format.time(target));
+    }
+
+    // After a jump of more than 30 s (seek bar click, 0–9, chapters),
+    // offer the way back for 4 s.
+    function offer-undo(from: float, to: float) {
+        if Math.abs(to - from) > 30 {
+            root.show-jump("Back to " + Format.time(from) + " · U");
+            root.undo-to = from;
+            root.hud-long = true;
+        }
+    }
+
+    public function undo-seek() -> bool {
+        if root.undo-to < 0 { return false; }
+        let to = root.undo-to;
+        seek-bar.glide-once();
+        root.seek-absolute(to, true);
+        root.show-jump("Back at " + Format.time(to));
+        return true;
+    }
+
+    // U: calls off the countdown to an automatic skip, or goes back after
+    // one. Not while a menu hides the card that offers it.
+    public function cancel-skip() -> bool {
+        if root.menu != 0 { return false; }
+        if AppState.up-next-title != "" {
+            if AppState.up-next-skipped == "" { return false; }
+            AppState.up-next-watch-skipped();
+            return true;
+        }
+        if AppState.skip-label == "" || (AppState.skip-seconds == 0 && !AppState.skip-done) { return false; }
+        if AppState.skip-back != "" { AppState.skip-go-back(); } else { AppState.skip-cancel(); }
+        return true;
+    }
+
+    // "Cancel" and Esc. When one countdown has only just given way to the next
+    // part's, the press was for the first one: back to it.
+    public function stop-skip() {
+        if root.skip-late && AppState.skip-back != "" && !root.skip-noticed { AppState.skip-go-back(); } else { AppState.skip-cancel(); }
+    }
+
+    // The same for a press of "Skip" or Enter: that part is skipped already.
+    public pure function skips-too-late() -> bool {
+        return root.skip-late && (AppState.skip-done || AppState.skip-back != "");
+    }
+
+    // An automatic skip is the last jump now, so U is for that.
+    property <bool> skip-done: AppState.skip-done;
+    property <bool> skip-behind: AppState.skip-back != "";
+    // "Skipped recap" was up before the countdown beside "Go back", so that
+    // one didn't follow straight on another.
+    property <bool> skip-noticed: false;
+    // The countdown has only just run out: a press meant for "Cancel" (Esc) or
+    // "Skip" (a click) may come a moment late.
+    property <bool> skip-late: false;
+    late-timer := Timer {
+        interval: 700ms;
+        running: false;
+        triggered => { self.running = false; root.skip-late = false; }
+    }
+    public pure function esc-cancels-skip() -> bool {
+        return AppState.skip-label != "" && (AppState.skip-seconds > 0 || (AppState.skip-done && root.skip-late));
+    }
+    // The skipped part ended the video: Esc then goes back to it from the
+    // "Up next" card.
+    public pure function esc-watches-skipped() -> bool {
+        return AppState.up-next-skipped != "" && root.skip-late;
+    }
+    function set-late(on: bool) {
+        root.skip-late = on && Prefs.skip-delay > 0;
+        late-timer.running = false;
+        late-timer.running = root.skip-late;
+    }
+    property <string> next-skipped: AppState.up-next-skipped;
+    changed next-skipped => { root.set-late(root.next-skipped != ""); }
+    changed skip-done => {
+        // The card taking over from the notice keeps its own moment.
+        if root.skip-done || root.next-skipped == "" { root.set-late(root.skip-done || root.skip-behind); }
+        if root.skip-done { root.skip-noticed = true; root.drop-undo(); }
+        else if !root.skip-behind { root.skip-noticed = false; }
+    }
+    changed skip-behind => {
+        if root.skip-behind { root.set-late(true); root.drop-undo(); }
+        else if !root.skip-done { root.skip-noticed = false; }
+    }
+    function drop-undo() {
+        if root.undo-to >= 0 {
+            root.undo-to = -1;
+            root.jump-visible = false;
+        }
+    }
+
+    // 0–9: jump to that tenth of the file.
+    public function jump-to-tenth(n: float) {
+        if root.duration <= 0 { return; }
+        let from = root.position;
+        let to = root.duration * n / 10;
+        seek-bar.glide-once();
+        root.seek-absolute(to, true);
+        root.show-jump(n * 10 + "% · " + Format.time(to));
+        root.offer-undo(from, to);
+    }
+
+    // PageUp / PageDown (Rust picks the chapter and seeks from `from`):
+    // the notice names the chapter it landed on and, after a long jump,
+    // offers U back like the other jumps.
+    public function show-chapter(name: string, at: float, from: float) {
+        seek-bar.glide-once();
+        if Math.abs(at - from) > 30 {
+            root.show-jump(name + " · " + Format.time(at) + " · U for " + Format.time(from));
+            root.undo-to = from;
+            root.hud-long = true;
+        } else {
+            root.show-jump(name + " · " + Format.time(at));
+        }
+    }
+
+    public function toggle-mute() {
+        if AppState.volume > 0 {
+            AppState.volume-before-mute = AppState.volume;
+            AppState.set-volume(0);
+        } else {
+            AppState.set-volume(AppState.volume-before-mute);
+        }
+    }
+
+    // Every opening starts with the controls up and the 3 s grace period;
+    // the timer is driven only from poke(), never from a binding that the
+    // assignments in poke() would break.
+    changed active => {
+        root.undo-to = -1;
+        root.end-hold();
+        if root.active {
+            root.poke();
+            entry-timer.running = true;
+        } else {
+            hide-timer.running = false;
+            root.recently-active = false;
+            // Left with a menu open: the next video starts without it.
+            root.menu = 0;
+            entry-timer.running = false;
+            root.entered = false;
+            // It may have been hidden; the page under the player wants it back.
+            AppState.refresh-pointer();
+        }
+    }
+    // The controls rise in on every opening (the overlay's `in`
+    // transition) a beat after the player starts to fade up (app.slint's
+    // 260 ms lights-down), rather than arriving already up.
+    property <bool> entered: false;
+    entry-timer := Timer {
+        interval: 260ms;
+        running: false;
+        triggered => { self.running = false; root.entered = root.active; }
+    }
+    init => {
+        if root.active {
+            root.entered = true;
+            root.poke();
+        }
+    }
+    hide-timer := Timer {
+        interval: 3s;
+        running: false;
+        triggered => {
+            root.recently-active = false;
+            self.running = false;
+            if !root.controls-visible && PlayerFocus.count > 0 {
+                PlayerFocus.count = 0;
+                root.release-focus();
+            }
+        }
+    }
+    hud-timer := Timer {
+        interval: root.hud-long ? 4s : 1400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.undo-to = -1;
+            // A volume change or jump during a hold gives way to the badge.
+            if root.holding {
+                root.show-hold();
+            } else {
+                root.hud-visible = false;
+                root.jump-visible = false;
+            }
+        }
+    }
+    bump-timer := Timer {
+        interval: 90ms;
+        running: false;
+        triggered => {
+            root.hud-bump = false;
+            self.running = false;
+        }
+    }
+    // A single click pauses only once the double-click window has passed,
+    // so double-clicking for fullscreen doesn't also pause.
+    click-timer := Timer {
+        interval: 260ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.toggle-pause();
+        }
+    }
+
+    // A click that brought the controls up: the second of a double click
+    // still belongs to the video, not to the button that came up there.
+    wake-timer := Timer {
+        interval: click-timer.interval;
+        running: false;
+        triggered => { self.running = false; }
+    }
+    property <bool> controls-take-mouse: root.controls-up && !wake-timer.running;
+    changed controls-take-mouse => {
+        PlayerFocus.takes-mouse = root.controls-take-mouse;
+        AppState.refresh-pointer();
+    }
+
+    // Longer than a click or tap. The controls leave as 2× starts, so the
+    // picture is clear.
+    hold-timer := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.hold-fired = true;
+            root.holding = AppState.hold-speed(true);
+            if root.holding {
+                root.recently-active = false;
+                // Off a Tab-focused control, which is about to be hidden, so
+                // the release of Space arrives at the player keys.
+                if PlayerFocus.count > 0 {
+                    PlayerFocus.count = 0;
+                    root.release-focus();
+                }
+                root.show-hold();
+            }
+        }
+    }
+
+    // Episode to episode: lights down on the last frame (180 ms, ease-in),
+    // up on the new one once it has loaded (260 ms, ease-out), echoing the
+    // player's own entry. Reduce motion: a 120 ms fade each way.
+    Rectangle {
+        // The same black as the ground the player fades up from.
+        background: #000000;
+        opacity: AppState.player-dip ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity {
+            duration: Theme.fade(AppState.player-dip ? 180ms : 260ms);
+            easing: AppState.player-dip ? ease-in : ease-out;
+        }
+    }
+
+    // Background mouse area: click toggles pause, double click fullscreen,
+    // holding plays at 2×, movement shows controls.
+    surface := TouchArea {
+        // Off while the player fades away on the way out.
+        enabled: root.active;
+        mouse-cursor: root.controls-visible ? MouseCursor.default : MouseCursor.none;
+        // The wheel over the video sets the volume, 5 a notch. Small
+        // trackpad deltas add up to a notch first.
+        scroll-event(event) => {
+            if root.held || event.delta-y == 0 { return reject; }
+            root.wheel-sum += event.delta-y;
+            if Math.abs(root.wheel-sum / 1px) >= 40 {
+                root.change-volume(root.wheel-sum > 0 ? 5 : -5);
+                root.wheel-sum = 0;
+            }
+            root.poke();
+            accept
+        }
+        // Where the mouse last was, to tell a movement from an event that
+        // only repeats its place.
+        property <length> last-x;
+        property <length> last-y;
+        // After another button was clicked meanwhile, letting go outside
+        // the video sends neither `up` nor `cancel`.
+        changed pressed => {
+            if !self.pressed && root.hold-source == 1 { root.end-hold(); }
+        }
+        // `clicked` and `double-clicked` come before the `up` event.
+        pointer-event(event) => {
+            // A cancelled press names no button.
+            if event.kind == PointerEventKind.cancel {
+                if root.hold-source == 1 { root.end-hold(); }
+                return;
+            }
+            if event.kind == PointerEventKind.move {
+                let moved = self.mouse-x != self.last-x || self.mouse-y != self.last-y;
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+                // A hand resting on a held button moves a little: leave the picture clear.
+                if moved && !AppState.pointer-refreshing && !root.holding { root.poke(); }
+                return;
+            }
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                if root.hold-source != 0 { return; }
+                root.hold-fired = false;
+                if !root.paused && !root.held && root.menu == 0 {
+                    // The first click of a pair must not pause under the hold.
+                    click-timer.running = false;
+                    root.begin-hold(1);
+                }
+            } else if root.hold-source == 1 && event.kind == PointerEventKind.up {
+                root.end-hold();
+            }
+        }
+        clicked => {
+            if root.hold-fired { return; }
+            if root.menu != 0 {
+                root.menu = 0;
+            } else if Prefs.click-toggles-pause && !root.held {
+                click-timer.running = false;
+                click-timer.running = true;
+            }
+            if !root.controls-visible { wake-timer.running = true; }
+            root.poke();
+        }
+        double-clicked => {
+            if root.hold-fired { return; }
+            click-timer.running = false;
+            root.toggle-fullscreen();
+        }
+    }
+
+    // Top scrim, behind the title. It comes and goes with the controls, but
+    // is drawn before the HUD and the performance overlay, so that it
+    // doesn't darken them.
+    Rectangle {
+        y: 0;
+        height: 160px;
+        opacity: overlay.opacity;
+        // Dark through both lines of text (they end at 68 px), so they
+        // read on a white picture too, then gone.
+        background: @linear-gradient(180deg, #000000b8 0%, #000000a0 44%, #00000000 100%); // own value: over the video, whatever the theme
+    }
+
+    // Volume, speed and track changes, top centre. Holding for 2× keeps its
+    // badge (an icon and the rate) up until let go.
+    top-hud := HudPill {
+        text: root.hud-text;
+        open: root.hud-visible;
+        bump: root.hud-bump;
+        hold: root.hud-hold;
+        limit: root.width - 2 * Theme.sp-5;
+        x: (root.width - self.width) / 2;
+        y: 96px - Theme.travel(8px) * self.away;
+    }
+
+    // Jumps ("+10 s · 27:35", "Back to 27:25 · U"), centred over the seek
+    // bar where the eye already is. It keeps the same height with the
+    // controls hidden, and makes room for whatever else sits down there.
+    jump-hud := HudPill {
+        property <length> gap: Theme.sp-3;
+        property <length> right: self.x + self.width + self.gap;
+        property <length> over-preview: seek-bar.active ? 104px + seek-bar.preview-height : 0px;
+        // Where the Skip and Up next cards come to rest, not where they are
+        // on the way there, so the pill moves with them.
+        property <length> card-lift: root.controls-visible ? 124px : 40px;
+        property <length> over-card: mark-box.open ? self.card-lift + mark-box.height
+            : where-box.open && self.right > where-box.x ? self.card-lift + where-box.height
+            : up.open && self.right > up.x ? self.card-lift + up.height
+            : skip.open && self.right > (back.open ? back.x : cancel.open ? cancel.x : skip.x) ? self.card-lift + skip.height : 0px;
+        // The menus open 4 px above the 104 px panel.
+        property <length> over-menu: root.menu == 1 && self.right > tracks-box.x ? 108px + tracks-box.height
+            : root.menu == 3 && self.right > speed-box.x ? 108px + speed-box.height
+            : root.menu == 4 && self.right > settings-box.x ? 108px + settings-box.height
+            : root.menu == 5 && self.right > queue-box.x ? 108px + queue-box.height : 0px;
+        // The toasts' place in app.slint: 112 px up.
+        property <length> over-toast: AppState.toasts-height > 0px ? 112px + AppState.toasts-height : 0px;
+        property <length> clear: Math.max(112px, self.over-preview, self.over-card, self.over-menu, self.over-toast) + self.gap;
+        // Over the centred status ("Buffering…") too, when it would touch it.
+        property <length> status-top: (root.height + status.height) / 2 + self.gap;
+        property <bool> hits-status: status.open && self.clear < self.status-top
+            && self.clear + self.height > (root.height - status.height) / 2 - self.gap;
+        // Never higher than the top HUD's place.
+        property <length> lift: Math.min(self.hits-status ? self.status-top : self.clear, root.height - self.height - 96px);
+        animate lift { duration: Theme.ms(240ms); easing: ease-out-quint; }
+        text: root.jump-text;
+        open: root.jump-visible;
+        offers: root.undo-to >= 0;
+        clicked => {
+            root.undo-seek();
+            root.poke();
+        }
+        bump: root.hud-bump;
+        limit: root.width - 2 * Theme.sp-5;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - self.lift + Theme.travel(8px) * self.away;
+    }
+
+    // Performance overlay, under the title; it stays with the controls away.
+    Reveal {
+        open: PlayOpts.stats-on && !root.held;
+        x: Theme.sp-5;
+        // Level with the HUD.
+        y: 96px + self.drop;
+        width: stats.width;
+        height: stats.height;
+        stats := StatsPanel { x: 0; y: 0; }
+    }
+
+    // Controls come up quickly and leave gently: in, they fade over 200 ms
+    // while the top bar drops 8 px and the bottom row rises 12 px (out
+    // quint); an idle hide fades over 320 ms as both halves ease back out.
+    overlay := Rectangle {
+        property <length> top-drop: -Theme.travel(8px);
+        property <length> panel-drop: Theme.travel(12px);
+        opacity: 0;
+        states [
+            up when root.controls-up: {
+                opacity: 1;
+                top-drop: 0px;
+                panel-drop: 0px;
+                in {
+                    animate opacity { duration: Theme.controls-fade; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    animate top-drop, panel-drop { duration: Theme.ms(240ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                }
+                out {
+                    animate opacity { duration: Theme.fade(320ms); easing: ease-in; }
+                    animate top-drop, panel-drop { duration: Theme.ms(320ms); easing: ease-in; }
+                }
+            }
+        ]
+
+        // Back button, title and episode line
+        HorizontalLayout {
+            y: 20px + overlay.top-drop;
+            x: Theme.sp-5;
+            width: parent.width - Theme.sp-5 - Theme.sp-6 - group-pill.width - Theme.sp-4;
+            height: 48px;
+            spacing: 12px;
+            FloatingBack {
+                y: (parent.height - self.height) / 2;
+                takes-mouse: PlayerFocus.takes-mouse;
+                changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+                clicked => { AppState.stop-playback(); }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                // Fades out and back in through the episode dip, so the
+                // new title arrives with the new picture.
+                Text {
+                    text: root.media-title;
+                    color: Theme.on-art;
+                    font-size: Theme.size-headline + 2px;
+                    font-weight: 600;
+                    overflow: elide;
+                    opacity: AppState.player-dip ? 0 : 1;
+                    animate opacity { duration: Theme.fade(AppState.player-dip ? 140ms : 260ms); easing: ease-out; }
+                }
+                if AppState.player-subtitle != "": Text {
+                    text: AppState.player-subtitle;
+                    color: Theme.on-art-secondary;
+                    font-size: Theme.size-caption;
+                    font-weight: 500;
+                    overflow: elide;
+                    opacity: AppState.player-dip ? 0 : 1;
+                    animate opacity { duration: Theme.fade(AppState.player-dip ? 140ms : 260ms); easing: ease-out; }
+                }
+            }
+        }
+
+        // Watch Together, top right
+        group-pill := GroupPill {
+            x: parent.width - self.width - Theme.sp-5;
+            y: 22px + overlay.top-drop;
+            live: root.controls-up;
+            changed focused => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.focused ? 1 : -1)); }
+            clicked => { SyncPlay.open-sheet(); root.poke(); }
+        }
+
+        // Bottom scrim
+        Rectangle {
+            y: parent.height - self.height;
+            height: 200px;
+            background: @linear-gradient(180deg, #00000000 0%, #00000066 45%, #000000d0 100%);
+        }
+
+        // Centre status (loading / buffering / waiting for the group). It
+        // waits 350 ms before showing, so a quick seek doesn't flash
+        // "Buffering…", then fades up settling from 96 %; it leaves at once.
+        status := Reveal {
+            property <string> live: root.error ? "" : root.status-text;
+            property <string> shown-text: root.status-text;
+            // Keep the last words through the fade-out.
+            changed live => { if self.live != "" { self.shown-text = self.live; } }
+            // status-up has already waited the 350 ms.
+            open: self.live != "" && root.status-up;
+            fade-in: 160ms;
+            move-in: 200ms;
+            fade-out: 100ms;
+            rise: 0px;
+            scale-from: 0.96;
+            width: status-row.preferred-width;
+            height: status-row.preferred-height;
+            border-radius: Theme.radius-panel;
+            background: Theme.glass-strong;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            accessible-role: text;
+            accessible-label: self.live;
+
+            status-row := HorizontalLayout {
+                padding-left: Theme.sp-4;
+                padding-right: Theme.sp-5;
+                padding-top: Theme.sp-3;
+                padding-bottom: Theme.sp-3;
+                spacing: 10px;
+                Rectangle {
+                    width: 18px;
+                    // Only spins while it can be seen.
+                    if status.visible: Spinner { size: 18px; }
+                }
+                Text {
+                    text: status.shown-text;
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Floating controls over a bottom gradient, video-site style: a
+        // full-width seek bar, then one row of controls. No bar behind them.
+        panel := Rectangle {
+            x: 0;
+            width: parent.width;
+            height: 104px;
+            y: parent.height - self.height + overlay.panel-drop;
+            // Fades away when playback fails or waits for an answer (the
+            // panel in the middle takes over).
+            opacity: root.held ? 0 : 1;
+            animate opacity { duration: Theme.fade(140ms); easing: ease-in; }
+            visible: self.opacity > 0.01;
+            property <length> row-y: 42px;
+            property <length> row-h: 52px;
+
+            // Swallow clicks so they don't toggle pause through the controls.
+            panel-touch := TouchArea {
+                enabled: PlayerFocus.takes-mouse;
+                clicked => { root.menu = 0; root.poke(); }
+
+
+                // Elapsed time, seek bar, remaining time, across the full width
+                HorizontalLayout {
+                    // Both times go with the thumb during a drag.
+                    property <float> shown: seek-bar.dragging ? seek-bar.drag-time : root.shown-position;
+                    // The same for screen readers.
+                    property <float> real: seek-bar.dragging ? seek-bar.drag-time : root.position;
+                    x: Theme.sp-5;
+                    y: 8px;
+                    width: parent.width - 2 * Theme.sp-5;
+                    height: 24px;
+                    spacing: 12px;
+                    Text {
+                        min-width: 44px;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        text: Format.time(parent.shown);
+                        accessible-label: Format.time(parent.real);
+                        color: Theme.text;
+                        font-size: Theme.size-caption;
+                        font-weight: 500;
+                    }
+                    seek-bar := SeekBar {
+                        begin => { root.seek-from = root.position; }
+                        horizontal-stretch: 1;
+                        position: root.shown-position;
+                        read-position: root.position;
+                        duration: root.duration;
+                        buffered: root.shown-buffered;
+                        chapters: AppState.chapters;
+                        show-chapters: Prefs.show-chapters;
+                        range-from: SkipParts.mark-start;
+                        range-to: root.marking && SkipParts.mark-start >= 0 ? SkipParts.mark-end : -1;
+                        scrub(t) => { root.seek-absolute(t, false); root.poke(); }
+                        activated => { root.toggle-pause(); }
+                        step(d) => {
+                            root.show-seek(d * Prefs.skip-small);
+                            root.seek-relative(d * Prefs.skip-small, false);
+                            root.poke();
+                        }
+                        seek(t) => {
+                            root.seek-absolute(t, true);
+                            root.offer-undo(root.seek-from, t);
+                            root.poke();
+                        }
+                    }
+                    Text {
+                        min-width: 44px;
+                        vertical-alignment: center;
+                        text: root.duration > 0 ? "−" + Format.time(Math.max(0, root.duration - parent.shown)) : "--:--";
+                        accessible-label: root.duration > 0 ? "−" + Format.time(Math.max(0, root.duration - parent.real)) : "--:--";
+                        color: Theme.text;
+                        font-size: Theme.size-caption;
+                        font-weight: 500;
+                    }
+                }
+
+
+                // Left: previous, chapter back, jump back, play/pause, jump
+                // forward, chapter forward, next
+                HorizontalLayout {
+                    x: Theme.sp-4;
+                    y: panel.row-y;
+                    width: self.preferred-width;
+                    height: panel.row-h;
+                    spacing: 4px;
+                    alignment: start;
+                    // Until it is known whether there is one, the button keeps its
+                    // place: coming in later it would push Play aside.
+                    if AppState.has-previous || AppState.previous-pending: PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        enabled: AppState.has-previous;
+                        label: "Previous episode";
+                        tip: "Previous episode";
+                        tip-keys: ["P"];
+                        clicked => { AppState.play-previous(); root.poke(); }
+                        TransportIcon {
+                            name: "previous";
+                            opacity: AppState.has-previous ? 1 : 0.4;
+                            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                        }
+                    }
+                    if root.chapter-buttons: PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        label: "Previous chapter";
+                        tip: "Previous chapter";
+                        tip-keys: ["PgUp"];
+                        clicked => { root.step-chapter(false); root.poke(); }
+                        TransportIcon { name: "chapter-back"; }
+                    }
+                    PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        label: "Back " + Prefs.skip-small + " seconds";
+                        tip: "Back " + Prefs.skip-small + " s";
+                        tip-keys: ["←"];
+                        clicked => { root.seek-relative(-Prefs.skip-small, false); root.poke(); }
+                        JumpIcon { forward: false; seconds: Prefs.skip-small; }
+                    }
+                    PlayerButton {
+                        size: 52px;
+                        label: root.paused ? "Play" : "Pause";
+                        tip: self.label;
+                        tip-keys: ["Space"];
+                        clicked => { root.toggle-pause(); root.poke(); }
+                        PlayPauseIcon { paused: root.paused; }
+                    }
+                    PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        label: "Forward " + Prefs.skip-small + " seconds";
+                        tip: "Forward " + Prefs.skip-small + " s";
+                        tip-keys: ["→"];
+                        clicked => { root.seek-relative(Prefs.skip-small, false); root.poke(); }
+                        JumpIcon { forward: true; seconds: Prefs.skip-small; }
+                    }
+                    if root.chapter-buttons: PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        label: "Next chapter";
+                        tip: "Next chapter";
+                        tip-keys: ["PgDn"];
+                        clicked => { root.step-chapter(true); root.poke(); }
+                        TransportIcon { name: "chapter-forward"; }
+                    }
+                    if AppState.has-next: PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        label: "Next episode";
+                        tip: "Next episode";
+                        tip-keys: ["N"];
+                        clicked => { AppState.play-next(); root.poke(); }
+                        TransportIcon { name: "next"; }
+                    }
+                }
+
+                // Right: volume, speed, queue, audio & subtitles, playback
+                // settings, fullscreen
+                HorizontalLayout {
+                    x: panel.width - self.width - Theme.sp-4;
+                    y: panel.row-y;
+                    width: self.preferred-width;
+                    height: panel.row-h;
+                    spacing: Theme.sp-1;
+                    if root.width >= 520px: PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        icon: AppState.volume <= 0 ? "volume-mute" : AppState.volume < 50 ? "volume-low" : "volume";
+                        label: AppState.volume <= 0 ? "Unmute" : "Mute";
+                        tip: self.label;
+                        tip-keys: ["M"];
+                        clicked => { root.toggle-mute(); root.poke(); }
+                    }
+                    if !root.compact: VolumeSlider {
+                        y: (panel.row-h - self.height) / 2;
+                        width: 96px;
+                        value: AppState.volume;
+                        max: Prefs.max-volume;
+                        changed dragging => { root.volume-dragging = self.dragging; root.poke(); }
+                        changed-to(v) => { AppState.set-volume(v); root.show-hud("Volume " + Math.round(v) + "%"); root.poke(); }
+                        activated => { root.toggle-pause(); }
+                        step(d) => { root.change-volume(d * 5); root.poke(); }
+                    }
+                    if !root.compact: Rectangle { width: 10px; }
+                    // Speed: a player button with the rate in place of an icon.
+                    if !root.compact: PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        label: "Playback speed " + Math.round(AppState.speed * 100) / 100 + "×";
+                        tip: "Speed";
+                        tip-keys: ["[", "]"];
+                        tip-enabled: root.menu != 3;
+                        active: root.menu == 3;
+                        clicked => { root.open-menu(3); root.poke(); }
+                        ControlText {
+                            text: Math.round(AppState.speed * 100) / 100 + "×";
+                            color: AppState.speed != 1 ? Theme.accent : Theme.text;
+                            font-size: Theme.size-caption;
+                            font-weight: 700;
+                        }
+                    }
+                    if PlayOpts.queue-available: PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        icon: "queue";
+                        label: "Up next";
+                        tip: "Up next";
+                        tip-keys: ["Q"];
+                        tip-enabled: root.menu != 5;
+                        active: root.menu == 5;
+                        clicked => { root.open-queue(); }
+                    }
+                    tracks-btn := PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        icon: "subtitles";
+                        label: AppState.track-summary == "" ? "Audio and subtitles" : "Audio and subtitles: " + AppState.track-summary;
+                        tip: "Audio & subtitles";
+                        tip-keys: ["T"];
+                        tip-detail: AppState.track-summary;
+                        on: AppState.subtitle-tracks.length > 0 && !AppState.subtitle-tracks[0].selected;
+                        tip-enabled: root.menu != 1;
+                        active: root.menu == 1;
+                        clicked => { root.open-menu(1); root.poke(); }
+                    }
+                    PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        icon: "settings";
+                        label: "Playback settings";
+                        tip: "Playback settings";
+                        tip-keys: ["O"];
+                        // The sleep timer is running.
+                        on: PlayOpts.sleep != 0;
+                        tip-enabled: root.menu != 4;
+                        active: root.menu == 4;
+                        clicked => { root.open-settings(); }
+                    }
+                    PlayerButton {
+                        y: (panel.row-h - self.height) / 2;
+                        label: root.fullscreen ? "Exit fullscreen" : "Fullscreen";
+                        tip: self.label;
+                        tip-keys: ["F"];
+                        clicked => { root.toggle-fullscreen(); root.poke(); }
+                        FullscreenIcon { active: root.fullscreen; }
+                    }
+                }
+            }
+        }
+
+        // Menus open above their button, right edges lined up (kept
+        // inside the window). Audio and subtitles share one button: two
+        // lists side by side (stacked when the window is narrow). Picking
+        // keeps that menu open so both can be changed; clicking elsewhere
+        // closes it. Both menus use one recipe: the whole frame fades up
+        // and rises 8 px, and sinks back out in 140 ms.
+        tracks-box := FloatPanel {
+            open: root.menu == 1;
+            // Each list is as wide as its tracks need. Stacked where the two
+            // don't fit side by side, unless the window is so low that this
+            // would leave each a row or two: then they share the width.
+            property <length> room-w: root.width - 2 * Theme.sp-4 - 1px;
+            property <bool> stacked: audio-menu.wanted-w + subs-menu.wanted-w > self.room-w && root.height >= 520px;
+            property <length> stacked-w: Math.min(Math.max(audio-menu.wanted-w, subs-menu.wanted-w), self.room-w);
+            // Sharing, each gets half, plus what the other doesn't need.
+            property <length> audio-w: self.stacked ? self.stacked-w : Math.min(audio-menu.wanted-w, Math.max(self.room-w / 2, self.room-w - subs-menu.wanted-w));
+            property <length> subs-w: self.stacked ? self.stacked-w : Math.min(subs-menu.wanted-w, Math.max(self.room-w / 2, self.room-w - audio-menu.wanted-w));
+            property <length> room: root.height - 104px - 4px - Theme.sp-4;
+            // Stacked in a low window, the lists share the height: each gets
+            // half, plus what the other doesn't need.
+            property <length> audio-room: self.stacked ? Math.max((self.room - 1px) / 2, self.room - 1px - subs-menu.wanted) : self.room;
+            property <length> subs-room: self.stacked ? Math.max((self.room - 1px) / 2, self.room - 1px - audio-menu.wanted) : self.room;
+            property <length> anchor: tracks-btn.absolute-position.x - root.absolute-position.x + tracks-btn.width;
+            width: stacked ? self.stacked-w : self.audio-w + self.subs-w + 1px;
+            height: stacked ? audio-menu.height + subs-menu.height + 1px : Math.max(audio-menu.height, subs-menu.height);
+            x: Math.clamp(self.anchor - self.width, Theme.sp-4, root.width - self.width - Theme.sp-4);
+            y: panel.y - self.height - 4px + self.drop;
+            // One box for both lists, split by a hairline.
+            clip: true;
+            audio-menu := TrackMenu {
+                bare: true;
+                x: 0;
+                y: 0;
+                width: tracks-box.audio-w;
+                room: tracks-box.audio-room;
+                title: "Audio";
+                tracks: AppState.audio-tracks;
+                cursor: root.menu-col == 0 ? root.menu-row : -1;
+                picked(id) => { AppState.set-audio(id); root.poke(); }
+            }
+            Rectangle {
+                x: parent.stacked ? 12px : tracks-box.audio-w;
+                y: parent.stacked ? audio-menu.height : 12px;
+                width: parent.stacked ? parent.width - 24px : 1px;
+                height: parent.stacked ? 1px : parent.height - 24px;
+                background: Theme.hairline;
+            }
+            subs-menu := TrackMenu {
+                bare: true;
+                x: parent.stacked ? 0 : tracks-box.audio-w + 1px;
+                y: parent.stacked ? audio-menu.height + 1px : 0;
+                width: tracks-box.subs-w;
+                room: tracks-box.subs-room;
+                title: "Subtitles";
+                tracks: AppState.subtitle-tracks;
+                loading: AppState.subtitles-loading;
+                cursor: root.menu-col == 1 ? root.menu-row : -1;
+                picked(id) => { AppState.set-subtitle(id); root.poke(); }
+            }
+        }
+        speed-box := Reveal {
+            open: root.menu == 3;
+            // The speed button sits left of the queue and tracks buttons
+            // (44 px each, 2 px apart); both can be missing from the row, so
+            // they have no names to ask for their place.
+            property <length> anchor: tracks-btn.absolute-position.x - root.absolute-position.x - 2px
+                - (PlayOpts.queue-available ? 46px : 0px);
+            width: 200px;
+            height: speed-menu.height;
+            x: Math.clamp(self.anchor - self.width, Theme.sp-4, root.width - self.width - Theme.sp-4);
+            y: panel.y - self.height - 4px + self.drop;
+            speed-menu := TrackMenu {
+                width: 200px;
+                room: root.height - 104px - 4px - Theme.sp-4;
+                title: "Speed";
+                cursor: root.menu-row;
+                tracks: [
+                    { id: 50, label: "0.5×", selected: AppState.speed == 0.5 },
+                    { id: 75, label: "0.75×", selected: AppState.speed == 0.75 },
+                    { id: 100, label: "Normal", selected: AppState.speed == 1 },
+                    { id: 125, label: "1.25×", selected: AppState.speed == 1.25 },
+                    { id: 150, label: "1.5×", selected: AppState.speed == 1.5 },
+                    { id: 175, label: "1.75×", selected: AppState.speed == 1.75 },
+                    { id: 200, label: "2×", selected: AppState.speed == 2 },
+                ];
+                picked(id) => { root.choose-speed(id / 100); root.menu = 0; root.poke(); }
+            }
+        }
+        // Both end where the row of buttons ends: they are wider than their
+        // own button is far from the edge.
+        settings-box := FloatPanel {
+            open: root.menu == 4;
+            width: settings-menu.width;
+            height: settings-menu.height;
+            x: root.width - self.width - Theme.sp-4;
+            y: panel.y - self.height - 4px + self.drop;
+            settings-menu := PlaybackSettings {
+                show-help => { root.show-help(); }
+                marking => { root.menu = 0; root.poke(); }
+                let-go => { root.release-focus(); }
+                open: root.menu == 4;
+                x: 0;
+                y: 0;
+                room: root.height - 104px - 4px - Theme.sp-4;
+                choose-speed(s) => { root.choose-speed(s); root.poke(); }
+            }
+        }
+        queue-box := FloatPanel {
+            open: root.menu == 5;
+            changed open => { PlayOpts.queue-open = self.open; }
+            width: queue-menu.width;
+            height: queue-menu.height;
+            x: root.width - self.width - Theme.sp-4;
+            y: panel.y - self.height - 4px + self.drop;
+            queue-menu := QueueList {
+                open: root.menu == 5;
+                x: 0;
+                y: 0;
+                room: Math.min(520px, root.height - 104px - 4px - Theme.sp-4);
+                done => { root.menu = 0; root.poke(); }
+            }
+        }
+    }
+
+    // "Skip intro" / "Skip credits": stays up while the segment plays, above
+    // the controls when they show. It fades up over 200 ms while rising
+    // 12 px; after 5 s with the controls hidden it steps back to
+    // a quieter ghost over 400 ms, and hovering brings it back. Once it was
+    // there for "Hide skip button after", it only shows with the controls. A new label
+    // (intro, then recap) cross-fades in place. Before an automatic skip it
+    // counts down with "Cancel" beside it; after one it says what was skipped
+    // and goes back.
+    skip := Reveal {
+        property <string> live: AppState.up-next-title == "" && SkipParts.asking < 0 && !root.marking
+            && (!AppState.skip-ahead || root.controls-visible) ? AppState.skip-label : "";
+        // The words on the card, kept through its fade-out.
+        property <string> shown-text: AppState.skip-label;
+        // Seconds until it skips by itself ("Skip intro in 3 s"), also kept
+        // through the fade-out.
+        property <int> left: AppState.skip-seconds;
+        property <int> shown-left: AppState.skip-seconds;
+        changed left => {
+            if self.live == "" { return; }
+            // Cancelled: the plain button gets its full time before it dims.
+            if self.left == 0 { self.settled = false; }
+            // The next part's countdown: its seconds come with its words.
+            if self.live == self.shown-text { self.shown-left = self.left; }
+        }
+        property <bool> done: AppState.skip-done;
+        property <bool> shown-done: AppState.skip-done;
+        property <bool> pointed: self.open && (skip-touch.has-hover || skip-kf.has-focus);
+        // Pressed, it stays for the skip before that one. Resting there since
+        // doesn't hold it.
+        property <bool> pressed-here: false;
+        property <bool> holds: self.pointed && !self.pressed-here;
+        changed pointed => { if !self.pointed { self.pressed-here = false; } }
+        changed holds => { AppState.skip-pointed = self.holds; }
+        function act() {
+            self.pressed-here = self.pointed;
+            if !root.skips-too-late() { if self.done { AppState.skip-cancel(); } else { AppState.skip-segment(); } }
+            root.poke();
+        }
+        property <string> prev: "";
+        property <bool> settled: false;
+        property <bool> swapping: false;
+        property <bool> quiet: self.settled && self.left == 0 && !self.done && !root.controls-visible && !skip-touch.has-hover && !skip-kf.has-focus;
+        property <length> lift: root.controls-visible ? 124px : 40px;
+        // Up with the controls (240 ms out quint), so the card makes room
+        // before the row rises; down a beat after they start to fade
+        // (60 ms, then 320 ms ease-in-out), so it never dives into them.
+        animate lift {
+            // Reduce motion: it moves at once, after they have gone.
+            delay: root.controls-visible ? 0ms : Prefs.reduce-motion ? Theme.fade(Theme.appear) : 60ms;
+            duration: Theme.ms(root.controls-visible ? 240ms : 320ms);
+            easing: root.controls-visible ? ease-out-quint : ease-in-out;
+        }
+        changed live => {
+            if self.live != "" {
+                if self.prev != "" {
+                    self.swapping = true;
+                    swap-timer.running = false;
+                    swap-timer.running = true;
+                } else {
+                    self.shown-text = self.live;
+                    self.shown-left = self.left;
+                    self.shown-done = self.done;
+                    self.settled = false;
+                }
+            }
+            self.prev = self.live;
+        }
+        swap-timer := Timer {
+            interval: 90ms;
+            running: false;
+            triggered => {
+                self.running = false;
+                if skip.live != "" {
+                    skip.shown-text = skip.live;
+                    skip.shown-left = skip.left;
+                    skip.shown-done = skip.done;
+                }
+                skip.swapping = false;
+            }
+        }
+        Timer {
+            interval: 5s;
+            running: skip.open && !skip.settled;
+            triggered => { skip.settled = true; }
+        }
+        // Left alone for as long as Settings say, it only shows with the
+        // controls. Enter still skips.
+        property <bool> away: AppState.skip-old && !root.controls-visible && !skip-touch.has-hover && !skip-kf.has-focus;
+        // Out of the way of an open menu; Rust holds its countdown meanwhile.
+        open: self.live != "" && root.menu == 0 && !self.away;
+        rise: 12px;
+        fade-in: 200ms;
+        move-in: 300ms;
+        fade-out: self.away ? Theme.move : Theme.leave;
+        x: root.width - self.width - Theme.sp-5;
+        y: root.height - self.height - self.lift + self.drop;
+        // A part can have a long name: what is beside it stays in the window.
+        property <length> beside: (cancel.open ? cancel.width + Theme.sp-2 : 0px) + (back.open ? back.width + Theme.sp-2 : 0px);
+        width: Math.min(skip-row.preferred-width, root.width - 2 * Theme.sp-5 - self.beside);
+        animate width { duration: skip-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+        skip-shown := Settled { open: skip.open; }
+        height: 44px;
+        accessible-role: button;
+        accessible-label: skip-words.text + skip-end.text;
+        accessible-action-default => { self.act(); }
+        // A Tab stop like the other controls; Enter skips.
+        // The card went while focused: hand the keys back to the player.
+        changed open => {
+            if !self.open && skip-kf.has-focus { root.release-focus(); }
+        }
+        skip-kf := KeyFocus {
+            enabled: skip.open;
+            activated => { skip.act(); }
+            changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+        }
+        Pressable {
+            pressed: skip-touch.pressed;
+            border-radius: Theme.radius-control;
+            background: skip-touch.pressed ? Theme.glass-pressed
+                : skip-touch.has-hover ? Theme.glass-hover
+                : skip.quiet ? #0b0b0b80 : Theme.glass-strong;
+            border-width: 1px;
+            border-color: skip.quiet ? #ffffff1a : #ffffff33;
+            opacity: skip.quiet ? 0.7 : 1;
+            animate opacity { duration: Theme.fade(400ms); easing: ease-out; }
+            skip-row := HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 8px;
+                Rectangle {
+                    width: 16px;
+                    Icon { name: skip.shown-done ? "back" : "next"; size: 16px; color: Theme.text; }
+                }
+                // The end of the words stays when the name is too long.
+                HorizontalLayout {
+                    opacity: skip.swapping ? 0 : 1;
+                    animate opacity { duration: Theme.fade(skip.swapping ? 80ms : 160ms); easing: ease-out; }
+                    skip-words := Text {
+                        text: skip.shown-text;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    skip-end := Text {
+                        text: skip.shown-done ? " · Go back" : skip.shown-left > 0 ? " in " + skip.shown-left + " s" : "";
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            skip-touch := PressArea {
+                w: parent.width;
+                h: parent.height;
+                scale: parent.transform-scale;
+                clicked => { skip.act(); }
+            }
+        }
+        if skip-kf.has-focus: FocusRing {
+            w: skip.width;
+            h: skip.height;
+        }
+        HoverTip {
+            text: skip.shown-done ? "Go back" : skip.shown-text;
+            keys: [skip.shown-done ? "U" : "Enter"];
+            shown: skip.pointed;
+            focused: skip-kf.has-focus;
+            pressed: skip-touch.pressed;
+        }
+    }
+
+    // Marking a part to skip, over the seek bar. A menu goes before it.
+    mark-box := FloatPanel {
+        open: root.marking && root.menu == 0;
+        // Its buttons may have had the keys: the player takes them back.
+        changed open => { if !self.open && PlayerFocus.count == 0 { root.release-focus(); } }
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 124px + self.drop;
+        width: mark-panel.width;
+        height: mark-panel.height;
+        mark-panel := MarkPanel {
+            x: 0;
+            y: 0;
+            open: mark-box.open;
+            position: root.position;
+            duration: SkipParts.length;
+            space: root.width - 2 * Theme.sp-4;
+            room: root.height - 124px - Theme.sp-4;
+        }
+    }
+
+    // After going back from a part skipped where it isn't. In the place of
+    // the skip button, which comes after it.
+    where-box := FloatPanel {
+        open: SkipParts.asking >= 0 && !root.marking && AppState.up-next-title == "" && root.menu == 0;
+        changed open => { if !self.open && PlayerFocus.count == 0 { root.release-focus(); } }
+        x: root.width - self.width - Theme.sp-5;
+        y: root.height - self.height - skip.lift + self.drop;
+        width: where-card.width;
+        height: where-card.height;
+        where-card := WhereCard {
+            x: 0;
+            y: 0;
+            open: SkipParts.asking >= 0;
+            held: !where-box.open;
+            used => { root.poke(); }
+        }
+    }
+
+    // Beside the countdown to an automatic skip. Pausing does the same.
+    cancel := BesideSkip {
+        open: skip.open && skip.left > 0;
+        right: skip.x;
+        y: root.height - self.height - skip.lift + self.drop;
+        text: "Cancel";
+        says: "Cancel the skip";
+        tip: "Cancel";
+        key: "Esc";
+        picked => { root.stop-skip(); root.poke(); }
+        let-go => { root.release-focus(); }
+    }
+
+    // The way back to the part skipped just before the one counting down,
+    // which has its place meanwhile.
+    back := BesideSkip {
+        open: cancel.open && AppState.skip-back != "";
+        right: cancel.x;
+        y: cancel.y;
+        text: "Go back";
+        icon: "back";
+        says: "Go back to " + self.part;
+        tip: self.says;
+        key: "U";
+        // Kept through the fade-out.
+        property <string> part;
+        property <string> live: AppState.skip-back;
+        changed live => { if self.live != "" { self.part = self.live; } }
+        picked => { AppState.skip-go-back(); root.poke(); }
+        let-go => { root.release-focus(); }
+    }
+
+    // Up next: the next episode's still with the countdown draining along
+    // its bottom edge, "Play now" (Enter) and "Stop after this" (Esc) over the
+    // last seconds, or "Stop watching" once the episode has ended (leaves the
+    // player; after an automatic skip of the credits also "Watch credits",
+    // U), and under a hairline the trackers' line once they confirm
+    // the episode that just ended. When the credits start it comes up over
+    // them in the skip button's place; there Esc is "Watch credits".
+    up := FloatPanel {
+        // Rust clears the card as it goes; keep its last state for the fade-out.
+        property <string> live: AppState.up-next-title;
+        property <string> live-note: AppState.up-next-note;
+        property <bool> live-image: AppState.up-next-has-image;
+        property <int> live-seconds: AppState.up-next-seconds;
+        property <string> c-title: AppState.up-next-title;
+        property <string> c-note: AppState.up-next-note;
+        property <bool> c-has-image: AppState.up-next-has-image;
+        property <image> c-image: AppState.up-next-image;
+        property <int> c-seconds: AppState.up-next-seconds;
+        property <int> c-total: AppState.up-next-total;
+        property <bool> c-at-credits: AppState.up-next-at-credits;
+        property <bool> c-ending: AppState.up-next-ending;
+        property <string> c-skipped: AppState.up-next-skipped;
+        function sync() {
+            if AppState.up-next-title != "" {
+                self.c-at-credits = AppState.up-next-at-credits;
+                self.c-ending = AppState.up-next-ending;
+                self.c-skipped = AppState.up-next-skipped;
+                self.c-title = AppState.up-next-title;
+                self.c-note = AppState.up-next-note;
+                self.c-has-image = AppState.up-next-has-image;
+                self.c-image = AppState.up-next-image;
+                self.c-seconds = AppState.up-next-seconds;
+                self.c-total = AppState.up-next-total;
+            }
+        }
+        changed live => { self.sync(); }
+        changed live-note => { self.sync(); }
+        changed live-image => { self.sync(); }
+        changed live-seconds => { self.sync(); }
+        property <bool> live-at-credits: AppState.up-next-at-credits;
+        changed live-at-credits => { self.sync(); }
+        property <bool> live-ending: AppState.up-next-ending;
+        changed live-ending => { self.sync(); }
+        // One of its buttons may have had the keys (they aren't counted in
+        // PlayerFocus): the player takes them back.
+        changed open => { if !self.open && PlayerFocus.count == 0 { root.release-focus(); } }
+        property <length> max-w: Math.min(self.c-skipped != "" ? 600px : 540px, root.width - 2 * Theme.sp-5);
+        property <length> lift: root.controls-visible ? 124px : 40px;
+        // Up with the controls (240 ms out quint), so the card makes room
+        // before the row rises; down a beat after they start to fade
+        // (60 ms, then 320 ms ease-in-out), so it never dives into them.
+        animate lift {
+            // Reduce motion: it moves at once, after they have gone.
+            delay: root.controls-visible ? 0ms : Prefs.reduce-motion ? Theme.fade(Theme.appear) : 60ms;
+            duration: Theme.ms(root.controls-visible ? 240ms : 320ms);
+            easing: root.controls-visible ? ease-out-quint : ease-in-out;
+        }
+        // Out of the way of an open menu; Rust holds its countdown meanwhile.
+        open: self.live != "" && root.menu == 0;
+        rise: 16px;
+        fade-in: 240ms;
+        move-in: 420ms;
+        x: root.width - self.width - Theme.sp-5;
+        y: root.height - self.height - self.lift + self.drop;
+        width: Math.min(up-col.preferred-width, self.max-w);
+        // A note from the tracker opens its room.
+        height: up-col.preferred-height;
+        animate height { duration: up-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+        up-shown := Settled { open: up.open; }
+        clip: true;
+        TouchArea { }
+        up-col := VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 14px;
+                Rectangle {
+                    width: 160px;
+                    height: 90px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface-raised;
+                    clip: true;
+                    if up.c-has-image: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: up.c-image;
+                        image-fit: cover;
+                        // A slow push-in while the countdown runs (none with
+                        // Reduce motion on). It resets only once the card has gone.
+                        transform-scale: up.open && !Prefs.reduce-motion ? 1.06 : 1;
+                        animate transform-scale {
+                            duration: up.open ? up.c-total * 1s : 0ms;
+                            delay: up.open ? 0ms : 300ms;
+                            easing: linear;
+                        }
+                    }
+                    if !up.c-has-image: Icon { name: "tv"; size: 28px; color: Theme.text-tertiary; }
+                    // Countdown bar
+                    if up.c-total > 0: Rectangle {
+                        // Pausing stopped it: gone, and the next episode waits.
+                        opacity: up.c-seconds > 0 ? 1 : 0;
+                        animate opacity { duration: Theme.fade(160ms); easing: ease-out; }
+                        y: parent.height - self.height;
+                        height: 3px;
+                        background: #00000080;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * Math.clamp(up.c-seconds / up.c-total, 0, 1);
+                            background: Theme.accent;
+                            // Full at once as the card opens (it keeps where the last
+                            // one stopped), then it drains.
+                            animate width { duration: up-shown.yes ? Theme.ms(1s) : 0ms; easing: linear; }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text {
+                        text: up.c-seconds > 0 ? "Up next in " + up.c-seconds + " s" : "Up next";
+                        color: Theme.accent;
+                        font-size: Theme.size-caption;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: up.c-title;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        font-weight: 600;
+                        overflow: elide;
+                        min-width: 120px;
+                    }
+                    HorizontalLayout {
+                        padding-top: 6px;
+                        spacing: 6px;
+                        alignment: start;
+                        Button {
+                            kind: "primary";
+                            icon: "play";
+                            text: "Play now";
+                            compact: true;
+                            clicked => { AppState.play-next(); }
+                        }
+                        if up.c-skipped != "": Button {
+                            kind: "ghost";
+                            text: up.c-skipped;
+                            compact: true;
+                            clicked => { AppState.up-next-watch-skipped(); }
+                        }
+                        // In a narrow window, Esc and the back arrow leave.
+                        if up.c-skipped == "" || root.width >= 640px: Button {
+                            kind: "ghost";
+                            // Leaves the player; "Back" read like a jump back in the video.
+                            // While the episode still plays it only puts the card away.
+                            text: up.c-at-credits ? "Watch credits" : up.c-ending ? "Stop after this" : "Stop watching";
+                            compact: true;
+                            clicked => { AppState.up-next-cancel(); }
+                        }
+                    }
+                }
+            }
+            if up.c-note != "": Rectangle {
+                height: 1px;
+                background: Theme.hairline;
+            }
+            if up.c-note != "": HorizontalLayout {
+                padding-left: 2px;
+                spacing: 6px;
+                property <bool> shown: false;
+                init => { self.shown = true; }
+                opacity: self.shown ? 1 : 0;
+                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                Rectangle {
+                    width: 14px;
+                    Icon { name: "check"; size: 14px; color: Theme.success; }
+                }
+                Text {
+                    text: up.c-note;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+
+    // Playback failed: what happened, then Back (Esc) or Try again (Enter).
+    // The bottom controls fade away as it rises in.
+    // The picture dims behind the error panel, so the message leads.
+    Rectangle {
+        background: #00000080;
+        opacity: root.held ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.fade(root.held ? 200ms : 140ms); easing: root.held ? ease-out : ease-in; }
+    }
+    err := CentrePanel {
+        property <string> live: AppState.player-error;
+        property <string> c-title: AppState.player-error;
+        property <string> c-detail: AppState.player-error-detail;
+        changed live => {
+            if self.live != "" {
+                self.c-title = self.live;
+                self.c-detail = AppState.player-error-detail;
+            }
+        }
+        open: root.error;
+        room-w: root.width;
+        room-h: root.height;
+        buttons-w: err-btns.preferred-width;
+        height: err-col.preferred-height;
+        err-col := VerticalLayout {
+            padding: Theme.sp-5;
+            spacing: Theme.sp-2;
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 20px;
+                    Icon { name: "alert"; size: 20px; color: Theme.danger; }
+                }
+                Text {
+                    text: err.c-title;
+                    color: Theme.text;
+                    font-size: Theme.size-headline;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+            if err.c-detail != "": Text {
+                text: err.c-detail;
+                color: Theme.text-secondary;
+                font-size: Theme.size-body;
+                wrap: word-wrap;
+            }
+            // One lead action (primary, Enter) and Back (Esc) on the right;
+            // at most one other way out sits apart on
+            // the left as a quiet ghost button.
+            //   break-off:            Back · Try again (from 27:25)
+            //   file, can transcode:  Open details | Back · Try with transcoding
+            //   file:                 Try again | Open details · Back
+            //   offline / signed out: Try again | Back
+            err-btns := HorizontalLayout {
+                // What Enter does: "retry", "transcode" or "back".
+                property <string> lead: AppState.player-error-kind == "" ? "retry"
+                    : AppState.player-can-transcode ? "transcode" : "back";
+                property <bool> file: AppState.player-error-kind == "file";
+                padding-top: Theme.sp-3;
+                spacing: 8px;
+                // The other way out, apart on the left.
+                // In a window too narrow for three it has a line of its own.
+                if err-btns.lead == "transcode" && root.width >= 560px: Button {
+                    kind: "ghost";
+                    text: "Open details";
+                    clicked => { AppState.player-open-details(); }
+                }
+                if err-btns.lead == "back": Button {
+                    kind: "ghost";
+                    icon: "reload";
+                    text: "Try again";
+                    clicked => { AppState.player-retry(); }
+                }
+                Rectangle { horizontal-stretch: 1; min-width: Theme.sp-4; }
+                // The second choice: Back (Esc), or Open details when Back leads.
+                if err-btns.lead != "back": Button {
+                    kind: "secondary";
+                    text: "Back";
+                    clicked => { AppState.stop-playback(); }
+                }
+                if err-btns.lead == "back" && err-btns.file: Button {
+                    kind: "secondary";
+                    text: "Open details";
+                    clicked => { AppState.player-open-details(); }
+                }
+                Button {
+                    kind: "primary";
+                    icon: err-btns.lead == "retry" ? "reload" : "";
+                    // Says where it picks up after a break-off.
+                    text: err-btns.lead == "transcode" ? "Try with transcoding"
+                        : err-btns.lead == "back" ? "Back"
+                        : AppState.player-retry-at >= 0 ? "Try again from " + Format.time(AppState.player-retry-at) : "Try again";
+                    clicked => {
+                        if err-btns.lead == "transcode" {
+                            AppState.player-transcode();
+                        } else if err-btns.lead == "back" {
+                            AppState.stop-playback();
+                        } else {
+                            AppState.player-retry();
+                        }
+                    }
+                }
+            }
+            if err-btns.lead == "transcode" && root.width < 560px: HorizontalLayout {
+                alignment: end;
+                Button {
+                    kind: "ghost";
+                    text: "Open details";
+                    clicked => { AppState.player-open-details(); }
+                }
+            }
+        }
+    }
+
+    // "Start a rewatch?", before the first episode of a finished show plays.
+    // Esc leaves, as from anywhere in the player.
+    ask := CentrePanel {
+        property <string> live: AppState.rewatch-ask;
+        property <string> c-detail: AppState.rewatch-ask;
+        property <bool> c-seasons: AppState.rewatch-ask-seasons;
+        // Keep the words through the fade-out.
+        changed live => {
+            if self.live != "" {
+                self.c-detail = self.live;
+                self.c-seasons = AppState.rewatch-ask-seasons;
+            }
+        }
+        // It can come up under the second click or Enter of the one that
+        // pressed Play.
+        property <bool> ready: false;
+        changed open => { self.ready = false; }
+        Timer {
+            interval: 400ms;
+            running: ask.open && !ask.ready;
+            triggered => { ask.ready = true; }
+        }
+        function start(choice: int) {
+            if self.open && self.ready { AppState.rewatch-answer(choice); }
+        }
+        // Three buttons don't fit side by side in a narrow window.
+        property <bool> stacked: self.c-seasons && root.width < 560px;
+        open: root.asks-rewatch;
+        room-w: root.width;
+        room-h: root.height;
+        buttons-w: ask-btns.preferred-width;
+        height: ask-col.preferred-height;
+        accessible-role: groupbox;
+        accessible-label: "Start a rewatch?";
+        ask-col := VerticalLayout {
+            padding: Theme.sp-5;
+            spacing: Theme.sp-2;
+            Text {
+                text: "Start a rewatch?";
+                color: Theme.text;
+                font-size: Theme.size-headline;
+                font-weight: 600;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-live-region: polite;
+                accessible-label: self.text + " " + ask.c-detail;
+            }
+            Text {
+                text: ask.c-detail;
+                color: Theme.text-secondary;
+                font-size: Theme.size-body;
+                wrap: word-wrap;
+            }
+            ask-btns := HorizontalLayout {
+                padding-top: Theme.sp-3;
+                spacing: Theme.sp-2;
+                if ask.c-seasons && !ask.stacked: Button {
+                    kind: "ghost";
+                    text: "Just play";
+                    clicked => { AppState.rewatch-answer(-1); }
+                }
+                Rectangle { horizontal-stretch: 1; min-width: Theme.sp-4; }
+                Button {
+                    kind: "secondary";
+                    text: ask.c-seasons ? "Only this season" : "Just play";
+                    clicked => {
+                        if ask.c-seasons { ask.start(1); } else { AppState.rewatch-answer(-1); }
+                    }
+                }
+                Button {
+                    kind: "primary";
+                    icon: "repeat";
+                    text: ask.c-seasons ? "All seasons" : "Start rewatch";
+                    clicked => { ask.start(0); }
+                }
+            }
+            if ask.stacked: HorizontalLayout {
+                alignment: end;
+                Button {
+                    kind: "ghost";
+                    text: "Just play";
+                    clicked => { AppState.rewatch-answer(-1); }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,61 @@
+{
+  "skills": {
+    "axiom-design": {
+      "commit": "03db10319167698f3f662df8dd481c71d2001797",
+      "computedHash": "64af489bdd0a7482d17a898faec285dbdc09240e8ebd392ab2e62a5f890c3d6c",
+      "installMode": "copy",
+      "skillPath": ".claude-plugin/plugins/axiom/skills/axiom-design/SKILL.md",
+      "source": "CharlesWiltgen/Axiom",
+      "sourceType": "github"
+    },
+    "axiom-testing": {
+      "commit": "03db10319167698f3f662df8dd481c71d2001797",
+      "computedHash": "f8d9a001544db4e42caaec574a448d617c3013c45e8ff103412defe894217fce",
+      "installMode": "copy",
+      "skillPath": ".claude-plugin/plugins/axiom/skills/axiom-testing/SKILL.md",
+      "source": "CharlesWiltgen/Axiom",
+      "sourceType": "github"
+    },
+    "codebase-design": {
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
+      "installMode": "copy",
+      "skillPath": "skills/engineering/codebase-design/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "domain-modeling": {
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "computedHash": "e528181cc3ef908ba6267c47ec9877d4ac904fa5e74e7fdd106d4b067a687116",
+      "installMode": "copy",
+      "skillPath": "skills/engineering/domain-modeling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "grilling": {
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "computedHash": "d5a97de4772ce8bd340be2870235fe94a0c97ec19cfb33f1d9459d59a9dbbd40",
+      "installMode": "copy",
+      "skillPath": "skills/productivity/grilling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "improve-codebase-architecture": {
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "computedHash": "ba3c687d1f7e318ce14494332edac52d2ee8acc79ed5026b2772ee2fbc4212d3",
+      "installMode": "copy",
+      "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "swiftui-expert-skill": {
+      "commit": "5d05fea14f6a570b347ff20326a874ed8e4e5c0b",
+      "computedHash": "fc63735fb1760ae4cff511bb19d5605e53c02aee0a25bd281d9ad2595087bbc4",
+      "installMode": "copy",
+      "skillPath": "skills/swiftui-expert-skill/SKILL.md",
+      "source": "AvdLee/SwiftUI-Agent-Skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

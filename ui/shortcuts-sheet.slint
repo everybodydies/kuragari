@@ -1,0 +1,540 @@
+// Keyboard shortcuts sheet: the keys of the screen you are on first, then
+// the ones that work everywhere, then the player's. Over a video it has the
+// player's alone. Opens with ? (outside text fields), from the player's
+// settings menu, and from Settings > General > Keyboard shortcuts. The keys
+// listed here are the ones app.slint and the screens' handle-key answer;
+// keep the two in step (docs/KEYS.md has the same list in words).
+
+import { Theme } from "theme.slint";
+import { IconButton, ScrollIndicator } from "components.slint";
+import { KeyCap } from "key-cap.slint";
+import { AppState, Screen } from "state.slint";
+import { Prefs } from "prefs.slint";
+
+export global KeysSheet {
+    in-out property <bool> open: false;
+}
+
+export struct KeyEntry {
+    // One or more choices, each a list of caps pressed together.
+    keys: [[string]],
+    // Between choices: "or" (the default) for the same action, "/" for a
+    // "Back / forward" pair, "to" for a range.
+    sep: string,
+    action: string,
+}
+
+// One line: the caps on the left (right-aligned, so the actions line up),
+// what they do on the right.
+component KeyRow inherits HorizontalLayout {
+    in property <KeyEntry> entry;
+    in property <length> caps-width: 168px;
+    spacing: 14px;
+    min-height: 30px;
+    accessible-role: text;
+    accessible-label: root.entry.action;
+    Rectangle {
+        // Never narrower than its caps, so a long chord can't run into the action.
+        width: Math.max(root.caps-width, caps.preferred-width);
+        caps := HorizontalLayout {
+            alignment: end;
+            spacing: 6px;
+            for choice[i] in root.entry.keys: HorizontalLayout {
+                spacing: 6px;
+                if i > 0: Text {
+                    text: root.entry.sep != "" ? root.entry.sep : "or";
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-small;
+                    vertical-alignment: center;
+                }
+                for cap[j] in choice: HorizontalLayout {
+                    spacing: 4px;
+                    if j > 0: Text {
+                        text: "+";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-small;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        KeyCap { key: cap; }
+                    }
+                }
+            }
+        }
+    }
+    Text {
+        text: root.entry.action;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        vertical-alignment: center;
+        // One line: the actions are kept short; a very narrow window cuts.
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+}
+
+// A heading and its keys, in two columns when there is room (reading
+// order runs across, then down).
+export component KeySection inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    in property <[KeyEntry]> entries;
+    in property <bool> two-up;
+    in property <bool> lead: false;   // the current screen's: brighter heading
+    in property <length> caps-width: 180px;
+    // Width of one column when two-up (set from the panel, not the layout).
+    in property <length> half;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 10px;
+        padding-bottom: 4px;
+        Text {
+            text: root.title;
+            color: root.lead ? Theme.accent : Theme.text;
+            font-size: Theme.size-body;
+            font-weight: 600;
+            horizontal-stretch: 0;
+        }
+        if root.note != "": Text {
+            text: root.note;
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+    if root.two-up: VerticalLayout {
+        for r in Math.ceil(root.entries.length / 2): HorizontalLayout {
+            spacing: Theme.sp-5;
+            // Fixed halves, so the actions line up down each column.
+            KeyRow { entry: root.entries[r * 2]; caps-width: root.caps-width; width: root.half; }
+            if r * 2 + 1 < root.entries.length: KeyRow { entry: root.entries[r * 2 + 1]; caps-width: root.caps-width; width: root.half; }
+            if r * 2 + 1 >= root.entries.length: Rectangle { }
+        }
+    }
+    if !root.two-up: VerticalLayout {
+        for e in root.entries: KeyRow { entry: e; caps-width: root.caps-width; }
+    }
+}
+
+// The player's keys, in four groups: two beside two, or one below the other.
+component PlayerKeysLeft inherits VerticalLayout {
+    in property <length> caps-width;
+    spacing: Theme.sp-5;
+    // The two columns differ in height.
+    alignment: start;
+    KeySection {
+        title: "Playback";
+        caps-width: root.caps-width;
+        entries: [
+            { keys: [["Space"], ["K"]], action: "Play / pause" },
+            { keys: [["Space"]], action: "Hold for 2× (or the mouse)" },
+            { keys: [["["], ["]"]], sep: "/", action: "Slower / faster" },
+            { keys: [["Backspace"]], action: "Normal speed" },
+            { keys: [["O"]], action: "Playback settings" },
+        ];
+    }
+    KeySection {
+        title: "Seeking";
+        caps-width: root.caps-width;
+        entries: [
+            { keys: [["←"], ["→"]], sep: "/", action: "Back / forward " + Prefs.skip-small + " s" },
+            { keys: [["Shift", "←"], ["→"]], sep: "/", action: "Back / forward " + Prefs.skip-large + " s" },
+            { keys: [["J"], ["L"]], sep: "/", action: "Back / forward " + Prefs.skip-large + " s" },
+            { keys: [["PgUp"], ["PgDn"]], sep: "/", action: "Previous / next chapter" },
+            { keys: [["Alt", "U"], ["O"]], sep: "/", action: "Previous / next chapter" },
+            { keys: [["0"], ["9"]], sep: "to", action: "Jump to 0 % to 90 %" },
+            { keys: [["U"]], action: "Undo a long jump or automatic skip" },
+        ];
+    }
+}
+
+component PlayerKeysRight inherits VerticalLayout {
+    in property <length> caps-width;
+    spacing: Theme.sp-5;
+    // The two columns differ in height.
+    alignment: start;
+    KeySection {
+        title: "Sound and subtitles";
+        caps-width: root.caps-width;
+        entries: [
+            { keys: [["↑"], ["↓"]], sep: "/", action: "Volume up / down (or the wheel)" },
+            { keys: [["M"]], action: "Mute" },
+            { keys: [["T"]], action: "Audio & subtitles menu" },
+            { keys: [["A"], ["S"]], sep: "/", action: "Next audio / subtitle track" },
+        ];
+    }
+    KeySection {
+        title: "Episodes and window";
+        caps-width: root.caps-width;
+        entries: [
+            { keys: [["P"], ["N"]], sep: "/", action: "Previous / next episode" },
+            { keys: [["Q"]], action: "Up next" },
+            { keys: [["Enter"]], action: "Skip intro, play up next, try again" },
+            { keys: [["G"]], action: "Watch Together" },
+            { keys: [["F"]], action: "Fullscreen (or double-click)" },
+            { keys: [["Esc"]], action: "Close, exit fullscreen, leave" },
+        ];
+    }
+}
+
+export component ShortcutsSheet inherits Rectangle {
+    property <bool> open: KeysSheet.open;
+
+    property <[KeyEntry]> home-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the banner and cards" },
+        { keys: [["Enter"]], action: "Open the focused title" },
+        { keys: [["Space"], ["P"]], action: "Play or resume it" },
+        { keys: [["R"]], action: "Request a focused Seerr title" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload Home" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    property <[KeyEntry]> library-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the posters" },
+        { keys: [["Enter"]], action: "Open the focused title" },
+        { keys: [["Space"], ["P"]], action: "Play it (opens a series)" },
+        { keys: [["F"]], action: "Sort and filter" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the library" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    // Sorted by title, the letters go to the titles that start with them.
+    property <[KeyEntry]> library-title-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the posters" },
+        { keys: [["A"], ["Z"]], sep: "to", action: "Jump to that letter" },
+        { keys: [["Shift", "F"]], action: "Jump to F" },
+        { keys: [["Enter"]], action: "Open the focused title" },
+        { keys: [["Space"]], action: "Play it (opens a series)" },
+        { keys: [["F"]], action: "Sort and filter" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the library" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    property <[KeyEntry]> details-keys: [
+        { keys: [["Space"], ["P"]], action: "Play or resume" },
+        { keys: [["R"]], action: "Rate" },
+        { keys: [["E"]], action: "Edit its entry on your list" },
+        { keys: [["M"]], action: "Fix the match on your tracking services" },
+        { keys: [["W"]], action: "Mark watched or unwatched" },
+        { keys: [["Shift", "W"]], action: "Watched up to the focused episode" },
+        { keys: [["F"]], action: "Add to or remove from favourites" },
+        { keys: [["D"]], action: "Download (or open Downloads)" },
+        { keys: [["V"]], action: "Pick a version, when there are several" },
+        { keys: [["N"]], action: "Go to the next episode to watch" },
+        { keys: [["["], ["]"]], sep: "/", action: "Previous / next season" },
+        { keys: [["Ctrl", "A"]], action: "Select the downloaded episodes, or none" },
+        { keys: [["Delete"], ["Backspace"]], action: "Delete what's selected (asks first)" },
+    ];
+    // One episode's page.
+    property <[KeyEntry]> episode-keys: [
+        { keys: [["Space"], ["P"]], action: "Play or resume" },
+        { keys: [["["], ["]"]], sep: "/", action: "Previous / next episode" },
+        { keys: [["W"]], action: "Mark watched or unwatched" },
+        { keys: [["D"]], action: "Download (or open Downloads)" },
+        { keys: [["V"]], action: "Pick a version, when there are several" },
+        { keys: [["Tab"], ["Shift", "Tab"]], sep: "/", action: "Next / previous control" },
+    ];
+    property <[KeyEntry]> search-keys: [
+        { keys: [["↓"]], action: "From the field to the results" },
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the results" },
+        { keys: [["Enter"]], action: "Open the focused title" },
+        { keys: [["Space"], ["P"]], action: "Play it (opens a series)" },
+        { keys: [["R"]], action: "Request a title you don't have" },
+        { keys: [["E"]], action: "Edit its entry on your list" },
+        { keys: [["Esc"]], action: "Back to the field, then clear it" },
+    ];
+    property <[KeyEntry]> calendar-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the entries" },
+        { keys: [["Tab"], ["Shift", "Tab"]], sep: "/", action: "Next / previous entry" },
+        { keys: [["Enter"]], action: "Open the focused entry" },
+        { keys: [["Space"], ["P"]], action: "Play a library episode" },
+        { keys: [["["], ["]"]], sep: "/", action: "Previous / next week or month" },
+        { keys: [["T"]], action: "Back to today" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the calendar" },
+        { keys: [["W"], ["M"]], sep: "/", action: "Week / month view" },
+        { keys: [["F"]], action: "Filter menu" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    property <[KeyEntry]> lists-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over both grids" },
+        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Space"], ["P"]], action: "Play it" },
+        { keys: [["R"]], action: "Request a title you don't have" },
+        { keys: [["E"]], action: "Edit its entry on your list" },
+        { keys: [["["], ["]"]], sep: "/", action: "Previous / next list" },
+        { keys: [["Ctrl", "F"]], action: "Search for a title" },
+        { keys: [["F"]], action: "Sort and filter" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the lists" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    property <[KeyEntry]> person-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over both grids" },
+        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Space"], ["P"]], action: "Play one from your library" },
+        { keys: [["R"]], action: "Request a title you don't have" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    property <[KeyEntry]> browse-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the posters" },
+        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Space"], ["P"]], action: "Play one from your library" },
+        { keys: [["R"]], action: "Request a title you don't have" },
+        { keys: [["E"]], action: "Edit its entry on your list" },
+        { keys: [["["], ["]"]], sep: "/", action: AppState.browse-dated || !AppState.simkl.connected ? "Previous / next season" : "Previous / next type" },
+        { keys: [["T"]], action: "Back to this season" },
+        { keys: [["Ctrl", "F"]], action: "Search all of AniList" },
+        { keys: [["F"]], action: "Sort and filter" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    // By movies, shows and anime instead of seasons.
+    property <[KeyEntry]> simkl-browse-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the posters" },
+        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Space"], ["P"]], action: "Play one from your library" },
+        { keys: [["R"]], action: "Request a title you don't have" },
+        { keys: [["E"]], action: "Edit its Simkl entry" },
+        { keys: [["["], ["]"]], sep: "/", action: "Previous / next type" },
+        { keys: [["Ctrl", "F"]], action: "Search all of Simkl" },
+        { keys: [["F"]], action: "Sort and filter" },
+        { keys: [["Esc"]], action: "Hide the focus ring" },
+    ];
+    // An anime the library lacks: nothing to play or mark.
+    property <[KeyEntry]> anime-keys: [
+        { keys: [["R"]], action: "Request it" },
+        { keys: [["E"]], action: "Edit its entry on your list" },
+        { keys: [["Tab"]], action: "Move over the buttons and posters" },
+    ];
+    // Any other title it lacks, from Simkl or Seerr.
+    property <[KeyEntry]> title-keys: [
+        { keys: [["R"]], action: "Request it" },
+        { keys: [["E"]], action: "Edit its Simkl entry" },
+        { keys: [["Tab"]], action: "Move over the buttons and posters" },
+    ];
+    property <[KeyEntry]> downloads-keys: [
+        { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the cards" },
+        { keys: [["Enter"]], action: "Open a show, or play" },
+        { keys: [["Space"], ["P"]], action: "Play" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload your requests" },
+        { keys: [["Ctrl", "A"]], action: "Select all, or none" },
+        { keys: [["Delete"], ["Backspace"]], action: "Delete what's selected, or a request (asks first)" },
+        { keys: [["["], ["]"]], sep: "/", action: "Previous / next tab" },
+        { keys: [["Ctrl", "PgUp"], ["PgDn"]], sep: "/", action: "Previous / next tab" },
+        { keys: [["Esc"]], action: "Stop selecting, or hide the focus ring" },
+    ];
+    property <[KeyEntry]> settings-keys: [
+        { keys: [["/"], ["Ctrl", "F"]], action: "Search the settings" },
+        { keys: [["["], ["]"]], sep: "/", action: "Previous / next section" },
+        { keys: [["Ctrl", "PgUp"], ["PgDn"]], sep: "/", action: "Previous / next section" },
+        { keys: [["↑"], ["↓"]], sep: "/", action: "Section list: previous / next" },
+        { keys: [["Home"], ["End"]], sep: "/", action: "Section list: first / last" },
+    ];
+    property <[KeyEntry]> global-keys: [
+        { keys: [["?"]], action: "Show this list" },
+        { keys: [["/"], ["Ctrl", "F"]], action: "Search" },
+        { keys: [["Ctrl", "1"]], action: "Home" },
+        { keys: [["Ctrl", "2"], ["Ctrl", "9"]], sep: "to", action: "Your libraries, in rail order" },
+        { keys: [["Ctrl", "K"]], action: "Calendar" },
+        { keys: [["Ctrl", "L"]], action: "Lists (once a tracking service is connected)" },
+        { keys: [["Ctrl", "D"]], action: "Downloads" },
+        { keys: [["Ctrl", ","]], action: "Settings" },
+        { keys: [["Ctrl", "G"]], action: "Watch Together" },
+        { keys: [["R"]], action: "Rate what you just finished" },
+        { keys: [["Menu"], ["Shift", "Enter"]], action: "More for the focused card" },
+        { keys: [["Ctrl", "Z"]], action: "Undo, while a message offers it" },
+        { keys: [["F8"]], action: "To the messages, while one shows" },
+        { keys: [["Esc"]], action: "Go back, or leave fullscreen" },
+        { keys: [["PgUp"], ["PgDn"]], sep: "/", action: "Scroll a page up / down" },
+        { keys: [["Home"], ["End"]], sep: "/", action: "To the top / bottom" },
+        { keys: [["Alt", "U"], ["O"]], sep: "/", action: "Scroll a page up / down" },
+        { keys: [["Alt", "Shift", "U"], ["O"]], sep: "/", action: "To the top / bottom" },
+        { keys: [["Tab"], ["Shift", "Tab"]], sep: "/", action: "Next / previous control" },
+    ];
+    property <Screen> screen: AppState.screen;
+    property <string> here-name:
+        screen == Screen.home ? "Home"
+        : screen == Screen.library ? "Library"
+        : screen == Screen.details ? "Details"
+        : screen == Screen.search ? "Search"
+        : screen == Screen.calendar ? "Calendar"
+        : screen == Screen.lists ? "Lists"
+        : screen == Screen.person ? "Cast member"
+        : screen == Screen.browse ? "Browse"
+        : screen == Screen.downloads ? "Downloads"
+        : screen == Screen.settings ? "Settings" : "";
+    property <[KeyEntry]> here:
+        screen == Screen.home ? root.home-keys
+        : screen == Screen.library ? (AppState.library-by-title ? root.library-title-keys : root.library-keys)
+        : screen == Screen.details ? (AppState.details.kind == "anime" ? root.anime-keys : AppState.details.kind == "title" ? root.title-keys : AppState.details.kind == "episode" ? root.episode-keys : root.details-keys)
+        : screen == Screen.search ? root.search-keys
+        : screen == Screen.calendar ? root.calendar-keys
+        : screen == Screen.lists ? root.lists-keys
+        : screen == Screen.person ? root.person-keys
+        : screen == Screen.browse ? (AppState.browse-service == "Simkl" ? root.simkl-browse-keys : root.browse-keys)
+        : screen == Screen.downloads ? root.downloads-keys
+        : root.settings-keys;
+
+    // Over a video only its own keys are of use.
+    property <bool> in-player: screen == Screen.player;
+
+    // Stays drawn while it fades out.
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later, so the panel is drawn at its start
+    // first and its entrance animates (the sheet pattern, as RateSheet).
+    property <bool> entered: false;
+    Timer {
+        interval: 1ms;
+        running: root.open && !root.entered;
+        triggered => { root.entered = true; }
+    }
+    changed open => {
+        if !open { root.entered = false; }
+        if open {
+            list.content-y = 0;
+            keys.focus();
+        }
+    }
+
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+    function close() { KeysSheet.open = false; }
+
+    scrim := Rectangle {
+        background: #000000a0;
+        opacity: root.entered ? 1 : 0;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        TouchArea {
+            clicked => { root.close(); }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape || event.text == "?" {
+                root.close();
+                return accept;
+            }
+            if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                list.content-y = Math.clamp(list.content-y + (event.text == Key.DownArrow ? -60px : 60px), Math.min(0px, list.height - list.content-height), 0px);
+                return accept;
+            }
+            if event.text == Key.PageDown || event.text == Key.PageUp {
+                list.content-y = Math.clamp(list.content-y + (event.text == Key.PageDown ? -1 : 1) * list.height * 0.85, Math.min(0px, list.height - list.content-height), 0px);
+                return accept;
+            }
+            // Everything else stops here, so the screen behind stays put.
+            accept
+        }
+    }
+
+    panel := Rectangle {
+        property <bool> two-up: self.width >= 800px;
+        property <length> caps-width: self.width < 560px ? 150px : 180px;
+        property <length> half: (self.width - 3 * Theme.sp-5) / 2;
+        width: Math.min(920px, root.width - 32px);
+        height: Math.min(head.preferred-height + col.preferred-height, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        // Rises 12 px and settles from 98 % as it opens; drops back a
+        // little as it closes.
+        y: (root.height - self.height) / 2 + (root.entered ? 0px : Theme.travel(12px));
+        opacity: root.entered ? 1 : 0;
+        transform-scale: root.entered || Prefs.reduce-motion ? 1 : 0.98;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        animate y, transform-scale { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+        border-radius: Theme.radius-panel;
+        background: Theme.surface-raised;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Theme.shadow-sheet;
+        clip: true;
+        accessible-role: AccessibleRole.groupbox;
+        accessible-label: "Keyboard shortcuts";
+
+        // Clicks on the panel must not reach the scrim.
+        TouchArea { }
+
+        // Scrolls when the window is shorter than the list.
+        list := Flickable {
+            y: head.height;
+            height: parent.height - head.height;
+            content-height: col.preferred-height;
+            col := VerticalLayout {
+                y: 0;
+                height: self.preferred-height;
+                padding: Theme.sp-5;
+                padding-top: 0px;
+                spacing: Theme.sp-5;
+                if !root.in-player: KeySection {
+                    title: root.here-name;
+                    note: "On this screen";
+                    entries: root.here;
+                    two-up: panel.two-up;
+                    caps-width: panel.caps-width;
+                    half: panel.half;
+                    lead: true;
+                }
+                if !root.in-player: Rectangle { height: 1px; background: Theme.hairline; }
+                if !root.in-player: KeySection {
+                    title: "Everywhere";
+                    note: "Outside the player.";
+                    entries: root.global-keys;
+                    two-up: panel.two-up;
+                    caps-width: panel.caps-width;
+                    half: panel.half;
+                }
+                if !root.in-player: Rectangle { height: 1px; background: Theme.hairline; }
+                if !root.in-player: KeySection {
+                    title: "In the player";
+                    note: "Press ? while a video plays to see these over the picture.";
+                }
+                if panel.two-up: HorizontalLayout {
+                    spacing: Theme.sp-5;
+                    PlayerKeysLeft { width: panel.half; caps-width: panel.caps-width; }
+                    PlayerKeysRight { width: panel.half; caps-width: panel.caps-width; }
+                }
+                if !panel.two-up: PlayerKeysLeft { caps-width: panel.caps-width; }
+                if !panel.two-up: PlayerKeysRight { caps-width: panel.caps-width; }
+            }
+        }
+
+        ScrollIndicator {
+            x: parent.width - self.width;
+            y: list.y;
+            height: list.height;
+            viewport-height: list.height;
+            content-height: list.content-height;
+            content-y <=> list.content-y;
+        }
+
+        head := HorizontalLayout {
+            y: 0;
+            height: self.preferred-height;
+            padding: Theme.sp-5;
+            padding-bottom: Theme.sp-4;
+            spacing: 10px;
+            Text {
+                text: "Keyboard shortcuts";
+                color: Theme.text;
+                font-size: Theme.size-headline;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: "close";
+                    label: "Close";
+                    tip-keys: ["Esc"];
+                    size: 32px;
+                    icon-size: 16px;
+                    // The sheet's keys come from anywhere in it.
+                    tab-stop: false;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

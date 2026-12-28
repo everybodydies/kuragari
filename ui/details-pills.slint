@@ -1,0 +1,307 @@
+// The small labels on a details page: quality, tracker status and next episode.
+
+import { Theme } from "theme.slint";
+import { AppState, Airing, ServiceScore, TrackerLine } from "state.slint";
+import { ControlText, FocusRing, Icon, KeyFocus, PressArea, Pressable, ServiceIcon, StarScore } from "components.slint";
+import { HoverTip } from "tooltip.slint";
+
+// A file-quality label beside the meta line: "4K", "Dolby Vision", "Atmos".
+export component QualityBadge inherits Rectangle {
+    in property <string> text;
+    width: label.preferred-width + 12px;
+    height: 22px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: #ffffff2e;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    label := Text {
+        text: root.text;
+        color: Theme.text-secondary;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+    }
+}
+
+// What everyone gives the title on a service, in the facts line after the
+// server's star: the service's icon is its star.
+export component AverageScore inherits Rectangle {
+    in property <ServiceScore> average;
+    width: row.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.average.score + (root.average.service == "AniList" ? " out of 100" : " out of 10") + " on average on " + root.average.service;
+    row := HorizontalLayout {
+        Text {
+            text: " · ";
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Rectangle {
+            width: icon.width + 6px; // own value: the icon ends lower than a star, nearer to the number
+            icon := ServiceIcon { x: 0; service: root.average.service; }
+        }
+        Text {
+            text: root.average.score;
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea { }
+    HoverTip { text: "Average on " + root.average.service; shown: touch.has-hover; }
+}
+
+// The room your scores take in a row of tracker pills, on top of what its
+// breakpoints allow for the rest.
+export global PillRoom {
+    // One score: the widest, "10" or "8.5", with its star and gap.
+    out property <length> score: 42px;
+    pure public function scores(lines: [TrackerLine]) -> length {
+        return (lines.length > 0 && lines[0].score != "" ? root.score : 0px)
+            + (lines.length > 1 && lines[1].score != "" && !root.one(lines) ? root.score : 0px)
+            + (lines.length > 2 && lines[2].score != "" && !root.one(lines) ? root.score : 0px);
+    }
+    // All services say the same: one pill stands for them.
+    pure public function one(lines: [TrackerLine]) -> bool {
+        return lines.length > 1 && AppState.pills-alike(lines[0], lines[1]) && (lines.length == 2 || AppState.pills-alike(lines[0], lines[2]));
+    }
+    pure public function count(lines: [TrackerLine]) -> int {
+        return root.one(lines) ? 1 : lines.length;
+    }
+    // The lines a pill stands for, when that isn't just its own.
+    pure public function all(lines: [TrackerLine]) -> [TrackerLine] {
+        return root.one(lines) ? lines : [];
+    }
+    // The line of pill `i`: AniList's when it is for all, whose scores are
+    // finer.
+    pure public function line(lines: [TrackerLine], i: int) -> TrackerLine {
+        return lines[!root.one(lines) || lines[0].service == "AniList" ? i : lines[1].service == "AniList" ? 1 : lines.length > 2 && lines[2].service == "AniList" ? 2 : i];
+    }
+}
+
+// Where the title stands on Simkl, AniList or MyAnimeList: the service's icon, then the
+// state, then the score you gave it there.
+// Completed carries a check, in progress a filled dot, planned a ring.
+// It is the page's one button for the list editor there (a pencil says so).
+// A Simkl title whose entry isn't known opens its page there instead.
+export component TrackerPill inherits Pressable {
+    in property <TrackerLine> line;
+    // The lines it stands for, when all of them say the same.
+    in property <[TrackerLine]> all: [];
+    property <bool> several: root.all.length > 1;
+    property <string> service: !root.several ? root.line.service
+        : root.all.length > 2 ? root.all[0].service + ", " + root.all[1].service + " and " + root.all[2].service
+        : root.all[0].service + " and " + root.all[1].service;
+    in property <string> title: AppState.details.title;
+    // The page's E key opens the editor too: the tooltip names it.
+    in property <bool> has-key: true;
+    // Bumped when the editor closes: focus comes back to the pill of the
+    // service it was for.
+    in property <int> refocus: 0;
+    changed refocus => {
+        if root.edits && (root.several || AppState.entry-service == root.line.service) { fs.focus(); }
+    }
+    callback opened(bool);
+    property <bool> done: line.state == "completed";
+    property <bool> active: line.state == "watching";
+    property <string> words: root.service + ": " + root.line.label + (root.line.score != "" ? ", your score " + root.line.score + (root.line.service == "AniList" ? " out of 100" : " out of 10") : "");
+    width: row.preferred-width;
+    height: 22px;
+    border-radius: 11px;
+    // Opaque base, so the service reads on any artwork.
+    background: Theme.surface-raised.with-alpha(0.9);
+    pressed: touch.pressed;
+    property <bool> edits: root.line.id != "";
+    property <bool> live: root.edits || root.line.url != "";
+    function activate() {
+        if !root.edits {
+            AppState.open-url(root.line.url);
+            return;
+        }
+        root.opened(fs.has-focus);
+        AppState.entry-edit(root.line.id, root.title);
+    }
+    // Its role can't change, so each kind has its own element for it.
+    if root.live: Rectangle {
+        accessible-role: AccessibleRole.button;
+        accessible-label: root.words + (root.edits ? ". Edit" : ". Open on " + root.line.service);
+        accessible-action-default => { root.activate(); }
+    }
+    if !root.live: Rectangle {
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.words;
+    }
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: touch.pressed ? Theme.fill-4 : touch.has-hover ? Theme.fill-3 : root.done ? Theme.accent-soft : Theme.fill-2;
+        animate background { duration: Theme.fast; easing: ease-out; }
+    }
+    // Taller than the pill, so it is easy to hit.
+    touch := PressArea {
+        w: root.width;
+        h: root.height + 6px;
+        y: (root.height - self.height) / 2;
+        scale: root.transform-scale;
+        enabled: root.live;
+        mouse-cursor: root.live ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.activate(); }
+    }
+    fs := KeyFocus {
+        enabled: root.live;
+        target-height: root.height;
+        activated => { root.activate(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+    row := HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 10px;
+        spacing: 6px;
+        if root.line.state != "none": Rectangle {
+            width: 12px;
+            if root.done: Icon { name: "check"; size: 12px; weight: 2.6px; color: Theme.accent; }
+            if !root.done: Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: root.active ? Theme.accent : transparent;
+                border-width: root.active ? 0px : 1.5px;
+                border-color: root.line.state == "planned" ? Theme.text-secondary : Theme.text-tertiary;
+            }
+        }
+        for one in root.several ? root.all : [root.line]: Rectangle {
+            width: 13px;
+            ServiceIcon { service: one.service; color: touch.has-hover ? Theme.text : Theme.text-secondary; }
+        }
+        Text {
+            text: root.line.label;
+            color: root.done ? Theme.accent : Theme.text;
+            font-size: Theme.size-small;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if root.line.score != "": StarScore { score: root.line.score; own: true; size: Theme.size-small; }
+        if root.live: Rectangle {
+            width: 12px;
+            Icon { name: root.edits ? "edit" : "external"; size: 12px; weight: 2px; color: touch.has-hover ? Theme.text : Theme.text-secondary; }
+        }
+    }
+    // Nothing to open: the pointer still tells which service it is.
+    if !root.live: TouchArea {
+        HoverTip { text: root.service; shown: parent.has-hover; }
+    }
+    if root.live: HoverTip {
+        text: (root.edits ? "Edit " + root.service + " entry" : "Open on " + root.line.service);
+        keys: root.edits && root.has-key ? ["E"] : [];
+        shown: touch.has-hover || fs.has-focus;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
+}
+
+// Opens Fix match, after the tracker pills: a quiet pill of the same size,
+// so it is there too when no tracker knows the title.
+export component FixMatchPill inherits Pressable {
+    in property <int> refocus: 0;
+    changed refocus => { fs.focus(); }
+    callback opened(bool);
+    function open() {
+        root.opened(fs.has-focus);
+        AppState.match-open();
+    }
+    width: row.preferred-width;
+    height: 22px;
+    border-radius: 11px;
+    background: Theme.surface-raised.with-alpha(0.9);
+    pressed: touch.pressed;
+    accessible-role: button;
+    accessible-label: "Fix match";
+    accessible-action-default => { root.open(); }
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: touch.pressed ? Theme.fill-4 : touch.has-hover ? Theme.fill-3 : Theme.fill-1;
+        animate background { duration: Theme.fast; easing: ease-out; }
+    }
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 5px;
+        Rectangle {
+            width: 13px;
+            Icon { name: "search"; size: 13px; color: touch.has-hover ? Theme.text : Theme.text-secondary; }
+        }
+        ControlText {
+            text: "Fix match";
+            color: touch.has-hover ? Theme.text : Theme.text-secondary;
+            font-size: Theme.size-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        clicked => { root.open(); }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.open(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+    HoverTip {
+        text: "Pick the right title on the services it is tracked on";
+        keys: ["M"];
+        shown: touch.has-hover || fs.has-focus;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
+}
+
+// The next episode of an airing anime: "Episode 8 airs in 3 days · Sat 18:30".
+// Same pill as the trackers; the countdown leads, in the accent within a day.
+export component AiringPill inherits Rectangle {
+    in property <Airing> airing;
+    width: row.preferred-width;
+    height: 22px;
+    border-radius: 11px;
+    background: Theme.surface-raised.with-alpha(0.9);
+    Rectangle { border-radius: parent.border-radius; background: Theme.fill-2; }
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Episode " + root.airing.episode + " airs " + root.airing.when + ", " + root.airing.at;
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 5px;
+        Rectangle {
+            width: 13px;
+            Icon { name: "clock"; size: 13px; weight: 1.8px; color: root.airing.soon ? Theme.accent : Theme.text-secondary; }
+        }
+        Text {
+            text: "Episode " + root.airing.episode + " airs";
+            color: Theme.text-secondary;
+            font-size: Theme.size-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.airing.when;
+            color: root.airing.soon ? Theme.accent : Theme.text;
+            font-size: Theme.size-small;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: "· " + root.airing.at;
+            color: Theme.text-secondary;
+            font-size: Theme.size-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}

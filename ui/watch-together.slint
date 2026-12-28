@@ -1,0 +1,763 @@
+// Watch Together (Jellyfin SyncPlay): a sheet to create, join and leave
+// groups, plus the group pill shown in the player. Rust drives the
+// `SyncPlay` global (src/syncplay.rs).
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { Button, FocusRing, Icon, KeyFocus, PressArea, Pressable, Spinner, TextField, SheetEnd } from "components.slint";
+import { HoverTip } from "tooltip.slint";
+import { AppState, Screen } from "state.slint";
+
+// A group the user can join.
+export struct SyncGroup {
+    id: string,
+    name: string,
+    members: string,     // "mia, kim"
+    state-label: string, // "Playing", "Paused", "Nothing playing"
+    state: string,       // "playing" | "paused" | "waiting" | "idle"
+}
+
+// Colour of a group's state dot: green playing, amber waiting, grey paused,
+// dim idle. Paired with a glyph or a word, never colour alone.
+export global GroupState {
+    pure public function tint(state: string) -> color {
+        return state == "playing" ? Theme.success
+            : state == "waiting" ? Theme.warning
+            : state == "paused" ? Theme.text-secondary
+            : Theme.text-tertiary;
+    }
+    pure public function glyph(state: string) -> string {
+        return state == "playing" ? "play" : state == "paused" ? "pause" : "";
+    }
+}
+
+export global SyncPlay {
+    in-out property <bool> sheet-open: false;
+    in property <bool> in-group: false;
+    in property <string> group-name: "";
+    in property <[string]> members: [];
+    in property <string> status: "";        // "Playing", "Waiting for everyone…"
+    in property <string> state: "";         // "playing" | "paused" | "waiting" | "idle"
+    in property <string> now-playing: "";   // "Meridian · S2 · E5 · Low Water"; "" = nothing
+    in property <bool> can-watch: false;    // on a title the player doesn't have
+    in property <[SyncGroup]> groups: [];
+    in property <bool> loading: false;      // fetching the group list
+    in property <bool> busy: false;         // create / join / leave running
+    // What is running: "create", "leave", or the id of the group being joined,
+    // so the spinner sits on the button that was pressed.
+    in property <string> busy-target: "";
+    in property <[string]> member-initials: []; // one per member, same order
+    in property <string> error: "";
+    // The failed action can be repeated (list, create or join).
+    in property <bool> can-retry: false;
+    // The group list itself failed: the error stands in the list's place.
+    in property <bool> list-failed: false;
+    // The session ended: the error offers Sign in instead of Try again.
+    in property <bool> needs-sign-in: false;
+    in-out property <string> new-name: "";
+
+    callback open-sheet();
+    callback refresh();
+    callback create(string);                // group name ("" = default)
+    callback join(string);                  // group id
+    callback leave();
+    callback watch();                       // opens what the group watches
+    callback retry();                       // repeats the action that failed
+    callback sign-in();                     // session ended: go to sign-in
+}
+
+// Two people, for the rail and the player pill.
+export component GroupIcon inherits Path {
+    in property <brush> color: Theme.text;
+    in property <length> size: 20px;
+    width: size;
+    height: size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: transparent;
+    stroke: color;
+    stroke-width: 2px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    commands: "M 5.5 8.5 A 3.5 3.5 0 1 0 12.5 8.5 A 3.5 3.5 0 1 0 5.5 8.5 Z M 2.5 19.5 A 6.5 6.5 0 0 1 15.5 19.5 M 15.5 5.3 A 3.3 3.3 0 0 1 15.5 11.7 M 18 14 A 6.5 6.5 0 0 1 21.5 19.5";
+}
+
+// Watch Together in the player's top bar. Alone it is a quiet icon
+// button (its name shows on hover); in a group it becomes an accent pill
+// with the group's name and how many are watching.
+export component GroupPill inherits Pressable {
+    callback clicked();
+    out property <bool> focused: kf.has-focus;
+    // Off while it has faded out with the controls: the mouse is the video's.
+    in property <bool> live: true;
+    property <bool> grouped: SyncPlay.in-group;
+    property <string> state-word: SyncPlay.state == "playing" ? "Playing" : SyncPlay.state == "paused" ? "Paused"
+        : SyncPlay.state == "waiting" ? "Waiting" : "Nothing playing";
+    property <string> label: root.grouped
+        ? SyncPlay.group-name + " · " + SyncPlay.members.length + " watching"
+        : "Watch Together";
+    height: 44px;
+    width: root.grouped ? row.preferred-width : 44px;
+    border-radius: Theme.radius-control;
+    background: touch.pressed ? Theme.fill-4 : touch.has-hover ? Theme.fill-3 : root.grouped ? Theme.glass : transparent;
+    border-width: root.grouped ? 1px : 0px;
+    border-color: Theme.accent.with-alpha(0.5);
+    pressed: touch.pressed;
+    animate width { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    // The label stays inside while the pill grows, and fades in once
+    // there's room for it (out at once when leaving).
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.grouped ? root.label + ", " + root.state-word : root.label;
+    accessible-action-default => { root.clicked(); }
+    if !root.grouped: GroupIcon { size: 22px; color: Theme.text; }
+    row := HorizontalLayout {
+        visible: self.opacity > 0.01;
+        opacity: root.grouped ? 1 : 0;
+        animate opacity { duration: Theme.fade(root.grouped ? Theme.appear : Theme.fast); delay: root.grouped ? 120ms : 0ms; easing: ease-out; }
+        padding-left: 14px;
+        padding-right: 16px;
+        spacing: 8px;
+        alignment: center;
+        Rectangle {
+            width: 18px;
+            GroupIcon { size: 18px; color: Theme.accent; }
+        }
+        // What the group is doing: a play or pause glyph, or a spinner
+        // while it waits for someone.
+        Rectangle {
+            width: 14px;
+            if SyncPlay.state == "waiting": Spinner { size: 12px; tint: Theme.warning; }
+            if GroupState.glyph(SyncPlay.state) != "": Icon {
+                name: GroupState.glyph(SyncPlay.state);
+                size: 12px;
+                color: GroupState.tint(SyncPlay.state);
+            }
+        }
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: Theme.size-caption;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        enabled: root.live;
+        clicked => { root.clicked(); }
+    }
+    kf := KeyFocus {
+        enabled: root.live;
+        activated => { root.clicked(); }
+    }
+    // Inside: the pill clips what reaches past it.
+    if kf.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; gap: -2px; }
+    // Its name when it's only an icon.
+    if !root.grouped: HoverTip {
+        text: "Watch Together";
+        keys: ["G"];
+        shown: root.live && (touch.has-hover || kf.has-focus);
+        focused: kf.has-focus;
+        pressed: touch.pressed;
+    }
+}
+
+// A group to join. Only the Join button joins: joining plays what the group
+// is watching, so a stray click on the row mustn't.
+component GroupRow inherits Rectangle {
+    in property <SyncGroup> group;
+    in property <bool> locked;
+    in property <bool> focused;
+    // In the player, Enter asked once: the button says what a second Enter does.
+    in property <bool> confirming;
+    height: 60px;
+    border-radius: Theme.radius-small;
+    background: root.focused ? Theme.fill-2 : transparent;
+    animate background { duration: Theme.fast; easing: ease-out; }
+    accessible-role: list-item;
+    accessible-label: root.group.name + ", " + root.group.state-label + (root.group.members != "" ? ", with " + root.group.members : "");
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 12px;
+        Rectangle {
+            width: 8px;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: GroupState.tint(root.group.state);
+                animate background { duration: Theme.fade(Theme.appear); }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.group.name;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.group.state-label + (root.group.members != "" ? " · " + root.group.members : "");
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                compact: true;
+                kind: root.confirming ? "primary" : "secondary";
+                text: root.confirming ? "Join and switch" : "Join";
+                busy: SyncPlay.busy && SyncPlay.busy-target == root.group.id;
+                accessible-label: "Join " + root.group.name + ". Plays what the group is watching";
+                accessible-description: root.group.state-label + (root.group.members != "" ? ", " + root.group.members : "");
+                enabled: !root.locked || (SyncPlay.busy && SyncPlay.busy-target == root.group.id);
+                focused: root.focused;
+                clicked => { SyncPlay.join(root.group.id); }
+            }
+        }
+    }
+}
+
+// What failed, in a plain sentence, with Try again, or Sign in when the
+// session has ended.
+component ErrorRow inherits HorizontalLayout {
+    // Its button goes away with the error.
+    callback retried();
+    spacing: 10px;
+    Rectangle {
+        width: 18px;
+        Icon { name: "alert"; size: 18px; color: Theme.danger; }
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: SyncPlay.error;
+        color: Theme.danger;
+        font-size: Theme.size-caption;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+    if SyncPlay.can-retry: VerticalLayout {
+        alignment: center;
+        Button {
+            compact: true;
+            kind: "ghost";
+            icon: "reload";
+            text: "Try again";
+            enabled: !SyncPlay.busy && !SyncPlay.loading && !AppState.offline;
+            clicked => { root.retried(); SyncPlay.retry(); }
+        }
+    }
+    if SyncPlay.needs-sign-in: VerticalLayout {
+        alignment: center;
+        Button {
+            compact: true;
+            kind: "secondary";
+            text: "Sign in";
+            clicked => { SyncPlay.sign-in(); }
+        }
+    }
+}
+
+export component WatchTogetherSheet inherits Rectangle {
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+    property <bool> open: SyncPlay.sheet-open;
+    property <length> list-height: Math.min(Math.max(1, SyncPlay.groups.length) * 60px, Math.max(120px, root.height - 400px));
+    property <bool> in-player: AppState.screen == Screen.player;
+
+    // Stays drawn while it fades out.
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later when opening, so the panel is drawn at
+    // its start first and its entrance animates.
+    property <bool> shown: false;
+    settle := Timer {
+        interval: 1ms;
+        running: root.open && !root.shown;
+        triggered => { root.shown = true; }
+    }
+    changed open => {
+        if !open { root.shown = false; }
+        if open {
+            root.cursor = -1;
+            root.confirm = -1;
+            // The name field is disabled while something runs; the sheet
+            // takes the keys then, so no ring lands on Refresh unasked.
+            if SyncPlay.in-group || SyncPlay.busy { keys.focus(); } else { root.field-focus += 1; }
+        }
+    }
+    // Joining or leaving swaps the sheet's content: the new content fades
+    // in one tick later while the panel eases to its new height.
+    property <bool> grouped: SyncPlay.in-group;
+    property <bool> content-shown: true;
+    changed grouped => {
+        root.content-shown = false;
+        root.cursor = -1;
+        root.confirm = -1;
+        // The buttons change with the content: the sheet keeps the keys.
+        if root.open { keys.focus(); }
+    }
+    Timer {
+        interval: 1ms;
+        running: !root.content-shown;
+        triggered => { root.content-shown = true; }
+    }
+    // The groups arriving, an error, or going offline: the list area's new
+    // content fades in while the panel eases to its height. The
+    // name field above it stays put.
+    property <bool> list-shown: true;
+    property <bool> looking: SyncPlay.loading;
+    property <string> error-text: SyncPlay.error;
+    property <bool> offline: AppState.offline;
+    changed looking => { root.list-shown = false; }
+    changed error-text => { root.list-shown = false; }
+    changed offline => { root.list-shown = false; }
+    Timer {
+        interval: 1ms;
+        running: !root.list-shown;
+        triggered => { root.list-shown = true; }
+    }
+
+    function close() {
+        SyncPlay.sheet-open = false;
+    }
+
+    // Keyboard: the name field has focus when the sheet opens. Down and Up
+    // move a highlight over the groups, Enter joins the highlighted group
+    // (or creates one when none is), Esc closes. In the player, joining
+    // replaces what's playing, so the first Enter on a group asks and the
+    // second joins. Every key stays in the sheet, so nothing reaches the
+    // player behind it.
+    property <int> cursor: -1;
+    property <int> confirm: -1;      // group asked about with Enter (player)
+    property <int> field-focus: 0;   // bumped to focus the name field
+    property <int> group-count: SyncPlay.groups.length;
+    changed group-count => {
+        root.cursor = -1;
+        root.confirm = -1;
+    }
+    property <length> list-y: 0px;   // the group list's scroll
+    function reveal(i: int) {
+        let top = i * 60px;
+        if top < -root.list-y { root.list-y = -top; }
+        if top + 60px > -root.list-y + root.list-height { root.list-y = -(top + 60px - root.list-height); }
+    }
+    function move(dir: int) {
+        if SyncPlay.in-group || SyncPlay.loading || SyncPlay.groups.length == 0 {
+            return;
+        }
+        root.cursor = Math.clamp(root.cursor + dir, -1, SyncPlay.groups.length - 1);
+        root.confirm = -1;
+        if root.cursor >= 0 { root.reveal(root.cursor); }
+    }
+    function join-or-create() {
+        if root.cursor >= 0 && root.cursor < SyncPlay.groups.length {
+            if root.in-player && root.confirm != root.cursor {
+                root.confirm = root.cursor;
+                return;
+            }
+            root.confirm = -1;
+            SyncPlay.join(SyncPlay.groups[root.cursor].id);
+        } else if SyncPlay.new-name == "" && SyncPlay.groups.length > 0 && !SyncPlay.loading {
+            // With groups listed, a stray Enter in the empty field moves to
+            // the first group instead of making an unnamed one.
+            root.cursor = 0;
+            root.reveal(0);
+        } else {
+            SyncPlay.create(SyncPlay.new-name);
+        }
+    }
+
+    scrim := Rectangle {
+        background: #000000a0;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: root.shown ? Theme.sheet-in : Theme.sheet-out; easing: root.shown ? ease-out : ease-in; }
+        TouchArea {
+            clicked => { root.close(); }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                if root.confirm >= 0 {
+                    root.confirm = -1;
+                    return accept;
+                }
+                root.close();
+                return accept;
+            }
+            if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                root.move(event.text == Key.DownArrow ? 1 : -1);
+                return accept;
+            }
+            if SyncPlay.in-group && !SyncPlay.busy && (event.text == "l" || event.text == "L") {
+                SyncPlay.leave();
+                return accept;
+            }
+            // Held down, or while the groups load, Enter mustn't start one.
+            if event.text == Key.Return && (event.repeat || SyncPlay.loading) {
+                return accept;
+            }
+            if event.text == Key.Return && !SyncPlay.busy && !SyncPlay.in-group && !AppState.offline {
+                root.join-or-create();
+                return accept;
+            }
+            // Tab moves between the controls; SheetEnd keeps it
+            // in the sheet. Everything else stops here.
+            if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { sheet-end.focus(); }
+            event.text == Key.Tab || event.text == Key.Backtab ? reject : accept
+        }
+
+        panel := Rectangle {
+            width: Math.min(460px, root.width - 32px);
+            // Eases to the new height when joining, leaving, or when the
+            // groups arrive; snaps while opening.
+            height: layout.preferred-height;
+            animate height { duration: root.shown ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            clip: true;
+            x: (root.width - self.width) / 2;
+            // Rises 12 px and settles from 98 % as it opens (240 ms); drops
+            // back a little as it closes (140 ms).
+            property <length> rise: root.shown ? 0px : Theme.travel(12px);
+            animate rise { duration: Theme.ms(root.shown ? Theme.move : Theme.leave); easing: root.shown ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            y: (root.height - self.height) / 2 + self.rise;
+            opacity: root.shown ? 1 : 0;
+            transform-scale: root.shown || Prefs.reduce-motion ? 1 : 0.98;
+            animate opacity { duration: root.shown ? Theme.sheet-in : Theme.sheet-out; easing: root.shown ? ease-out : ease-in; }
+            animate transform-scale { duration: Theme.ms(root.shown ? Theme.move : Theme.leave); easing: root.shown ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            border-radius: Theme.radius-panel;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: Theme.shadow-sheet;
+
+            TouchArea { }
+
+            layout := VerticalLayout {
+                padding: Theme.sp-5;
+                spacing: Theme.sp-4;
+
+                VerticalLayout {
+                    spacing: Theme.sp-1;
+                    // In a group the title is the group's name; the two-people
+                    // mark beside it keeps the feature in view.
+                    HorizontalLayout {
+                        spacing: 10px;
+                        if SyncPlay.in-group: Rectangle {
+                            width: 22px;
+                            GroupIcon { size: 22px; color: Theme.accent; }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: SyncPlay.in-group ? SyncPlay.group-name : "Watch Together";
+                            color: Theme.text;
+                            font-size: Theme.size-headline;
+                            font-weight: 700;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: SyncPlay.in-group
+                            ? "Anyone in the group can play, pause and seek, and it happens for everyone. Anything you play now plays for the group."
+                            : "Watch in sync with other people on this server. Join a group, or start one.";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // ----- In a group -----
+                if SyncPlay.in-group: VerticalLayout {
+                    spacing: Theme.sp-3;
+                    opacity: root.content-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    // What the group is on, and what it's doing.
+                    Rectangle {
+                        height: now.preferred-height;
+                        border-radius: Theme.radius-control;
+                        background: Theme.fill-1;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+                        now := HorizontalLayout {
+                            padding: 12px;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 28px;
+                                Rectangle {
+                                    width: 28px;
+                                    height: 28px;
+                                    border-radius: 14px;
+                                    background: GroupState.tint(SyncPlay.state).with-alpha(0.15);
+                                    animate background { duration: Theme.fade(Theme.appear); }
+                                    if SyncPlay.state == "waiting": Spinner { size: 14px; tint: Theme.warning; }
+                                    if GroupState.glyph(SyncPlay.state) != "": Icon {
+                                        name: GroupState.glyph(SyncPlay.state);
+                                        size: 14px;
+                                        color: GroupState.tint(SyncPlay.state);
+                                    }
+                                    if SyncPlay.state == "idle" || SyncPlay.state == "": Icon {
+                                        name: "film";
+                                        size: 14px;
+                                        color: Theme.text-tertiary;
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                if SyncPlay.now-playing != "": Text {
+                                    text: SyncPlay.now-playing;
+                                    color: Theme.text;
+                                    font-size: Theme.size-body;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: SyncPlay.status;
+                                    color: SyncPlay.now-playing != "" ? Theme.text-secondary : Theme.text;
+                                    font-size: SyncPlay.now-playing != "" ? Theme.size-caption : Theme.size-body;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            if SyncPlay.can-watch: VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    compact: true;
+                                    icon: "play";
+                                    text: "Watch";
+                                    enabled: !SyncPlay.busy;
+                                    clicked => { SyncPlay.watch(); }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        text: SyncPlay.members.length == 1 ? "1 person" : SyncPlay.members.length + " people";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        font-weight: 600;
+                    }
+                    // You first, marked "(you)"; each with their initial. A big
+                    // group scrolls, so Leave and Done stay on screen.
+                    // When it scrolls, the last row shows cut in half so
+                    // it's plain there are more.
+                    Flickable {
+                        property <length> room: Math.max(136px, root.height - 420px);
+                        height: SyncPlay.members.length * 34px <= self.room ? SyncPlay.members.length * 34px
+                            : Math.floor(self.room / 34px) * 34px - 17px;
+                        content-height: SyncPlay.members.length * 34px;
+                        interactive: self.content-height > self.height;
+                        VerticalLayout {
+                            spacing: 2px;
+                            for m[i] in SyncPlay.members: HorizontalLayout {
+                                height: 32px;
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 26px;
+                                    Rectangle {
+                                        width: 26px;
+                                        height: 26px;
+                                        border-radius: 13px;
+                                        background: i == 0 ? Theme.accent.with-alpha(0.18) : Theme.fill-2;
+                                        Text {
+                                            text: i < SyncPlay.member-initials.length ? SyncPlay.member-initials[i] : "";
+                                            color: i == 0 ? Theme.accent : Theme.text-secondary;
+                                            font-size: Theme.size-small;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: m;
+                                    color: Theme.text;
+                                    font-size: Theme.size-body;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ----- Not in a group -----
+                if !SyncPlay.in-group: VerticalLayout {
+                    spacing: Theme.sp-3;
+                    opacity: root.content-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        name-field := TextField {
+                            horizontal-stretch: 1;
+                            placeholder: "Group name (optional)";
+                            text <=> SyncPlay.new-name;
+                            enabled: !SyncPlay.busy;
+                            label: "Group name";
+                            // Down and Up move over the groups below.
+                            take-arrows: true;
+                            arrow-pressed(down) => { root.move(down ? 1 : -1); }
+                            property <int> asked: root.field-focus;
+                            changed asked => { self.focus(); }
+                            accepted => { if !AppState.offline { root.join-or-create(); } }
+                        }
+                        // Primary only while there's nothing to join; with
+                        // groups listed, joining is the likelier intent.
+                        Button {
+                            kind: SyncPlay.groups.length == 0 ? "primary" : "secondary";
+                            icon: "plus";
+                            text: "Create";
+                            busy: SyncPlay.busy && SyncPlay.busy-target == "create";
+                            enabled: !AppState.offline && !(SyncPlay.busy && SyncPlay.busy-target != "create");
+                            clicked => { SyncPlay.create(SyncPlay.new-name); }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: stretch;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Groups on this server";
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        // A failed list carries its own Try again, so Refresh
+                        // steps aside (keeping its space) rather than repeat it.
+                        Button {
+                            compact: true;
+                            kind: "ghost";
+                            icon: "reload";
+                            text: "Refresh";
+                            visible: !SyncPlay.list-failed;
+                            enabled: !SyncPlay.loading && !AppState.offline && !SyncPlay.list-failed;
+                            clicked => { SyncPlay.refresh(); }
+                        }
+                    }
+                    if SyncPlay.loading: HorizontalLayout {
+                        height: 60px;
+                        opacity: root.list-shown ? 1 : 0;
+                        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                        alignment: center;
+                        spacing: 10px;
+                        Rectangle {
+                            width: 20px;
+                            Spinner { size: 20px; }
+                        }
+                        Text {
+                            text: "Looking for groups…";
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if !SyncPlay.loading && !SyncPlay.list-failed && SyncPlay.groups.length == 0: Text {
+                        height: 60px;
+                        opacity: root.list-shown ? 1 : 0;
+                        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                        text: "No groups yet. Start one and others can join it by name.";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    // The list couldn't be fetched: say so in its place, once,
+                    // with the way to try again (or to sign in).
+                    if !SyncPlay.loading && SyncPlay.list-failed: ErrorRow {
+                        retried => { keys.focus(); }
+                        min-height: 60px;
+                        opacity: root.list-shown ? 1 : 0;
+                        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    }
+                    if !SyncPlay.loading && SyncPlay.groups.length > 0: Flickable {
+                        height: root.list-height;
+                        opacity: root.list-shown ? 1 : 0;
+                        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                        content-height: SyncPlay.groups.length * 60px;
+                        interactive: self.content-height > self.height;
+                        content-y <=> root.list-y;
+                        VerticalLayout {
+                            for g[i] in SyncPlay.groups: GroupRow {
+                                group: g;
+                                locked: SyncPlay.busy || AppState.offline;
+                                focused: root.cursor == i;
+                                confirming: root.confirm == i;
+                            }
+                        }
+                    }
+                    if !SyncPlay.loading && SyncPlay.groups.length > 0: Text {
+                        text: root.confirm >= 0 ? "Press Enter again to stop what you're watching and join. Esc keeps watching."
+                            : root.in-player ? "Joining stops what you're watching and plays what the group is watching."
+                            : "Joining plays what the group is watching.";
+                        color: root.confirm >= 0 ? Theme.text : Theme.text-secondary;
+                        // The confirm brightens rather than snaps, so it's noticed.
+                        animate color { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                        font-size: Theme.size-caption;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if AppState.offline && !SyncPlay.in-group: HorizontalLayout {
+                    spacing: 10px;
+                    opacity: root.list-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    Rectangle {
+                        width: 18px;
+                        Icon { name: "offline"; size: 18px; color: Theme.warning; }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "You're offline. Watch Together needs your server; try again when it's back.";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+                // What failed, in a plain sentence, with a way to repeat it.
+                // A failed list shows in the list's place instead.
+                if SyncPlay.error != "" && (SyncPlay.in-group || !SyncPlay.list-failed): ErrorRow {
+                    retried => { keys.focus(); }
+                    opacity: root.list-shown ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    alignment: end;
+                    if SyncPlay.in-group: Button {
+                        kind: "ghost";
+                        icon: "logout";
+                        text: "Leave group";
+                        tip: "Leave group";
+                        tip-keys: ["L"];
+                        busy: SyncPlay.busy && SyncPlay.busy-target == "leave";
+                        clicked => { SyncPlay.leave(); }
+                    }
+                    Button {
+                        kind: "secondary";
+                        text: "Done";
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+        }
+        sheet-end := SheetEnd { to-start => { keys.focus(); } }
+    }
+}

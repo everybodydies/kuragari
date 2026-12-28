@@ -1,0 +1,35 @@
+// Where the arrow keys take the ring over a page's posters. One set of rules
+// for all of them, in src/ring.rs, which has their tests.
+
+// A grid, or a row that scrolls sideways, the ring can move over.
+export struct RingGrid {
+    count: int,
+    cols: int,
+    // Left and Right stay in a row; from a grid they go on to the next one.
+    row: bool,
+}
+
+// Which of the page's grids the ring is in, and on which card.
+export struct RingSpot {
+    grid: int,      // -1: above them all
+    index: int,
+}
+
+export global RingMoves {
+    // Where an arrow key takes the ring. Grids without cards are passed over.
+    // Up from the first row goes above them all (grid -1): a page with nothing
+    // there leaves the ring where it is.
+    pure callback step(RingSpot, string, [RingGrid]) -> RingSpot;
+    // Page Down (1) or Page Up (-1), by that many rows.
+    pure callback page(RingSpot, float, int, [RingGrid]) -> RingSpot;
+    // Home or End: the first or the last card.
+    pure callback end(bool, [RingGrid]) -> RingSpot;
+
+    public pure function is-arrow(text: string) -> bool {
+        return text == Key.UpArrow || text == Key.DownArrow || text == Key.LeftArrow || text == Key.RightArrow;
+    }
+    // How many rows a page of `height` moves by, as far as SmoothScroll goes.
+    public pure function rows(height: length, card-h: length) -> int {
+        return Math.max(1, Math.floor(height * 0.85 / (card-h + 28px)));
+    }
+}

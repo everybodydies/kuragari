@@ -1,0 +1,38 @@
+[package]
+name = "store"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89" # rusqlite 0.41+ needs 1.89
+description = "Kuragari local storage: SQLite (settings, response cache, tracker queue) and OS-keychain secrets"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+log = "0.4"
+# keyring 4.x is split into a core crate plus one crate per credential store.
+# The keyring-rs authors recommend that applications depend on keyring-core and
+# the stores they want directly (the `keyring` crate itself is a v1-compat shim / CLI).
+keyring-core = "1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = { version = "1", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+# iOS has only the "protected data" store.
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"] }
+
+# Linux / BSD: Secret Service (GNOME Keyring, KWallet, KeePassXC) through zbus,
+# a pure-Rust D-Bus implementation: no libdbus headers or running bus needed at
+# build time. `crypto-rust` avoids an OpenSSL dependency.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+
+[dev-dependencies]
+tempfile = "3"

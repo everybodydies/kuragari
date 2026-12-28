@@ -1,0 +1,169 @@
+// The offer to rate a movie or season that was just finished: a card at the
+// bottom right of the page the player closed onto. It interrupts nothing: a
+// score opens the Rate sheet with that score picked (where it goes is shown
+// and saved there), X puts it away, and so does playing something else.
+// Rust decides when (src/ratings.rs, `offer`); Settings > Tracking >
+// Ratings turns it off.
+
+import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { ControlText, FocusRing, IconButton, KeyFocus } from "components.slint";
+import { RateWords, ScoreStep } from "rate-sheet.slint";
+
+export component RateOffer inherits Rectangle {
+    // A page is on screen (not the player or sign-in).
+    in property <bool> allowed;
+    in property <bool> in-player;
+    out property <bool> showing: AppState.rate-offer-ready && root.allowed && Prefs.ask-rating;
+    // A control on the card has keyboard focus.
+    out property <bool> focused: fs.has-focus || not-now.has-focus;
+    // It has been on screen: starting something else answers it.
+    property <bool> seen: false;
+    changed showing => {
+        if root.showing {
+            root.seen = true;
+            root.hover = 0;
+        }
+    }
+    changed in-player => {
+        // Not under its open sheet, which still has to save.
+        if root.in-player && root.seen && !AppState.rate-sheet-open {
+            root.seen = false;
+            AppState.rate-offer-dismiss();
+        }
+    }
+    property <int> hover: 0;       // 0 to 100
+    property <bool> hundred: Prefs.rating-scale == 100;
+    // Clear of the toast (bottom centre, up to 560 px wide) when they
+    // would meet.
+    property <length> bottom: root.width < 1440px ? 104px : 24px;
+
+    card := Rectangle {
+        width: Math.min(400px, root.width - Theme.rail-width - 32px);
+        height: layout.preferred-height;
+        x: root.width - self.width - (root.width < 760px ? 16px : 24px);
+        y: root.height - self.height - root.bottom + (root.showing ? 0px : Theme.travel(12px));
+        visible: self.opacity > 0.01;
+        opacity: root.showing ? 1 : 0;
+        // Arrives after the page it lands on has risen in.
+        animate opacity {
+            duration: root.showing ? Theme.fade(Theme.arrive) : Theme.sheet-out;
+            delay: root.showing ? Theme.ms(Theme.arrive) : 0ms;
+            easing: root.showing ? ease-out : ease-in;
+        }
+        animate y {
+            duration: Theme.ms(root.showing ? Theme.arrive : Theme.leave);
+            delay: root.showing ? Theme.ms(Theme.arrive) : 0ms;
+            easing: root.showing ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in;
+        }
+        border-radius: Theme.radius-panel;
+        background: Theme.surface-raised;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow-float;
+        accessible-role: groupbox;
+        accessible-label: "Rate " + AppState.rate-offer-title + ". " + AppState.rate-offer-what;
+
+        // Clicks on the card must not reach the page.
+        TouchArea { }
+
+        layout := HorizontalLayout {
+            y: 0;
+            height: self.preferred-height;
+            padding: Theme.sp-4;
+            spacing: Theme.sp-4;
+            if AppState.rate-offer-has-poster: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 56px;
+                    height: 84px;
+                    border-radius: Theme.radius-small;
+                    clip: true;
+                    background: Theme.surface;
+                    Image {
+                        width: 100%;
+                        height: 100%;
+                        source: AppState.rate-offer-poster;
+                        image-fit: cover;
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.sp-3;
+                HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: "Rate " + AppState.rate-offer-title;
+                            color: Theme.text;
+                            font-size: Theme.size-headline;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        // The score under the pointer takes the line's place.
+                        ControlText {
+                            text: root.hover > 0
+                                ? RateWords.shown(root.hover, root.hundred) + " · " + RateWords.word(RateWords.ten(root.hover))
+                                : AppState.rate-offer-what;
+                            color: root.hover > 0 ? Theme.accent : Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            font-weight: 500;
+                            overflow: elide;
+                        }
+                    }
+                    not-now := IconButton {
+                        icon: "close";
+                        label: "Not now";
+                        size: 32px;
+                        icon-size: 16px;
+                        clicked => { AppState.rate-offer-dismiss(); }
+                    }
+                }
+                steps := Rectangle {
+                    height: 36px;
+                    // One Tab stop: 1 to 9 and 0 pick a score, Enter opens
+                    // the sheet without one.
+                    fs := KeyFocus {
+                        enabled: root.showing;
+                        target-height: steps.height;
+                        activated => { AppState.rate-offer-pick(0); }
+                        other-key(k) => {
+                            if k.character-count == 1 && k >= "0" && k <= "9" {
+                                if root.hundred {
+                                    // The first digit of the score.
+                                    AppState.rate-offer-typed = k == "0" ? "" : k;
+                                    AppState.rate-offer-pick(k.to-float());
+                                } else {
+                                    AppState.rate-offer-pick(k == "0" ? 100 : k.to-float() * 10);
+                                }
+                                return true;
+                            }
+                            return false;
+                        }
+                    }
+                    if fs.has-focus: FocusRing { w: steps.width; h: steps.height; radius: Theme.radius-small; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for n in 10: ScoreStep {
+                            tall: 36px;
+                            value: n + 1;
+                            shown: root.hover;
+                            picked: 0;
+                            hundred: root.hundred;
+                            hovered(h) => {
+                                if h { root.hover = (n + 1) * 10; } else if root.hover == (n + 1) * 10 { root.hover = 0; }
+                            }
+                            pick => { AppState.rate-offer-pick((n + 1) * 10); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

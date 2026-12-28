@@ -1,0 +1,450 @@
+// Fix match: which title a movie or series goes by on Simkl or AniList, and
+// a search for the right one. Rust opens it (AppState.match-sheet-open) and
+// fills it (src/matches.rs).
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { AppState, MatchTitle } from "state.slint";
+import { Button, CheckMark, Chip, FocusRing, Icon, KeyFocus, ScrollIndicator, Skeleton, Spinner, TextField, SheetEnd } from "components.slint";
+import { FadeIn } from "settings-widgets.slint";
+
+component ResultRow inherits Rectangle {
+    in property <MatchTitle> title;
+    in property <bool> picked;
+    callback pick();
+    callback focus-in();
+    height: 64px;
+    border-radius: Theme.radius-small;
+    background: root.picked ? Theme.accent-soft : Theme.row-fill(touch.pressed, touch.has-hover);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    accessible-role: list-item;
+    accessible-label: root.title.title + ", " + root.title.note;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.picked;
+    accessible-action-default => { root.pick(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 34px;
+                height: 51px;
+                border-radius: 4px;
+                clip: true;
+                background: Theme.fill-2;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.title.image;
+                    image-fit: cover;
+                    opacity: root.title.has-image ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.move); easing: ease-out; }
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title.title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                // Seasons of one show differ at the end.
+                wrap: word-wrap;
+                max-lines: 2;
+                overflow: elide;
+            }
+            Text {
+                text: root.title.note;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                overflow: elide;
+            }
+        }
+        Rectangle {
+            width: 18px;
+            CheckMark { on: root.picked; size: 18px; weight: 2.4px; color: Theme.accent; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pick(); }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.pick(); }
+        got-focus => { root.focus-in(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; gap: 0px; }
+}
+
+export component MatchSheet inherits Rectangle {
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+    property <bool> open: AppState.match-sheet-open;
+    property <string> service: AppState.match-services.length > AppState.match-service ? AppState.match-services[AppState.match-service] : "";
+    property <int> count: AppState.match-results.length;
+    property <bool> can-save: AppState.match-picked >= 0 && AppState.match-picked < root.count;
+    property <length> row-h: 64px;
+    // The lowest windows keep only what picking a title takes.
+    property <bool> short: root.height < 480px;
+    // Always the same height for one window, so the panel holds still while
+    // results come and go. Half a row shows at the bottom: there is more.
+    property <length> list-h: root.short ? root.row-h : Math.clamp(Math.floor((root.height - 452px) / root.row-h), 1, 5) * root.row-h + root.row-h / 2;
+
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later when opening, so its entrance animates.
+    property <bool> entered: false;
+    Timer {
+        interval: 1ms;
+        running: root.open && !root.entered;
+        triggered => { root.entered = true; }
+    }
+    changed open => {
+        root.typing = false;
+        if root.open { field.focus-select-all(); } else { root.entered = false; }
+    }
+
+    function close() { AppState.match-close(); }
+    function search-now() {
+        root.typing = false;
+        AppState.match-search(AppState.match-query);
+    }
+    // Typing searches once it pauses, so a title is one request.
+    property <bool> typing: false;
+    property <int> strokes: 0;
+    pause := Timer {
+        interval: 600ms;
+        running: root.typing && root.open;
+        triggered => { root.search-now(); }
+    }
+    function reveal(i: int) {
+        if i * root.row-h < -list.content-y { list.content-y = -i * root.row-h; }
+        if (i + 1) * root.row-h > -list.content-y + list.height { list.content-y = list.height - (i + 1) * root.row-h; }
+    }
+    function step(down: bool) {
+        if root.count == 0 { return; }
+        let i = AppState.match-picked < 0 ? 0 : Math.clamp(AppState.match-picked + (down ? 1 : -1), 0, root.count - 1);
+        AppState.match-pick(i);
+        root.reveal(i);
+    }
+    // Enter: what was just typed is searched first, then the pick is saved.
+    function enter() {
+        if root.typing || (root.count == 0 && !AppState.match-searching) {
+            root.search-now();
+        } else if root.can-save {
+            AppState.match-save();
+        } else {
+            root.step(true);
+        }
+    }
+    function key(text: string) -> bool {
+        if text == Key.Escape { root.close(); return true; }
+        if text == Key.DownArrow || text == Key.UpArrow { root.step(text == Key.DownArrow); return true; }
+        if text == Key.Return { root.enter(); return true; }
+        false
+    }
+    property <bool> searching: AppState.match-searching;
+    changed searching => { if root.searching { list.content-y = 0; } }
+
+    scrim := Rectangle {
+        background: #000000a0;
+        opacity: root.entered ? 1 : 0;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        TouchArea {
+            clicked => { root.close(); }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if root.key(event.text) { return accept; }
+            // Tab moves between the controls; SheetEnd keeps it
+            // in the sheet. Everything else stops here.
+            if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { sheet-end.focus(); }
+            event.text == Key.Tab || event.text == Key.Backtab ? reject : accept
+        }
+
+        panel := Rectangle {
+            width: Math.min(540px, root.width - 32px);
+            height: layout.preferred-height;
+            animate height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            clip: true;
+            x: (root.width - self.width) / 2;
+            property <length> rise: root.entered ? 0px : Theme.travel(12px);
+            animate rise { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            y: (root.height - self.height) / 2 + self.rise;
+            opacity: root.entered ? 1 : 0;
+            transform-scale: root.entered || Prefs.reduce-motion ? 1 : 0.98;
+            animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+            animate transform-scale { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            border-radius: Theme.radius-panel;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: Theme.shadow-sheet;
+
+            // Clicks on the panel must not reach the scrim.
+            TouchArea { }
+
+            layout := VerticalLayout {
+                y: 0;
+                height: self.preferred-height;
+                padding: Theme.sp-5;
+                spacing: Theme.sp-4;
+
+                HorizontalLayout {
+                    spacing: Theme.sp-4;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Fix match for " + AppState.match-sheet-title;
+                        color: Theme.text;
+                        font-size: Theme.size-headline;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if AppState.match-services.length > 1: HorizontalLayout {
+                        spacing: 6px;
+                        for s[i] in AppState.match-services: Chip {
+                            text: s;
+                            selected: i == AppState.match-service;
+                            clicked => {
+                                root.typing = false;
+                                AppState.match-set-service(i);
+                            }
+                        }
+                    }
+                }
+
+                // What it goes by now.
+                if !root.short: Rectangle {
+                    height: 60px;
+                    border-radius: Theme.radius-control;
+                    background: Theme.fill-1;
+                    if AppState.match-state == "loading": HorizontalLayout {
+                        padding-left: 14px;
+                        spacing: 10px;
+                        alignment: start;
+                        VerticalLayout { alignment: center; Spinner { size: 16px; } }
+                        Text {
+                            text: "Looking up the match on " + root.service + "…";
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if AppState.match-state != "loading": FadeIn {
+                        width: parent.width;
+                        height: parent.height;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 10px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: AppState.match-state == "skip" ? "Not tracked on " + root.service
+                                        : AppState.match-state == "none" ? "No match on " + root.service
+                                        : AppState.match-state == "error" ? "Couldn't look up the match"
+                                        : AppState.match-current;
+                                    color: Theme.text;
+                                    font-size: Theme.size-body;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: AppState.match-state == "skip" ? "You turned it off here."
+                                        : AppState.match-state == "none" ? "Pick the right title below."
+                                        : AppState.match-state == "error" ? AppState.match-current
+                                        : (AppState.match-state == "fixed" ? "Matched by you" : "Matched automatically")
+                                            + (AppState.match-current-note != "" ? " · " + AppState.match-current-note : "");
+                                    color: AppState.match-state == "error" ? Theme.danger : Theme.text-secondary;
+                                    font-size: Theme.size-caption;
+                                    wrap: AppState.match-state == "error" ? word-wrap : no-wrap;
+                                    max-lines: 4;
+                                    overflow: elide;
+                                }
+                            }
+                            if AppState.match-state == "fixed" || AppState.match-state == "skip": VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    compact: true;
+                                    kind: "ghost";
+                                    icon: "sync";
+                                    text: "Match automatically";
+                                    clicked => { AppState.match-reset(); }
+                                }
+                            }
+                            // The search has its own when that failed too.
+                            if AppState.match-state == "error" && !AppState.match-failed: VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    compact: true;
+                                    kind: "ghost";
+                                    icon: "reload";
+                                    text: "Try again";
+                                    clicked => { AppState.match-retry(); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Theme.sp-2;
+                    field := TextField {
+                        icon: "search";
+                        label: "Search " + root.service;
+                        placeholder: "Search " + root.service;
+                        text <=> AppState.match-query;
+                        take-arrows: true;
+                        trailing-space: AppState.match-searching ? 24px : 0px;
+                        arrow-pressed(down) => { root.step(down); }
+                        edited => {
+                            // Each key starts the pause over.
+                            root.typing = true;
+                            pause.restart();
+                        }
+                        accepted => { root.enter(); }
+                        if AppState.match-searching: Spinner {
+                            x: parent.width - 28px;
+                            y: (parent.height - self.height) / 2;
+                            size: 16px;
+                        }
+                    }
+                    Rectangle {
+                        height: root.list-h;
+                        clip: true;
+                        list := Flickable {
+                            width: 100%;
+                            height: 100%;
+                            content-height: root.count * root.row-h;
+                            interactive: self.content-height > self.height;
+                            VerticalLayout {
+                                alignment: start;
+                                for t[i] in AppState.match-results: ResultRow {
+                                    height: root.row-h;
+                                    title: t;
+                                    picked: i == AppState.match-picked;
+                                    pick => { AppState.match-pick(i); }
+                                    focus-in => { root.reveal(i); }
+                                }
+                            }
+                        }
+                        ScrollIndicator {
+                            x: parent.width - self.width;
+                            y: 0;
+                            height: parent.height;
+                            viewport-height: list.height;
+                            content-height: list.content-height;
+                            content-y <=> list.content-y;
+                        }
+                        // First results: placeholders laid out like the rows.
+                        if AppState.match-searching && root.count == 0: VerticalLayout {
+                            alignment: start;
+                            for w in [220px, 160px, 260px]: Rectangle {
+                                height: root.row-h;
+                                Skeleton { x: 8px; y: 6px; width: 34px; height: 51px; radius: 4px; }
+                                Skeleton { x: 54px; y: 17px; width: w; height: 12px; radius: 4px; }
+                                Skeleton { x: 54px; y: 37px; width: 110px; height: 10px; radius: 4px; }
+                            }
+                        }
+                        if AppState.match-message != "": FadeIn {
+                            width: parent.width;
+                            height: parent.height;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: Theme.sp-3;
+                                padding-left: 32px;
+                                padding-right: 32px;
+                                Text {
+                                    text: AppState.match-message;
+                                    color: AppState.match-failed ? Theme.danger : Theme.text-secondary;
+                                    font-size: Theme.size-body;
+                                    horizontal-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                                if AppState.match-failed: HorizontalLayout {
+                                    alignment: center;
+                                    Button {
+                                        compact: true;
+                                        icon: "reload";
+                                        text: "Try again";
+                                        clicked => {
+                                            if AppState.match-state == "error" { AppState.match-retry(); } else { root.search-now(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // An entry for one season: where the season starts in it.
+                if AppState.match-first != "": FadeIn {
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Text {
+                            text: AppState.match-first + " is episode";
+                            color: Theme.text;
+                            font-size: Theme.size-body;
+                            vertical-alignment: center;
+                        }
+                        start-field := TextField {
+                            width: 68px;
+                            label: AppState.match-first + " is episode";
+                            text <=> AppState.match-start;
+                            accepted => { AppState.match-save(); }
+                        }
+                        Text {
+                            text: "of this entry";
+                            color: Theme.text;
+                            font-size: Theme.size-body;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if AppState.match-error != "" || AppState.match-short != "" || (AppState.match-scope != "" && !root.short): Text {
+                    text: AppState.match-error != "" ? AppState.match-error : AppState.match-short != "" ? AppState.match-short : AppState.match-scope;
+                    color: AppState.match-error != "" ? Theme.danger : Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    if AppState.match-state != "skip": Button {
+                        kind: "ghost";
+                        text: "Don't track";
+                        tip: AppState.match-skip-tip;
+                        clicked => { AppState.match-skip(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        kind: "ghost";
+                        text: "Cancel";
+                        clicked => { root.close(); }
+                    }
+                    Button {
+                        kind: "primary";
+                        icon: "check";
+                        text: "Use this title";
+                        enabled: root.can-save;
+                        clicked => { AppState.match-save(); }
+                    }
+                }
+            }
+        }
+        sheet-end := SheetEnd { to-start => { keys.focus(); } }
+    }
+}

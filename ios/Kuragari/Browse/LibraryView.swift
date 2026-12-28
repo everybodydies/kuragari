@@ -1,0 +1,743 @@
+import KuragariKit
+import SwiftUI
+
+/// One library's titles as a wall of posters, and one tap away the user's
+/// lists, and what there is to discover on AniList and Simkl. The title opens a
+/// menu of all libraries, or of all lists.
+struct LibraryView: View {
+    @Environment(AppModel.self) private var app
+    @Namespace private var zoom
+    @State private var libraries: [Library]?
+    @State private var chosen: Library?
+    @State private var filters = LibraryFilters.all
+    /// What the chosen library can be filtered by.
+    @State private var choices: LibraryChoices?
+    @State private var cards: [Card]?
+    /// What `cards` are of. Those of another library or other filters stay,
+    /// dimmed, until the new ones are in.
+    @State private var listing: Listing?
+    /// Counts the lists that showed. Each is a wall of its own, so the new one
+    /// comes in over the old one at its top, and no poster turns into another.
+    @State private var walls = 0
+    /// How many titles the filters leave, if the server can tell.
+    @State private var total: UInt32?
+    /// The pages open over it.
+    @State private var path = NavigationPath()
+    /// On the way to a letter.
+    @State private var going: Going?
+    @State private var next: UInt32?
+    /// The end of the list is close.
+    @State private var nearEnd = false
+    /// What the posters were last loaded for.
+    @State private var loaded: Wanted?
+    @State private var reloads = 0
+    /// How Home wanted them sorted, which isn't how the user has them.
+    @State private var isWish = false
+    /// Counts how often the page is to go to its top.
+    @State private var tops = 0
+    @State private var loading = Loading()
+    /// The next page.
+    @State private var loadingMore = Loading()
+    @State private var loadingChoices = Loading()
+    /// These stay as they were left while a library shows.
+    @State private var lists = MyListModel()
+    @State private var discover = DiscoverModel()
+    /// Where each is scrolled to while another one shows.
+    @State private var places: [Part: KeptPlace] = [.library: KeptPlace(), .lists: KeptPlace(), .discover: KeptPlace()]
+    @Environment(\.coveredByCard) private var covered
+    @State private var wholeBar = WholeBar()
+    @State private var switchHeight: CGFloat = 0
+    @AppStorage("library.shows") private var picked = Part.library
+    /// The library picked last.
+    @AppStorage("library.chosen") private var last = ""
+
+    enum Part: String, CaseIterable { case library, lists, discover }
+
+    /// What the tab bar takes with the switch over it, before it shrinks, on a
+    /// page of this width.
+    private nonisolated struct WholeBar: Equatable {
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+        var hasSwitch = false
+    }
+
+    private struct Listing: Equatable {
+        var library: Library?
+        var filters: LibraryFilters
+    }
+
+    private struct Going: Equatable {
+        let letter: String
+        let id = UUID()
+    }
+
+    private struct Wanted: Equatable {
+        var library: Library?
+        var filters: LibraryFilters
+        var changes: Int
+    }
+
+    /// When the next page is to load. A reload stops that, and starts it anew.
+    private struct More: Equatable {
+        var start: UInt32?
+        var nearEnd: Bool
+        var waits: Bool
+    }
+
+    /// When to ask for the choices: once the library shows, so again after
+    /// being offline.
+    private struct Asks: Equatable {
+        var library: String?
+        var loaded: Bool
+    }
+
+    private var more: More { More(start: next, nearEnd: nearEnd, waits: reloads > 0 || loadingMore.problem != nil || going != nil || part != .library) }
+
+    private var asked: Listing { Listing(library: chosen, filters: filters) }
+    private var isStale: Bool { cards != nil && listing != asked }
+
+    private var wanted: Wanted { Wanted(library: chosen, filters: filters, changes: app.changes) }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                switch part {
+                case .library:
+                    wall
+                        // With the switch, that has the menu.
+                        .titleMenu((libraries?.count ?? 0) > 1 && !app.tracking.connected) { libraryChoice }
+                        .transition(.opacity)
+                case .lists:
+                    MyListView(model: lists, zoom: zoom, place: places[.lists]) { turn(to: .discover) }
+                        .transition(.opacity)
+                case .discover: DiscoverView(model: discover, zoom: zoom, place: places[.discover]).transition(.opacity)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if app.tracking.connected, !TabBar.holdsSwitch {
+                    FloatingSwitch()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { switchHeight = $0 }
+                }
+            }
+            .clearsFinishedCard()
+            .background {
+                Color.clear
+                    .onGeometryChange(for: WholeBar.self) { [holds = app.tracking.connected && TabBar.holdsSwitch] in
+                        WholeBar(width: $0.size.width, height: $0.safeAreaInsets.bottom, hasSwitch: holds)
+                    } action: { new in
+                        // Lower on the same page, the tabs only shrank. They
+                        // do that with the switch alone.
+                        let isSame = new.width == wholeBar.width && new.hasSwitch == wholeBar.hasSwitch
+                        if !new.hasSwitch || !isSame || new.height > wholeBar.height { wholeBar = new }
+                    }
+                    // The one of a sheet over the page.
+                    .ignoresSafeArea(.keyboard)
+            }
+            .background(Theme.background)
+            .titled(title, line, opensMenu: !app.tracking.connected)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if part == .library, let chosen {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        LibraryFilterMenu(filters: filters, films: chosen.films, choices: choices, set: filter)
+                            // The open menu goes back to its top each time it's made anew.
+                            .equatable()
+                    }
+                } else if part == .lists, let page = lists.page {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ListFilterMenu(filters: page.filters, both: page.both, animeList: app.tracking.animeList) { lists.filter($0, app) }.equatable()
+                    }
+                }
+            }
+            .opensTitles(zoom: zoom)
+        }
+        .environment(\.openPages, $path)
+        .onChange(of: lift, initial: true) { app.toasts.lift = lift }
+        .onChange(of: switches, initial: true) { app.parts.show = switches }
+        .onChange(of: choice, initial: true) { app.parts.choice = choice }
+        .onChange(of: app.parts.wished) {
+            guard let part = app.parts.wished else { return }
+            turn(to: part)
+            app.parts.wished = nil
+        }
+        .onChange(of: app.parts.wishedChoice) {
+            guard let id = app.parts.wishedChoice else { return }
+            app.parts.wishedChoice = nil
+            switch part {
+            case .library: pick(id)
+            case .lists: lists.open(id, app)
+            case .discover: break
+            }
+        }
+        .task(id: wanted) {
+            // It runs again each time the tab comes back.
+            if loaded != wanted { await reload() }
+        }
+        .onChange(of: app.tab) {
+            // The next time, it's as the user has it.
+            guard isWish, app.tab != .library else { return }
+            isWish = false
+            show { filters = saved(chosen) }
+        }
+        .onChange(of: app.wishedLibrary, initial: true) {
+            guard app.wishedLibrary != nil else { return }
+            path = NavigationPath()
+            if part != .library { places[part]?.hold() }
+            picked = .library
+            grantWish()
+        }
+        .task(id: more) { if more.nearEnd, !more.waits, await laidOut() { await loadMore() } }
+        // My list and Discover do so themselves.
+        .keepsTrying(part == .library ? loading.missed : nil) { await reload(quietly: true) }
+        .keepsTrying(part == .library ? loadingMore.missed : nil) { loadingMore.clear() }
+        .keepsTrying(part == .library ? loadingChoices.missed : nil) { await loadChoices() }
+        .task(id: Asks(library: chosen?.id, loaded: cards != nil)) { await loadChoices() }
+    }
+
+    private var switches: Bool { app.tab == .library && app.tracking.connected && path.isEmpty }
+
+    /// Messages stay clear of the switch while that is in sight.
+    private var lift: CGFloat {
+        guard switches else { return 0 }
+        guard TabBar.holdsSwitch else { return switchHeight }
+        return app.parts.isInRow ? 0 : TabBar.switchHeight
+    }
+
+    private func turn(to new: Part) {
+        guard new != part else { return }
+        places[part]?.hold()
+        withAnimation(Theme.appear) { picked = new }
+    }
+
+    private var part: Part { app.tracking.connected ? picked : .library }
+
+    /// Also what the back button of a title's page says.
+    private var title: String {
+        switch part {
+        case .library: chosen?.name ?? "Library"
+        case .lists: lists.page.flatMap { page in page.lists.first { $0.key == page.open }?.name } ?? "Lists"
+        case .discover: "Discover"
+        }
+    }
+
+    /// How many titles there are, under the title.
+    private var line: String {
+        switch part {
+        case .library:
+            // "214 movies" would need the plural of what each library holds.
+            // Its place, or the title would go down and up again.
+            if isStale { return " " }
+            guard let total, total > 0 else { return "" }
+            return Self.count(Int(total), filtered: filters.isOn)
+        case .lists:
+            guard let page = lists.page else { return "" }
+            let shown = page.filters.isOn ? page.inLibrary.count + page.missing.count : Int(page.total)
+            return Self.count(shown, filtered: page.filters.isOn)
+        case .discover: return ""
+        }
+    }
+
+    private static func count(_ titles: Int, filtered: Bool) -> String {
+        (titles == 1 ? "1 title" : "\(titles.formatted(.number.locale(.words))) titles") + (filtered ? " · Filtered" : "")
+    }
+
+    @ViewBuilder private var libraryChoice: some View {
+        if let libraries {
+            Picker("Library", selection: Binding { chosen?.id ?? "" } set: { pick($0) }) {
+                ForEach(libraries, id: \.id) { Label($0.name, systemImage: $0.symbol).tag($0.id) }
+            }
+        }
+    }
+
+    /// What the part that shows can be: one of the libraries, or of the lists.
+    private var choice: LibraryParts.Choice? {
+        switch part {
+        case .library:
+            guard let libraries, libraries.count > 1 else { return nil }
+            return .init(title: "Library", picked: chosen?.id ?? "", all: libraries.map { .init(id: $0.id, name: $0.name, symbol: $0.symbol) })
+        case .lists:
+            guard let page = lists.page else { return nil }
+            return .init(title: "List", picked: page.open, all: page.lists.map { .init(id: $0.key, name: "\($0.name) · \($0.count.formatted(.number.locale(.words)))") })
+        case .discover: return nil
+        }
+    }
+
+    private func pick(_ library: String) {
+        choose(libraries?.first { $0.id == library })
+        last = library
+    }
+
+    private var wall: some View {
+        ScrollViewReader { page in
+            posters
+                .id(walls)
+                .transition(.opacity)
+                .overlay(alignment: .trailing) { letters }
+                .task(id: going) { await go(page) }
+                .onChange(of: tops) { page.scrollTo(Self.top, anchor: .top) }
+                .onSecondTap(.library, $path) { withAnimation(Theme.move) { page.scrollTo(Self.top, anchor: .top) } }
+        }
+    }
+
+    /// Only in a long list by title, which they lead through.
+    @ViewBuilder private var letters: some View {
+        if filters.sort == .title, !isStale, let total, total >= 60 {
+            LetterStrip(descending: filters.descending) { going = Going(letter: $0) }
+                .padding(.vertical, 8)
+                // They stay where they are when the tabs shrink.
+                .padding(.bottom, wholeBar.height + covered + (app.tracking.connected && !TabBar.holdsSwitch ? switchHeight : 0))
+                .ignoresSafeArea(.container, edges: .bottom)
+                .transition(.opacity)
+        }
+    }
+
+    private static let top = "top"
+
+    private var posters: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let problem = loading.problem, cards != nil { StaleStrip(message: problem) { await reload() } }
+                if let cards {
+                    CardGrid(cards: cards, zoom: zoom)
+                        .dims(isStale)
+                        .allowsHitTesting(!isStale)
+                    if let problem = loadingMore.problem { StaleStrip(title: "Couldn't load more", message: problem) { loadingMore.clear() } }
+                    if next != nil, loadingMore.problem == nil, !isStale { ProgressView().frame(maxWidth: .infinity).padding() }
+                } else if loading.problem == nil, libraries?.isEmpty != true {
+                    GridSkeleton()
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, Theme.pageEnd)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .id(Self.top)
+        }
+        .overlay {
+            if going != nil {
+                ProgressView()
+                    .controlSize(.large)
+                    .padding(20)
+                    .background(.regularMaterial, in: .rect(cornerRadius: Theme.radius))
+                    .transition(.opacity)
+                    .accessibilityLabel("Going to the letter")
+            }
+        }
+        .animation(Theme.appear, value: going == nil)
+        .tellsNearEnd($nearEnd)
+        .overlay { placeholder }
+        .pullsToRefresh { await reload() }
+        .keepsPlace(in: Wanted(library: chosen, filters: filters, changes: 0), kept: places[.library])
+    }
+
+    @ViewBuilder private var placeholder: some View {
+        if cards == nil, let problem = loading.problem {
+            LoadFailure(title: "Couldn't Load \(chosen?.name ?? "Your Library")", message: problem, offersDownloads: true) { await reload() }
+        } else if libraries?.isEmpty == true {
+            ContentUnavailableView("No Libraries", systemImage: "square.grid.2x2", description: Text("Add a library for movies or shows on your server, and it shows up here."))
+        } else if cards?.isEmpty == true, filters.isOn {
+            NothingMatches(hides: "everything in this library") { filter(filters.cleared) }
+        } else if cards?.isEmpty == true {
+            ContentUnavailableView("Nothing in Here Yet", systemImage: "film", description: Text("Add something to this library on your server, and it shows up here."))
+        }
+    }
+
+    private func choose(_ library: Library?) {
+        guard library?.id != chosen?.id else { return }
+        show {
+            chosen = library
+            choices = nil
+            loadingChoices.clear()
+            filters = saved(library)
+        }
+        isWish = false
+    }
+
+    private func saved(_ library: Library?) -> LibraryFilters {
+        library.flatMap { app.rust?.libraryFilters(library: $0.id) } ?? .all
+    }
+
+    /// Home asked for the newest of a library. That isn't kept as how it was
+    /// sorted last.
+    private func grantWish() {
+        guard let library = libraries?.first(where: { $0.id == app.wishedLibrary }) else { return }
+        app.wishedLibrary = nil
+        choose(library)
+        var newest = LibraryFilters.all
+        (newest.sort, newest.descending) = (.added, true)
+        show { filters = newest }
+        isWish = true
+        places[.library]?.forget()
+        // Also when they show already.
+        tops += 1
+    }
+
+    private func filter(_ new: LibraryFilters) {
+        guard let chosen else { return }
+        app.rust?.setLibraryFilters(library: chosen.id, filters: new)
+        isWish = false
+        show { filters = new }
+    }
+
+    /// Another list: the old one's posters stay until it is there.
+    private func show(_ change: () -> Void) {
+        let before = wanted
+        change()
+        // Tapping what's chosen already changes nothing.
+        guard wanted != before else { return }
+        places[.library]?.forget()
+        if cards?.isEmpty == true { cards = nil }
+        // Also back to what was there last: the rest of that list is gone.
+        (next, going, loaded) = (nil, nil, nil)
+        loading.clear()
+        loadingMore.clear()
+    }
+
+    /// The posters of a library, as many as were asked for.
+    private struct Wall {
+        var cards: [Card] = []
+        var total: UInt32?
+        var next: UInt32?
+    }
+
+    /// `quietly`: nobody asked, so what shows stays until there is more.
+    private func reload(quietly: Bool = false) async {
+        let asked = wanted
+        if cards == nil, !quietly { loading.clear() }
+        reloads += 1
+        defer { reloads -= 1 }
+        app.ahead.libraryShows()
+        let ahead = cards == nil ? app.ahead.wall : nil
+        var isIn = false
+        await loading.load(app, wants: { asked == wanted }) { rust in
+            let known = if let ahead { ahead.libraries } else { try await rust.libraries() }
+            guard !Task.isCancelled, asked == wanted else { throw CancellationError() }
+            try take(known, for: asked)
+            return known.isEmpty ? nil : try await wall(for: asked, ahead: ahead, rust)
+        } show: { (new: Wall?) in
+            isIn = true
+            loadingMore.clear()
+            guard let new else {
+                choose(nil)
+                (cards, listing, total, next) = (nil, nil, nil, nil)
+                return
+            }
+            if listing != self.asked {
+                nearEnd = false
+                walls += 1
+            }
+            (cards, next) = (new.cards.unique, new.next)
+            (listing, total) = (self.asked, new.total)
+        } failed: { _ in
+            // What was asked for isn't these.
+            if isStale { (cards, listing, total) = (nil, nil, nil) }
+        }
+        guard isIn else { return }
+        // Left before that has answered, it asks again the next time.
+        if let ahead, ahead.isOld { await reload(quietly: true) } else { loaded = wanted }
+    }
+
+    /// Takes over which libraries there are. Throws when another one is to show
+    /// than was `asked` for: that loads by itself.
+    private func take(_ known: [Library], for asked: Wanted) throws {
+        // With a menu on its title, the page is made anew.
+        if part == .library, !app.tracking.connected, (known.count > 1) != ((libraries?.count ?? 0) > 1) { places[.library]?.hold() }
+        libraries = known
+        if app.wishedLibrary != nil {
+            let before = wanted
+            grantWish()
+            // Gone since; or this loads what's in it.
+            app.wishedLibrary = nil
+            if wanted != before { throw CancellationError() }
+        }
+        guard !known.isEmpty else { return }
+        guard let library = known.first(where: { $0.id == asked.library?.id }) else {
+            // The first time, or it's gone.
+            choose(known.first { $0.id == last } ?? known.first)
+            throw CancellationError()
+        }
+        guard library == asked.library else {
+            chosen = library
+            throw CancellationError()
+        }
+    }
+
+    /// As much as is showing, so the place on the page stays.
+    private func wall(for asked: Wanted, ahead: PagesAhead.Wall?, _ rust: Kuragari) async throws -> Wall? {
+        guard let library = asked.library else { return nil }
+        let showing = isStale ? 0 : UInt32(cards?.count ?? 0)
+        var wall = Wall(next: 0)
+        while let from = wall.next, wall.cards.isEmpty || UInt32(wall.cards.count) < showing {
+            let left = showing > UInt32(wall.cards.count) ? showing - UInt32(wall.cards.count) : 0
+            let page = if from == 0, let ahead, ahead.library == library, ahead.filters == asked.filters {
+                ahead.page
+            } else {
+                try await rust.libraryPage(library: library, filters: asked.filters, start: from, most: max(60, min(left, 1000)))
+            }
+            guard !Task.isCancelled, asked == wanted else { throw CancellationError() }
+            wall.cards += page.cards
+            (wall.total, wall.next) = (page.total, page.next)
+        }
+        return wall
+    }
+
+    /// Without them the menu still sorts and filters by the rest.
+    private func loadChoices() async {
+        guard let library = chosen, cards != nil, choices == nil else { return }
+        await loadingChoices.load(app, pictures: false, wants: { library.id == chosen?.id }) { try await $0.libraryChoices(library: library) } show: { choices = $0 }
+    }
+
+    private func loadMore() async {
+        guard more.nearEnd, !more.waits, let start = next, let library = chosen else { return }
+        let asked = wanted
+        await loadingMore.load(app, animation: nil, pictures: false, wants: { asked == wanted }) {
+            try await $0.libraryPage(library: library, filters: asked.filters, start: start, most: 60)
+        } show: { page in
+            cards = ((cards ?? []) + page.cards).unique
+            next = page.next
+        }
+    }
+
+    /// Goes to the first title with a letter. The list only grows at its end,
+    /// so those before it are loaded too.
+    private func go(_ page: ScrollViewProxy) async {
+        guard let rust = app.rust, let going, let library = chosen, !isStale else { return }
+        let asked = wanted
+        let session = app.session
+        defer { if self.going == going { self.going = nil } }
+        do {
+            guard let place = try await rust.libraryLetter(library: library, filters: filters, letter: going.letter) else {
+                if !Task.isCancelled, asked == wanted { app.toasts.say("Nothing here starts with \(going.letter)", error: false, about: .latest("letter")) }
+                return
+            }
+            var all = cards ?? []
+            // Some after it too, or it couldn't be at the top.
+            while !all.contains(where: { $0.id == place.id }) || UInt32(all.count) < place.before + 30, let start = next {
+                let page = try await rust.libraryPage(library: library, filters: filters, start: start, most: max(60, min(place.before + 60 - min(start, place.before), 1000)))
+                guard !Task.isCancelled, asked == wanted else { return }
+                all = (all + page.cards).unique
+                (cards, next) = (all, page.next)
+            }
+            guard !Task.isCancelled, asked == wanted else { return }
+            if !all.contains(where: { $0.id == place.id }) {
+                app.toasts.say("Nothing here starts with \(going.letter)", error: false, about: .latest("letter"))
+            } else if await laidOut() {
+                page.scrollTo(place.id, anchor: .top)
+            }
+        } catch {
+            guard !Task.isCancelled, asked == wanted else { return }
+            if let why = app.failure(error, asked: session) { app.toasts.say("Couldn't go to \(going.letter): \(why)", error: true) }
+        }
+    }
+}
+
+private extension Library {
+    var symbol: String {
+        switch kind {
+        case "movies": "film"
+        case "tvshows": "tv"
+        case "boxsets": "square.stack"
+        case "homevideos": "video"
+        case "musicvideos": "music.note.tv"
+        default: "play.square.stack"
+        }
+    }
+}
+
+extension [Card] {
+    /// Titles can move between two pages while they load.
+    var unique: [Card] { unique(by: \.id) }
+}
+
+extension Array {
+    func unique(by id: KeyPath<Element, String>) -> [Element] {
+        var seen = Set<String>()
+        return filter { seen.insert($0[keyPath: id]).inserted }
+    }
+}
+
+extension View {
+    /// Whether less than a screen of the page is left, so more is to load once
+    /// it is `laidOut`.
+    func tellsNearEnd(_ nearEnd: Binding<Bool>) -> some View {
+        onScrollGeometryChange(for: Bool.self) {
+            $0.contentOffset.y + 2 * $0.containerSize.height > $0.contentSize.height
+        } action: { _, near in
+            nearEnd.wrappedValue = near
+        }
+    }
+}
+
+/// Waits until what was just added counts in `tellsNearEnd`. False when it was
+/// cancelled, as it then may not be near the end any more.
+func laidOut() async -> Bool {
+    try? await Task.sleep(for: .milliseconds(100))
+    return !Task.isCancelled
+}
+
+/// Posters in as many columns as fit.
+struct CardGrid: View {
+    let cards: [Card]
+    let zoom: Namespace.ID
+    var limit: PosterLimit?
+
+    var body: some View {
+        PosterGrid(items: cards, id: \.id, limit: limit) { card, size in
+            CardView(card: card, size: size, source: card.id, zoom: zoom, tall: true)
+        }
+    }
+}
+
+/// The first rows of a grid, where more follows under it.
+struct PosterLimit {
+    let rows: Int
+    /// There are more than the grid was given.
+    var hasMore = false
+    var isLoading = false
+    /// Whose they are, for VoiceOver.
+    var name = ""
+    /// Takes how many posters fit side by side. `nil`: nothing says that
+    /// there are more.
+    var showMore: ((Int) -> Void)?
+}
+
+/// As many posters side by side as fit.
+struct PosterGrid<Item, Poster: View>: View {
+    let items: [Item]
+    let id: KeyPath<Item, String>
+    var limit: PosterLimit?
+    @ViewBuilder let poster: (Item, CGSize) -> Poster
+
+    @Environment(AppModel.self) private var app
+    /// Until it is measured, that of the last one, or the first frame would be empty.
+    @State private var width = GridSize.lastWidth
+    @ScaledMetric(relativeTo: .subheadline) private var grow = 1.0
+
+    var body: some View {
+        let grid = GridSize(width: width, least: app.look.cardSize.least(grow: grow))
+        if let limit {
+            let fit = limit.rows * grid.columns
+            VStack(alignment: .leading, spacing: 16) {
+                // All at once: with other sections that come and go above it, a lazy
+                // grid can stay empty though it has its height.
+                measured(allAtOnce(items.prefix(fit), grid))
+                if let showMore = limit.showMore, width > 0, items.count > fit || limit.hasMore {
+                    Button { showMore(grid.columns) } label: {
+                        Text("Show More")
+                            .opacity(limit.isLoading ? 0 : 1)
+                            .overlay { if limit.isLoading { ProgressView() } }
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .disabled(limit.isLoading)
+                    .accessibilityLabel("Show more: \(limit.name)")
+                    .padding(.horizontal, Theme.margin)
+                }
+            }
+        } else {
+            measured(asTheyShow(grid))
+        }
+    }
+
+    private func asTheyShow(_ grid: GridSize) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(grid.poster.width), spacing: GridSize.gap, alignment: .top), count: grid.columns), alignment: .leading, spacing: 20) {
+            if width > 0 {
+                ForEach(items, id: id) { poster($0, grid.poster) }
+            }
+        }
+    }
+
+    private func allAtOnce(_ items: ArraySlice<Item>, _ grid: GridSize) -> some View {
+        GridRows(columns: grid.columns, side: grid.poster.width) {
+            if width > 0 {
+                ForEach(items, id: id) { poster($0, grid.poster) }
+            }
+        }
+    }
+
+    private func measured(_ posters: some View) -> some View {
+        posters
+            // Without a least width, the columns from before the iPhone was turned
+            // upright would keep it too wide.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .padding(.horizontal, Theme.margin)
+            .onGeometryChange(for: Double.self) { $0.size.width } action: {
+                // A page is first laid out with less room than one poster takes.
+                guard width == 0 || $0 >= app.look.cardSize.least(grow: 1) + 2 * Theme.margin else { return }
+                width = $0
+                GridSize.lastWidth = $0
+            }
+    }
+}
+
+/// `LazyVGrid`'s places, for posters that are all there from the start.
+nonisolated struct GridRows: Layout {
+    let columns: Int
+    let side: CGFloat
+
+    private static let gap = 20.0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = heights(subviews)
+        return CGSize(
+            width: Double(columns) * side + Double(columns - 1) * GridSize.gap,
+            height: rows.reduce(0, +) + Double(max(rows.count - 1, 0)) * Self.gap
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (row, height) in heights(subviews).enumerated() {
+            for column in 0 ..< min(columns, subviews.count - row * columns) {
+                let x = bounds.minX + Double(column) * (side + GridSize.gap)
+                subviews[row * columns + column].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: side, height: nil))
+            }
+            y += height + Self.gap
+        }
+    }
+
+    /// Each row is as high as its highest poster.
+    private func heights(_ subviews: Subviews) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: columns).map { first in
+            subviews[first ..< min(first + columns, subviews.count)].map { $0.sizeThatFits(ProposedViewSize(width: side, height: nil)).height }.max() ?? 0
+        }
+    }
+}
+
+/// How many posters fit side by side, and how large they are.
+struct GridSize {
+    nonisolated static let gap = 12.0
+    /// Of the grid that was measured last, or of the screen before any was.
+    static var lastWidth = 0.0
+    let columns: Int
+    let poster: CGSize
+
+    init(width: Double, least: Double) {
+        let room = max(width - 2 * Theme.margin, least)
+        // One column would be a poster as wide as the screen.
+        columns = max(Int((room + Self.gap) / (least + Self.gap)), 2)
+        let side = ((room - Self.gap * Double(columns - 1)) / Double(columns)).rounded(.down)
+        poster = CGSize(width: side, height: side * 1.5)
+    }
+}
+
+struct GridSkeleton: View {
+    /// `nil`: about a screen full.
+    var rows: Int?
+    /// "Show More" mostly comes under them, and has its place too.
+    var hasMore = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            PosterGrid(items: (0 ..< 12).map(String.init), id: \.self, limit: rows.map { PosterLimit(rows: $0) }) { _, size in
+                PosterSkeleton(size: size, tall: true, isLong: rows != nil)
+            }
+            if hasMore {
+                Button("Show More") {}
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .padding(.horizontal, Theme.margin)
+                    .hidden()
+            }
+        }
+    }
+}

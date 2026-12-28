@@ -1,0 +1,55 @@
+// The small window shown when the app can't start. Without it, a start from
+// an app menu or a shortcut would just do nothing.
+
+import { Theme } from "theme.slint";
+import { Button } from "components.slint";
+
+export component StartupError inherits Window {
+    in property <string> message;
+    callback dismissed();
+
+    title: "Kuragari";
+    icon: @image-url("../assets/logo/kuragari-app-icon.svg");
+    background: Theme.paper;
+    default-font-size: Theme.size-body;
+    default-font-family: Theme.font-text;
+    min-width: 440px;
+    max-width: 440px;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.dismissed();
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            padding: Theme.sp-5;
+            Text {
+                text: "Kuragari couldn't start";
+                color: Theme.text;
+                font-size: Theme.size-headline;
+                font-weight: 600;
+                accessible-role: text;
+            }
+            Rectangle { height: Theme.sp-2; }
+            Text {
+                text: root.message;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+                accessible-role: text;
+            }
+            Rectangle { height: Theme.sp-5; }
+            HorizontalLayout {
+                alignment: end;
+                ok := Button {
+                    text: "Close";
+                    clicked => { root.dismissed(); }
+                }
+            }
+        }
+    }
+    // Enter closes it straight away.
+    init => { ok.focus-key(); }
+}

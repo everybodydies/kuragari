@@ -1,0 +1,28 @@
+// A sign-in code to type on another device, and how long it still works:
+// Simkl's in Settings and Quick Connect's on the sign-in screen.
+
+import { Theme } from "theme.slint";
+import { Format } from "components.slint";
+
+export component ApprovalCode inherits VerticalLayout {
+    in property <string> code;
+    in property <int> seconds-left;
+    in property <bool> expired: root.seconds-left <= 0;
+    spacing: 14px;
+    Text {
+        text: root.code;
+        color: root.expired ? Theme.text-tertiary : Theme.text;
+        animate color { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        font-size: 48px;
+        font-weight: 700;
+        letter-spacing: 6px;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: root.expired ? "Code expired" : "Code expires in " + Format.time(root.seconds-left);
+        color: root.expired ? Theme.danger : Theme.text-secondary;
+        font-size: Theme.size-caption;
+        font-weight: 500;
+        horizontal-alignment: center;
+    }
+}

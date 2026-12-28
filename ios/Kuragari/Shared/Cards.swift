@@ -1,0 +1,841 @@
+import KuragariKit
+import SwiftUI
+
+/// Where a card leads: a title's page.
+struct Route: Hashable {
+    let id: String
+    /// Which card was tapped, as one title can be in several rows.
+    let source: String
+    /// Shown until the page has loaded.
+    let title: String
+    /// The card's, already loaded, to show until the page has its own.
+    var picture: Picture?
+    /// The title as a picture, if the card had it.
+    var logo: String?
+    /// The episode it's about: "S2 · E5 · Undercurrent".
+    var line = ""
+    /// Its page names an episode this doesn't know yet: a show that goes on.
+    var keepsLine = false
+    /// How far it is, if Play can start it before the page has loaded.
+    var progress: Float?
+    /// It's about what is downloaded of a show, which also shows offline.
+    var downloaded = false
+
+    struct Picture: Hashable {
+        let address: String
+        /// The size the card loaded it at.
+        let side: CGFloat
+        /// As large as the page's own, in whose place it stays.
+        var isLarge = false
+    }
+}
+
+/// How far something was watched, along the bottom of its picture.
+struct ProgressLine: View {
+    let value: Float
+
+    var body: some View {
+        GeometryReader { room in
+            ZStack(alignment: .leading) {
+                Color.white.opacity(0.22)
+                Theme.accent.frame(width: room.size.width * CGFloat(min(max(value, 0), 1)))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Watched, or how many episodes are left.
+struct Badge: View {
+    let played: Bool
+    let unplayed: Int32
+    /// Rows are being picked: a tick here would look like the one of a picked
+    /// row, so it is said in a word.
+    var isPicking = false
+
+    var body: some View {
+        Group {
+            if played, isPicking {
+                pill("Watched")
+            } else if played {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, Theme.brand)
+            } else if unplayed > 0 {
+                pill(unplayed > 999 ? "999+" : "\(unplayed)")
+            }
+        }
+        // Larger, it would cover the picture.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(6)
+        .accessibilityHidden(true)
+    }
+
+    private func pill(_ words: String) -> some View {
+        Text(words)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 22, minHeight: 22)
+            .background(Theme.overPicture, in: .capsule)
+    }
+}
+
+/// What Simkl or AniList say of a title: everyone's average and the user's
+/// own score, each "" while there is none.
+struct CardScores {
+    let service: String
+    let average: String
+    let own: String
+
+    /// As VoiceOver reads it.
+    var spoken: [String] {
+        let most = service == "AniList" ? 100 : 10
+        return [
+            average.isEmpty ? "" : "average \(average) out of \(most) on \(service)",
+            own.isEmpty ? "" : "your score \(own) out of \(most)",
+        ].filter { !$0.isEmpty }
+    }
+}
+
+/// What else there is to say of a title, under its card: where it stands and
+/// that it ends its season. "In library" and the scores are on the picture
+/// (`PictureMarks`), but very large text needs the room under it.
+struct CardNotes: View {
+    var stand = Stand.missing
+    var finale = false
+    var scores: CardScores?
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        Group {
+            if finale { FinaleLabel().foregroundStyle(Theme.secondary) }
+            if !stand.label.isEmpty, stand != .inLibrary {
+                Text(stand.label).foregroundStyle(stand.isAsked ? Theme.accent : Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            if let scores, textSize.isAccessibilitySize { Stars(scores: scores, average: Theme.secondary) }
+        }
+        .font(.footnote)
+        .accessibilityHidden(true)
+    }
+}
+
+/// On a title's picture: that the library has it, and its scores, the user's
+/// own in the accent. The card they are on says them to VoiceOver.
+struct PictureMarks: View {
+    var inLibrary = false
+    var scores: CardScores?
+    /// The line along the lower edge is there, which the scores stay clear of.
+    var isStarted = false
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// Very large ones are under the card.
+    private var hasScores: Bool { !textSize.isAccessibilitySize && scores.map { !$0.average.isEmpty || !$0.own.isEmpty } == true }
+
+    var body: some View {
+        ZStack {
+            if hasScores {
+                // Posters often have their title there, in any colour.
+                LinearGradient(
+                    // So deep that the accent can be read on a white one too.
+                    stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.55), location: 0.75), .init(color: .black.opacity(0.88), location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            if inLibrary {
+                // The corner is dark for the books, as the lower edge is for the scores.
+                RadialGradient(colors: [.black.opacity(0.65), .clear], center: .topLeading, startRadius: 12, endRadius: 72)
+                Image(systemName: "books.vertical")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.7), radius: 1)
+                    .shadow(color: .black.opacity(0.7), radius: 6)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            if let scores, hasScores {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { Stars(scores: scores, average: .white) }
+                    VStack(alignment: .leading, spacing: 1) { Stars(scores: scores, average: .white) }
+                }
+                .font(.footnote.weight(.semibold))
+                .shadow(color: .black.opacity(0.7), radius: 2)
+                .padding(.horizontal, 8)
+                .padding(.bottom, isStarted ? 10 : 7)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
+        }
+        // Larger, they would cover the picture.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The average and the user's own score, a star each.
+private struct Stars: View {
+    let scores: CardScores
+    let average: Color
+
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var tellsApart
+
+    var body: some View {
+        star(scores.average, "star.fill", average)
+        star(scores.own, tellsApart ? "person.fill" : "star.fill", Theme.accent)
+    }
+
+    @ViewBuilder private func star(_ score: String, _ symbol: String, _ color: Color) -> some View {
+        if !score.isEmpty {
+            HStack(spacing: 2) {
+                Image(systemName: symbol).imageScale(.small)
+                Text(score).monospacedDigit()
+            }
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize()
+        }
+    }
+}
+
+/// "In library" beside words, as a picture. What it is on says so to VoiceOver.
+struct LibraryMark: View {
+    var body: some View {
+        Image(systemName: "books.vertical").font(.caption2.bold()).foregroundStyle(Theme.success)
+    }
+}
+
+struct FinaleLabel: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "flag").imageScale(.small)
+            Text("Finale")
+        }
+        .lineLimit(1)
+    }
+}
+
+/// A card's picture with its marks, progress, badge and edge.
+struct CardPicture: View {
+    let card: Card
+    let size: CGSize
+    /// Said on it. For pages that also have titles the library lacks.
+    var inLibrary = false
+    var scores: CardScores?
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let card = app.marked(self.card)
+        Artwork(address: card.imageUrl, side: max(size.width, size.height), symbol: card.symbol, blurs: card.still && app.hides(card))
+            .frame(width: size.width, height: size.height)
+            .overlay { PictureMarks(inLibrary: inLibrary, scores: scores, isStarted: card.progress > 0) }
+            .overlay(alignment: .bottom) {
+                if card.progress > 0 { ProgressLine(value: card.progress) }
+            }
+            .overlay(alignment: .topTrailing) { Badge(played: card.played, unplayed: card.unplayed) }
+            .clipShape(.rect(cornerRadius: Theme.artRadius))
+            .overlay { RoundedRectangle(cornerRadius: Theme.artRadius).strokeBorder(Theme.edge) }
+    }
+}
+
+/// The lines under a card's picture.
+struct CardText: View {
+    let title: String
+    let subtitle: String
+    var notes = CardNotes()
+    var tall = false
+    /// The second line ends in a time, which has to be readable.
+    var timed = false
+    /// The second line says what went wrong.
+    var isWrong = false
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var small: Bool { app.look.cardSize == .small }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                // On the narrowest ones, single words would break apart.
+                .font(small && tall ? .footnote : .subheadline)
+                .foregroundStyle(Theme.text)
+                .lineLimit(textSize.isAccessibilitySize ? 3 : tall ? 2 : 1, reservesSpace: textSize.isAccessibilitySize)
+            if timed, !textSize.isAccessibilitySize {
+                // The time goes on a line of its own rather than being cut off.
+                // There is always room for that or a note, as a row is only as
+                // high as its first cards.
+                ZStack(alignment: .topLeading) {
+                    Text(" ").font(.footnote).lineLimit(2, reservesSpace: true).hidden()
+                    VStack(alignment: .leading, spacing: 2) {
+                        fitted
+                        notes
+                    }
+                    // With both, a line more than the row has, over the gap under it.
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if small, tall, !textSize.isAccessibilitySize {
+                fitted
+                notes
+            } else {
+                second
+                    .font(.footnote)
+                    .lineLimit(textSize.isAccessibilitySize ? (timed ? 3 : 2) : 1, reservesSpace: true)
+                    .minimumScaleFactor(timed || small ? 0.8 : 1)
+                notes
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private var fitted: some View {
+        ViewThatFits(in: .horizontal) {
+            second.font(.footnote).lineLimit(1)
+            second.font(.caption2).lineLimit(1)
+            second.font(.footnote).lineLimit(2)
+        }
+    }
+
+    private var second: some View {
+        Text(subtitle.isEmpty ? " " : subtitle).foregroundStyle(isWrong ? Theme.danger : Theme.secondary)
+    }
+}
+
+/// What a row or a wall of cards is, with a quieter line under it.
+struct SectionHeading: View {
+    let title: String
+    var note = ""
+    /// Where all of it is.
+    var more: CatalogueLink?
+    /// Shows all of it on another tab.
+    var open: (() -> Void)?
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let more {
+                NavigationLink(value: more) { leading }
+                    .buttonStyle(CardButtonStyle())
+                    .accessibilityHint("Shows all of them")
+            } else if let open {
+                Button(action: open) { leading }
+                    .buttonStyle(CardButtonStyle())
+                    .accessibilityHint("Shows all of them")
+            } else {
+                name
+            }
+            if !note.isEmpty {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+    }
+
+    private var leading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            name
+            Image(systemName: "chevron.right")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.secondary)
+        }
+        // The finger gets more room than the eye sees.
+        .padding(.vertical, 10)
+        .contentShape(.rect)
+        .padding(.vertical, -10)
+    }
+
+    private var name: some View {
+        Text(title)
+            .font(.title2.bold())
+            .multilineTextAlignment(.leading)
+            .lineLimit(textSize.isAccessibilitySize ? 4 : 2)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A row of cards under its title, scrolling sideways.
+struct SideScroller<Cards: View>: View {
+    let title: String
+    var note = ""
+    var more: CatalogueLink?
+    var open: (() -> Void)?
+    @ViewBuilder let cards: Cards
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(title: title, note: note, more: more, open: open)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) { cards }
+                    .scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollIndicators(.hidden)
+            // It is as high as the first cards: a later one can have a line more.
+            .scrollClipDisabled()
+        }
+    }
+}
+
+/// A picture with two lines under it. It opens the title; on a wide one, the
+/// triangle in the middle plays it.
+struct CardView: View {
+    /// As the server has it.
+    let card: Card
+    let size: CGSize
+    /// Unlike any other card's on the screen.
+    let source: String
+    let zoom: Namespace.ID
+    var plays = false
+    /// Room for a second line of the title, where cards aren't in a row.
+    var tall = false
+    /// Its second line ends in a time, which is never cut off.
+    var timed = false
+    /// Its menu offers to mark it watched.
+    var marks = true
+    /// It's in Continue Watching, and its menu can take it out.
+    var resumes = false
+    /// Where it stands, on pages that also have titles the library lacks.
+    var stand = Stand.missing
+    var scores: CardScores?
+    /// What its menu offers for its entry on Simkl or AniList.
+    var listed: ListLink?
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.openPages) private var path
+
+    /// Set so in Settings. The rows whose cards play are those to go on with.
+    private var playsOnTap: Bool { plays && app.look.continuePlays && card.canPlay }
+    private var hides: Bool { app.hides(app.marked(card)) }
+    private var title: String { hides ? card.safeTitle : card.title }
+    private var subtitle: String { hides ? card.safeSubtitle : card.subtitle }
+
+    private var route: Route {
+        let picture = card.still && hides ? nil : card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) }
+        return Route(
+            id: card.id, source: source, title: card.isNamedApart ? card.series : title, picture: picture,
+            line: card.missing ? "" : hides ? card.safeSubtitle : card.line, keepsLine: card.goesOn, progress: card.early
+        )
+    }
+
+    var body: some View {
+        tapped
+            .buttonStyle(CardButtonStyle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(([app.marked(card).spoken(title, subtitle), stand.label].filter { !$0.isEmpty } + (scores?.spoken ?? [])).joined(separator: ", "))
+            .accessibilityHint(playsOnTap ? "Plays it" : "")
+            .accessibilityAddTraits(.isButton)
+            .overlay(alignment: .topLeading) {
+                if plays, card.canPlay { playButton }
+            }
+            .liftsWhole()
+            .contextMenu {
+                CardMenu(card: card, marks: marks, resumes: resumes, opens: playsOnTap ? { path?.wrappedValue.append(route) } : nil)
+                if let listed { ListButtons(link: listed) }
+            }
+    }
+
+    @ViewBuilder private var tapped: some View {
+        if playsOnTap {
+            Button { app.play(card.id) } label: { face }
+        } else {
+            NavigationLink(value: route) { face }
+        }
+    }
+
+    private var face: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            CardPicture(card: card, size: size, inLibrary: stand == .inLibrary, scores: scores)
+                .matchedTransitionSource(id: source, in: zoom) {
+                    $0.clipShape(.rect(cornerRadius: Theme.artRadius))
+                }
+            CardText(title: title, subtitle: subtitle, notes: CardNotes(stand: stand, finale: card.finale, scores: scores), tall: tall, timed: timed)
+        }
+        .frame(width: size.width, alignment: .leading)
+        .contentShape(.rect)
+    }
+
+    private var playButton: some View {
+        Button { app.play(card.id) } label: {
+            PlayGlyph()
+                .frame(width: 56, height: 56)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play \(title)")
+        // The card itself does the same.
+        .accessibilityHidden(playsOnTap)
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+/// The triangle in the middle of a wide picture.
+struct PlayGlyph: View {
+    var body: some View {
+        // Nothing behind it but shadow: a tight one that draws its edge on
+        // bright pictures, and a wide one that calms busy ones.
+        Image(systemName: "play.fill")
+            .font(.system(size: 34))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.7), radius: 1.5)
+            .shadow(color: .black.opacity(0.7), radius: 14)
+    }
+}
+
+/// A title's entry on a service.
+struct ListLink {
+    let service: String
+    /// Puts it on the list of titles to watch, while it's on none.
+    var add: (() -> Void)?
+    /// Asks Seerr for it, while the library lacks it.
+    var request: (() -> Void)?
+    /// Some of it was requested already.
+    var isAsked = false
+    let edit: () -> Void
+    /// Opens its page there.
+    let open: () -> Void
+}
+
+/// Asks Seerr for a title, in a menu.
+struct RequestButton: View {
+    /// Some of it was requested already.
+    let isAsked: Bool
+    let request: () -> Void
+
+    var body: some View { Button(isAsked ? "Request More" : "Request", systemImage: "plus.app", action: request) }
+}
+
+struct ListButtons: View {
+    let link: ListLink
+
+    var body: some View {
+        if let request = link.request { RequestButton(isAsked: link.isAsked, request: request) }
+        if let add = link.add {
+            Button("Add to \(link.service == "Simkl" ? "Plan to watch" : "Planning")", systemImage: "plus", action: add)
+            Button("Add to Another List", systemImage: "list.star", action: link.edit)
+        } else {
+            Button("Edit List Entry", systemImage: "pencil", action: link.edit)
+        }
+        Button("Open \(link.service)", systemImage: "arrow.up.right", action: link.open)
+    }
+}
+
+/// Plays what was begun from its start, in a menu.
+struct FromStartButton: View {
+    let id: String
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View { Button("Play from Start", systemImage: "arrow.counterclockwise") { app.play(id, fromStart: true) } }
+}
+
+/// What a long press on a card offers.
+struct CardMenu: View {
+    let card: Card
+    /// Offers to mark it watched.
+    var marks = true
+    /// It's in Continue Watching.
+    var resumes = false
+    /// Opens its page, if a tap doesn't.
+    var opens: (() -> Void)?
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let card = app.marked(self.card)
+        if card.canPlay {
+            Button(card.progress > 0 ? "Resume" : "Play", systemImage: "play") { app.play(card.id) }
+            // Of a show or season it says how much was watched, not where Play goes on.
+            if card.progress > 0, card.kind != "series", card.kind != "season" { FromStartButton(id: card.id) }
+        }
+        if let opens { Button("Open Its Page", systemImage: "info.circle", action: opens) }
+        if marks, card.kind != "collection", card.kind != "folder" {
+            Button(card.played ? "Mark Unwatched" : "Mark Watched", systemImage: card.played ? "circle" : "checkmark.circle") {
+                app.askPlayed(card.id, kind: card.kind, !card.played, started: card.started)
+            }
+            // A checkmark says "selected" by itself.
+            .accessibilityRemoveTraits(.isSelected)
+        }
+        if resumes {
+            Button("Remove from Continue Watching", systemImage: "rectangle.stack.badge.minus") { Task { await app.removeFromResume(card.id) } }
+        }
+        if card.kind == "movie" || card.kind == "episode" {
+            DownloadActions(id: card.id, mark: app.downloads.page?.marks[card.id])
+        } else if card.kind == "series", !card.missing {
+            WholeShowActions(id: card.id)
+        }
+        if card.kind == "movie" || card.kind == "series" || card.kind == "collection" {
+            Button(card.favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: card.favourite ? "heart.slash" : "heart") {
+                Task { await app.setFavourite(card.id, !card.favourite) }
+            }
+        }
+    }
+}
+
+extension Card {
+    var canPlay: Bool { !missing && ["movie", "series", "season", "episode", "extra"].contains(kind) }
+
+    /// How far what Play starts is, before the page has loaded. A show's own
+    /// says how much of it was watched, not whether the next episode was started.
+    var early: Float? { canPlay ? (kind == "series" || kind == "season" ? 0 : progress) : nil }
+
+    /// A show or season whose page names the episode that Play starts. The
+    /// Calendar's cards don't know whether a show was watched.
+    var goesOn: Bool { (kind == "series" || kind == "season") && !missing && !played }
+
+    /// `title` is an episode's own, not its show's.
+    var isNamedApart: Bool { kind == "episode" && !series.isEmpty }
+
+    /// What its page says of an episode: "S2 · E5 · Undercurrent".
+    var line: String {
+        guard kind == "episode" else { return "" }
+        guard isNamedApart else { return subtitle }
+        let start = "\(series) · "
+        return [subtitle.hasPrefix(start) ? String(subtitle.dropFirst(start.count)) : "", title].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var symbol: String {
+        switch kind {
+        case "series", "season", "episode": "tv"
+        case "collection": "square.stack"
+        case "folder": "folder"
+        // Seerr's, such as "tv:1396".
+        case "request": id.hasPrefix("tv:") ? "tv" : "film"
+        default: "film"
+        }
+    }
+
+    /// The card as VoiceOver reads it.
+    var spoken: String { spoken(title, subtitle) }
+
+    /// The same with these words for its title and what is under it.
+    func spoken(_ title: String, _ subtitle: String) -> String {
+        var parts = [title, subtitle, finale ? "season finale" : ""].filter { !$0.isEmpty }
+        if progress > 0 { parts.append("\(Int(progress * 100))% watched") }
+        if played { parts.append("Watched") } else if unplayed > 0 { parts.append("\(unplayed) unwatched") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension AppModel {
+    /// Hide spoilers: an episode that wasn't started keeps its name, its
+    /// picture and what happens in it to itself.
+    func hides(_ card: Card) -> Bool {
+        look.hideSpoilers && card.kind == "episode" && !card.played && !card.started && card.progress <= 0
+    }
+
+    func hides(_ episode: Episode) -> Bool { look.hideSpoilers && !episode.played && !episode.started && episode.progress <= 0 }
+    func hides(_ episode: DownloadedEpisode) -> Bool { look.hideSpoilers && !episode.played && episode.watched <= 0 }
+    func hides(_ episode: NextEpisode) -> Bool { look.hideSpoilers && !episode.started }
+}
+
+extension CGSize {
+    /// Of a wide picture in a row, wider for bigger text, within reason.
+    static func still(grow: Double) -> CGSize { CGSize(width: 248 * min(grow, 1.4), height: 139.5 * min(grow, 1.4)) }
+}
+
+extension CardSize {
+    /// Of a poster in a row. Bigger text gets wider ones, within reason.
+    func poster(grow: Double) -> CGSize {
+        let width = switch self {
+        case .small: 102.0
+        case .medium: 122.0
+        case .large: 148.0
+        }
+        return CGSize(width: width * min(grow, 1.4), height: width * 1.5 * min(grow, 1.4))
+    }
+
+    /// The least width of a poster where they fill the page.
+    var least: Double {
+        switch self {
+        case .small: 76
+        case .medium: 104
+        case .large: 140
+        }
+    }
+
+    /// The same with bigger text.
+    func least(grow: Double) -> Double { min(least * grow, 160) }
+}
+
+extension View {
+    /// With room around it when its menu opens: iOS rounds the corners, which
+    /// would cut into the text at the bottom.
+    func liftsWhole() -> some View {
+        contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.artRadius + 8).inset(by: -8))
+    }
+}
+
+/// A page that couldn't load.
+struct LoadFailure: View {
+    let title: String
+    let message: String
+    /// What is downloaded plays without the server too.
+    var offersDownloads = false
+    let retry: () async -> Void
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Try Again") { Task { await retry() } }
+                .buttonStyle(PrimaryButtonStyle(fills: false))
+            if offersDownloads, app.hasDownloads {
+                Button("Open Downloads") { app.tab = .downloads }
+                    .buttonStyle(SecondaryButtonStyle(fills: false))
+            }
+        }
+    }
+}
+
+private extension AppModel {
+    var hasDownloads: Bool { downloads.page?.marks.values.contains { $0.state == "done" } == true }
+}
+
+/// The filters leave nothing of a list.
+struct NothingMatches: View {
+    /// What they hide, "everything on this list".
+    let hides: String
+    let clear: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Nothing Here Matches", systemImage: "line.3.horizontal.decrease")
+        } description: {
+            Text("The filters hide \(hides).")
+        } actions: {
+            Button("Clear Filters", action: clear)
+                .buttonStyle(PrimaryButtonStyle(fills: false))
+        }
+    }
+}
+
+/// Why a form or a list has nothing to show: two of its rows.
+struct SheetFailure: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
+        Button("Try Again", action: retry)
+    }
+}
+
+/// Something on a page couldn't be loaded, or a reload failed and what was
+/// there before still shows.
+struct StaleStrip: View {
+    var title = "Couldn't refresh"
+    /// Why, if there is more to say.
+    var message = ""
+    /// What is downloaded plays without the server too.
+    var offersDownloads = false
+    let retry: () async -> Void
+
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let isLarge = textSize.isAccessibilitySize
+        // Large text needs the whole width, so its buttons go under it.
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            words(isLarge).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+            if isLarge { buttons } else { HStack(spacing: 0) { buttons }.labelStyle(.iconOnly) }
+        }
+        .padding(.leading, 14)
+        // The buttons bring room of their own.
+        .padding(.trailing, isLarge ? 14 : 4)
+        .padding(.vertical, 4)
+        .background(Theme.raised, in: .rect(cornerRadius: Theme.radius))
+        .padding(.horizontal, Theme.margin)
+    }
+
+    private func words(_ isLarge: Bool) -> some View {
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return layout {
+            Image(systemName: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(Theme.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(Theme.secondary) }
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if offersDownloads, let app, app.hasDownloads {
+            button("Open Downloads", "arrow.down.circle") { app.tab = .downloads }
+        }
+        button("Try Again", "arrow.clockwise") { Task { await retry() } }
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .multilineTextAlignment(.leading)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        // In a List, a tap anywhere on the row would press it otherwise.
+        .buttonStyle(.borderless)
+        .font(.body.weight(.semibold))
+    }
+}
+
+/// A pulsing block in the place of something that loads.
+struct Skeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Theme.artRadius)
+            .fill(.white.opacity(0.12))
+            // Only the opacity: its place would swing back and forth with it.
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever()) { $0.opacity(dim ? 0.5 : 1) }
+            .onAppear { dim = true }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Lines of small text that load, as high as they will be.
+struct TextSkeleton: View {
+    let lines: Int
+
+    var body: some View {
+        Text(" ")
+            .font(.subheadline)
+            .lineSpacing(3)
+            .lineLimit(lines, reservesSpace: true)
+            .frame(maxWidth: .infinity)
+            .overlay { Skeleton().padding(.vertical, 2) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A poster that loads, with the room its two lines will take.
+struct PosterSkeleton: View {
+    let size: CGSize
+    var tall = false
+    /// Keeps the place of a title of two lines, as one in a row mostly has.
+    var isLong = false
+    /// As `CardText` has it.
+    var timed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Skeleton().frame(width: size.width, height: size.height)
+            CardText(title: isLong ? " \n " : " ", subtitle: " ", tall: tall, timed: timed).hidden()
+        }
+        .frame(width: size.width, alignment: .leading)
+    }
+}

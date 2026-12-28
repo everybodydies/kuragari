@@ -1,0 +1,896 @@
+// List editor: everything AniList, MyAnimeList or Simkl keeps about one title
+// on your list, as on its own site: the list it is on, score, episodes, rewatches,
+// dates and notes, and taking it off. Simkl has no rewatches or start date,
+// and one of the finish only. Rust reads the entry fresh when it opens
+// (src/lists/entry.rs) and sends only what was changed.
+//
+// An anime on several has one editor: the form is AniList's, or MyAnimeList's
+// without it, and a line for each of the others above the buttons says what it
+// has and what a save changes there.
+//
+// Opened from the page of a title you don't have, the status pill of a
+// library title, and a card's menu or E (AniList, Simkl, Browse).
+
+import { Theme } from "theme.slint";
+import { MenuPanel } from "menu.slint";
+import { AppState, DateParts, Differing } from "state.slint";
+import { Button, Chip, ControlText, FocusRing, FormLabel, Icon, IconButton, PressArea, Pressable, SmoothScroll, ScrollIndicator, Spinner, TextField, FocusTrack, SheetEnd, Viewport } from "components.slint";
+import { ScoreBar } from "rate-sheet.slint";
+import { Prefs } from "prefs.slint";
+import { ConfirmButtons, FadeIn, TextLink } from "settings-widgets.slint";
+
+component HintedLabel inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> hint;
+    spacing: Theme.sp-2;
+    FormLabel { text: root.text; }
+    FormLabel {
+        horizontal-stretch: 1;
+        text: root.hint;
+        font-weight: 400;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+}
+
+// A count: − field +, and what it counts towards ("of 24").
+component StepField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint: "";    // beside the label: "Not on Simkl"
+    in-out property <string> text;
+    in property <int> total: 0;    // 0: no end known
+    in property <bool> enabled: true;
+    callback step(int);
+    callback accepted();
+    property <int> value: root.text.is-float() ? Math.floor(root.text.to-float()) : 0;
+    spacing: 6px;
+    HintedLabel { text: root.label; hint: root.hint; }
+    HorizontalLayout {
+        height: 38px;
+        spacing: 6px;
+        IconButton {
+            icon: "minus";
+            size: 38px;
+            icon-size: 16px;
+            prominent: true;
+            tooltip: false;
+            label: root.label + ": one less";
+            enabled: root.enabled && root.value > 0;
+            clicked => { root.step(-1); }
+        }
+        TextField {
+            width: 64px;
+            label: root.total > 0 ? root.label + ", of " + root.total : root.label;
+            text <=> root.text;
+            enabled: root.enabled;
+            error: root.text != "" && !(root.text.is-float() && root.text.to-float() >= 0);
+            take-arrows: true;
+            arrow-pressed(down) => { root.step(down ? -1 : 1); }
+            accepted => { root.accepted(); }
+        }
+        IconButton {
+            icon: "plus";
+            size: 38px;
+            icon-size: 16px;
+            prominent: true;
+            tooltip: false;
+            label: root.label + ": one more";
+            enabled: root.enabled && (root.total == 0 || root.value < root.total);
+            clicked => { root.step(1); }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.total > 0 ? "of " + root.total : "";
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// One day of the calendar.
+component DayCell inherits Pressable {
+    in property <int> day;
+    in property <string> name;      // "3 October 2026", for screen readers
+    in property <bool> selected;
+    in property <bool> today;
+    in property <bool> ringed;      // under the arrow keys
+    callback picked();
+    width: 36px;
+    height: 30px;
+    border-radius: Theme.radius-small;
+    background: root.selected ? Theme.brand : touch.has-hover ? Theme.fill-3 : transparent;
+    pressed: touch.pressed;
+    accessible-role: button;
+    accessible-label: root.name + (root.today ? ", today" : "");
+    accessible-checked: root.selected;
+    accessible-action-default => { root.picked(); }
+    ControlText {
+        text: root.day;
+        color: root.selected ? #ffffff : root.today ? Theme.accent : Theme.text;
+        font-size: 13px;
+        font-weight: root.selected || root.today ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        clicked => { root.picked(); }
+    }
+    if root.ringed: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+}
+
+// A day: typed ("2026-10-03", or only the year or month), or picked from a
+// calendar that the button in the field, or Down, opens.
+component DateField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint: "";    // as StepField's
+    in-out property <string> text;
+    in property <bool> enabled: true;
+    out property <bool> ok: AppState.entry-date-ok(root.text);
+    callback accepted();
+
+    // The month shown, and the day the arrow keys are on.
+    property <int> year: 2026;
+    property <int> month: 1;
+    property <int> day: 1;
+    property <bool> kb: false;
+    property <bool> closing: false;
+    property <DateParts> now;
+    property <DateParts> chosen: AppState.entry-date-parts(root.text);
+    property <[string]> months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    property <int> days: root.days-in(root.year, root.month);
+    // Cells before the 1st, in weeks from Monday (Sakamoto's method).
+    property <int> lead: {
+        let y = root.month < 3 ? root.year - 1 : root.year;
+        let shift = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+        Math.mod(y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) + shift[root.month - 1] + 1 + 6, 7)
+    }
+    pure function days-in(y: int, m: int) -> int {
+        m == 2 ? (Math.mod(y, 4) == 0 && (Math.mod(y, 100) != 0 || Math.mod(y, 400) == 0) ? 29 : 28)
+            : m == 4 || m == 6 || m == 9 || m == 11 ? 30 : 31
+    }
+    function open() {
+        if root.enabled {
+            root.now = AppState.entry-today();
+            let at = root.chosen.year > 0 ? root.chosen : root.now;
+            // A typed year can be any; the calendar turns to these.
+            root.year = Math.clamp(at.year, 1900, 2099);
+            root.month = Math.max(at.month, 1);
+            root.day = Math.max(at.day, 1);
+            root.kb = false;
+            root.closing = false;
+            popup.show();
+        }
+    }
+    function turn(by: int) {
+        let m = root.year * 12 + root.month - 1 + by;
+        // AniList's dates start in 1900 here, as typed ones do.
+        if m >= 1900 * 12 && m < 2100 * 12 {
+            root.year = Math.floor(m / 12);
+            root.month = Math.mod(m, 12) + 1;
+            root.day = Math.min(root.day, root.days-in(root.year, root.month));
+        }
+    }
+    function move(by: int) {
+        root.kb = true;
+        let to = root.day + by;
+        if to < 1 {
+            if root.year > 1900 || root.month > 1 {
+                root.turn(-1);
+                root.day = root.days-in(root.year, root.month) + to;
+            }
+        } else if to > root.days {
+            if root.year < 2099 || root.month < 12 {
+                let over = to - root.days;
+                root.turn(1);
+                root.day = over;
+            }
+        } else {
+            root.day = to;
+        }
+    }
+    function pick(y: int, m: int, d: int) {
+        root.text = y + (m < 10 ? "-0" : "-") + m + (d < 10 ? "-0" : "-") + d;
+        root.closing = true;
+    }
+
+    spacing: 6px;
+    HintedLabel { text: root.label; hint: root.hint; }
+    field := Rectangle {
+        height: 38px;
+        TextField {
+            width: parent.width;
+            label: root.label;
+            placeholder: "YYYY-MM-DD";
+            text <=> root.text;
+            enabled: root.enabled;
+            error: !root.ok;
+            trailing-space: 40px;
+            take-arrows: true;
+            arrow-pressed(down) => { if down { root.open(); } }
+            accepted => { root.accepted(); }
+        }
+        IconButton {
+            x: parent.width - self.width - 3px;
+            y: 3px;
+            icon: "calendar";
+            size: 32px;
+            icon-size: 16px;
+            tooltip: false;
+            active: popup.is-open && !root.closing;
+            enabled: root.enabled;
+            label: "Pick the day: " + root.label;
+            clicked => { root.open(); }
+        }
+        property <bool> menu-open: popup.is-open;
+        changed menu-open => { AppState.menu-open = self.menu-open; }
+        popup := PopupWindow {
+            close-policy: no-auto-close;
+            forward-focus: keys;
+            width: Viewport.width;
+            height: Viewport.height;
+            keys := FocusScope {
+                focus-on-click: false;
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.closing = true;
+                    } else if root.closing {
+                        return accept;
+                    } else if event.text == Key.LeftArrow {
+                        root.move(-1);
+                    } else if event.text == Key.RightArrow {
+                        root.move(1);
+                    } else if event.text == Key.UpArrow {
+                        root.move(-7);
+                    } else if event.text == Key.DownArrow {
+                        root.move(7);
+                    } else if event.text == Key.PageUp {
+                        root.kb = true;
+                        root.turn(-1);
+                    } else if event.text == Key.PageDown {
+                        root.kb = true;
+                        root.turn(1);
+                    } else if event.text == Key.Return || event.text == " " {
+                        // Not from the press that opened it, still held.
+                        if !event.repeat { root.pick(root.year, root.month, root.day); }
+                    } else {
+                        return reject;
+                    }
+                    accept
+                }
+                MenuPanel {
+                    // Under the field, or as far up as the window needs.
+                    panel-x: field.absolute-position.x + field.width - self.panel-width;
+                    panel-y: field.absolute-position.y + field.height + 4px;
+                    panel-width: 268px;
+                    panel-height: 292px;
+                    label: "Days";
+                    closing <=> root.closing;
+                    closed => { popup.close(); }
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            height: 32px;
+                            IconButton { icon: "chevrons-left"; size: 32px; icon-size: 14px; tooltip: false; label: "Year before"; clicked => { root.turn(-12); } }
+                            IconButton { icon: "chevron-left"; size: 32px; icon-size: 14px; tooltip: false; label: "Month before"; clicked => { root.turn(-1); } }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.months[root.month - 1] + " " + root.year;
+                                color: Theme.text;
+                                font-size: 14px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            IconButton { icon: "chevron-right"; size: 32px; icon-size: 14px; tooltip: false; label: "Month after"; clicked => { root.turn(1); } }
+                            IconButton { icon: "chevrons-right"; size: 32px; icon-size: 14px; tooltip: false; label: "Year after"; clicked => { root.turn(12); } }
+                        }
+                        HorizontalLayout {
+                            height: 20px;
+                            for name in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]: Text {
+                                width: 36px;
+                                text: name;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-small;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        // Always six weeks, so the panel keeps its height.
+                        Rectangle {
+                            height: 180px;
+                            for i in root.days: DayCell {
+                                x: Math.mod(root.lead + i, 7) * 36px;
+                                y: Math.floor((root.lead + i) / 7) * 30px;
+                                day: i + 1;
+                                name: (i + 1) + " " + root.months[root.month - 1] + " " + root.year;
+                                selected: root.chosen.day == i + 1 && root.chosen.month == root.month && root.chosen.year == root.year;
+                                today: root.now.day == i + 1 && root.now.month == root.month && root.now.year == root.year;
+                                ringed: root.kb && root.day == i + 1;
+                                picked => { root.pick(root.year, root.month, i + 1); }
+                            }
+                        }
+                        HorizontalLayout {
+                            height: 32px;
+                            Button {
+                                compact: true;
+                                kind: "ghost";
+                                text: "Clear";
+                                enabled: root.text != "";
+                                clicked => {
+                                    root.text = "";
+                                    root.closing = true;
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button {
+                                compact: true;
+                                kind: "ghost";
+                                text: "Today";
+                                clicked => { root.pick(root.now.year, root.now.month, root.now.day); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Notes keep their line breaks, so this field has several lines and Enter
+// adds one.
+component NotesField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <bool> enabled: true;
+    height: 84px;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.hairline;
+    background: input.has-focus ? Theme.surface : touch.has-hover ? Theme.fill-2 : Theme.fill-1;
+    animate border-color, background { duration: Theme.fast; easing: ease-out; }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    area := Flickable {
+        x: 14px;
+        y: 9px;
+        width: parent.width - 28px;
+        height: parent.height - 18px;
+        interactive: false;
+        content-width: self.width;
+        content-height: Math.max(self.height, input.preferred-height);
+        if input.text == "" && input.preedit-text == "": Text {
+            x: 0;
+            y: 0;
+            text: "Add a note";
+            color: Theme.text-secondary.with-alpha(0.7);
+            font-size: Theme.size-body;
+        }
+        input := TextInput {
+            x: 0;
+            y: 0;
+            width: area.width;
+            height: area.content-height;
+            single-line: false;
+            wrap: word-wrap;
+            enabled: root.enabled;
+            color: Theme.text;
+            font-size: Theme.size-body;
+            accessible-label: "Notes";
+            selection-background-color: Theme.accent.with-alpha(0.4);
+            selection-foreground-color: Theme.text;
+            text-cursor-width: 2px;
+            changed has-focus => {
+                if self.has-focus {
+                    FocusTrack.y = root.absolute-position.y;
+                    FocusTrack.height = root.height;
+                    FocusTrack.moves += 1;
+                }
+            }
+            cursor-position-changed(pos) => {
+                if pos.y + area.content-y < 0px {
+                    area.content-y = -pos.y;
+                } else if pos.y + 20px + area.content-y > area.height {
+                    area.content-y = area.height - pos.y - 20px;
+                }
+            }
+        }
+    }
+}
+
+// What the other services have beside the form, what a save changes there, and
+// a way to make them the same.
+component BesideLine inherits VerticalLayout {
+    in property <bool> enabled: true;
+    in property <string> line;
+    property <Differing> differing: AppState.entry-beside-differing(AppState.entry-beside-round);
+    property <bool> busy: AppState.entry-beside-asking != "";
+    spacing: Theme.sp-1;
+    if root.busy: HorizontalLayout {
+        spacing: Theme.sp-2;
+        Rectangle { width: 16px; Spinner { size: 14px; } }
+        Text {
+            horizontal-stretch: 1;
+            text: "Asking " + AppState.entry-beside-asking + "…";
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+        }
+    }
+    if !root.busy && root.line != "": Text {
+        text: root.line;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        wrap: word-wrap;
+    }
+    if !root.busy && root.differing.names != "": HorizontalLayout {
+        alignment: start;
+        TextLink {
+            text: AppState.entry-beside-same ? "Send only what I change"
+                : root.differing.listed ? "Make " + root.differing.names + " the same" : "Add it to " + root.differing.names;
+            base: Theme.accent;
+            font-weight: 600;
+            clicked => { if root.enabled { AppState.entry-beside-switch(); } }
+        }
+    }
+}
+
+export component EntrySheet inherits Rectangle {
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+    property <bool> open: AppState.entry-open;
+    property <bool> ready: !AppState.entry-loading && AppState.entry-load-error == "";
+    property <bool> live: root.ready && !AppState.entry-busy;
+    property <bool> dates-ok: (!root.show-more || AppState.entry-date-ok(AppState.entry-started)) && (!root.show-finished || AppState.entry-date-ok(AppState.entry-finished));
+    property <bool> simkl: AppState.entry-service == "Simkl";
+    // Simkl dates only what is finished.
+    property <bool> show-finished: !AppState.entry-partial && (!root.simkl || AppState.entry-status == 2);
+    // Rewatches and the day it was begun.
+    property <bool> show-more: !AppState.entry-partial && !root.simkl;
+    // Characters a note can still take: Simkl keeps 140.
+    property <int> note-left: 140 - AppState.entry-notes.character-count;
+    // Something here isn't on the service yet. A stray click beside the panel
+    // doesn't throw it away then; Cancel and Esc do.
+    // A title on no list starts on Planning: that is nobody's change.
+    property <int> first-status: AppState.entry-listed ? AppState.entry-was.status : 1;
+    property <bool> changed-here: root.ready && (AppState.entry-status != root.first-status
+        || AppState.entry-score != AppState.entry-was.score
+        || AppState.entry-progress != AppState.entry-was.progress
+        || AppState.entry-repeat != AppState.entry-was.repeat
+        || AppState.entry-started != AppState.entry-was.started
+        || AppState.entry-finished != AppState.entry-was.finished
+        || AppState.entry-notes != AppState.entry-was.notes);
+    // A title on no list can be added as it stands.
+    property <bool> can-save: root.live && root.dates-ok && AppState.entry-status >= 0 && (root.changed-here || !AppState.entry-listed || AppState.entry-waiting || AppState.entry-beside-same)
+        && AppState.entry-beside-asking == "";
+    property <bool> confirm-remove: false;
+    // What of this goes to the others too, when one editor changes several.
+    property <string> beside-line: AppState.entry-beside-line(AppState.entry-beside-round, {
+        status: AppState.entry-status,
+        score: AppState.entry-score,
+        progress: AppState.entry-progress,
+        repeat: AppState.entry-repeat,
+        started: AppState.entry-started,
+        finished: AppState.entry-finished,
+        notes: AppState.entry-notes,
+    });
+    // It is on a list here, or on another one's.
+    property <bool> removable: AppState.entry-listed || AppState.entry-beside-goes-along;
+
+    // Stays drawn while it fades out.
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later, so the entrance animates (as RateSheet).
+    property <bool> entered: false;
+    Timer {
+        interval: 1ms;
+        running: root.open && !root.entered;
+        triggered => { root.entered = true; }
+    }
+    changed open => {
+        if !open { root.entered = false; }
+        if open {
+            root.confirm-remove = false;
+            root.asked = false;
+            score.reset("");
+            body.content-y = 0px;
+            keys.focus();
+        }
+    }
+    // Esc with changes: says so first.
+    property <bool> asked: false;
+    function save() {
+        root.asked = false;
+        if root.can-save { AppState.entry-save(); }
+    }
+
+    scrim := Rectangle {
+        background: #000000a0;
+        opacity: root.entered ? 1 : 0;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        TouchArea {
+            clicked => { if !root.changed-here { AppState.entry-close(); } }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                if root.confirm-remove {
+                    root.confirm-remove = false;
+                    keys.focus();
+                } else if root.changed-here && !root.asked {
+                    // Once more drops the changes.
+                    root.asked = true;
+                    keys.focus();
+                } else {
+                    AppState.entry-close();
+                }
+                return accept;
+            }
+            if event.text == Key.Return {
+                if AppState.entry-load-error != "" {
+                    AppState.entry-retry();
+                } else if !root.confirm-remove {
+                    root.save();
+                }
+                return accept;
+            }
+            if root.live && !root.confirm-remove && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+                if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                    score.nudge(1);
+                    return accept;
+                }
+                if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                    score.nudge(-1);
+                    return accept;
+                }
+                if event.text.is-float() && event.text.to-float() >= 0 && event.text.to-float() <= 9 {
+                    score.digit(Math.round(event.text.to-float()));
+                    return accept;
+                }
+            }
+            // Tab moves between the controls; SheetEnd keeps it
+            // in the sheet. Everything else stops here.
+            if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { sheet-end.focus(); }
+            event.text == Key.Tab || event.text == Key.Backtab ? reject : accept
+        }
+
+        panel := Rectangle {
+            width: Math.min(620px, root.width - 32px);
+            property <bool> narrow: self.width < 480px;
+            // What the title and buttons take; the form scrolls in the rest.
+            property <length> gap: root.height < 480px ? Theme.sp-3 : Theme.sp-5;
+            property <length> chrome: 4 * self.gap + head.preferred-height + foot.preferred-height;
+            height: layout.preferred-height;
+            animate height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            clip: true;
+            x: (root.width - self.width) / 2;
+            property <length> rise: root.entered ? 0px : Theme.travel(12px);
+            animate rise { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            y: (root.height - self.height) / 2 + self.rise;
+            opacity: root.entered ? 1 : 0;
+            transform-scale: root.entered || Prefs.reduce-motion ? 1 : 0.98;
+            animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+            animate transform-scale { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+            border-radius: Theme.radius-panel;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: Theme.shadow-sheet;
+
+            // Clicks on the panel must not reach the scrim.
+            TouchArea { }
+
+            layout := VerticalLayout {
+                y: 0;
+                height: self.preferred-height;
+                padding-top: panel.gap;
+                padding-bottom: panel.gap;
+                spacing: panel.gap;
+
+                head := HorizontalLayout {
+                    padding-left: Theme.sp-5;
+                    padding-right: Theme.sp-5;
+                    spacing: Theme.sp-3;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.sp-1;
+                        Text {
+                            text: AppState.entry-title;
+                            color: Theme.text;
+                            font-size: Theme.size-headline;
+                            font-weight: 700;
+                            // The end often says which season it is.
+                            wrap: word-wrap;
+                            max-lines: 2;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "Your " + AppState.entry-services + (AppState.entry-facts != "" ? " · " + AppState.entry-facts : "");
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            overflow: elide;
+                        }
+                    }
+                    // Its page there, which Simkl asks apps to link.
+                    VerticalLayout {
+                        alignment: start;
+                        IconButton {
+                            icon: "external";
+                            size: 32px;
+                            label: "Open on " + AppState.entry-service;
+                            // Until it was read, an anime of the library passes
+                            // for a show.
+                            enabled: root.ready;
+                            clicked => { AppState.open-url(AppState.entry-url); }
+                        }
+                    }
+                }
+
+                if AppState.entry-loading: HorizontalLayout {
+                    height: 112px;
+                    alignment: center;
+                    spacing: 10px;
+                    Rectangle { width: 20px; Spinner { size: 20px; } }
+                    Text {
+                        text: "Reading your list…";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        vertical-alignment: center;
+                    }
+                }
+                if !AppState.entry-loading && AppState.entry-load-error != "": FadeIn { HorizontalLayout {
+                    padding-left: Theme.sp-5;
+                    padding-right: Theme.sp-5;
+                    spacing: 12px;
+                    Rectangle { width: 20px; Icon { y: 1px; name: "alert"; size: 20px; color: Theme.danger; } }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.entry-load-error;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        wrap: word-wrap;
+                    }
+                } }
+
+                Rectangle {
+                    visible: root.ready;
+                    height: root.ready ? Math.max(80px, Math.min(form.preferred-height - fields.height + fields.goal, root.height - 32px - panel.chrome)) : 0px;
+                    // The panel follows where the fields are going, or it would
+                    // wait for them to get there. What was read fades in.
+                    opacity: root.ready ? 1 : 0;
+                    animate opacity { duration: root.ready ? Theme.fade(Theme.appear) : 0ms; easing: ease-out; }
+                    body := SmoothScroll {
+                        width: parent.width;
+                        height: parent.height;
+                        active: root.open;
+                        content-height: form.preferred-height;
+                        form := VerticalLayout {
+                            y: 0;
+                            width: body.width;
+                            height: self.preferred-height;
+                            // Room for the focus rings at the scroll area's edges.
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            padding-left: Theme.sp-5;
+                            padding-right: Theme.sp-5;
+                            spacing: Theme.sp-5;
+
+                            if AppState.entry-note != "": HorizontalLayout {
+                                spacing: Theme.sp-2;
+                                VerticalLayout {
+                                    alignment: start;
+                                    Icon { name: "clock"; size: 16px; color: Theme.warning; }
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: AppState.entry-note;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.size-caption;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            FlexboxLayout {
+                                spacing: 8px;
+                                for choice in AppState.entry-choices: Chip {
+                                    text: choice.name;
+                                    selected: AppState.entry-status == choice.status;
+                                    clicked => { if root.live { AppState.entry-pick-status(choice.status); } }
+                                }
+                            }
+
+                            score := ScoreBar {
+                                score <=> AppState.entry-score;
+                                live: root.open && root.ready;
+                                enabled: root.live;
+                                clearable: true;
+                                whole: AppState.entry-service != "AniList";
+                            }
+
+                            fields := Rectangle {
+                                property <length> gap: Theme.sp-5;
+                                property <length> field-w: panel.narrow ? self.width : (self.width - self.gap) / 2;
+                                property <length> line: started.preferred-height + Theme.sp-4;
+                                // Fields before the finished date, and all of them.
+                                property <int> before: root.show-more ? 3 : AppState.entry-movie ? 0 : 1;
+                                property <int> count: self.before + (root.show-finished ? 1 : 0);
+                                property <int> lines: panel.narrow ? self.count : Math.ceil(self.count / 2);
+                                visible: self.count > 0;
+                                property <length> goal: Math.max(0px, self.lines * self.line - Theme.sp-4);
+                                height: self.goal;
+                                animate height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                StepField {
+                                    visible: !AppState.entry-movie;
+                                    x: 0;
+                                    y: 0;
+                                    width: fields.field-w;
+                                    height: self.preferred-height;
+                                    label: "Episodes watched";
+                                    text <=> AppState.entry-progress;
+                                    total: AppState.entry-total;
+                                    enabled: root.live && !AppState.entry-movie;
+                                    step(by) => { AppState.entry-step("progress", by); }
+                                    accepted => { root.save(); }
+                                }
+                                StepField {
+                                    visible: root.show-more;
+                                    x: panel.narrow ? 0px : fields.field-w + fields.gap;
+                                    y: panel.narrow ? fields.line : 0px;
+                                    width: fields.field-w;
+                                    height: self.preferred-height;
+                                    label: "Times rewatched";
+                                    hint: AppState.entry-more-hint;
+                                    text <=> AppState.entry-repeat;
+                                    enabled: root.live && root.show-more;
+                                    step(by) => { AppState.entry-step("repeat", by); }
+                                    accepted => { root.save(); }
+                                }
+                                started := DateField {
+                                    visible: root.show-more;
+                                    x: 0;
+                                    y: (panel.narrow ? 2 : 1) * fields.line;
+                                    width: fields.field-w;
+                                    height: self.preferred-height;
+                                    label: "Started";
+                                    hint: AppState.entry-more-hint;
+                                    text <=> AppState.entry-started;
+                                    enabled: root.live && root.show-more;
+                                    accepted => { root.save(); }
+                                }
+                                DateField {
+                                    visible: root.show-finished;
+                                    // Appears as its row opens, not over the notes.
+                                    opacity: Math.clamp((fields.height - self.y) / self.height * 2.5 - 1.5, 0, 1);
+                                    x: panel.narrow || Math.mod(fields.before, 2) == 0 ? 0px : fields.field-w + fields.gap;
+                                    y: (panel.narrow ? fields.before : Math.floor(fields.before / 2)) * fields.line;
+                                    width: fields.field-w;
+                                    height: self.preferred-height;
+                                    label: "Finished";
+                                    text <=> AppState.entry-finished;
+                                    enabled: root.live && root.show-finished;
+                                    accepted => { root.save(); }
+                                }
+                            }
+                            if !root.dates-ok: FadeIn { Text {
+                                text: root.simkl ? "Write the date as 2026-10-03." : "Write a date as 2026-10-03, or only 2026-10 or 2026.";
+                                color: Theme.danger;
+                                font-size: Theme.size-caption;
+                                wrap: word-wrap;
+                            } }
+
+                            if !AppState.entry-partial: VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    FormLabel { horizontal-stretch: 1; text: "Notes"; }
+                                    if root.simkl && root.note-left < 40: Text {
+                                        text: root.note-left >= 0 ? root.note-left + " left" : -root.note-left + " too many";
+                                        color: root.note-left >= 0 ? Theme.text-secondary : Theme.danger;
+                                        font-size: Theme.size-caption;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                NotesField {
+                                    text <=> AppState.entry-notes;
+                                    enabled: root.live;
+                                }
+                            }
+                        }
+                    }
+                    ScrollIndicator {
+                        x: parent.width - self.width;
+                        height: parent.height;
+                        viewport-height: body.height;
+                        content-height: body.content-height;
+                        content-y <=> body.content-y;
+                    }
+                }
+
+                foot := VerticalLayout {
+                    padding-left: Theme.sp-5;
+                    padding-right: Theme.sp-5;
+                    spacing: Theme.sp-3;
+                    if root.asked: FadeIn { Text {
+                        text: "You changed something. Save it, or press Esc again to drop the changes.";
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        wrap: word-wrap;
+                    } }
+                    // A save that didn't go out: everything typed stays.
+                    if AppState.entry-error != "": FadeIn { Text {
+                        text: AppState.entry-error;
+                        color: Theme.danger;
+                        font-size: Theme.size-caption;
+                        wrap: word-wrap;
+                    } }
+                    if root.ready && !root.confirm-remove && (AppState.entry-beside-asking != "" || root.beside-line != ""): BesideLine { line: root.beside-line; enabled: root.live; }
+                    if root.confirm-remove: Text {
+                        text: AppState.entry-removal;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        if root.ready && root.removable && !root.confirm-remove: Button {
+                            kind: "ghost";
+                            text: panel.narrow ? "Remove" : "Remove from list";
+                            enabled: root.live && AppState.entry-beside-asking == "";
+                            clicked => {
+                                root.confirm-remove = true;
+                                // This button goes away: the sheet takes the keys back.
+                                keys.focus();
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        if root.confirm-remove: ConfirmButtons {
+                            compact: false;
+                            text: "Remove from list";
+                            cancelled => {
+                                root.confirm-remove = false;
+                                keys.focus();
+                            }
+                            confirmed => {
+                                root.confirm-remove = false;
+                                keys.focus();
+                                AppState.entry-remove();
+                            }
+                        }
+                        if !root.confirm-remove: Button {
+                            kind: "ghost";
+                            text: "Cancel";
+                            clicked => { AppState.entry-close(); }
+                        }
+                        if !root.confirm-remove && AppState.entry-load-error != "": Button {
+                            kind: "primary";
+                            icon: "reload";
+                            text: "Try again";
+                            clicked => {
+                                keys.focus();
+                                AppState.entry-retry();
+                            }
+                        }
+                        if !root.confirm-remove && root.ready: Button {
+                            kind: "primary";
+                            icon: AppState.entry-listed ? "check" : "plus";
+                            text: AppState.entry-listed ? "Save" : "Add to list";
+                            busy: AppState.entry-busy;
+                            enabled: root.can-save || AppState.entry-busy;
+                            clicked => { root.save(); }
+                        }
+                    }
+                }
+            }
+        }
+        sheet-end := SheetEnd { to-start => { keys.focus(); } }
+    }
+}

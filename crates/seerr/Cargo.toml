@@ -1,0 +1,21 @@
+[package]
+name = "seerr"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "Seerr (Overseerr / Jellyseerr) API client for Kuragari"
+publish = false
+
+[dependencies]
+reach = { path = "../reach" }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "http2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+url = "2"
+percent-encoding = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"

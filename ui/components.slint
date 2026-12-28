@@ -1,0 +1,2966 @@
+// Shared widgets: icons, buttons, chips, text fields, cards, rows, grids,
+// skeletons and scroll indicators. Styling follows DESIGN.md via Theme.
+
+import { Theme } from "theme.slint";
+import { KeyLayout } from "key-cap.slint";
+import { HoverTip, TipSide } from "tooltip.slint";
+import { AppState, Card } from "state.slint";
+import { Prefs } from "prefs.slint";
+
+// Formats seconds as m:ss or h:mm:ss.
+export global Format {
+    pure public function time(seconds: float) -> string {
+        let s = Math.max(0, Math.floor(seconds));
+        let h = Math.floor(s / 3600);
+        let m = Math.floor(Math.mod(s, 3600) / 60);
+        let sec = Math.mod(s, 60);
+        let mm = h > 0 && m < 10 ? "0" + m : "" + m;
+        let ss = sec < 10 ? "0" + sec : "" + sec;
+        return h > 0 ? h + ":" + mm + ":" + ss : mm + ":" + ss;
+    }
+
+    // How far into an unfinished title, in whole percent. Never 0 or 100:
+    // those read as not started and finished.
+    pure public function started-percent(progress: float) -> int {
+        return Math.clamp(Math.round(progress * 100), 1, 99);
+    }
+
+    // A count below a million with a comma for the thousands ("1,204").
+    pure public function count(n: int) -> string {
+        let rest = Math.mod(n, 1000);
+        return n < 1000 ? "" + n
+            : Math.floor(n / 1000) + "," + (rest < 10 ? "00" : rest < 100 ? "0" : "") + rest;
+    }
+}
+
+// "Hide spoilers": an episode you haven't started keeps its name, picture
+// and summary to itself. What a card shows, and whether that's on.
+export global Spoilers {
+    pure public function hides(card: Card) -> bool {
+        Prefs.hide-spoilers && card.kind == "episode" && !card.played && card.progress <= 0
+    }
+    pure public function title(card: Card) -> string {
+        root.hides(card) ? card.safe-title : card.title
+    }
+    pure public function subtitle(card: Card) -> string {
+        root.hides(card) ? card.safe-subtitle : card.subtitle
+    }
+    // Its picture is its own still (a series' artwork stays as it is).
+    pure public function hides-image(card: Card) -> bool {
+        root.hides(card) && card.image-blurred.width > 0
+    }
+}
+
+// Poster handoff: a card that opens Details reports where its artwork is
+// on screen and what it shows; app.slint flies that artwork to the Details
+// poster. Cards only launch it with an image, and never with Reduce motion.
+export global Handoff {
+    out property <int> serial: 0;
+    out property <image> image;
+    out property <length> x;
+    out property <length> y;
+    out property <length> width;
+    out property <length> height;
+    // The hover zoom the artwork had inside its frame.
+    out property <float> zoom: 1;
+    // The card that opens `kind` hands its artwork over (not folders,
+    // collections, downloads or titles to request, which don't open Details).
+    pure public function opens-details(kind: string) -> bool {
+        kind != "collection" && kind != "folder" && kind != "download-show" && kind != "request"
+    }
+    public function launch(card: Card, x: length, y: length, w: length, h: length, zoom: float) {
+        if root.opens-details(card.kind) { root.fly(card, x, y, w, h, zoom); }
+    }
+    // Whatever its kind: a title to request, where it opens a page of its own.
+    // An episode's own still stays put, sharp or blurred: the page that opens
+    // shows the series' poster, so it would arrive as the wrong picture. Only
+    // a still has a blurred copy, so nothing that flies needs hiding.
+    public function fly(card: Card, x: length, y: length, w: length, h: length, zoom: float) {
+        if card.has-image && card.image-blurred.width <= 0 && !Prefs.reduce-motion {
+            root.image = card.image;
+            root.x = x;
+            root.y = y;
+            root.width = w;
+            root.height = h;
+            root.zoom = zoom;
+            root.serial += 1;
+        }
+    }
+}
+
+// Outline icons on a 24 x 24 grid, 2 px stroke with rounded caps.
+// "play" and "pause" are filled.
+export component Icon inherits Path {
+    in property <string> name;
+    in property <brush> color: Theme.text;
+    in property <length> size: 20px;
+    in property <length> weight: 2px;
+
+    property <bool> solid: name == "play" || name == "pause" || name == "next" || name == "previous" || name == "fast-forward" || name == "star-filled" || name == "heart-filled";
+
+    width: size;
+    height: size;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    // A new colour fades in with the control's fill, as ControlText's does.
+    // Set `fade` for another length; don't animate `color` as well.
+    in property <duration> fade: Theme.fast;
+    animate fill, stroke { duration: root.fade; easing: ease-out; }
+    fill: solid ? color : transparent;
+    stroke: solid ? color : color;
+    stroke-width: solid ? 1px : weight;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    commands:
+        name == "play" ? "M 7.5 4.8 L 19 12 L 7.5 19.2 Z" :
+        name == "pause" ? "M 6.5 4.5 L 9.8 4.5 L 9.8 19.5 L 6.5 19.5 Z M 14.2 4.5 L 17.5 4.5 L 17.5 19.5 L 14.2 19.5 Z" :
+        name == "back" ? "M 19 12 L 5 12 M 11 6 L 5 12 L 11 18" :
+        name == "chevron-left" ? "M 14.5 5.5 L 8 12 L 14.5 18.5" :
+        name == "chevron-right" ? "M 9.5 5.5 L 16 12 L 9.5 18.5" :
+        name == "chevrons-left" ? "M 12 5.5 L 5.5 12 L 12 18.5 M 19 5.5 L 12.5 12 L 19 18.5" :
+        name == "chevrons-right" ? "M 5 5.5 L 11.5 12 L 5 18.5 M 12 5.5 L 18.5 12 L 12 18.5" :
+        name == "chevron-up" ? "M 6 14.5 L 12 8.5 L 18 14.5" :
+        name == "grip" ? "M 8.8 6 L 9.2 6 M 14.8 6 L 15.2 6 M 8.8 12 L 9.2 12 M 14.8 12 L 15.2 12 M 8.8 18 L 9.2 18 M 14.8 18 L 15.2 18" :
+        name == "chevron-down" ? "M 6 9.5 L 12 15.5 L 18 9.5" :
+        name == "search" ? "M 4 10.5 A 6.5 6.5 0 1 0 17 10.5 A 6.5 6.5 0 1 0 4 10.5 Z M 15.5 15.5 L 20 20" :
+        name == "home" ? "M 4 10.5 L 12 4 L 20 10.5 L 20 20 L 14.5 20 L 14.5 14 L 9.5 14 L 9.5 20 L 4 20 Z" :
+        name == "settings" ? "M 4 7 L 13 7 M 19 7 L 20 7 M 4 17 L 5 17 M 11 17 L 20 17 M 13 7 A 3 3 0 1 0 19 7 A 3 3 0 1 0 13 7 Z M 5 17 A 3 3 0 1 0 11 17 A 3 3 0 1 0 5 17 Z" :
+        name == "check" ? "M 5 12.5 L 10 17.5 L 19 7" :
+        // A keyboard: four keys above a space bar.
+        name == "keyboard" ? "M 5 6 L 19 6 A 2 2 0 0 1 21 8 L 21 16 A 2 2 0 0 1 19 18 L 5 18 A 2 2 0 0 1 3 16 L 3 8 A 2 2 0 0 1 5 6 Z M 7 10.5 L 7.4 10.5 M 10.2 10.5 L 10.6 10.5 M 13.4 10.5 L 13.8 10.5 M 16.6 10.5 L 17 10.5 M 8 14.5 L 16 14.5" :
+        // Bulleted lines: AniList lists.
+        name == "list" ? "M 9.5 6.5 L 20 6.5 M 9.5 12 L 20 12 M 9.5 17.5 L 20 17.5 M 4.5 6.5 L 5 6.5 M 4.5 12 L 5 12 M 4.5 17.5 L 5 17.5" :
+        // A needle in a ring: AniList Discover.
+        name == "compass" ? "M 3.5 12 A 8.5 8.5 0 1 0 20.5 12 A 8.5 8.5 0 1 0 3.5 12 Z M 15 9 L 13 13 L 9 15 L 11 11 Z" :
+        // A bookmark: Add to Planning.
+        name == "bookmark" ? "M 6.5 4 L 17.5 4 L 17.5 20.5 L 12 16.5 L 6.5 20.5 Z" :
+        // A pencil: edit.
+        name == "edit" ? "M 4.5 19.5 L 5.5 15.2 L 15.8 4.9 L 19.1 8.2 L 8.8 18.5 Z M 13.4 7.3 L 16.7 10.6" :
+        name == "close" ? "M 6.5 6.5 L 17.5 17.5 M 17.5 6.5 L 6.5 17.5" :
+        // Three lines narrowing down: sort and filter.
+        name == "filter" ? "M 4 7 L 20 7 M 7 12 L 17 12 M 10 17 L 14 17" :
+        // A big four-point spark with a small one: anime libraries.
+        name == "sparkle" ? "M 10 3 L 11.6 8.4 L 17 10 L 11.6 11.6 L 10 17 L 8.4 11.6 L 3 10 L 8.4 8.4 Z M 18 15 L 18.8 17.2 L 21 18 L 18.8 18.8 L 18 21 L 17.2 18.8 L 15 18 L 17.2 17.2 Z" :
+        // Two stacked frames: collections (box sets).
+        name == "stack" ? "M 7 7 L 20 7 L 20 18 L 7 18 Z M 4 10 L 4 21 L 16 21" :
+        name == "film" ? "M 4 5 L 20 5 L 20 19 L 4 19 Z M 8 5 L 8 19 M 16 5 L 16 19 M 4 9.7 L 8 9.7 M 4 14.3 L 8 14.3 M 16 9.7 L 20 9.7 M 16 14.3 L 20 14.3" :
+        name == "tv" ? "M 3 7 L 21 7 L 21 18.5 L 3 18.5 Z M 8.5 3 L 12 7 L 15.5 3" :
+        name == "folder" ? "M 3 6 L 9.5 6 L 11.5 8.5 L 21 8.5 L 21 18.5 L 3 18.5 Z" :
+        name == "audio" ? "M 4 10 L 4 14 M 8 7 L 8 17 M 12 4 L 12 20 M 16 8 L 16 16 M 20 10.5 L 20 13.5" :
+        name == "subtitles" ? "M 3 5.5 L 21 5.5 L 21 18.5 L 3 18.5 Z M 6.5 14.5 L 11 14.5 M 13.5 14.5 L 17.5 14.5 M 6.5 10.5 L 8.5 10.5 M 11 10.5 L 17.5 10.5" :
+        name == "volume" ? "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 Z M 15.5 9 A 4.2 4.2 0 0 1 15.5 15 M 18.2 6.3 A 8 8 0 0 1 18.2 17.7" :
+        name == "volume-low" ? "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 Z M 15.5 9 A 4.2 4.2 0 0 1 15.5 15" :
+        name == "volume-mute" ? "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 Z M 16 9.5 L 21 14.5 M 21 9.5 L 16 14.5" :
+        name == "restart" ? "M 6 5 L 6 19 M 19 5.5 L 10 12 L 19 18.5 Z" :
+        // A loop of two arrows: Rewatch.
+        name == "repeat" ? "M 17 3 L 20.5 6.5 L 17 10 M 3.5 11.5 L 3.5 10 A 3.5 3.5 0 0 1 7 6.5 L 20.5 6.5 M 7 21 L 3.5 17.5 L 7 14 M 20.5 12.5 L 20.5 14 A 3.5 3.5 0 0 1 17 17.5 L 3.5 17.5" :
+        name == "swap" ? "M 4 8.5 L 19 8.5 M 15 4.5 L 19 8.5 L 15 12.5 M 20 16 L 5 16 M 9 12 L 5 16 L 9 20" :
+        name == "external" ? "M 14 4 L 20 4 L 20 10 M 20 4 L 11.5 12.5 M 18 14 L 18 20 L 4 20 L 4 6 L 10 6" :
+        name == "user" ? "M 8 8 A 4 4 0 1 0 16 8 A 4 4 0 1 0 8 8 Z M 4.5 20 A 7.5 7.5 0 0 1 19.5 20" :
+        // Two people: Watch Together (same drawing as GroupIcon).
+        name == "group" ? "M 5.5 8.5 A 3.5 3.5 0 1 0 12.5 8.5 A 3.5 3.5 0 1 0 5.5 8.5 Z M 2.5 19.5 A 6.5 6.5 0 0 1 15.5 19.5 M 15.5 5.3 A 3.3 3.3 0 0 1 15.5 11.7 M 18 14 A 6.5 6.5 0 0 1 21.5 19.5" :
+        name == "star" || name == "star-filled" ? "M 12 3.6 L 14.55 8.8 L 20.3 9.6 L 16.15 13.65 L 17.15 19.35 L 12 16.65 L 6.85 19.35 L 7.85 13.65 L 3.7 9.6 L 9.45 8.8 Z" :
+        // Two ends of a line with a box between them: a part to skip.
+        name == "skip-part" ? "M 3 12 L 6.5 12 M 17.5 12 L 21 12 M 9.5 7.5 L 14.5 7.5 L 14.5 16.5 L 9.5 16.5 Z" :
+        name == "minus" ? "M 5 12 L 19 12" :
+        name == "plus" ? "M 12 5 L 12 19 M 5 12 L 19 12" :
+        name == "alert" ? "M 12 3.8 L 21 19.5 L 3 19.5 Z M 12 10 L 12 14 M 12 16.8 L 12 16.9" :
+        // Favourites.
+        name == "heart" || name == "heart-filled" ? "M 12 20 L 4.8 12.9 A 4.7 4.7 0 0 1 11.4 6.2 L 12 6.8 L 12.6 6.2 A 4.7 4.7 0 0 1 19.2 12.9 Z" :
+        name == "info" ? "M 3 12 A 9 9 0 1 0 21 12 A 9 9 0 1 0 3 12 Z M 12 11 L 12 16 M 12 8 L 12 8.1" :
+        name == "layers" ? "M 12 3.5 L 20.5 8 L 12 12.5 L 3.5 8 Z M 3.5 12.2 L 12 16.7 L 20.5 12.2 M 3.5 16.4 L 12 20.9 L 20.5 16.4" :
+        name == "copy" ? "M 9 9 L 19 9 L 19 19 L 9 19 Z M 5.5 15 L 5 15 L 5 5 L 15 5 L 15 5.5" :
+        // One arrow round: try again and refresh, and nothing else.
+        name == "reload" ? "M 20 12 A 8 8 0 1 1 17.66 6.34 L 20 8.5 M 20 3.5 L 20 8.5 L 15 8.5" :
+        name == "sync" ? "M 4.5 11 A 7.5 7.5 0 0 1 18 7 M 18 3.5 L 18 7.5 L 14 7.5 M 19.5 13 A 7.5 7.5 0 0 1 6 17 M 6 20.5 L 6 16.5 L 10 16.5" :
+        name == "calendar" ? "M 4 6 L 20 6 L 20 20 L 4 20 Z M 4 10.5 L 20 10.5 M 8.5 3.5 L 8.5 7.5 M 15.5 3.5 L 15.5 7.5" :
+        name == "clock" ? "M 3.5 12 A 8.5 8.5 0 1 0 20.5 12 A 8.5 8.5 0 1 0 3.5 12 Z M 12 7.5 L 12 12 L 15 14" :
+        // Watched: a check in a circle (the watched badge, outlined).
+        name == "check-circle" ? "M 3.5 12 A 8.5 8.5 0 1 0 20.5 12 A 8.5 8.5 0 1 0 3.5 12 Z M 8.2 12.4 L 10.9 15 L 15.9 9.3" :
+        // Playback settings: a dial, a magnifier with a plus, a moon, one and
+        // two speakers, a wand, a lit screen, a bar chart.
+        name == "speed" ? "M 5.6 18.4 A 9 9 0 1 1 18.4 18.4 M 12 13 L 15.8 8.8" :
+        name == "zoom" ? "M 4 10.5 A 6.5 6.5 0 1 0 17 10.5 A 6.5 6.5 0 1 0 4 10.5 Z M 15.5 15.5 L 20 20 M 10.5 8 L 10.5 13 M 8 10.5 L 13 10.5" :
+        name == "moon" ? "M 20 14.2 A 8.5 8.5 0 1 1 9.8 4 A 7 7 0 0 0 20 14.2 Z" :
+        name == "speaker" ? "M 6 3.5 L 18 3.5 L 18 20.5 L 6 20.5 Z M 9 14.5 A 3 3 0 1 0 15 14.5 A 3 3 0 1 0 9 14.5 Z M 12 7.4 L 12 7.5" :
+        name == "speakers" ? "M 9 3 L 20 3 L 20 17 L 9 17 Z M 12 11.5 A 2.5 2.5 0 1 0 17 11.5 A 2.5 2.5 0 1 0 12 11.5 Z M 14.5 5.9 L 14.5 6 M 4.5 7 L 4.5 21 L 15.5 21" :
+        name == "wand" ? "M 4 20 L 14 10 M 17.5 3.5 L 17.5 8.5 M 15 6 L 20 6 M 19.5 12.5 L 19.5 15.5 M 18 14 L 21 14 M 8.5 4 L 8.5 7 M 7 5.5 L 10 5.5" :
+        name == "glow" ? "M 7 8.5 L 17 8.5 L 17 15.5 L 7 15.5 Z M 12 3.5 L 12 5 M 12 19 L 12 20.5 M 2.5 12 L 3.5 12 M 20.5 12 L 21.5 12 M 4.5 5 L 5.3 5.8 M 19.5 5 L 18.7 5.8 M 4.5 19 L 5.3 18.2 M 19.5 19 L 18.7 18.2" :
+        name == "chart" ? "M 4 4 L 4 20 L 20 20 M 8.5 16 L 8.5 12 M 13 16 L 13 7.5 M 17.5 16 L 17.5 10" :
+        // A list with a play mark: the player's queue.
+        name == "queue" ? "M 4 6 L 20 6 M 4 12 L 11.5 12 M 4 18 L 11.5 18 M 15.5 11.5 L 21 15 L 15.5 18.5 Z" :
+        name == "eye" ? "M 2.5 12 Q 12 3 21.5 12 Q 12 21 2.5 12 Z M 9.5 12 A 2.5 2.5 0 1 0 14.5 12 A 2.5 2.5 0 1 0 9.5 12 Z" :
+        name == "key" ? "M 3.5 15 A 4 4 0 1 0 11.5 15 A 4 4 0 1 0 3.5 15 Z M 10.5 12 L 20 4.5 M 16 7.5 L 18.5 10 M 18.5 6 L 20.5 8" :
+        name == "flag" ? "M 5.5 21 L 5.5 4 L 18.5 4 L 15.5 8.75 L 18.5 13.5 L 5.5 13.5" :
+        name == "sidebar" ? "M 4 5 L 20 5 L 20 19 L 4 19 Z M 9.5 5 L 9.5 19" :
+        name == "logout" ? "M 10 4 L 4 4 L 4 20 L 10 20 M 15 8 L 19 12 L 15 16 M 19 12 L 9 12" :
+        name == "previous" ? "M 18.5 5 L 9 12 L 18.5 19 Z M 5 5 L 7.5 5 L 7.5 19 L 5 19 Z" :
+        name == "next" ? "M 5.5 5 L 15 12 L 5.5 19 Z M 16.5 5 L 19 5 L 19 19 L 16.5 19 Z" :
+        name == "fast-forward" ? "M 3.5 5.5 L 12 12 L 3.5 18.5 Z M 12.5 5.5 L 21 12 L 12.5 18.5 Z" :
+        name == "download" ? "M 12 4 L 12 15 M 7 10.5 L 12 15.5 L 17 10.5 M 5 19.5 L 19 19.5" :
+        // An arrow on its way up to a cloud: what was watched still has to sync.
+        name == "cloud-up" ? "M 5.2 15.8 A 4.6 4.6 0 0 1 6.2 8 A 6.2 6.2 0 0 1 17.9 8.6 A 4 4 0 0 1 18.8 15.8 M 12 21 L 12 12.5 M 8.5 15.5 L 12 12 L 15.5 15.5" :
+        // On this computer: the arrow has landed in a tray.
+        name == "downloaded" ? "M 12 3.5 L 12 12.5 M 8.5 9 L 12 12.5 L 15.5 9 M 4.5 13.5 L 4.5 19.5 L 19.5 19.5 L 19.5 13.5" :
+        // The download arrow dropping into an open ring: Auto-download.
+        name == "auto-download" ? "M 12 3.5 L 12 14.5 M 8.3 11 L 12 14.7 L 15.7 11 M 16.8 5 A 8.5 8.5 0 1 1 7.2 5" :
+        name == "bell" ? "M 5 17 L 19 17 L 17.3 14.5 L 17.3 10 A 5.3 5.3 0 0 0 6.7 10 L 6.7 14.5 Z M 10 20 A 2.4 2.4 0 0 0 14 20" :
+        name == "trash" ? "M 4.5 7 L 19.5 7 M 9.5 7 L 9.5 4.5 L 14.5 4.5 L 14.5 7 M 6.5 7 L 7.5 20 L 16.5 20 L 17.5 7" :
+        name == "offline" ? "M 3.5 3.5 L 20.5 20.5 M 2.5 9 A 14 14 0 0 1 7.5 6.2 M 11 5 A 14 14 0 0 1 21.5 9 M 5.8 12.5 A 9 9 0 0 1 10 10.3 M 14.5 10.8 A 9 9 0 0 1 18.2 12.5 M 9 16 A 4.5 4.5 0 0 1 15 16 M 12 19.5 L 12 19.6" :
+        "";
+}
+
+// The one press and hover animation. Every control that is clicked is built
+// on this (Button, IconButton, Chip, the menus' buttons, the card buttons),
+// so they all answer alike: it shrinks a little while `pressed` and
+// springs back, and its fill and border fade when they change,
+// for hover, press and on / off alike. Set `pressed`, `background` and
+// `border-color`; don't animate those again. Clicks go through a
+// PressArea. `frame` is the gentler give of artwork (cards, stills). Rows
+// in a list fade their fill but don't shrink.
+export component Pressable inherits Rectangle {
+    in property <bool> pressed;
+    in property <bool> frame: false;
+    transform-scale: !root.pressed || Prefs.reduce-motion ? 1 : root.frame ? 0.97 : Theme.press-scale;
+    animate transform-scale {
+        duration: Theme.ms(root.pressed ? 90ms : root.frame ? 260ms : 300ms);
+        // Artwork is big: the buttons' spring would read as wobble there.
+        easing: root.pressed ? ease-out : root.frame ? cubic-bezier(0.22, 1.2, 0.36, 1) : cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    animate background, border-color { duration: Theme.fast; easing: ease-out; }
+}
+
+// The TouchArea of a Pressable. It undoes the shrink for itself, so a press
+// near the edge still counts as a click once the control has given. Set
+// `w`, `h` and `scale` to the control's own.
+export component PressArea inherits TouchArea {
+    in property <length> w;
+    in property <length> h;
+    in property <float> scale: 1;
+    width: root.w / root.scale;
+    height: root.h / root.scale;
+    x: (root.w - self.width) / 2;
+    y: (root.h - self.height) / 2;
+    mouse-cursor: pointer;
+}
+
+// Text on a control, or a text link: its colour fades with the control's
+// fill (icons do the same, see Icon).
+export component ControlText inherits Text {
+    animate color { duration: Theme.fast; easing: ease-out; }
+}
+
+// The check of something that turns on and off (check boxes, choices,
+// chips, the player's tracks): it pops in from 60 % and fades out.
+export component CheckMark inherits Icon {
+    in property <bool> on;
+    name: "check";
+    opacity: root.on ? 1 : 0;
+    transform-scale: root.on || Prefs.reduce-motion ? 1 : 0.6;
+    animate opacity { duration: Theme.fast; easing: ease-out; }
+    animate transform-scale { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
+// Check box (the sheets' rows; the row takes the clicks). Off and
+// disabled it still shows its check, greyed: a season already there.
+export component CheckBox inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: !root.enabled ? Theme.fill-1 : root.checked ? Theme.accent : transparent;
+    border-width: root.checked && root.enabled ? 0px : 1.5px;
+    border-color: root.enabled ? Theme.fill-4 : Theme.fill-2;
+    animate background { duration: Theme.fast; easing: ease-out; }
+    CheckMark {
+        on: root.checked || !root.enabled;
+        size: 16px;
+        weight: 2.6px;
+        color: root.enabled ? Theme.on-accent : Theme.text-tertiary;
+    }
+}
+
+// Select mode on a card: a check box on the artwork, which this covers, and
+// a wash of the brand colour while picked (a ring would read as keyboard
+// focus). The card takes the clicks.
+export component SelectMark inherits Rectangle {
+    in property <bool> selecting;
+    in property <bool> selected;
+    in property <string> label;
+    callback toggled();
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Theme.brand.with-alpha(0.28);
+        opacity: root.selecting && root.selected ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+    }
+    Rectangle {
+        x: 8px;
+        y: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        // CheckBox, on artwork: a darker ground and a lighter edge.
+        background: root.selected ? Theme.accent : Theme.glass-strong;
+        border-width: root.selected ? 0px : 1.5px;
+        border-color: #ffffff8c;
+        animate background { duration: Theme.fast; easing: ease-out; }
+        opacity: root.selecting ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        accessible-role: checkbox;
+        accessible-label: root.label;
+        accessible-checkable: true;
+        accessible-checked: root.selected;
+        accessible-action-default => { root.toggled(); }
+        CheckMark { on: root.selected; size: 16px; weight: 2.6px; color: Theme.on-accent; }
+    }
+}
+
+// What was watched of a download still has to sync: an icon in its line, whose
+// tooltip says so while the pointer or the keyboard is on the card.
+export component UnsyncedMark inherits Rectangle {
+    in property <color> tint: Theme.text-secondary;
+    in property <bool> hovered;
+    in property <bool> focused;
+    width: 16px;
+    height: 16px;
+    Icon { name: "cloud-up"; size: 16px; weight: 1.8px; color: root.tint; }
+    HoverTip {
+        text: "Progress waiting to sync";
+        side: below;
+        focused: root.focused;
+        shown: root.hovered;
+    }
+}
+
+// Under a download's card: its size, or how far it is, what it waits for or
+// why it failed, on two lines. Longer, a tooltip has all of it. With something
+// to do about it, that is the second line.
+export component DownloadLine inherits Rectangle {
+    in property <string> text;
+    in property <string> action;
+    // Which download the action is for, to a screen reader.
+    in property <string> action-label: root.action;
+    callback act();
+    // The right button on the action, at window coordinates: it covers the
+    // card, whose menu this opens.
+    callback menu-requested(length, length);
+    in property <bool> failed;
+    // An icon before the text says that its progress still has to sync.
+    in property <bool> unsynced;
+    property <length> indent: root.unsynced ? 21px : 0px;
+    in property <length> font-size: Theme.size-small;
+    // The pointer or the keyboard is on the card, and whether it's the
+    // keyboard.
+    in property <bool> hovered;
+    in property <bool> focused;
+    height: line.height;
+    if root.unsynced: UnsyncedMark {
+        x: 0;
+        y: (root.font-size * 1.3 - self.height) / 2;
+        hovered: root.hovered;
+        focused: root.focused;
+    }
+    all := Text {
+        visible: false;
+        width: root.width - root.indent;
+        text: root.text;
+        font-size: root.font-size;
+        line-height-factor: 1.3;
+        wrap: word-wrap;
+    }
+    line := Text {
+        x: root.indent;
+        y: 0;
+        width: root.width - root.indent;
+        text: root.text;
+        color: root.failed ? Theme.danger : Theme.text-secondary;
+        font-size: root.font-size;
+        line-height-factor: 1.3;
+        wrap: word-wrap;
+        max-lines: root.action != "" ? 1 : 2;
+        overflow: elide;
+    }
+    if root.action != "": Rectangle {
+        x: 0;
+        y: line.preferred-height;
+        width: Math.min(root.width, label.preferred-width);
+        height: label.preferred-height;
+        accessible-role: button;
+        accessible-label: root.action-label;
+        accessible-action-default => { root.act(); }
+        label := ControlText {
+            width: parent.width;
+            text: root.action;
+            color: touch.has-hover ? Theme.text : Theme.accent;
+            font-size: root.font-size;
+            font-weight: 600;
+            line-height-factor: 1.3;
+            overflow: elide;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    root.menu-requested(self.absolute-position.x + self.mouse-x + 2px, self.absolute-position.y + self.mouse-y + 2px);
+                }
+            }
+            clicked => { root.act(); }
+        }
+    }
+    HoverTip {
+        text: root.text;
+        side: below;
+        focused: root.focused;
+        shown: root.hovered && all.preferred-height > line.preferred-height + 1px;
+    }
+}
+
+// Small indeterminate spinner. With "Reduce motion" on nothing turns:
+// three dots light one after another instead (an instant opacity step, no
+// movement), so a busy state never looks frozen.
+export component Spinner inherits Rectangle {
+    in property <length> size: 20px;
+    in property <color> tint: Theme.text;
+    width: size;
+    height: size;
+    if !Prefs.reduce-motion: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.tint.with-alpha(0.18);
+        stroke-width: 2.5px;
+        fill: transparent;
+        commands: "M 3 12 A 9 9 0 1 0 21 12 A 9 9 0 1 0 3 12";
+    }
+    if !Prefs.reduce-motion: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.tint;
+        stroke-width: 2.5px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 12 3 A 9 9 0 0 1 21 12";
+        transform-rotation: Math.mod(animation-tick() / 1ms, 900) / 900 * 360deg;
+    }
+    if Prefs.reduce-motion: Rectangle {
+        property <length> dot: Math.max(3px, root.size * 0.2);
+        property <int> lit: Math.mod(Math.floor(animation-tick() / 400ms), 3);
+        for i in 3: Rectangle {
+            x: (root.width - 3 * parent.dot) / 4 * (i + 1) + parent.dot * i;
+            y: (root.height - parent.dot) / 2;
+            width: parent.dot;
+            height: parent.dot;
+            border-radius: parent.dot / 2;
+            background: root.tint;
+            opacity: i == parent.lit ? 1 : 0.3;
+        }
+    }
+}
+
+// Pulsing placeholder block for loading states.
+export component Skeleton inherits Rectangle {
+    in property <length> radius: Theme.radius-card;
+    // A slow pulse; it holds still with "Reduce motion" on.
+    property <float> phase: Prefs.reduce-motion ? 0.5 : (Math.sin(animation-tick() / 1ms * 0.2deg) + 1) / 2;
+    border-radius: radius;
+    background: Theme.surface.mix(Theme.surface-raised, phase);
+}
+
+// Keyboard focus for a control: Tab reaches it (a click doesn't focus it, so
+// the ring only shows for keyboard use), Enter or Space activates it, and
+// every other key goes on to the screen's own handler.
+export global FocusTrack {
+    // Where the control that just got keyboard focus is, in window
+    // coordinates, so the scroll area holding it can bring it into view.
+    in-out property <length> y;
+    in-out property <length> height;
+    in-out property <int> moves;
+}
+
+export component KeyFocus inherits FocusScope {
+    callback activated();
+    // After FocusTrack is updated, for a container that scrolls on its own.
+    callback got-focus();
+    // Any other key: return true when the control used it.
+    callback other-key(string) -> bool;
+    // Height of the control, for scrolling it into view (the scope itself
+    // has no size).
+    in property <length> target-height: 40px;
+    // Space acts like Enter. Off where the screen gives Space its own job
+    // (the library grid plays with it): it goes on to the screen's keys.
+    in property <bool> space-activates: true;
+    focus-on-click: false;
+    width: 0px;
+    height: 0px;
+    focus-gained(reason) => {
+        // The control's top: with no size the scope sits in its middle, and a
+        // tall one would scroll half out of view in a short window.
+        FocusTrack.y = self.absolute-position.y - self.y;
+        FocusTrack.height = root.target-height;
+        FocusTrack.moves += 1;
+        root.got-focus();
+    }
+    // The Menu key, Shift+F10 or Shift+Enter (the card actions menu): true
+    // when used. Where it isn't, Shift+Enter is Enter.
+    callback menu-key() -> bool;
+    key-pressed(event) => {
+        if KeyLayout.is-menu(event) && root.menu-key() {
+            return accept;
+        }
+        if (event.text == Key.Return || (event.text == " " && root.space-activates)) && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+            // Held down, it's still one press.
+            if !event.repeat {
+                root.activated();
+            }
+            return accept;
+        }
+        if !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && root.other-key(event.text) {
+            return accept;
+        }
+        reject
+    }
+}
+
+// The end of a sheet's Tab order, as the last child of the sheet's key scope:
+// Tab goes on from the sheet's start rather than to the page behind it. The
+// key scope sends Shift+Tab from its start here, to go back from the end.
+export component SheetEnd inherits FocusScope {
+    // Focus the sheet's key scope.
+    callback to-start();
+    focus-on-click: false;
+    width: 0px;
+    height: 0px;
+    key-pressed(event) => {
+        // Rejected, so the window then moves on from there.
+        if event.text == Key.Tab && !event.modifiers.shift { root.to-start(); }
+        reject
+    }
+}
+
+// The keyboard focus ring: 2 px of accent, 3 px outside the control.
+export component FocusRing inherits Rectangle {
+    // The control's size; the ring sits `gap` outside it.
+    in property <length> w;
+    in property <length> h;
+    in property <length> radius: Theme.radius-control;
+    in property <length> gap: 3px;
+    x: -root.gap;
+    y: -root.gap;
+    width: root.w + 2 * root.gap;
+    height: root.h + 2 * root.gap;
+    border-radius: root.radius + root.gap;
+    border-width: 2px;
+    border-color: Theme.accent;
+}
+
+// Icon-only button. "outlined" draws the bordered square used in action rows.
+export component IconButton inherits Pressable {
+    in property <string> icon;
+    in property <length> size: 40px;
+    in property <length> icon-size: 20px;
+    in property <bool> prominent: false;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <brush> icon-color: Theme.text;
+    in property <bool> outlined: false;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> has-focus: fs.has-focus;
+    // Off where the list it is in has its own keys for it.
+    in property <bool> tab-stop: true;
+    // Off while it is faded out but Tab may still bring it back.
+    in property <bool> takes-mouse: true;
+    // What the button does ("Back", "Scroll right"): its tooltip, and its
+    // name for screen readers.
+    in property <string> label: "";
+    // Its shortcut and a second line, for the tooltip.
+    in property <[string]> tip-keys;
+    in property <string> tip-detail: "";
+    in property <TipSide> tip-side: auto;
+    // The icon's scale: set below 1 for a frame to pop it in (as Button's).
+    in property <float> icon-scale: 1;
+    callback clicked();
+    public function focus-key() { fs.focus(); }
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    width: outlined ? size * 1.25 : size;
+    height: size;
+    border-radius: Theme.radius-control;
+    border-width: outlined ? 1px : 0px;
+    border-color: Theme.hairline;
+    background: !enabled ? transparent
+        : touch.pressed ? Theme.fill-4
+        : touch.has-hover ? Theme.fill-3
+        : active ? Theme.fill-3
+        : prominent || outlined ? Theme.fill-1 : transparent;
+    pressed: touch.pressed && root.enabled;
+
+    Icon {
+        name: root.icon;
+        size: root.icon-size;
+        color: root.enabled ? root.icon-color : Theme.text-tertiary;
+        transform-scale: root.icon-scale;
+        animate transform-scale { duration: root.icon-scale < 1 ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        enabled: root.enabled && root.takes-mouse;
+        clicked => { root.clicked(); }
+    }
+    // Tab reaches it; Enter or Space presses it.
+    fs := KeyFocus {
+        target-height: root.height;
+        enabled: root.enabled && root.tab-stop;
+        activated => { root.clicked(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+    in property <bool> tooltip: true;
+    if root.tooltip && root.label != "": HoverTip {
+        text: root.label;
+        keys: root.tip-keys;
+        detail: root.tip-detail;
+        side: root.tip-side;
+        shown: (touch.has-hover && root.takes-mouse) || fs.has-focus;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
+    @children
+}
+
+// The one Back button that floats over a picture: a chevron on a
+// square of glass, on every page (`BackButton` in shell.slint) and in the player.
+export component FloatingBack inherits Rectangle {
+    in property <bool> enabled: true;
+    // As IconButton's: off while it is faded out with what is around it.
+    in property <bool> takes-mouse: true;
+    out property <bool> has-focus: btn.has-focus;
+    callback clicked();
+    width: btn.size;
+    height: btn.size;
+    // The glass gives with the button on it.
+    Pressable {
+        pressed: btn.pressed;
+        border-radius: btn.border-radius;
+        background: Theme.glass;
+        border-width: 1px;
+        border-color: Theme.hairline;
+    }
+    btn := IconButton {
+        icon: "chevron-left";
+        label: "Back";
+        tip-keys: ["Esc"];
+        enabled: root.enabled;
+        takes-mouse: root.takes-mouse;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Text button. kind: "primary" (brand fill, white text), "secondary"
+// (surface-raised with a faint border), "ghost", "danger".
+export component Button inherits Pressable {
+    in property <string> text;
+    in property <string> icon: "";
+    in property <string> kind: "secondary";
+    in property <bool> enabled: true;
+    in property <bool> busy: false;
+    in property <bool> compact: false;
+    // Keyboard focus from a screen's own arrow-key navigation (Home).
+    in property <bool> focused: false;
+    // The tooltip: what the button does, the key that does the same, and a
+    // second line. "" for none.
+    in property <string> tip: "";
+    in property <[string]> tip-keys;
+    in property <string> tip-detail: "";
+    in property <TipSide> tip-side: auto;
+    // Tab focus on the button itself (not the screen's arrow focus).
+    out property <bool> has-focus: fs.has-focus;
+    callback clicked();
+    // Gives the button keyboard focus (a sheet it opened hands focus back).
+    public function focus-key() { fs.focus(); }
+    // Has keyboard focus (Tab reached it), e.g. to hand focus back later.
+    out property <bool> key-focused: fs.has-focus;
+    // The icon's scale: set below 1 for a frame to pop it in (Rated).
+    in property <float> icon-scale: 1;
+
+    property <bool> primary: kind == "primary";
+    property <bool> live: enabled && !busy;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.live;
+    accessible-action-default => { if root.live { root.clicked(); } }
+    property <color> fg: !enabled ? Theme.text-tertiary
+        : primary ? #ffffff
+        : kind == "danger" ? Theme.danger : Theme.text;
+
+    height: compact ? 32px : 40px;
+    min-width: self.height;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-control;
+    border-width: kind == "secondary" ? 1px : 0px;
+    border-color: #ffffff0d;
+    pressed: touch.pressed && root.live;
+    background: primary
+        ? (!enabled ? Theme.fill-2 : touch.pressed ? Theme.brand-pressed : touch.has-hover ? Theme.brand-hover : Theme.brand)
+        : kind == "secondary"
+        ? (!enabled ? transparent : touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-hover : Theme.surface-raised)
+        : kind == "danger"
+        ? (touch.pressed ? Theme.danger.with-alpha(0.28) : touch.has-hover && live ? Theme.danger.with-alpha(0.2) : Theme.danger-fill)
+        : (touch.pressed ? Theme.fill-3 : touch.has-hover && live ? Theme.fill-2 : transparent);
+
+    HorizontalLayout {
+        padding-left: root.compact ? 12px : 16px;
+        padding-right: root.compact ? 14px : 18px;
+        spacing: root.compact ? 6px : 8px;
+        alignment: center;
+        if root.busy: Rectangle {
+            width: 18px;
+            Spinner { size: 16px; tint: root.fg; }
+        }
+        if root.icon != "" && !root.busy: Rectangle {
+            width: root.compact ? 16px : 18px;
+            // Drops to a smaller size at once and grows back (a pop).
+            transform-scale: root.icon-scale;
+            animate transform-scale { duration: root.icon-scale < 1 ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            Icon { name: root.icon; size: parent.width; color: root.fg; }
+        }
+        ControlText {
+            text: root.text;
+            color: root.fg;
+            font-size: root.compact ? Theme.size-caption : 15px;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        enabled: root.live;
+        clicked => { root.clicked(); }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        enabled: root.live;
+        activated => { root.clicked(); }
+    }
+    if root.focused || fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+    if root.tip != "": HoverTip {
+        text: root.tip;
+        keys: root.tip-keys;
+        detail: root.tip-detail;
+        side: root.tip-side;
+        shown: touch.has-hover || fs.has-focus;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
+}
+
+// Pill chip for sort / filter / season choices.
+export component Chip inherits Pressable {
+    in property <string> text;
+    in property <bool> selected: false;
+    in property <string> icon: "";
+    out property <bool> key-focused: fs.has-focus;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checked: root.selected;
+    accessible-checkable: true;
+    accessible-action-default => { root.clicked(); }
+
+    height: 32px;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: selected ? Theme.accent-pressed.with-alpha(0.4) : #ffffff0d;
+    background: selected ? Theme.accent-soft
+        : touch.pressed ? Theme.surface-pressed
+        : touch.has-hover ? Theme.surface-hover : Theme.surface-raised;
+    pressed: touch.pressed;
+
+    HorizontalLayout {
+        padding-left: root.icon != "" ? 10px : 14px;
+        padding-right: 14px;
+        spacing: 6px;
+        if root.icon != "": Rectangle {
+            width: 16px;
+            // A check pops in, in place of what was there (a language's plus).
+            Icon { visible: root.icon != "check"; name: self.visible ? root.icon : ""; size: 16px; weight: 2.4px; color: root.selected ? Theme.accent : Theme.text-secondary; }
+            CheckMark { on: root.icon == "check"; size: 16px; weight: 2.4px; color: root.selected ? Theme.accent : Theme.text-secondary; }
+        }
+        ControlText {
+            text: root.text;
+            color: root.selected ? Theme.accent : Theme.text;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        clicked => { root.clicked(); }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.clicked(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+    // The tooltip, as Button's.
+    in property <string> tip: "";
+    in property <[string]> tip-keys;
+    if root.tip != "": HoverTip {
+        text: root.tip;
+        keys: root.tip-keys;
+        shown: touch.has-hover || fs.has-focus;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
+}
+
+// Single-line text field with placeholder, optional leading icon and
+// horizontal scrolling for long text.
+export component TextField inherits Rectangle {
+    in property <string> placeholder;
+    in-out property <string> text <=> input.text;
+    in property <bool> password: false;
+    in property <bool> read-only: false;
+    in property <bool> enabled: true;
+    in property <string> icon: "";
+    in property <bool> large: false;
+    in property <bool> monospace: false;
+    // What the field is for, for screen readers ("Server address"). Falls
+    // back to the placeholder.
+    in property <string> label;
+    // Extra room on the right for a control drawn over the field (a clear
+    // button or spinner), so long text never runs under it.
+    in property <length> trailing-space: 0px;
+    // The value is what an error below is about: a red border.
+    in property <bool> error: false;
+    // Read after the label by screen readers (the error, a hint).
+    in property <string> description;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted();
+    callback edited(string);
+    // With this set, Down and Up in the field call `arrow-pressed` (true
+    // for Down) instead of moving the cursor, for lists under the field.
+    in property <bool> take-arrows: false;
+    callback arrow-pressed(bool);
+
+    public function copy-all() {
+        input.select-all();
+        input.copy();
+        input.clear-selection();
+    }
+    // Focus with the cursor after the text, also when the text was set
+    // from outside (that leaves the cursor where it was).
+    public function focus-at-end() {
+        input.focus();
+        input.select-all();
+        input.clear-selection();
+    }
+    // Focus with the whole value selected, so typing replaces it.
+    public function focus-select-all() {
+        input.focus();
+        input.select-all();
+    }
+
+    forward-focus: input;
+    height: large ? 48px : 38px;
+    border-radius: Theme.radius-control;
+    background: read-only ? Theme.fill-1 : input.has-focus ? Theme.surface : touch.has-hover ? Theme.fill-2 : Theme.fill-1;
+    border-width: 1px;
+    border-color: root.error ? Theme.danger.with-alpha(input.has-focus ? 0.8 : 0.6) : input.has-focus ? Theme.accent : Theme.hairline;
+    animate border-color, background { duration: Theme.fast; easing: ease-out; }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+
+    FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    capture-key-pressed(event) => {
+        if root.take-arrows && (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+            root.arrow-pressed(event.text == Key.DownArrow);
+            return accept;
+        }
+        reject
+    }
+    HorizontalLayout {
+        padding-left: root.large ? 18px : 14px;
+        padding-right: (root.large ? 18px : 14px) + root.trailing-space;
+        spacing: root.large ? 12px : 10px;
+        if root.icon != "": Rectangle {
+            width: root.large ? 22px : 18px;
+            Icon { name: root.icon; size: parent.width; color: input.has-focus ? Theme.text : Theme.text-secondary; }
+        }
+        clip-box := Rectangle {
+            clip: true;
+            horizontal-stretch: 1;
+            if input.text == "" && input.preedit-text == "": Text {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                // Lighter than text-tertiary, so the example stays readable.
+                color: Theme.text-secondary.with-alpha(0.7);
+                font-size: root.large ? Theme.size-headline : Theme.size-body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                x: 0;
+                width: Math.max(parent.width, self.preferred-width);
+                height: parent.height;
+                color: root.enabled ? Theme.text : Theme.text-tertiary;
+                font-size: root.large ? Theme.size-headline : Theme.size-body;
+                font-family: root.monospace ? "monospace" : "";
+                vertical-alignment: center;
+                single-line: true;
+                accessible-label: root.label != "" ? root.label : root.placeholder;
+                accessible-description: root.description;
+                read-only: root.read-only || !root.enabled;
+                enabled: root.enabled;
+                input-type: root.password ? InputType.password : InputType.text;
+                selection-background-color: Theme.accent.with-alpha(0.4);
+                selection-foreground-color: Theme.text;
+                text-cursor-width: 2px;
+                accepted => { root.accepted(); }
+                edited => { root.edited(self.text); }
+                cursor-position-changed(pos) => {
+                    if !self.has-focus {
+                        self.x = 0;
+                    } else if pos.x + self.x < 0 {
+                        self.x = -pos.x;
+                    } else if pos.x + self.x > parent.width - 4px {
+                        self.x = parent.width - pos.x - 4px;
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+// Labelled form row: caption label above a field (or any child).
+export component FormLabel inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.size-caption;
+    font-weight: 500;
+}
+
+// Thin progress bar: track plus accent fill.
+export component ProgressBar inherits Rectangle {
+    in property <float> value;
+    in property <color> track: Theme.track;
+    // Glide to each new value (download progress ticking up) instead of
+    // stepping. The fraction animates, not the width, so resizing stays
+    // instant. Reduce motion steps.
+    in property <bool> smooth: false;
+    property <float> shown: Math.clamp(root.value, 0, 1);
+    animate shown { duration: root.smooth ? Theme.ms(Theme.arrive) : 0ms; easing: ease-out; }
+    height: 4px;
+    border-radius: self.height / 2;
+    background: track;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * root.shown;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: Theme.accent-pressed;
+    }
+}
+
+// Placeholder art shown when an item has no image.
+export component ArtPlaceholder inherits Rectangle {
+    in property <string> kind;
+    in property <length> icon-size: 32px;
+    background: @linear-gradient(160deg, #1f1f1f 0%, #141414 100%);
+    Icon {
+        name: root.kind == "series" || root.kind == "download-show" || root.kind == "season" || root.kind == "episode" || root.kind == "tv" ? "tv"
+            : root.kind == "folder" || root.kind == "collection" ? "folder" : "film";
+        size: root.icon-size;
+        weight: 1.6px;
+        color: Theme.text-tertiary;
+    }
+}
+
+// Goes round artwork that zooms inside a frame with rounded corners. Slint
+// draws such a frame into a layer as big as its children and places that on
+// whole pixels, so artwork growing past the frame would shift everything in
+// it by a pixel back and forth, and its edges would flicker. This plain clip
+// keeps the layer the size of the frame.
+export component ZoomClip inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    clip: true;
+}
+
+// Artwork that may give the story away: while `spoiler` is on only its blurred
+// copy shows; the sharp picture fades up over it once it's fine to see, and
+// goes at once when it isn't.
+export component SpoilerImage inherits Rectangle {
+    in property <image> source;
+    in property <image> blurred;
+    in property <bool> spoiler;
+    if Prefs.hide-spoilers: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.blurred;
+        image-fit: cover;
+    }
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+        opacity: root.spoiler ? 0 : 1;
+        animate opacity { duration: root.spoiler ? 0ms : Theme.fade(Theme.move); easing: ease-out; }
+    }
+}
+
+// A picture that may load after its page shows: it fades in when it does.
+// One that is there from the start just shows.
+export component LateImage inherits Image {
+    in property <bool> ready;
+    image-fit: cover;
+    opacity: root.ready ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.move); easing: ease-out; }
+}
+
+// Green check badge for fully watched items.
+export component PlayedBadge inherits Rectangle {
+    in property <length> size: 22px;
+    // Marked watched or not: pops like a check (CheckMark).
+    in property <bool> on: true;
+    width: size;
+    height: size;
+    visible: self.opacity > 0.01;
+    opacity: root.on ? 1 : 0;
+    transform-scale: root.on || Prefs.reduce-motion ? 1 : 0.6;
+    animate opacity { duration: Theme.fast; easing: ease-out; }
+    animate transform-scale { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    border-radius: size / 2;
+    background: Theme.accent;
+    drop-shadow-blur: 6px;
+    drop-shadow-color: #00000066;
+    Icon { name: "check"; size: root.size * 0.68; weight: 2.6px; color: Theme.on-accent; }
+}
+
+// Where a title stands, over the top left of its poster. The words are the
+// same on every screen: "In library", "Partly in library", "Requested", "On
+// its way" (plus "Requesting…" while it is sent, and "Not in library").
+export component StatusPill inherits Rectangle {
+    in property <string> text;
+    // The icon before it, for what Seerr has been asked for: that is accent.
+    in property <string> mark;
+    width: row.preferred-width;
+    height: 22px;
+    border-radius: 11px;
+    background: Theme.glass-strong;
+    border-width: 1px;
+    border-color: root.mark != "" ? Theme.accent.with-alpha(0.35) : Theme.hairline;
+    row := HorizontalLayout {
+        padding-left: root.mark != "" ? 6px : 9px;
+        padding-right: 9px;
+        spacing: 4px;
+        if root.mark != "": Rectangle {
+            width: 13px;
+            Icon { name: root.mark; size: 13px; weight: 2.4px; color: Theme.accent; }
+        }
+        Text {
+            text: root.text;
+            color: root.mark != "" ? Theme.accent : Theme.text;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// A short line over the lower left of a poster: when something airs
+// (MediaCard.note), or that it ends its season (Card.finale).
+component NotePill inherits Rectangle {
+    in property <string> text;
+    in property <string> mark; // an icon before it
+    in property <bool> strong;
+    in property <length> limit;
+    width: Math.min(note-row.preferred-width, self.limit);
+    height: 22px;
+    border-radius: 11px;
+    background: root.strong ? Theme.brand : Theme.glass-strong;
+    border-width: root.strong ? 0px : 1px;
+    border-color: Theme.hairline;
+    note-row := HorizontalLayout {
+        padding-left: root.mark != "" ? Theme.sp-2 : 9px;
+        padding-right: 9px;
+        spacing: Theme.sp-1;
+        if root.mark != "": Rectangle {
+            width: 12px;
+            Icon { name: root.mark; size: 12px; color: Theme.text; }
+        }
+        Text {
+            text: root.text;
+            color: root.strong ? #ffffff : Theme.text;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// A tracking service's logo, in one colour like the text beside it, where it
+// stands for the service's name. Whoever uses it says the name to a screen
+// reader and in a tooltip.
+export component ServiceIcon inherits Image {
+    in property <string> service;
+    in property <length> size: 13px;
+    in property <brush> color: Theme.text-secondary;
+    width: root.size;
+    height: root.size;
+    source: root.service == "AniList" ? @image-url("../assets/credits/anilist.svg")
+        : root.service == "MyAnimeList" ? @image-url("../assets/credits/myanimelist.svg") : @image-url("../assets/credits/simkl.svg");
+    colorize: root.color;
+}
+
+// A star and a score as its service writes it: out of 100 on AniList ("84"),
+// out of 10 on Simkl ("8.4"). The user's own is in the accent
+// wherever it shows, an average in plain text.
+export component StarScore inherits HorizontalLayout {
+    in property <string> score;
+    in property <bool> own;
+    in property <length> size: 11px;
+    spacing: Theme.sp-1;
+    Rectangle {
+        width: 12px;
+        Icon { name: "star-filled"; size: 12px; color: root.own ? Theme.accent : Theme.text; }
+    }
+    Text {
+        text: root.score;
+        color: root.own ? Theme.accent : Theme.text;
+        font-size: root.size;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+// What a service's users give a title on average, or the user (`own`), over
+// its poster: the same bubble as "In library". AniList's titles carry it; any
+// service that fills Card.score gets it.
+// On the face of someone you follow (CastRow) it is the score they gave.
+export component ScoreBubble inherits Rectangle {
+    in property <string> score;
+    in property <bool> own;
+    width: score-row.preferred-width;
+    height: 22px;
+    border-radius: 11px;
+    background: Theme.glass-strong;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    score-row := HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 9px;
+        StarScore { score: root.score; own: root.own; }
+    }
+}
+
+// What a screen reader says for a card, built or not (see OffscreenItem).
+export global CardWords {
+    pure function scale(c: Card) -> string {
+        return c.of-hundred ? " out of 100" : " out of 10";
+    }
+    pure public function label(c: Card) -> string {
+        return Spoilers.title(c)
+            + (Spoilers.subtitle(c) != "" ? ", " + Spoilers.subtitle(c) : "")
+            + (c.kind == "request" ? (c.status == "missing" ? ", not in your library"
+                    : c.status == "partial" ? ", partly in your library"
+                    : c.status == "on-its-way" ? ", on its way"
+                    : c.status == "in-library" ? ", in your library"
+                    : c.status == "requested" || c.status == "requesting" ? ", requested" : ", not in your library")
+                : c.status == "current" ? ", the title you are on"
+                : c.status == "requested" ? ", requested"
+                : (c.status == "in-library" ? ", in your library" : "")
+                + (c.played ? ", watched"
+                : c.progress > 0 ? ", " + Format.started-percent(c.progress) + "% watched"
+                : c.unplayed-count > 0 ? ", " + Format.count(c.unplayed-count) + " unwatched" : ""))
+            + (c.finale ? ", season finale" : "")
+            + (c.unsynced ? ", progress waiting to sync" : "")
+            + (c.score != "" ? ", average score " + c.score + root.scale(c) : "")
+            + (c.own-score != "" ? ", your score " + c.own-score + root.scale(c) : "");
+    }
+}
+
+// Stands in for a card that is too far off screen to be built, so screen
+// readers still find the whole list and can open any of it.
+export component OffscreenItem inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    callback activated();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    accessible-action-default => { root.activated(); }
+}
+
+// Poster (2:3) or episode thumbnail (16:9) card with title and subtitle
+// underneath. Playable posters show a Watch / Resume button over a shade on
+// hover; thumbnails dim and show a play glyph.
+export component MediaCard inherits Rectangle {
+    in property <Card> card;
+    in property <bool> wide: false;
+    in property <bool> show-play: wide;
+    // Keyboard focus from Home's arrow keys: a ring round the artwork, plus the
+    // hover zoom and play glyph so it reads like the pointer is on it.
+    in property <bool> focused: false;
+    // In a section that already says "not in your library": no pill
+    // repeats it.
+    in property <bool> quiet-absent: false;
+    // Collection films the library lacks are dimmed among the films it has.
+    // Home's Seerr rows turn that off: there most titles are missing.
+    in property <bool> dim-absent: true;
+    // It is behind us (a past day): the picture steps back, the words don't.
+    in property <bool> dim-art: false;
+    // The Request button over the artwork; off where the titles come from
+    // AniList or Simkl (their pages, and Search) rather than Seerr. R, the card's menu
+    // and the title's own page still request there.
+    in property <bool> request-button: true;
+    // The hover Watch / Resume button; off where the item can't play yet
+    // (a download still on its way).
+    in property <bool> watch-button: true;
+    // Tab reaches the card (Home); Enter or Space opens it like a click.
+    // Off by default: elsewhere the card's screen has its own keys.
+    in property <bool> tab-stop: false;
+    // R requests the Tab-focused card (Home; on Details R rates the page).
+    in property <bool> r-requests: false;
+    // Draw the ring for `focused` here. CardRow turns it off and draws one
+    // ring for the whole row that glides from card to card.
+    in property <bool> ring: true;
+    // The key that plays the focused card ("Space"), named on its Watch
+    // button while arrow keys have it; "" names none.
+    in property <string> play-key: "";
+    // The library grid: the arrow ring's card holds real focus (so screen
+    // readers follow it) while the grid draws the ring; Space goes on to
+    // the screen, which plays.
+    in property <bool> arrow-focus: false;
+    // A short line over the artwork's lower left ("18:30" on the Calendar),
+    // filled with the brand colour while `note-strong`. It makes room for
+    // the button along the bottom.
+    in property <string> note: "";
+    in property <bool> note-strong: false;
+    // What a screen reader says after the card's own words.
+    in property <string> spoken: "";
+    // Library grid: a title cut short shows in full, on two lines over the
+    // subtitle, while the card is hovered or focused.
+    in property <bool> full-title: false;
+    callback activated();
+    callback play();
+    // Tab reached the card, so its row can scroll it into view.
+    callback tab-focused();
+    // Left (-1) or right (1) while it has the keyboard: true when used.
+    callback arrow(int) -> bool;
+    public function take-focus() { fs.focus(); }
+    // Discover and Browse: the Add to Planning button (card.list-add).
+    callback plan();
+    // The Request button on a title the library lacks.
+    callback request();
+    // A title the library lacks still opens on click or Enter (AniList's
+    // have a page of their own); elsewhere only its Request button acts.
+    in property <bool> absent-opens: false;
+    // The card actions menu (ui/card-menu.slint, one per screen): a
+    // right-click, or the Menu key or Shift+F10 while the card has focus,
+    // asks for it at a spot in window coordinates. Off unless `menu`.
+    in property <bool> menu: false;
+    callback menu-requested(length, length, bool); // x, y, from the keyboard
+    // The right button at window coordinates: also on what covers the card.
+    function menu-press(event: PointerEvent, x: length, y: length) {
+        if root.menu && event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+            root.menu-requested(x + 2px, y + 2px, false);
+        }
+    }
+    // While `activated` runs for a click: Ctrl or Shift was held (Downloads
+    // selects with them).
+    out property <bool> ctrl-click: false;
+    out property <bool> shift-click: false;
+    // Without the mouse: a press that slid off the card may have left them on.
+    function key-activate() {
+        root.ctrl-click = false;
+        root.shift-click = false;
+        root.activated();
+    }
+    // Bumped by a screen whose arrow ring is the window's (Home, Search,
+    // AniList): the ringed card asks for its menu.
+    in property <int> menu-pulse: 0;
+    changed menu-pulse => {
+        if root.menu && root.focused { root.menu-at-card(); }
+    }
+    // From the keyboard the menu opens over the artwork's top left corner,
+    // so the title under it stays readable.
+    function menu-at-card() {
+        root.menu-requested(root.absolute-position.x + 12px, root.absolute-position.y + 12px, true);
+    }
+
+    out property <length> art-height: wide ? self.width / 2 : self.width * 3 / 2;
+    // The artwork's hover zoom right now (for the poster handoff).
+    out property <float> art-zoom: zoom.transform-scale;
+    out property <bool> hovered: touch.has-hover || focused || (fs.has-focus && !root.arrow-focus);
+    // A title the library lacks, or has only some seasons of (Seerr), with a
+    // Request button while there is something to request. "absent" is one
+    // nobody can request here (no Seerr).
+    property <bool> absent: card.kind == "request";
+    property <bool> requestable: absent && (card.status == "missing" || card.status == "partial");
+    // Seerr has been asked for it.
+    property <bool> asked: card.status == "requested" || card.status == "requesting" || card.status == "on-its-way";
+    property <bool> current: card.status == "current";
+    // The words of its status pill (StatusPill), "" for none.
+    property <string> standing: card.status == "in-library" ? "In library"
+        : card.status == "partial" ? "Partly in library"
+        : card.status == "requested" ? "Requested"
+        : card.status == "requesting" ? "Requesting…"
+        : card.status == "on-its-way" ? "On its way"
+        : root.absent && !root.requestable && !root.quiet-absent ? "Not in library" : "";
+    property <bool> playable: card.kind == "movie" || card.kind == "episode" || card.kind == "extra" || card.kind == "other";
+    property <length> radius: Theme.radius-card;
+    property <string> title: Spoilers.title(root.card);
+    property <string> subtitle: Spoilers.subtitle(root.card);
+
+    // Read as one button: "Meridian, S2 · E5 · 24 min left, 62% watched".
+    accessible-role: button;
+    accessible-label: CardWords.label(root.card) + (root.spoken != "" ? ", " + root.spoken : "");
+    accessible-action-default => { root.key-activate(); }
+
+    height: art-height + (wide ? 62px : 54px);
+
+    art := Pressable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.art-height;
+        border-radius: root.radius;
+        clip: true;
+        background: Theme.surface;
+        // Press: the frame gives a little; the artwork's hover zoom runs
+        // inside it.
+        frame: true;
+        pressed: touch.pressed && (!root.absent || root.absent-opens) && !root.current;
+
+        // The placeholder stays under the artwork until the artwork has
+        // faded up over it, so cards don't flicker as images arrive.
+        ArtPlaceholder {
+            width: parent.width;
+            height: parent.height;
+            kind: root.card.kind;
+            icon-size: root.wide ? 36px : 40px;
+            opacity: root.card.has-image ? 0 : 1;
+            animate opacity { duration: 1ms; delay: root.card.has-image ? Theme.fade(Theme.move) : 0ms; }
+        }
+        // The artwork zooms inside a frame that stays put (not with
+        // "Reduce motion": then hover only shows the shade and buttons).
+        ZoomClip {
+            zoom := Rectangle {
+                opacity: !root.card.has-image ? 0 : root.absent && root.dim-absent ? 0.42 : root.dim-art && !root.hovered ? 0.55 : 1;
+                animate opacity { duration: Theme.fade(Theme.move); easing: ease-out; }
+                // A gentle 5 % on posters (2 % on stills) keeps the artwork
+                // whole; it settles back faster than it grows, so a
+                // pass along a row doesn't leave a trail.
+                transform-scale: root.hovered && (!root.absent || root.requestable) && !Prefs.reduce-motion ? (root.wide ? 1.02 : 1.05) : 1;
+                animate transform-scale { duration: Theme.ms(root.hovered ? Theme.arrive : Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                SpoilerImage {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.card.image;
+                    blurred: root.card.image-blurred;
+                    spoiler: Spoilers.hides-image(root.card);
+                }
+            }
+        }
+
+        if root.wide: Rectangle {
+            background: @linear-gradient(0deg, #141414e6 0%, #14141400 45%);
+        }
+        // Thumbnails dim on hover behind a large play glyph.
+        if root.wide: Rectangle {
+            background: root.hovered ? #00000080 : #00000000;
+            property <bool> show-glyph: root.show-play;
+            // Fades keep a short fade under Reduce motion (Theme.fade).
+            animate background { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            Icon {
+                name: "play";
+                size: 44px;
+                color: #ffffff;
+                opacity: root.hovered && parent.show-glyph ? 1 : 0;
+                transform-scale: root.hovered || Prefs.reduce-motion ? 1 : 0.8;
+                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                animate transform-scale { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            }
+        }
+
+        // Progress: along the bottom edge of posters and thumbnails alike.
+        if root.card.progress > 0 && !root.card.played: Rectangle {
+            y: parent.height - 4px;
+            height: 4px;
+            background: #00000066;
+            Rectangle {
+                // A reload that moved the progress eases it to the new spot
+                // (the fraction animates, so a resize doesn't lag).
+                property <float> fill: Math.clamp(root.card.progress, 0, 1);
+                animate fill { duration: Theme.ms(Theme.arrive); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                x: 0;
+                width: parent.width * self.fill;
+                background: Theme.accent-pressed;
+            }
+        }
+        PlayedBadge {
+            on: root.card.played && Prefs.show-watched;
+            x: parent.width - self.width - 8px;
+            y: 8px;
+        }
+        if !root.card.played && root.card.unplayed-count > 0 && Prefs.show-unwatched-count: Rectangle {
+            x: parent.width - self.width - 8px;
+            y: 8px;
+            height: 22px;
+            width: Math.max(22px, count.preferred-width + 14px);
+            // Same round shape as the watched badge in the same corner.
+            border-radius: self.height / 2;
+            background: Theme.glass-strong;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            count := Text {
+                text: Format.count(root.card.unplayed-count);
+                color: Theme.text;
+                font-size: 12px;
+                font-weight: 700;
+            }
+        }
+        // Where it stands, top left.
+        if root.standing != "": StatusPill {
+            x: 8px;
+            y: 8px;
+            text: root.standing;
+            mark: root.card.status == "requesting" ? "sync" : root.asked ? "check" : "";
+        }
+        Rectangle {
+            border-radius: root.radius;
+            // Not the accent: that ring means keyboard focus.
+            border-width: root.current ? 2px : 1px;
+            border-color: root.current ? Theme.text.with-alpha(0.6) : #ffffff0d;
+        }
+    }
+
+    Rectangle {
+        x: -4px;
+        y: -4px;
+        width: root.width + 8px;
+        height: root.art-height + 8px;
+        border-radius: root.radius + 4px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        opacity: (root.focused && root.ring) || (fs.has-focus && !root.arrow-focus) ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+    }
+    fs := KeyFocus {
+        enabled: root.tab-stop;
+        // The window takes the focus from what is out of sight when a key
+        // comes, and a card the page still glides to is: letting go of Up
+        // left the keyboard dead. So it waits inside the window.
+        y: root.arrow-focus && self.has-focus
+            ? Math.clamp(root.absolute-position.y, 24px, Viewport.height - 24px) - root.absolute-position.y
+            : root.height / 2;
+        space-activates: !root.arrow-focus;
+        target-height: root.height;
+        // Like a click: where it doesn't open, a film to request only goes
+        // through R or its button.
+        activated => {
+            if !root.absent || root.absent-opens {
+                root.key-activate();
+            }
+        }
+        got-focus => { root.tab-focused(); }
+        menu-key => {
+            if root.menu { root.menu-at-card(); }
+            return root.menu;
+        }
+        // R requests it on Home, as with the arrow keys.
+        other-key(t) => {
+            if (t == "r" || t == "R") && root.r-requests && root.requestable {
+                if root.absent-opens { root.request(); } else { root.activated(); }
+                return true;
+            }
+            if t == Key.LeftArrow || t == Key.RightArrow {
+                return root.arrow(t == Key.LeftArrow ? -1 : 1);
+            }
+            return false;
+        }
+    }
+
+    // Measures the title on one line, to tell whether it is cut short.
+    title-measure := Text {
+        visible: false;
+        text: root.title;
+        font-size: root.wide ? 16px : Theme.size-body;
+        font-weight: 600;
+    }
+    property <bool> title-open: root.full-title && root.hovered && title-measure.preferred-width > root.width - 4px;
+    Text {
+        x: 2px;
+        y: root.art-height + 10px;
+        width: root.width - 4px;
+        height: title-measure.preferred-height;
+        opacity: root.title-open ? 0 : 1;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        text: root.title;
+        color: root.hovered && root.wide ? #ffffff : Theme.text;
+        animate color { duration: Theme.fast; easing: ease-out; }
+        font-size: root.wide ? 16px : Theme.size-body;
+        font-weight: 600;
+        overflow: elide;
+    }
+    // All of a title that is cut short, over its first line and the subtitle.
+    if root.full-title && title-measure.preferred-width > root.width - 4px: Text {
+        x: 2px;
+        y: root.art-height + 10px;
+        width: root.width - 4px;
+        height: 2 * title-measure.preferred-height;
+        opacity: root.title-open ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        text: root.title;
+        color: root.wide ? Theme.on-art : Theme.text;
+        font-size: root.wide ? 16px : Theme.size-body;
+        font-weight: 600;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    if root.card.unsynced: UnsyncedMark {
+        x: 2px;
+        y: second.y + (second.height - self.height) / 2;
+        opacity: second.opacity;
+        hovered: root.hovered;
+        focused: fs.has-focus;
+    }
+    second := Text {
+        property <length> indent: root.card.unsynced ? 21px : 0px;
+        opacity: root.title-open ? 0 : 1;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        x: 2px + self.indent;
+        y: root.art-height + (root.wide ? 36px : 31px);
+        width: root.width - 4px - self.indent;
+        text: root.current ? (root.subtitle != "" ? root.subtitle + " · " : "") + (root.card.kind == "movie" ? "This movie" : "You're here")
+            : root.subtitle;
+        color: root.current ? Theme.accent : Theme.text-secondary;
+        font-size: root.wide ? 15px : Theme.size-caption;
+        font-weight: 500;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: (root.absent && !root.absent-opens) || root.current ? MouseCursor.default : MouseCursor.pointer;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.ctrl-click = event.modifiers.control || event.modifiers.meta;
+                root.shift-click = event.modifiers.shift;
+            }
+            root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+        // A film to request only goes through its Request button.
+        clicked => {
+            if !root.absent || root.absent-opens {
+                root.activated();
+            }
+            root.ctrl-click = false;
+            root.shift-click = false;
+        }
+
+        // The play glyph over thumbnails starts playback; the rest opens.
+        if root.wide && root.show-play: TouchArea {
+            x: (root.width - self.width) / 2;
+            y: (root.art-height - self.height) / 2;
+            width: 88px;
+            height: 88px;
+            mouse-cursor: pointer;
+            pointer-event(event) => { root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+            clicked => { root.play(); }
+        }
+
+        // In-progress thumbnails keep a small resume button in view, so
+        // resuming doesn't depend on finding the hover glyph. It gives way to
+        // the big glyph while the card is hovered or focused.
+        if root.wide && root.show-play && root.card.progress > 0 && !root.card.played: Pressable {
+            x: 12px;
+            y: root.art-height - self.height - 16px;
+            width: 36px;
+            height: 36px;
+            border-radius: self.width / 2;
+            pressed: resume-touch.pressed;
+            opacity: root.hovered && !resume-touch.has-hover ? 0 : 1;
+            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            accessible-role: button;
+            accessible-label: "Resume " + root.title;
+            accessible-action-default => { root.play(); }
+            // Only the icon: the shade along the edge keeps it readable.
+            Icon { x: 4px; name: "play"; size: 24px; color: resume-touch.has-hover ? Theme.accent : #ffffff; }
+            resume-touch := PressArea {
+                w: parent.width;
+                h: parent.height;
+                scale: parent.transform-scale;
+                pointer-event(event) => { root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                clicked => { root.play(); }
+            }
+        }
+
+        // A title the library lacks: a quiet glass Request that stays in
+        // view and takes the brand fill on hover.
+        if !root.wide && root.requestable && root.request-button: Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.art-height;
+            border-radius: root.radius;
+            clip: true;
+            Rectangle {
+                opacity: root.hovered ? 1 : 0.6;
+                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                background: @linear-gradient(0deg, #000000d9 0%, #00000080 28%, #00000000 55%);
+            }
+            Pressable {
+                pressed: req-touch.pressed;
+                property <bool> lit: root.hovered;
+                x: 10px;
+                y: parent.height - self.height - 10px;
+                width: parent.width - 20px;
+                height: 34px;
+                border-radius: Theme.radius-control;
+                border-width: self.lit ? 0px : 1px;
+                border-color: Theme.hairline;
+                background: req-touch.pressed ? Theme.brand-pressed : req-touch.has-hover ? Theme.brand-hover : self.lit ? Theme.brand : Theme.glass-strong;
+                accessible-role: button;
+                accessible-label: "Request " + root.card.title;
+                accessible-action-default => { root.request(); }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 14px;
+                        Icon { name: "plus"; size: 14px; weight: 2.4px; color: #ffffff; }
+                    }
+                    Text {
+                        // Arrow-key focus: Enter opens elsewhere, so name the key.
+                        text: (root.focused || (fs.has-focus && root.r-requests)) && !touch.has-hover ? "Request · R" : "Request";
+                        color: #ffffff;
+                        font-size: Theme.size-caption;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                req-touch := PressArea {
+                    w: parent.width;
+                    h: parent.height;
+                    scale: parent.transform-scale;
+                    pointer-event(event) => { root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                    clicked => { root.request(); }
+                }
+            }
+        }
+
+        // Poster hover: the artwork stays in view (it zooms, above); a shade
+        // rises from the bottom with a Watch / Resume button for things that
+        // play. Series and folders just open on click.
+        if !root.wide && root.playable && !root.current && root.watch-button: Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.art-height;
+            border-radius: root.radius;
+            clip: true;
+            // Keyboard focus raises it too, like the Request button: the
+            // focused poster shows what Space does.
+            opacity: root.hovered ? 1 : 0;
+            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            Rectangle {
+                background: @linear-gradient(0deg, #000000d9 0%, #00000080 28%, #00000000 55%);
+            }
+            watch := Pressable {
+                pressed: watch-touch.pressed;
+                x: 10px;
+                y: parent.height - self.height - 10px + (root.hovered ? 0px : Theme.travel(8px));
+                animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                width: parent.width - 20px;
+                height: 34px;
+                border-radius: Theme.radius-control;
+                background: watch-touch.pressed ? Theme.brand-pressed : watch-touch.has-hover ? Theme.brand-hover : Theme.brand;
+                accessible-role: button;
+                accessible-label: (root.card.progress > 0 && !root.card.played ? "Resume " : "Play ") + root.title;
+                accessible-action-default => {
+                    root.ctrl-click = false;
+                    root.play();
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 14px;
+                        Icon { name: "play"; size: 14px; color: #ffffff; }
+                    }
+                    Text {
+                        text: (root.card.progress > 0 && !root.card.played ? "Resume · " + Format.started-percent(root.card.progress) + "%" : "Play")
+                            + (root.focused && !touch.has-hover && root.play-key != "" && !(root.card.progress > 0 && !root.card.played) ? " · " + root.play-key : "");
+                        color: #ffffff;
+                        font-size: Theme.size-caption;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                watch-touch := PressArea {
+                    w: parent.width;
+                    h: parent.height;
+                    scale: parent.transform-scale;
+                    pointer-event(event) => {
+                        if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                            root.ctrl-click = event.modifiers.control || event.modifiers.meta;
+                            root.shift-click = event.modifiers.shift;
+                        }
+                        root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                    clicked => {
+                        root.play();
+                        root.ctrl-click = false;
+                        root.shift-click = false;
+                    }
+                }
+            }
+        }
+
+        // When it airs, and beside it that it ends the season; above it
+        // where the poster is too narrow for both.
+        if !root.wide && (root.note != "" || root.card.finale): notes := Rectangle {
+            property <bool> over-button: (root.requestable && root.request-button) || (root.hovered && root.playable && !root.current && root.watch-button);
+            property <length> note-w: root.note != "" ? note-pill.width : 0px;
+            property <length> gap: root.note != "" ? Theme.sp-1 : 0px;
+            property <bool> beside: self.note-w + self.gap + finale-pill.width <= self.width;
+            x: 8px;
+            y: root.art-height - self.height - (self.over-button ? 52px : 8px);
+            width: root.width - 16px;
+            height: 22px;
+            animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            note-pill := NotePill {
+                x: 0;
+                y: 0;
+                visible: root.note != "";
+                limit: notes.width;
+                text: root.note;
+                strong: root.note-strong;
+            }
+            finale-pill := NotePill {
+                x: notes.beside ? notes.note-w + notes.gap : 0px;
+                y: notes.beside ? 0px : -self.height - Theme.sp-1;
+                visible: root.card.finale;
+                limit: notes.width;
+                mark: "flag";
+                text: "Finale";
+            }
+        }
+
+        // The average score and the user's own, bottom left: the top corners
+        // are taken. They make room for the button along the bottom while
+        // that shows.
+        if !root.wide && (root.card.score != "" || root.card.own-score != ""): HorizontalLayout {
+            property <bool> over-button: (root.requestable && root.request-button) || (root.hovered && root.playable && !root.current && root.watch-button);
+            x: 8px;
+            y: root.art-height - self.height - (self.over-button ? 52px : 8px);
+            width: self.preferred-width;
+            height: 22px;
+            spacing: Theme.sp-1;
+            animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            if root.card.score != "": ScoreBubble { score: root.card.score; }
+            if root.card.own-score != "": ScoreBubble { score: root.card.own-score; own: true; }
+        }
+
+        // Discover and Browse: titles on no list get Add to Planning, top
+        // right, on hover (and while it saves).
+        if !root.wide && root.card.list-add != "": plan-btn := Pressable {
+            pressed: plan-touch.pressed && !self.busy;
+            property <bool> busy: root.card.list-add == "adding";
+            x: root.width - self.width - 8px;
+            y: 8px;
+            width: 30px;
+            height: 30px;
+            border-radius: self.width / 2;
+            opacity: root.hovered || self.busy ? 1 : 0;
+            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            background: plan-touch.pressed ? Theme.brand-pressed : plan-touch.has-hover ? Theme.brand-hover : Theme.glass-strong;
+            border-width: plan-touch.has-hover ? 0px : 1px;
+            border-color: Theme.hairline;
+            accessible-role: button;
+            // Simkl calls the list Plan to watch.
+            property <string> list: AppState.entry-service-of(root.card.list-id) == "Simkl" ? "Plan to watch" : "Planning";
+            accessible-label: "Add " + root.card.title + " to " + self.list;
+            accessible-action-default => { root.plan(); }
+            if !plan-btn.busy: Icon { name: "bookmark"; size: 16px; weight: 2px; color: #ffffff; }
+            if plan-btn.busy: Spinner { size: 14px; tint: #ffffff; }
+            plan-touch := PressArea {
+                w: plan-btn.width;
+                h: plan-btn.height;
+                scale: plan-btn.transform-scale;
+                mouse-cursor: plan-btn.busy ? MouseCursor.default : MouseCursor.pointer;
+                pointer-event(event) => { root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                clicked => {
+                    if !plan-btn.busy {
+                        root.plan();
+                    }
+                }
+            }
+            HoverTip {
+                text: "Add to " + plan-btn.list;
+                shown: plan-touch.has-hover && !plan-btn.busy;
+                pressed: plan-touch.pressed;
+            }
+        }
+    }
+}
+
+// Loading placeholder shaped like a MediaCard.
+export component CardSkeleton inherits Rectangle {
+    in property <bool> wide: false;
+    property <length> art-height: wide ? self.width / 2 : self.width * 3 / 2;
+    height: art-height + (wide ? 62px : 54px);
+    Skeleton { x: 0; y: 0; width: parent.width; height: root.art-height; }
+    Skeleton { x: 0; y: root.art-height + 12px; width: parent.width * 0.72; height: 12px; radius: 6px; }
+    Skeleton { x: 0; y: root.art-height + 32px; width: parent.width * 0.42; height: 10px; radius: 5px; }
+}
+
+// Section header used above rows and grids.
+export component SectionTitle inherits Text {
+    color: Theme.text;
+    font-family: Theme.font-display;
+    font-size: Theme.size-title;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    overflow: elide;
+}
+// A section header with how many there are, or another quiet note, after it:
+// "In your library  6".
+export component SectionHead inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: Theme.sp-3;
+    alignment: start;
+    SectionTitle {
+        text: root.title;
+        vertical-alignment: center;
+    }
+    if root.note != "": Text {
+        text: root.note;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+// "See all ›" after a row's title: the whole list the row starts.
+// Words that lead somewhere, with a chevron.
+export component TitleLink inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <length> font-size: Theme.size-caption;
+    in property <brush> ink: Theme.accent;
+    callback clicked();
+    property <bool> lit: touch.has-hover || kf.has-focus;
+    // A longer text ends in an ellipsis.
+    in property <length> limit: 100000px;
+    width: Math.min(row.preferred-width, root.limit);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        width: root.width;
+        // Sits on the title's baseline, a touch under its middle.
+        padding-top: 4px;
+        spacing: 2px;
+        ControlText {
+            text: root.text;
+            color: root.lit ? Theme.text : root.ink;
+            font-size: root.font-size;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            width: 14px;
+            Icon { name: "chevron-right"; size: 14px; weight: 2.4px; color: root.lit ? Theme.text : root.ink; }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    kf := KeyFocus {
+        target-height: root.height;
+        activated => { root.clicked(); }
+    }
+    if kf.has-focus: FocusRing { w: root.width; h: root.height; radius: 6px; }
+}
+
+// "See all ›" after a row's title: the whole list the row starts.
+component SeeAll inherits TitleLink { text: "See all"; }
+
+// Paging arrow at either end of a row (cards, cast, season chips).
+export component RowArrow inherits Pressable {
+    in property <string> icon;
+    in property <string> label;
+    callback clicked();
+    in property <length> size: 40px;
+    // Off (faded out, no clicks, no Tab stop) at that end of the row.
+    in property <bool> live: true;
+    // Off where the cards themselves are the Tab stops.
+    in property <bool> tab-stop: true;
+    width: root.size;
+    height: root.size;
+    border-radius: Theme.radius-control;
+    background: arrow-touch.pressed ? Theme.glass-pressed : arrow-touch.has-hover ? Theme.glass-hover : Theme.glass-strong;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    drop-shadow-blur: 16px;
+    drop-shadow-color: Theme.shadow-float;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    opacity: root.live ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    visible: self.opacity > 0.01;
+    pressed: arrow-touch.pressed;
+    Icon { name: root.icon; size: root.size / 2; }
+    // Takes clicks until it has faded away, so an extra one at the end of the
+    // row doesn't land on the card underneath.
+    arrow-touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        mouse-cursor: root.live ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { if root.live { root.clicked(); } }
+    }
+    fs := KeyFocus {
+        enabled: root.live && root.tab-stop;
+        target-height: root.height;
+        activated => { root.clicked(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+}
+
+// Where a sideways row leaves the page: it fades out over the page's margin
+// and is gone before the rail, so the rail's icons never sit on artwork.
+// Between the row's Flickable and its arrows; `edge` is where its first
+// item starts, measured from the window.
+export component RailFade inherits Rectangle {
+    in property <length> edge;
+    property <float> clear: Math.min(1, Theme.rail-width / Math.max(1px, root.edge));
+    x: 0;
+    width: root.edge;
+    background: @linear-gradient(90deg, Theme.bg 0%, Theme.bg root.clear * 100%, Theme.bg.with-alpha(0) 100%);
+}
+
+// The window's size, for RowsInView and pop-up menus. Set by AppWindow; until
+// then, big enough for any screen.
+export global Viewport {
+    in-out property <length> width: 3840px;
+    in-out property <length> height: 2160px;
+}
+
+// Which rows of a grid are on screen, plus one above and one below. Put it
+// at the top of the grid. The grid builds only those cards: drawing and
+// pointer handling walk every card that exists, on screen or not, so a big
+// library would slow every frame down.
+export component RowsInView inherits Rectangle {
+    // From the top of one row to the next.
+    in property <length> pitch;
+    out property <int> first: 0;
+    // Until the grid has its place on the page: as if it were at the top.
+    out property <int> last: Math.floor(Viewport.height / root.step) + 1;
+
+    property <length> step: Math.max(1px, root.pitch);
+    property <length> above: -root.absolute-position.y;
+    property <int> now-first: Math.floor(root.above / root.step) - 1;
+    property <int> now-last: Math.floor((root.above + Viewport.height) / root.step) + 1;
+    // Set only when a row comes or goes, so a scrolled pixel doesn't make
+    // every card check again.
+    function update() {
+        root.first = root.now-first;
+        root.last = root.now-last;
+    }
+    changed now-first => { root.update(); }
+    changed now-last => { root.update(); }
+    // The page isn't laid out yet while the grid is being created.
+    property <bool> placed: false;
+    Timer {
+        interval: 1ms;
+        running: !root.placed;
+        triggered => {
+            root.placed = true;
+            root.update();
+        }
+    }
+
+    x: 0;
+    y: 0;
+    width: 0px;
+    height: 0px;
+}
+
+// Fades something that can be very long, such as a grid or a list: set and
+// animate `level` where you would use `opacity`. Fading takes a picture of the
+// whole element first, and graphics cards refuse one past 16,384 pixels (half
+// that many points at 2x): letters go missing, or the grid goes black. This
+// fades only what is on screen. `bleed` is room for focus rings at the sides.
+export component LongFade inherits Rectangle {
+    in property <float> level: 1;
+    property <length> bleed: 32px;
+    property <length> above: -root.absolute-position.y;
+    part := Rectangle {
+        x: -root.bleed;
+        y: Math.max(-root.bleed, root.above - root.bleed);
+        width: root.width + 2 * root.bleed;
+        height: Math.max(0px, Math.min(root.height, root.above + Viewport.height) + root.bleed - self.y);
+        clip: root.level < 1;
+        opacity: root.level;
+        Rectangle {
+            x: root.bleed;
+            y: -part.y;
+            width: root.width;
+            height: root.height;
+            @children
+        }
+    }
+}
+
+// Horizontally scrolling row of cards with paging arrows.
+export component CardRow inherits Rectangle {
+    in property <string> title;
+    in property <bool> wide;
+    in property <[Card]> cards;
+    in property <length> edge: 48px;
+    // Margin after the last card in view; Home makes it narrower than the
+    // leading edge, which also clears the rail.
+    in property <length> end-edge: edge;
+    // Wide cards across the page; a very wide one fits more (Theme.still-width).
+    in property <int> columns: 3;
+    // How wide a poster is, for a row between grids.
+    in property <length> poster-w: Theme.poster-width;
+    in property <bool> show-title: true;
+    // Dim cards the library lacks (see MediaCard.dim-absent).
+    in property <bool> dim-absent: true;
+    // See MediaCard.request-button.
+    in property <bool> request-button: true;
+    // Titles the library lacks open on click (see MediaCard.absent-opens).
+    in property <bool> absent-opens: false;
+    // "See all" beside the title.
+    in property <bool> see-all: false;
+    callback see-all-clicked();
+    // Card that has keyboard focus (Home's arrow keys), or -1.
+    in property <int> focus-col: -1;
+    // The focused card moved, so the page can scroll this row into view.
+    callback focus-moved();
+    // Tab reaches each card (Home), as well as the arrow keys.
+    in property <bool> tab-stops: false;
+    // Tab reached card i, so the arrow keys can carry on from it.
+    callback card-tab-focused(int);
+    in property <bool> r-requests: false;
+    // Passed to the cards (MediaCard.play-key).
+    in property <string> play-key: "";
+    // Passed to the cards (MediaCard.full-title).
+    in property <bool> full-titles: false;
+    // The left and right arrows move from the card with the keyboard to the
+    // one beside it, where the screen has no arrow keys of its own.
+    in property <bool> arrow-steps: false;
+    property <int> step-to: -1;
+    property <int> steps: 0;
+    function step(from: int, by: int) -> bool {
+        if !root.arrow-steps {
+            return false;
+        }
+        let i = from + by;
+        if i >= 0 && i < root.cards.length {
+            root.step-to = i;
+            root.steps += 1;
+        }
+        return true;
+    }
+    // The card actions menu (see MediaCard.menu); the screen opens it.
+    in property <bool> card-menu: false;
+    in property <int> menu-pulse: 0;
+    callback menu-requested(Card, length, length, bool);
+
+    // Row scrolling glides, or jumps with "Reduce motion" on.
+    property <ScrollBehavior> glide: Prefs.reduce-motion ? ScrollBehavior.instant : ScrollBehavior.smooth;
+
+    // Scrolls the row so card i is in view, with the same margin as the
+    // first card.
+    function show-card(i: int) {
+        let left = root.edge + i * (root.card-w + Theme.card-gap);
+        let shown = -flick.content-x;
+        let target = left - root.edge < shown ? left - root.edge
+            : left + root.card-w + root.end-edge > shown + flick.width ? left + root.card-w + root.end-edge - flick.width
+            : shown;
+        if target != shown {
+            flick.scroll-to({ x: Math.clamp(target, 0, Math.max(0px, root.content-w - flick.width)), y: 0px }, root.glide);
+        }
+    }
+
+    // Back to the first card, for a row that now shows others.
+    public function to-start() {
+        flick.scroll-to({ x: 0px, y: 0px }, ScrollBehavior.instant);
+    }
+
+    // Keep the focused card in view.
+    changed focus-col => {
+        if root.focus-col >= 0 {
+            root.focus-moved();
+            root.show-card(root.focus-col);
+        }
+    }
+
+    property <length> card-w: wide ? Theme.still-width(self.width - edge - end-edge, columns) : root.poster-w;
+    property <length> card-h: wide ? card-w / 2 + 62px : card-w * 3 / 2 + 54px;
+    property <length> head: show-title ? 52px : 0px;
+    property <length> pad: 10px; // room for the hover scale
+    property <length> content-w: cards.length * (card-w + Theme.card-gap) - Theme.card-gap + edge + end-edge;
+    property <bool> can-left: -flick.content-x > 1px;
+    property <bool> can-right: flick.content-x + content-w > flick.width + 1px;
+
+    height: head + card-h + 2 * pad;
+
+    // Only the cards on or near the screen are built (see RowsInView). The
+    // whole row counts as one row of the page.
+    view := RowsInView { pitch: root.height; }
+    property <bool> in-view: view.first <= 0 && view.last >= 0;
+    property <length> col-pitch: card-w + Theme.card-gap;
+    property <int> now-first: Math.floor((-flick.content-x - root.edge) / root.col-pitch) - 1;
+    property <int> now-last: Math.floor((root.width - flick.content-x - root.edge) / root.col-pitch) + 1;
+    property <int> first-col: -1;
+    property <int> last-col: Math.floor((root.width - root.edge) / root.col-pitch) + 1;
+    changed now-first => { root.first-col = root.now-first; }
+    changed now-last => { root.last-col = root.now-last; }
+    // The card Tab last reached. It and its neighbours stay built, as do
+    // both ends of the row, so Tab always finds the next card and the one
+    // with the keyboard is never taken away.
+    property <int> held: -2;
+    property <string> held-id;
+
+    // A click on a card, or a screen reader's action on one not built.
+    function open(c: Card) {
+        // A collection film Seerr can request; the rest open or play.
+        if c.kind == "request" {
+            if root.absent-opens {
+                AppState.lists-open(c.id);
+            } else if c.status == "missing" || c.status == "partial" {
+                AppState.request-card(c.id);
+            }
+        } else if c.status == "current" {
+            // Already on its page.
+        // An extra has no page. Continue Watching / Next Up cards can play
+        // straight away (Settings > Home and Discover).
+        } else if c.kind == "extra" || (root.wide && Prefs.continue-click-plays && (c.kind == "episode" || c.kind == "movie")) {
+            AppState.play(c.id, true);
+        } else {
+            AppState.open-item(c.id, c.kind);
+        }
+    }
+
+    if root.show-title && !root.see-all: SectionTitle {
+        x: root.edge;
+        y: 0;
+        width: root.width - 2 * root.edge;
+        height: 32px;
+        text: root.title;
+    }
+    if root.show-title && root.see-all: HorizontalLayout {
+        x: root.edge;
+        y: 0;
+        width: root.width - 2 * root.edge;
+        height: 32px;
+        spacing: 14px;
+        alignment: start;
+        SectionTitle { text: root.title; }
+        SeeAll {
+            label: "See all of " + root.title;
+            clicked => { root.see-all-clicked(); }
+        }
+    }
+
+    flick := Flickable {
+        x: 0;
+        y: root.head - root.pad;
+        width: root.width;
+        height: root.card-h + 2 * root.pad;
+        content-width: root.content-w;
+        content-height: self.height;
+        interactive: true;
+
+        // A Home reload updates the row in place (src/reflow.rs): cards
+        // that stay slide to their new place (out quint; the slot
+        // animates, not x, so resizing doesn't lag), a card added by it
+        // (Card.status "arriving") fades in as the others make room, and
+        // one on its way out ("leaving") fades before it is taken away.
+        for c[i] in root.cards: cell := Rectangle {
+            property <bool> built: (root.in-view && i >= root.first-col && i <= root.last-col)
+                || Math.abs(self.slot - i) > 0.01 // still sliding to its place
+                || (root.held-id != "" && c.id == root.held-id)
+                || i == root.focus-col || Math.abs(i - root.held) <= 1 || i == 0 || i == root.cards.length - 1;
+            // A reload can move the held card along the row.
+            property <int> at: i;
+            changed at => { if root.held-id != "" && c.id == root.held-id { root.held = self.at; } }
+            property <float> slot: i;
+            animate slot { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            property <bool> born: c.status != "arriving";
+            // Settles on the next tick, so the change animates.
+            Timer {
+                interval: 1ms;
+                running: !cell.born;
+                triggered => { cell.born = true; }
+            }
+            x: root.edge + self.slot * (root.card-w + Theme.card-gap);
+            y: root.pad;
+            width: root.card-w;
+            height: root.card-h;
+            opacity: c.status == "leaving" || !self.born ? 0 : 1;
+            animate opacity {
+                duration: c.status == "leaving" ? Theme.fade(Theme.leave) : Theme.fade(Theme.move);
+                delay: c.status == "leaving" ? 0ms : Theme.ms(80ms);
+                easing: c.status == "leaving" ? ease-in : ease-out;
+            }
+            if !cell.built: OffscreenItem {
+                label: CardWords.label(c);
+                activated => { root.open(c); }
+            }
+            if cell.built: MediaCard {
+                width: root.card-w;
+                card: c;
+                wide: root.wide;
+                dim-absent: root.dim-absent;
+                request-button: root.request-button;
+                focused: i == root.focus-col;
+                play-key: root.play-key;
+                full-title: root.full-titles;
+                property <int> steps: root.steps;
+                changed steps => { if root.step-to == i { self.take-focus(); } }
+                arrow(by) => { return root.step(i, by); }
+                ring: false;
+                tab-stop: root.tab-stops;
+                r-requests: root.r-requests;
+                menu: root.card-menu;
+                menu-pulse: root.menu-pulse;
+                menu-requested(x, y, key) => { root.menu-requested(c, x, y, key); }
+                tab-focused => {
+                    root.held = i;
+                    root.held-id = c.id;
+                    root.show-card(i);
+                    root.card-tab-focused(i);
+                }
+                absent-opens: root.absent-opens;
+                activated => {
+                    // Posters only: a still would have to change shape and
+                    // picture on the way to the Details poster.
+                    if !root.wide && c.kind != "request" && c.status != "current" {
+                        Handoff.launch(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
+                    } else if c.kind == "request" && root.absent-opens {
+                        Handoff.fly(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
+                    }
+                    root.open(c);
+                }
+                play => { AppState.play(c.id, true); }
+                request => {
+                    if c.status == "missing" {
+                        AppState.request-card(c.id);
+                    }
+                }
+                plan => { AppState.lists-plan(c.list-id); }
+            }
+        }
+
+        // The arrow-key ring: one per row, gliding from card to card. It
+        // fades in where it lands when it comes into the row.
+        Rectangle {
+            property <int> at: Math.max(0, root.focus-col);
+            property <bool> on: root.focus-col >= 0;
+            x: root.edge + self.at * (root.card-w + Theme.card-gap) - 4px;
+            y: root.pad - 4px;
+            width: root.card-w + 8px;
+            height: (root.wide ? root.card-w / 2 : root.card-w * 3 / 2) + 8px;
+            border-radius: Theme.radius-card + 4px;
+            border-width: 2px;
+            border-color: Theme.accent;
+            opacity: self.on ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Theme.fast; easing: ease-out; }
+            animate x { duration: self.opacity > 0.5 ? Theme.ms(Theme.appear) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        }
+    }
+
+    function page(dir: int) {
+        flick.scroll-to({ x: Math.clamp(-flick.content-x + dir * (flick.width - root.edge - root.end-edge) * 0.85, 0, Math.max(0px, root.content-w - flick.width)), y: 0px }, root.glide);
+    }
+
+    RailFade { edge: root.edge; y: flick.y; height: flick.height; }
+
+    // Paging arrows at both ends, vertically centred on the artwork. The
+    // left one starts beside the rail.
+    RowArrow {
+        live: root.can-left;
+        tab-stop: false;
+        x: Theme.rail-width + 4px;
+        y: root.head + root.pad + (root.card-h - (root.wide ? 62px : 54px)) / 2 - self.height / 2;
+        icon: "chevron-left";
+        label: "Scroll " + root.title + " left";
+        clicked => { root.page(-1); }
+    }
+    RowArrow {
+        live: root.can-right;
+        tab-stop: false;
+        x: root.width - Math.max(root.end-edge / 2, 24px) - self.width / 2;
+        y: root.head + root.pad + (root.card-h - (root.wide ? 62px : 54px)) / 2 - self.height / 2;
+        icon: "chevron-right";
+        label: "Scroll " + root.title + " right";
+        clicked => { root.page(1); }
+    }
+}
+
+// The keyboard ring of a poster grid: one ring that glides from card to
+// card, instead of each card drawing its own. Put it after the cards.
+export component GridRing inherits Rectangle {
+    in property <int> index;    // the focused card, -1 for none
+    // Off while the page cuts to a far place: the ring is there at once.
+    in property <bool> glides: true;
+    in property <bool> shown: true;
+    in property <int> cols;
+    in property <length> card-w;
+    in property <length> pitch-x;
+    in property <length> pitch-y;
+    // It keeps the last place it was while it fades out, so it comes back
+    // from there.
+    out property <int> at: Math.max(0, root.index);
+    changed index => {
+        if root.index >= 0 { root.at = root.index; }
+    }
+    x: Math.mod(root.at, root.cols) * root.pitch-x - 4px;
+    y: Math.floor(root.at / root.cols) * root.pitch-y - 4px;
+    width: root.card-w + 8px;
+    height: root.card-w * 3 / 2 + 8px;
+    animate x, y { duration: root.glides && self.opacity > 0.5 ? Theme.ms(Theme.appear) : 0ms; easing: ease-out-quint; }
+    opacity: root.index >= 0 ? 1 : 0;
+    animate opacity { duration: Theme.fast; easing: ease-out; }
+    visible: root.shown && self.opacity > 0.01;
+    border-radius: Theme.radius-card + 4px;
+    border-width: 2px;
+    border-color: Theme.accent;
+}
+
+// Poster grid that reflows with its width. Sets its own height.
+export component PosterGrid inherits Rectangle {
+    in property <[Card]> items;
+    in property <length> min-card: 150px;
+    in property <length> gap: Theme.card-gap;
+    in property <length> row-gap: 28px;
+    // Cards fade in as they arrive. Off for grids that refill as you type.
+    in property <bool> enter: false;
+    // Keyboard focus ring on this card (-1: none).
+    in property <int> focus-index: -1;
+    // One ring for the whole grid that glides from card to card,
+    // instead of each card drawing its own; it fades out when focus goes.
+    in property <bool> glide-ring: false;
+    // See GridRing.glides.
+    in property <bool> ring-glides: true;
+    // Arrival after a sort or filter change: a shorter, tighter wave (6 px,
+    // 16 ms a step, at most 96 ms) than the first one.
+    in property <bool> short-wave: false;
+    // Steps the wave starts behind, for a grid that should arrive after
+    // the one above it (AniList's "Not in your library"); still capped.
+    in property <int> wave-offset: 0;
+    // Passed to the cards (MediaCard.play-key).
+    in property <string> play-key: "";
+    // Library: the card at focus-index takes real focus (MediaCard
+    // arrow-focus), and is the grid's one Tab stop; Tab landing on it
+    // reports card-focused.
+    in property <bool> roving-focus: false;
+    callback card-focused(int);
+    // Passed to the cards (MediaCard.full-title).
+    in property <bool> full-titles: false;
+    // Top of a card in the grid, for scrolling it into view.
+    public pure function card-top(i: int) -> length {
+        return Math.floor(i / root.cols) * (root.card-h + root.row-gap);
+    }
+    out property <length> card-height: card-h;
+    // Every card is a title the library lacks (see MediaCard.quiet-absent).
+    in property <bool> quiet-absent: false;
+    // Titles the library lacks open on click (see MediaCard.absent-opens).
+    in property <bool> absent-opens: false;
+    // See MediaCard.dim-absent.
+    in property <bool> dim-absent: true;
+    // See MediaCard.request-button.
+    in property <bool> request-button: true;
+    // The card actions menu (see MediaCard.menu); the screen opens it.
+    in property <bool> card-menu: false;
+    in property <int> menu-pulse: 0;
+    callback menu-requested(Card, length, length, bool);
+
+    // As many rows as are drawn, 0 for all.
+    in property <int> max-rows: 0;
+    out property <int> cols: Math.max(1, Math.floor((self.width + gap) / (min-card + gap)));
+    property <length> card-w: (self.width - gap * (cols - 1)) / cols;
+    property <length> card-h: card-w * 3 / 2 + 54px;
+    property <int> all-rows: Math.ceil(items.length / cols);
+    property <int> rows: root.max-rows > 0 ? Math.min(root.max-rows, all-rows) : all-rows;
+
+    height: rows * card-h + Math.max(0, rows - 1) * row-gap;
+
+    view := RowsInView { pitch: root.card-h + root.row-gap; }
+    // The first and last card on or next to the screen (the last may lie past
+    // the end), so the screen can load posters ahead of the view.
+    callback view-changed(int, int);
+    property <int> view-first: Math.max(0, view.first) * root.cols;
+    property <int> view-last: (Math.max(0, view.last) + 1) * root.cols - 1;
+    changed view-first => { root.view-changed(root.view-first, root.view-last); }
+    changed view-last => { root.view-changed(root.view-first, root.view-last); }
+    init => { root.view-changed(root.view-first, root.view-last); }
+
+    // A click on a card, or a screen reader's action on one not built.
+    function open(c: Card) {
+        if c.kind != "request" {
+            AppState.open-item(c.id, c.kind);
+        } else if root.absent-opens {
+            AppState.lists-open(c.id);
+        } else {
+            AppState.request-card(c.id);
+        }
+    }
+
+    for c[i] in root.items: cell := Rectangle {
+        // With `enter` on, each card fades in and rises 12 px when it is
+        // added, in a short diagonal wave across the rows (at most 190 ms
+        // behind the first card).
+        // A card kept from before a sort or filter change (Card.kept) is
+        // already there: it doesn't fade in again with the new ones.
+        property <bool> settled: !root.enter || c.kept;
+        property <int> line: Math.floor(i / root.cols);
+        // Only cards on or near the screen are built, and the ringed one,
+        // which may hold the keyboard focus.
+        property <bool> built: self.line < root.rows && ((self.line >= view.first && self.line <= view.last) || i == ring.at || i == root.focus-index);
+        property <int> step: Math.min(Math.mod(i, root.cols) + Math.mod(self.line, 6) + root.wave-offset, root.short-wave ? 6 : 8);
+        property <duration> step-ms: root.short-wave ? 16ms : 24ms;
+        // Settles on the next tick, so the change animates (a value set
+        // while the card is being created would not).
+        Timer {
+            interval: 1ms;
+            running: !cell.settled;
+            triggered => { cell.settled = true; }
+        }
+        x: Math.mod(i, root.cols) * (root.card-w + root.gap);
+        y: self.line * (root.card-h + root.row-gap);
+        width: root.card-w;
+        height: root.card-h;
+        opacity: self.settled ? 1 : 0;
+        animate opacity { duration: Theme.fade(root.short-wave ? Theme.appear : Theme.arrive); delay: Theme.ms(self.step * self.step-ms); easing: ease-out; }
+        if !cell.built && cell.line < root.rows: OffscreenItem {
+            label: CardWords.label(c);
+            activated => { root.open(c); }
+        }
+        // Only this inner offset moves, so reflowing the grid doesn't glide.
+        if cell.built: Rectangle {
+            property <bool> has-focus: root.roving-focus && i == root.focus-index;
+            changed has-focus => { if self.has-focus { card.take-focus(); } }
+            init => { if self.has-focus { card.take-focus(); } }
+            y: cell.settled ? 0px : Theme.travel(root.short-wave ? 6px : 12px);
+            animate y { duration: Theme.ms(root.short-wave ? Theme.move : Theme.arrive); delay: Theme.ms(cell.step * cell.step-ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            card := MediaCard {
+                width: parent.width;
+                card: c;
+                focused: i == root.focus-index;
+                ring: !root.glide-ring;
+                play-key: root.play-key;
+                quiet-absent: root.quiet-absent;
+                arrow-focus: root.roving-focus;
+                full-title: root.full-titles;
+                tab-stop: root.roving-focus && (i == ring.at || i == root.focus-index);
+                tab-focused => { if root.roving-focus { root.card-focused(i); } }
+                absent-opens: root.absent-opens;
+                dim-absent: root.dim-absent;
+                request-button: root.request-button;
+                menu: root.card-menu;
+                menu-pulse: root.menu-pulse;
+                menu-requested(x, y, key) => { root.menu-requested(c, x, y, key); }
+                activated => {
+                    if c.kind == "request" && root.absent-opens {
+                        Handoff.fly(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
+                    } else if c.kind != "request" {
+                        Handoff.launch(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
+                    }
+                    root.open(c);
+                }
+                request => { AppState.request-card(c.id); }
+                plan => { AppState.lists-plan(c.list-id); }
+                play => { AppState.play(c.id, true); }
+            }
+        }
+    }
+
+    ring := GridRing {
+        shown: root.glide-ring;
+        glides: root.ring-glides;
+        index: root.focus-index;
+        cols: root.cols;
+        card-w: root.card-w;
+        pitch-x: root.card-w + root.gap;
+        pitch-y: root.card-h + root.row-gap;
+    }
+}
+
+// Grid of loading placeholders with the same metrics as PosterGrid.
+export component SkeletonGrid inherits Rectangle {
+    in property <int> count: 12;
+    in property <length> min-card: 150px;
+    in property <length> gap: Theme.card-gap;
+    in property <length> row-gap: 28px;
+    // Set to fill that much height instead, whatever the columns.
+    in property <length> fill: 0px;
+    property <int> cols: Math.max(1, Math.floor((self.width + gap) / (min-card + gap)));
+    property <length> card-w: (self.width - gap * (cols - 1)) / cols;
+    property <length> card-h: card-w * 3 / 2 + 54px;
+    property <int> rows: root.fill > 0px ? Math.max(1, Math.ceil(root.fill / (card-h + row-gap))) : Math.ceil(count / cols);
+    property <int> drawn: root.fill > 0px ? root.rows * root.cols : root.count;
+    height: rows * card-h + Math.max(0, rows - 1) * row-gap;
+    for i in root.drawn: CardSkeleton {
+        x: Math.mod(i, root.cols) * (root.card-w + root.gap);
+        y: Math.floor(i / root.cols) * (root.card-h + root.row-gap);
+        width: root.card-w;
+    }
+}
+
+// Fades a menu's last visible row while there is more to scroll to: the
+// scroll bar only shows while it moves.
+export component MoreBelow inherits Rectangle {
+    in property <bool> shown;
+    height: 36px;
+    // Inside the menu's 1 px border.
+    property <length> corner: Theme.radius-panel - 1px;
+    border-bottom-left-radius: self.corner;
+    border-bottom-right-radius: self.corner;
+    background: @linear-gradient(0deg, Theme.glass-strong.with-alpha(1) 0%, Theme.glass-strong.with-alpha(0) 100%);
+    opacity: self.shown ? 1 : 0;
+    animate opacity { duration: Theme.fast; }
+}
+
+// Thin draggable scroll indicator for a vertical Flickable.
+export component ScrollIndicator inherits Rectangle {
+    in property <length> viewport-height;
+    in property <length> content-height;
+    in property <length> content-top: 0px;  // see SmoothScroll
+    in-out property <length> content-y;
+    callback scrolled();
+
+    property <length> range: Math.max(1px, content-height - viewport-height);
+    property <length> thumb-h: Math.max(40px, self.height * viewport-height / Math.max(1px, content-height));
+    property <length> drag-start-y;
+    // As it was when the drag began: content that loads meanwhile doesn't
+    // pull the page away from the pointer.
+    property <length> drag-range;
+    property <bool> active: touch.has-hover || touch.pressed;
+    // Shows while scrolling and for a moment after, then fades so it doesn't
+    // sit over the cards at the right edge. Hovering the edge brings it back.
+    property <int> linger: 0;
+    changed content-y => { root.linger = 3; }
+    Timer {
+        interval: 500ms;
+        running: root.linger > 0;
+        triggered => { root.linger -= 1; }
+    }
+
+    width: 12px;
+    visible: content-height > viewport-height + 1px;
+
+    Rectangle {
+        x: parent.width - self.width - 3px;
+        y: (root.height - root.thumb-h) * Math.clamp((-root.content-y - root.content-top) / root.range, 0, 1);
+        width: root.active ? 6px : 4px;
+        height: root.thumb-h;
+        border-radius: self.width / 2;
+        background: root.active ? #ffffff66 : #ffffff2e;
+        opacity: root.active || root.linger > 0 ? 1 : 0;
+        animate width, background { duration: Theme.fast; easing: ease-out; }
+        animate opacity { duration: Theme.fade(root.linger > 0 ? Theme.fast : Theme.arrive); easing: ease-out; }
+    }
+    touch := TouchArea {
+        mouse-cursor: default;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.drag-start-y = root.content-y;
+                root.drag-range = root.range;
+            }
+        }
+        moved => {
+            if self.pressed {
+                let travel = Math.max(1px, root.height - root.thumb-h);
+                root.content-y = Math.clamp(root.drag-start-y - (self.mouse-y - self.pressed-y) * root.drag-range / travel, -root.content-top - root.range, -root.content-top);
+                root.scrolled();
+            }
+        }
+    }
+}
+
+// Under a grid that reads on: its room stays while there is a next page.
+export component LoadingMore inherits Rectangle {
+    in property <bool> showing;
+    height: 40px;
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.sp-2;
+        opacity: root.showing ? 1 : 0;
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        VerticalLayout {
+            alignment: center;
+            Spinner { size: 20px; tint: Theme.text-secondary; }
+        }
+        Text {
+            text: "Loading more…";
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Calm centred message for empty or error states.
+export component EmptyState inherits VerticalLayout {
+    in property <string> icon: "film";
+    // Amber for offline (DESIGN.md keeps `warning` for it).
+    in property <color> icon-color: Theme.text-secondary;
+    in property <string> title;
+    in property <string> message;
+    alignment: center;
+    spacing: 10px;
+    Rectangle {
+        height: 64px;
+        Rectangle {
+            width: 64px;
+            height: 64px;
+            border-radius: 32px;
+            background: Theme.fill-1;
+            Icon { name: root.icon; size: 28px; weight: 1.6px; color: root.icon-color; }
+        }
+    }
+    Text {
+        text: root.title;
+        color: Theme.text;
+        font-size: Theme.size-headline;
+        font-weight: 600;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    if root.message != "": Text {
+        text: root.message;
+        color: Theme.text-secondary;
+        font-size: Theme.size-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    @children
+}
+
+// The one "couldn't load" block, in every screen: the alert in `danger`,
+// what failed, why, and Try again. No Back button here: the floating one at
+// the top left is always there. `action` adds one other way on ("Settings").
+export component ErrorState inherits EmptyState {
+    // Something is still on screen above it ("Couldn't load more").
+    in property <bool> quiet: false;
+    // The server is away: the offline icon in amber.
+    in property <bool> offline: false;
+    in property <bool> busy: false;
+    in property <string> action;
+    in property <string> action-icon;
+    // The other way leads, and Try again steps back.
+    in property <bool> action-leads: false;
+    property <bool> led: root.action != "" && root.action-leads;
+    // Buttons under each other, for a narrow window.
+    in property <bool> stacked: false;
+    callback retry();
+    callback act();
+    icon: root.offline ? "offline" : "alert";
+    icon-color: root.offline ? Theme.warning : root.quiet ? Theme.text-secondary : Theme.danger;
+    if !root.stacked: HorizontalLayout {
+        alignment: center;
+        padding-top: 8px;
+        spacing: 8px;
+        if root.led: Button {
+            kind: "primary";
+            icon: root.action-icon;
+            text: root.action;
+            clicked => { root.act(); }
+        }
+        Button {
+            kind: root.led ? "secondary" : "primary";
+            icon: "reload";
+            text: "Try again";
+            busy: root.busy;
+            clicked => { root.retry(); }
+        }
+        if root.action != "" && !root.led: Button {
+            icon: root.action-icon;
+            text: root.action;
+            clicked => { root.act(); }
+        }
+    }
+    if root.stacked: VerticalLayout {
+        padding-top: 8px;
+        spacing: 8px;
+        if root.led: Button {
+            horizontal-stretch: 1;
+            kind: "primary";
+            icon: root.action-icon;
+            text: root.action;
+            clicked => { root.act(); }
+        }
+        Button {
+            horizontal-stretch: 1;
+            kind: root.led ? "secondary" : "primary";
+            icon: "reload";
+            text: "Try again";
+            busy: root.busy;
+            clicked => { root.retry(); }
+        }
+        if root.action != "" && !root.led: Button {
+            horizontal-stretch: 1;
+            icon: root.action-icon;
+            text: root.action;
+            clicked => { root.act(); }
+        }
+    }
+}
+
+// Holds an OfflineStrip mounted for its exit after the server is back
+// (the shell sets it for the strip's fold).
+export global OfflineStripState {
+    in-out property <bool> leaving: false;
+    // The same for Home's, which follows what Home shows.
+    in-out property <bool> home-leaving: false;
+    // A little longer than the fold (Theme.move).
+    out property <duration> fold: Theme.move + 40ms; // own value: a frame or two past the fold it waits for
+}
+
+// The one amber notice strip (Home, Downloads): amber icon on a faint
+// amber ground, one sentence, and optionally Try again, which spins while
+// the app tries the server. It fades in and rises 8 px when it appears.
+// By default it is the "You're offline" strip; `title` and `icon` make it
+// another notice of the same kind ("Couldn't refresh Home"). With
+// `open-room` it also opens its height when it appears mid-page, so the
+// content below eases down instead of jumping. When the server is back,
+// set `showing` false and keep it mounted for `OfflineStrip.exit`
+//: it fades and folds its height away.
+export component OfflineStrip inherits Rectangle {
+    in property <string> message;
+    in property <bool> can-retry: false;
+    in property <bool> busy: false;
+    in property <string> title: "You're offline";
+    in property <string> busy-title: "Trying your server…";
+    in property <string> icon: "offline";
+    in property <bool> open-room: false;
+    in property <bool> showing: true;
+    // Room below it, which opens and folds with it.
+    in property <length> gap: 0px;
+    // The button, for a notice with something else to do than try again.
+    in property <string> action: "Try again";
+    in property <string> action-icon: "reload";
+    callback retry();
+    height: !root.showing || (root.open-room && !root.settled) ? 0px : body.preferred-height + root.gap;
+    clip: root.open-room || !root.showing;
+    animate height { duration: !root.showing ? Theme.ms(Theme.move) : Theme.ms(root.open-room ? Theme.move : 0ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    property <bool> settled: false;
+    Timer {
+        interval: 1ms;
+        running: !root.settled;
+        triggered => { root.settled = true; }
+    }
+    body := Rectangle {
+        y: root.settled ? 0px : Theme.travel(8px);
+        height: self.preferred-height;
+        opacity: root.settled && root.showing ? 1 : 0;
+        animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate opacity { duration: Theme.fade(root.showing ? Theme.appear : Theme.leave); easing: root.showing ? ease-out : ease-in; }
+        border-radius: Theme.radius-card;
+        background: Theme.warning.with-alpha(0.08);
+        border-width: 1px;
+        border-color: Theme.warning.with-alpha(0.3);
+        accessible-role: text;
+        accessible-label: root.title + ". " + root.message;
+        HorizontalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            spacing: 12px;
+            Rectangle {
+                width: 20px;
+                Icon { name: root.icon; size: 20px; color: Theme.warning; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                // The title swaps by a quick cross-fade, in step with the
+                // button's spinner.
+                Rectangle {
+                    height: title-off.preferred-height;
+                    title-off := Text {
+                        x: 0;
+                        width: parent.width;
+                        text: root.title;
+                        overflow: elide;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        font-weight: 600;
+                        opacity: root.busy ? 0 : 1;
+                        animate opacity { duration: Theme.fast; easing: ease-out; }
+                    }
+                    Text {
+                        x: 0;
+                        width: parent.width;
+                        text: root.busy-title;
+                        overflow: elide;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        font-weight: 600;
+                        opacity: root.busy ? 1 : 0;
+                        animate opacity { duration: Theme.fast; easing: ease-out; }
+                    }
+                }
+                Text {
+                    text: root.message;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                }
+            }
+            if root.can-retry || root.action != "": VerticalLayout {
+                alignment: center;
+                Button {
+                    compact: true;
+                    icon: root.action-icon;
+                    text: root.busy ? "Trying…" : root.action;
+                    busy: root.busy;
+                    clicked => { root.retry(); }
+                }
+            }
+        }
+    }
+}
+
+// Page wrapper: when it becomes the active screen it fades in and rises
+// 20 px into place; it leaves with a quick fade. One orchestrated entrance,
+// nothing per section. With "Reduce motion" on it only fades.
+export component Page inherits Rectangle {
+    in property <bool> active;
+    // From the first moment, not once the fade has begun: a key arriving while
+    // the focused field is still hidden (letting go of the / that opened
+    // Search) would take the focus away and leave the keyboard dead.
+    visible: active || self.opacity > 0.01;
+    opacity: active ? 1 : 0;
+    y: active ? 0px : Theme.travel(20px);
+    animate opacity { duration: Theme.fade(active ? Theme.arrive : Theme.fast); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate y { duration: Theme.ms(active ? Theme.page : 0ms); delay: active ? 0ms : 120ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
+// Vertical scroll area with a glide: each wheel or touchpad step moves a
+// target, and the content eases to it instead of jumping. Same names as
+// Flickable (content-y is <= 0) so screens can swap one for the other.
+export component SmoothScroll inherits Rectangle {
+    in property <length> content-height;
+    // Where the content starts. Content that grows at its top (the Calendar)
+    // moves this up instead of moving everything that is already there.
+    in property <length> content-top: 0px;
+    in-out property <length> content-y: 0;
+    out property <length> range: Math.max(0px, content-height - self.height);
+    // Where the content is drawn right now (follows content-y with easing).
+    out property <length> shown-y: glide;
+    callback flicked();
+
+    property <length> glide: root.clamped(root.content-y);
+    pure function clamped(y: length) -> length {
+        return Math.clamp(y, -root.content-top - root.range, -root.content-top);
+    }
+    // Longer for a move the page makes on its own (Details, to an episode).
+    in property <duration> glide-time: Theme.scroll;
+    animate glide { duration: root.glide-time; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    // False while the screen holding it is hidden.
+    in property <bool> active: true;
+
+    // Scrolls by a share of the window below `top-inset` (PageDown is 1,
+    // PageUp -1), or to the top or bottom.
+    public function page(dir: float) {
+        root.content-y = root.clamped(root.content-y - dir * (root.height - root.top-inset) * 0.85);
+        root.flicked();
+    }
+    public function to-end(bottom: bool) {
+        root.content-y = bottom ? -root.content-top - root.range : -root.content-top;
+        root.flicked();
+    }
+    // Keeps a part of the content (top and height in content coordinates)
+    // in view, with a margin, under a bar of `top-inset` at the top.
+    in property <length> top-inset: 0px;
+    // The margin. Tab passes over what is out of sight, so a screen whose
+    // controls sit far apart needs one that shows the next control too.
+    in property <length> reveal-margin: 24px;
+    public function reveal(top: length, height: length) {
+        let margin = Math.max(24px, Math.min(root.reveal-margin, (root.height - root.top-inset - height) / 2));
+        let shown = -root.content-y;
+        let target = top - margin - root.top-inset < shown ? top - margin - root.top-inset
+            : top + height + margin > shown + root.height ? top + height + margin - root.height
+            : shown;
+        root.content-y = root.clamped(-target);
+        root.flicked();
+    }
+    // A control inside got focus from Tab: bring it into view.
+    property <int> focus-moves: FocusTrack.moves;
+    changed focus-moves => {
+        if root.active {
+            let top = FocusTrack.y - self.absolute-position.y - root.glide;
+            if top >= root.content-top && top <= root.content-top + root.content-height {
+                root.reveal(top, FocusTrack.height);
+            }
+        }
+    }
+
+    clip: true;
+
+    touch := TouchArea {
+        scroll-event(e) => {
+            // Mostly-horizontal gestures belong to the card rows.
+            if root.range <= 0 || Math.abs(e.delta-y) <= Math.abs(e.delta-x) {
+                return reject;
+            }
+            root.content-y = root.clamped(root.content-y + e.delta-y * 1.1);
+            root.flicked();
+            return accept;
+        }
+
+        Rectangle {
+            x: 0;
+            y: root.glide + root.content-top;
+            width: root.width;
+            height: root.content-height;
+            @children
+        }
+    }
+}

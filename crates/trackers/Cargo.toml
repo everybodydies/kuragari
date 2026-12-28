@@ -1,0 +1,26 @@
+[package]
+name = "trackers"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "Simkl and AniList watch-status clients for Kuragari"
+publish = false
+
+[dependencies]
+reach = { path = "../reach" }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "gzip", "http2", "query", "form"] }
+jiff = "1.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+url = "2"
+# Per-login nonce for the loopback sign-in.
+getrandom = "0.4"
+# Loopback sign-in listener, timeouts, cancellation. No runtime is started here
+# ("rt" only for JoinSet, which spawns on the caller's runtime).
+tokio = { version = "1", features = ["net", "time", "sync", "io-util", "macros", "rt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"

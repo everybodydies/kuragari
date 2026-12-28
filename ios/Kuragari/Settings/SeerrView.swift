@@ -1,0 +1,145 @@
+import KuragariKit
+import SwiftUI
+
+/// Connecting to Seerr, and where it shows up.
+struct SeerrView: View {
+    @Environment(AppModel.self) private var app
+    @State private var address = ""
+    @State private var key = ""
+    @State private var asksToDisconnect = false
+    @FocusState private var typing: Field?
+
+    private enum Field { case address, key }
+
+    private var state: Seerr? { app.seerr.state }
+    private var canConnect: Bool { state?.busy == false && !address.trimmed.isEmpty && !key.trimmed.isEmpty }
+
+    var body: some View {
+        List {
+            if let state {
+                if state.connected {
+                    connected(state)
+                } else {
+                    status(state)
+                    connection(state)
+                }
+            }
+        }
+        .settingsList()
+        .navigationTitle("Seerr")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if address.isEmpty { address = state?.address ?? "" } }
+        .onChange(of: state?.connected) { _, connected in
+            if connected == true { key = "" }
+        }
+        .confirmationDialog("Disconnect Seerr?", isPresented: $asksToDisconnect, titleVisibility: .visible) {
+            Button("Disconnect", role: .destructive) { app.seerr.disconnect() }
+        } message: {
+            Text("To connect again, you need its API key.")
+        }
+        .sensoryFeedback(.success, trigger: state?.connected) { old, new in old == false && new == true }
+    }
+
+    // MARK: Connected
+
+    @ViewBuilder private func connected(_ state: Seerr) -> some View {
+        Section {
+            ConnectionLabel(party: .seerr, text: state.label, busy: state.busy)
+        }
+        Section {
+            NavigationLink("Rows on Home") { HomeSettingsView() }
+            toggle("In Search", state.settings.inSearch) { $0.inSearch = $1 }
+            toggle("Missing Seasons on a Show's Page", state.settings.inLibrary) { $0.inLibrary = $1 }
+        } header: {
+            Text("Show Seerr")
+        } footer: {
+            Text("What was requested is under the tray at the top of Home.")
+        }
+        Section {
+            Picker("Seasons Ticked at First", selection: Binding(get: { state.settings.seasons }, set: { new in app.seerr.set { $0.seasons = new } })) {
+                Text("All").tag(UInt8(0))
+                Text("First missing").tag(UInt8(1))
+                Text("Newest").tag(UInt8(2))
+                Text("None").tag(UInt8(3))
+            }
+            .id("Seasons Ticked at First")
+        } header: {
+            Text("When You Request a Show")
+        } footer: {
+            Text("You can change them before each request.")
+        }
+        Section {
+            Button("Disconnect", role: .destructive) { asksToDisconnect = true }.foregroundStyle(Theme.danger)
+        } footer: {
+            Text("Posters and details of titles from Seerr come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
+        }
+    }
+
+    private func toggle(_ title: String, _ on: Bool, _ change: @escaping (inout SeerrSettings, Bool) -> Void) -> some View {
+        Toggle(title, isOn: Binding(get: { on }, set: { new in app.seerr.set { change(&$0, new) } })).id(title)
+            .tint(Theme.brand)
+    }
+
+    // MARK: Connecting
+
+    @ViewBuilder private func status(_ state: Seerr) -> some View {
+        Section {
+            if state.busy {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(state.label)
+                }
+                Button("Cancel") { app.seerr.disconnect() }
+            } else {
+                Text(state.label).foregroundStyle(Theme.secondary)
+            }
+        } footer: {
+            Text("Request movies and shows that aren't on your server yet. Seerr gets them there.")
+        }
+    }
+
+    @ViewBuilder private func connection(_ state: Seerr) -> some View {
+        Section {
+            TextField("Server address", text: $address, prompt: prompt("https://requests.example.com"))
+                .focused($typing, equals: .address)
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .submitLabel(.next)
+                .onSubmit { typing = .key }
+        } header: {
+            Text("Server Address")
+        } footer: {
+            // Verbatim, or the address would be a link.
+            Text(verbatim: "At home it may be like http://192.168.1.10:5055, with http:// in front.")
+        }
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .disabled(state.busy)
+        Section {
+            SecureField("API key", text: $key, prompt: prompt("Paste your Seerr API key"))
+                .focused($typing, equals: .key)
+                .submitLabel(.go)
+                .onSubmit(connect)
+                .disabled(state.busy)
+            Button("Connect Seerr", action: connect)
+                .fontWeight(.semibold)
+                .disabled(!canConnect)
+        } header: {
+            Text("API Key")
+        } footer: {
+            Text("In Seerr, it is under Settings, General. Only an administrator can see it.")
+        }
+    }
+
+    private func prompt(_ text: String) -> Text { Text(text).foregroundStyle(Theme.secondary) }
+
+    private func connect() {
+        guard canConnect else { return }
+        typing = nil
+        app.seerr.connect(address: address.trimmed, key: key.trimmed)
+    }
+}
+
+private extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}

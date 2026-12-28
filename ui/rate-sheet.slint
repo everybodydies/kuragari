@@ -1,0 +1,485 @@
+// Rate sheet: one 1 to 10 score for the open movie or series, sent to the
+// trackers ticked below it (Simkl rates the whole show, AniList the season
+// picked on the page). Rust opens it (AppState.rate-sheet-open) and fills
+// the targets; sending goes through the tracker queue, so it works offline.
+
+import { Theme } from "theme.slint";
+import { AppState, RateTarget } from "state.slint";
+import { Button, CheckBox, ControlText, FocusRing, Icon, IconButton, KeyFocus, PressArea, Pressable, SheetEnd } from "components.slint";
+import { Prefs } from "prefs.slint";
+import { ConfirmButtons, FadeIn } from "settings-widgets.slint";
+
+// The word under a score (1 to 10), and scores on the scale picked in
+// Settings: everything in AppState is on the 100-point scale.
+export global RateWords {
+    pure public function ten(n100: int) -> int {
+        n100 <= 0 ? 0 : Math.clamp(Math.round(n100 / 10), 1, 10)
+    }
+    // "83/100" or "8/10".
+    pure public function shown(n100: int, hundred: bool) -> string {
+        hundred ? n100 + "/100" : Math.round(n100) / 10 + "/10"
+    }
+    pure public function word(n: int) -> string {
+        n == 1 ? "Appalling" : n == 2 ? "Horrible" : n == 3 ? "Very bad" : n == 4 ? "Bad"
+            : n == 5 ? "Average" : n == 6 ? "Fine" : n == 7 ? "Good" : n == 8 ? "Very good"
+            : n == 9 ? "Great" : n == 10 ? "Masterpiece" : ""
+    }
+}
+
+// One step of the score bar: 1 to 10, or a tenth of 1 to 100. Steps up
+// to the score (or the one under the pointer) tint; on the 10-point scale
+// the score itself is solid, on the 100-point scale the step it falls in
+// fills part way (83 fills 3 tenths of the ninth).
+export component ScoreStep inherits Pressable {
+    in property <int> value;      // 1 to 10
+    in property <int> shown;      // 0 to 100: hovered, else picked
+    in property <int> picked;     // 0 to 100
+    in property <bool> hundred;
+    in property <length> tall: 44px;
+    callback hovered(bool);
+    callback pick();
+    property <float> fill: hundred
+        ? Math.clamp((root.shown - (root.value - 1) * 10) / 10, 0, 1)
+        : (root.value <= RateWords.ten(root.shown) ? 1 : 0);
+    property <bool> is-picked: !hundred && root.value == RateWords.ten(root.picked) && root.shown == root.picked;
+    height: root.tall;
+    // All ten the same width, whatever their number needs.
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: Theme.radius-small;
+    clip: true;
+    background: is-picked ? Theme.brand : touch.has-hover && fill == 0 ? Theme.fill-3 : Theme.fill-2;
+    pressed: touch.pressed;
+    accessible-role: AccessibleRole.button;
+    accessible-label: (root.hundred ? root.value * 10 + " out of 100, " : root.value + " out of 10, ") + RateWords.word(root.value);
+    accessible-checked: root.value == RateWords.ten(root.picked);
+    accessible-action-default => { root.pick(); }
+    if !root.is-picked && root.fill > 0: Rectangle {
+        x: 0;
+        width: parent.width * root.fill;
+        background: Theme.accent-soft;
+        animate width { duration: Theme.fast; easing: ease-out; }
+    }
+    ControlText {
+        text: root.hundred ? root.value * 10 : root.value;
+        color: root.is-picked ? #ffffff : root.fill > 0 ? Theme.accent : Theme.text-secondary;
+        font-size: root.hundred ? 13px : 15px;
+        font-weight: root.is-picked ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        changed has-hover => { root.hovered(self.has-hover); }
+        clicked => { root.pick(); }
+    }
+}
+
+// The score, 1 to 100 (0 = none): ten steps, then the number and its word.
+// The Rate sheet and AniList's list editor share it; keys go through
+// `nudge` and `digit`.
+export component ScoreBar inherits VerticalLayout {
+    in-out property <int> score;
+    // Its sheet is open: a score picked now pulses.
+    in property <bool> live;
+    // Off while it is being saved: a pick would come too late to go along.
+    in property <bool> enabled: true;
+    // Offers to take the score off again.
+    in property <bool> clearable: false;
+    // Only whole points, whatever the scale: Simkl keeps no others.
+    in property <bool> whole: false;
+    property <bool> hundred: Prefs.rating-scale == 100 && !root.whole;
+    // Digits typed on the 100-point scale ("8", "83"), so 83 takes two keys.
+    property <string> typed: "";
+    property <int> hover: 0;       // 0 to 100
+    property <int> shown: hover > 0 ? hover : root.score;
+    // The score just picked (not hovered) gets a small pulse.
+    property <bool> bumped: false;
+    changed score => {
+        if root.live && root.score > 0 { root.bumped = true; }
+    }
+    Timer {
+        interval: 1ms;
+        running: root.bumped;
+        triggered => { root.bumped = false; }
+    }
+    // The sheet opens again, with `typed` already typed (on the rating
+    // offer, which opened it).
+    public function reset(typed: string) {
+        root.hover = 0;
+        root.typed = typed;
+    }
+    // `n` on the 100-point scale.
+    function pick(n: int) {
+        if root.enabled { root.score = Math.clamp(n, 1, 100); }
+    }
+    // One step up or down: 1 on the 100-point scale, a whole point on the 10.
+    public function nudge(d: int) {
+        root.typed = "";
+        if root.hundred {
+            root.pick(root.score + d);
+        } else {
+            root.pick((RateWords.ten(root.score) + d) * 10);
+        }
+    }
+    public function digit(k: int) {
+        if root.hundred {
+            // Two digits make the score (100 takes three); a third starts over.
+            root.typed = (root.typed.character-count >= 2 && !(root.typed == "10" && k == 0)) ? "" + k : root.typed + k;
+            if root.typed.to-float() >= 1 { root.pick(root.typed.to-float()); }
+        } else {
+            root.pick((k == 0 ? 10 : k) * 10);
+        }
+    }
+
+    spacing: Theme.sp-3;
+    bar := HorizontalLayout {
+        spacing: 6px;
+        for n in 10: ScoreStep {
+            value: n + 1;
+            shown: root.shown;
+            picked: root.score;
+            hundred: root.hundred;
+            hovered(h) => {
+                if h { root.hover = (n + 1) * 10; } else if root.hover == (n + 1) * 10 { root.hover = 0; }
+            }
+            pick => {
+                root.typed = "";
+                root.pick((n + 1) * 10);
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp-2;
+        height: 32px;
+        if root.shown > 0: Text {
+            text: RateWords.shown(root.shown, root.hundred);
+            color: Theme.text;
+            font-size: 17px;
+            font-weight: 700;
+            vertical-alignment: center;
+            // A picked score pulses once (1.08 back to 1).
+            transform-origin: { x: 0px, y: self.height / 2 };
+            transform-scale: root.bumped && !Prefs.reduce-motion ? 1.08 : 1;
+            animate transform-scale { duration: root.bumped ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.shown > 0 ? RateWords.word(RateWords.ten(root.shown))
+                : root.hundred ? "Pick a score, or type it" : "Pick a score, or press 1 to 9 and 0 for 10";
+            color: root.shown > 0 ? Theme.accent : Theme.text-secondary;
+            animate color { duration: Theme.fast; easing: ease-out; }
+            font-size: root.shown > 0 ? 15px : Theme.size-caption;
+            font-weight: root.shown > 0 ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        // Fine steps between the tens.
+        if root.hundred: IconButton {
+            icon: "minus";
+            size: 32px;
+            icon-size: 16px;
+            label: "One point lower";
+            enabled: root.enabled && root.score > 1;
+            clicked => { root.nudge(-1); }
+        }
+        if root.hundred: IconButton {
+            icon: "plus";
+            size: 32px;
+            icon-size: 16px;
+            label: "One point higher";
+            enabled: root.enabled && root.score < 100;
+            clicked => { root.nudge(1); }
+        }
+        if root.clearable && root.score > 0: IconButton {
+            icon: "close";
+            size: 32px;
+            icon-size: 16px;
+            label: "Clear score";
+            enabled: root.enabled;
+            clicked => {
+                root.typed = "";
+                root.score = 0;
+            }
+        }
+    }
+}
+
+component TargetRow inherits Rectangle {
+    in property <RateTarget> target;
+    in property <int> index;
+    height: 52px;
+    border-radius: Theme.radius-small;
+    background: Theme.row-fill(touch.pressed, touch.has-hover);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    accessible-role: AccessibleRole.checkbox;
+    accessible-checked: root.target.selected;
+    accessible-label: root.target.service + (root.target.scope != "" ? ", " + root.target.scope : "")
+        + ", " + (root.target.current > 0 ? "rated " + root.target.current : "not rated");
+    accessible-action-default => { AppState.rate-toggle(root.index); }
+
+    // A Tab stop: Space or Enter ticks it.
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { AppState.rate-toggle(root.index); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; gap: 0px; }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        Rectangle {
+            width: 22px;
+            CheckBox { checked: root.target.selected; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.target.service;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+            }
+            if root.target.scope != "": Text {
+                text: root.target.scope;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                overflow: elide;
+            }
+        }
+        Text {
+            // Each service in its own terms: Simkl only keeps 1 to 10.
+            property <string> score: RateWords.shown(root.target.current, root.target.service == "AniList");
+            text: root.target.current == 0 ? "Not rated"
+                : root.target.waiting ? self.score + " · waiting to sync"
+                : self.score;
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { AppState.rate-toggle(root.index); }
+    }
+}
+
+export component RateSheet inherits Rectangle {
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+    property <bool> open: AppState.rate-sheet-open;
+    property <bool> hundred: Prefs.rating-scale == 100;
+    property <int> selected-count: {
+        let t = AppState.rate-targets;
+        (t.length > 0 && t[0].selected ? 1 : 0) + (t.length > 1 && t[1].selected ? 1 : 0) + (t.length > 2 && t[2].selected ? 1 : 0)
+    }
+    property <bool> any-rated: {
+        let t = AppState.rate-targets;
+        (t.length > 0 && t[0].current > 0) || (t.length > 1 && t[1].current > 0) || (t.length > 2 && t[2].current > 0)
+    }
+    property <bool> can-save: AppState.rate-score > 0 && root.selected-count > 0;
+
+    // Stays drawn while it fades out.
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later when opening, so the panel is drawn at
+    // its start first and its entrance animates.
+    property <bool> entered: false;
+    Timer {
+        interval: 1ms;
+        running: root.open && !root.entered;
+        triggered => { root.entered = true; }
+    }
+    // "Clear rating" asks first: it removes the score on every ticked service.
+    property <bool> confirm-clear: false;
+    // The buttons swap places with the question: the sheet keeps the keys.
+    changed confirm-clear => { if root.open { keys.focus(); } }
+    // Nothing ticked is nothing to clear: the question goes away.
+    changed selected-count => {
+        if root.selected-count == 0 { root.confirm-clear = false; }
+    }
+    changed open => {
+        if !open { root.entered = false; }
+        if open {
+            score.reset(AppState.rate-offer-typed);
+            AppState.rate-offer-typed = "";
+            root.confirm-clear = false;
+            keys.focus();
+        }
+    }
+    // "AniList and Simkl": the ticked services, for the clear question.
+    property <string> ticked-names: AppState.service-names(root.is-ticked("AniList"), root.is-ticked("MyAnimeList"), root.is-ticked("Simkl"));
+    pure function is-ticked(service: string) -> bool {
+        let t = AppState.rate-targets;
+        (t.length > 0 && t[0].selected && t[0].service == service) || (t.length > 1 && t[1].selected && t[1].service == service)
+            || (t.length > 2 && t[2].selected && t[2].service == service)
+    }
+
+    function close() { AppState.rate-close(); }
+
+    // Scrim: swallows clicks behind the sheet, closes on click.
+    scrim := Rectangle {
+        background: #000000a0;
+        opacity: root.entered ? 1 : 0;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        TouchArea {
+            clicked => { root.close(); }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                if root.confirm-clear {
+                    root.confirm-clear = false;
+                } else {
+                    root.close();
+                }
+                return accept;
+            }
+            if event.text == Key.Return {
+                // Held down, it's still one press.
+                if event.repeat { return accept; }
+                if root.confirm-clear {
+                    root.confirm-clear = false;
+                    AppState.rate-clear();
+                } else if root.can-save {
+                    AppState.rate-submit();
+                }
+                return accept;
+            }
+            if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                score.nudge(1);
+                return accept;
+            }
+            if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                score.nudge(-1);
+                return accept;
+            }
+            // 10-point: 1 to 9, and 0 for 10. 100-point: type the number.
+            if event.text.is-float() && event.text.to-float() >= 0 && event.text.to-float() <= 9 {
+                score.digit(Math.round(event.text.to-float()));
+                return accept;
+            }
+            // Tab moves between the rows and buttons; SheetEnd keeps it
+            // in the sheet. Everything else stops here.
+            if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { sheet-end.focus(); }
+            event.text == Key.Tab || event.text == Key.Backtab ? reject : accept
+        }
+
+    panel := Rectangle {
+        width: Math.min(500px, root.width - 32px);
+        // A notice or the Clear confirm changes the height: the panel eases
+        // to it while the new line fades in.
+        height: layout.preferred-height;
+        animate height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        clip: true;
+        x: (root.width - self.width) / 2;
+        // Rises 12 px and settles from 98 % as it opens; drops back a
+        // little as it closes (the sheet pattern, as RequestSheet).
+        y: (root.height - self.height) / 2 + (root.entered ? 0px : Theme.travel(12px));
+        opacity: root.entered ? 1 : 0;
+        transform-scale: root.entered || Prefs.reduce-motion ? 1 : 0.98;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        animate y, transform-scale { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+        border-radius: Theme.radius-panel;
+        background: Theme.surface-raised;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Theme.shadow-sheet;
+
+        // Clicks on the panel must not reach the scrim.
+        TouchArea { }
+
+        layout := VerticalLayout {
+            y: 0;
+            height: self.preferred-height;
+            padding: Theme.sp-5;
+            spacing: Theme.sp-5;
+
+            Text {
+                text: "Rate " + AppState.rate-sheet-title;
+                color: Theme.text;
+                font-size: Theme.size-headline;
+                font-weight: 700;
+                overflow: elide;
+            }
+
+            score := ScoreBar {
+                score <=> AppState.rate-score;
+                live: root.open;
+            }
+
+            // Where it goes.
+            VerticalLayout {
+                spacing: 0px;
+                Rectangle { height: 1px; background: Theme.hairline; }
+                Rectangle { height: Theme.sp-2; }
+                for t[i] in AppState.rate-targets: TargetRow { target: t; index: i; }
+                // Why Save is off, or why the last save didn't go out.
+                if root.selected-count == 0 || AppState.rate-error != "": FadeIn { Text {
+                    text: AppState.rate-error != "" ? AppState.rate-error : "Tick at least one service to save.";
+                    color: AppState.rate-error != "" ? Theme.danger : Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                } }
+            }
+
+            // Clear asks first, in place of the buttons.
+            if !root.confirm-clear: HorizontalLayout {
+                spacing: Theme.sp-2;
+                if root.any-rated: Button {
+                    kind: "ghost";
+                    text: "Clear rating";
+                    enabled: root.selected-count > 0;
+                    clicked => { root.confirm-clear = true; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    kind: "ghost";
+                    text: "Cancel";
+                    clicked => { root.close(); }
+                }
+                Button {
+                    kind: "primary";
+                    icon: "star";
+                    text: AppState.rate-score > 0 ? "Save " + RateWords.shown(AppState.rate-score, root.hundred) : "Save rating";
+                    enabled: root.can-save;
+                    clicked => { AppState.rate-submit(); }
+                }
+            }
+            if root.confirm-clear: FadeIn { HorizontalLayout {
+                spacing: Theme.sp-2;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Remove the rating from " + root.ticked-names + "?";
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                ConfirmButtons {
+                    text: "Remove rating";
+                    cancel-text: "Keep it";
+                    compact: false;
+                    cancelled => { root.confirm-clear = false; }
+                    confirmed => {
+                        root.confirm-clear = false;
+                        AppState.rate-clear();
+                    }
+                }
+            } }
+        }
+    }
+        sheet-end := SheetEnd { to-start => { keys.focus(); } }
+    }
+}

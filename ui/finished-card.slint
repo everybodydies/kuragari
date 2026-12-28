@@ -1,0 +1,101 @@
+// "Finished with Meridian?": asked once a show or season is watched and
+// neither Simkl nor AniList is connected (Settings, Delete when completed).
+// A card in the corner, not a sheet: it can turn up while you do something
+// else, takes no focus and stays until it is answered. Keep is the plain
+// way out; only Delete deletes.
+
+import { Theme } from "theme.slint";
+import { AppState, Screen } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { ConfirmButtons } from "settings-widgets.slint";
+
+export component FinishedCard inherits Rectangle {
+    in property <bool> in-player;
+    property <bool> open: AppState.finished-open && !root.in-player && Prefs.delete-when-rated
+        && !AppState.tracked && AppState.screen != Screen.signin;
+    // The rating offer's place (ui/rate-offer.slint), which needs a tracker:
+    // the two never show together. Clear of the toast where they would meet.
+    property <length> bottom: root.width < 1440px ? 104px : 24px;
+    // It went with Tab on one of its buttons: the screen gets the focus back.
+    callback return-focus();
+    property <bool> focused: false;
+    // Drawn at its start first, so the entrance animates.
+    property <bool> entered: false;
+    Timer {
+        interval: 16ms;
+        running: root.open && !root.entered;
+        triggered => { root.entered = true; }
+    }
+    changed open => {
+        if !root.open {
+            root.entered = false;
+            if root.focused {
+                root.focused = false;
+                root.return-focus();
+            }
+        }
+    }
+
+    card := Rectangle {
+        width: Math.min(400px, root.width - Theme.rail-width - 32px);
+        height: layout.preferred-height;
+        x: root.width - self.width - (root.width < 760px ? 16px : 24px);
+        y: root.height - self.height - root.bottom + (root.entered ? 0px : Theme.travel(12px));
+        visible: self.opacity > 0.01;
+        opacity: root.entered ? 1 : 0;
+        animate opacity { duration: Theme.fade(root.entered ? Theme.arrive : Theme.leave); easing: root.entered ? ease-out : ease-in; }
+        animate y { duration: Theme.ms(root.entered ? Theme.arrive : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+        border-radius: Theme.radius-panel;
+        background: Theme.surface-raised;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow-float;
+        accessible-role: groupbox;
+        accessible-label: AppState.finished-title;
+
+        // Clicks don't reach the page under it.
+        TouchArea { }
+
+        layout := VerticalLayout {
+            y: 0;
+            height: self.preferred-height;
+            padding: Theme.sp-4;
+            spacing: Theme.sp-4;
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: AppState.finished-title;
+                    color: Theme.text;
+                    font-size: Theme.size-headline;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 3 * 20px;
+                    accessible-role: text;
+                    accessible-live-region: polite;
+                    accessible-label: AppState.finished-title + " " + AppState.finished-text;
+                }
+                Text {
+                    text: AppState.finished-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-body;
+                    wrap: word-wrap;
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                // Rebuilt each time, so its guard against a click meant for
+                // what was under it starts over.
+                if root.open: ConfirmButtons {
+                    text: "Delete " + AppState.finished-count + (AppState.finished-count == 1 ? " episode" : " episodes");
+                    cancel-text: "Keep";
+                    changed has-focus => { root.focused = self.has-focus; }
+                    cancelled => { AppState.finished-answer(false); }
+                    confirmed => { AppState.finished-answer(true); }
+                }
+            }
+        }
+    }
+}

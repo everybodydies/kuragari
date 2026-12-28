@@ -1,0 +1,614 @@
+import KuragariKit
+import SwiftUI
+
+/// What airs or arrives, day after day, with a week of days across the top
+/// to jump by.
+struct CalendarView: View {
+    let account: Account
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var zoom
+    @State private var page: CalendarPage?
+    @State private var agenda: [AgendaItem] = []
+    /// Follows the day or week at the top of the list, and moves it there.
+    @State private var top = ScrollPosition(idType: Int32.self)
+    /// The last there was.
+    @State private var place: Int32?
+    /// A day outside the loaded weeks to go to once it is there.
+    @State private var goal: Int32?
+    /// Counts lists that start somewhere else.
+    @State private var lists = 0
+    /// The last of them that got to its place.
+    @State private var settled = 0
+    /// Counts loads, so further weeks are asked for again after one.
+    @State private var loads = 0
+    @State private var returns = 0
+    @State private var loading = Loading()
+    /// The weeks after those.
+    @State private var loadingLater = Loading()
+    @State private var loadsEarlier = false
+    @State private var pick: SeerrPick?
+    @State private var opener = ListOpener()
+    @State private var showsSettings = false
+    /// The pages open over it.
+    @State private var path = NavigationPath()
+    /// How far below its place the list still is, less than 0 for above it.
+    @State private var shift: CGFloat = 0
+    /// As high as the list, with what is under the bar of tabs.
+    @State private var room: CGFloat = 0
+    /// The list a new one pushes away. Without one, a new list fades in.
+    @State private var leaving: Leaving?
+    @State private var fading = Fading()
+    @State private var jumps = 0
+    @State private var sight = Sight()
+
+    private struct Leaving {
+        let number: Int
+        let page: CalendarPage
+        let agenda: [AgendaItem]
+        let top: ScrollPosition
+        /// How far from the top each of its rows on the screen was. Kept from
+        /// before, as iOS lays the list out elsewhere for a moment as it leaves.
+        let tops: [Int32: CGFloat]
+        /// How far the new one pushes it up, less than 0 for down.
+        var push: CGFloat
+        /// The way is as short as it really is: the new one ends right where
+        /// this one starts, so together they look like one.
+        var fits = false
+    }
+
+    /// The rows on the screen. Not a state: nothing looks different for it.
+    @MainActor private final class Sight {
+        var rows: [Int32] = []
+        /// How far each is from the top, or was last, in each list.
+        var tops: [Int: [Int32: CGFloat]] = [:]
+
+        /// Those on the screen of a list.
+        func shown(in list: Int) -> [Int32: CGFloat] { (tops[list] ?? [:]).filter { rows.contains($0.key) } }
+    }
+
+    /// Another of these, and the page may have to be loaded again.
+    private struct Wanted: Equatable {
+        var changes: Int
+        var requests: [UInt32]
+        var lists: Int
+        var returns: Int
+    }
+
+    private struct Later: Equatable {
+        var last: Int32?
+        var loads: Int
+    }
+
+    private var wanted: Wanted {
+        Wanted(
+            changes: app.changes, requests: [app.seerr.state?.changes ?? 0, app.seerr.state?.sent ?? 0],
+            lists: app.tracking.standings, returns: returns
+        )
+    }
+
+    private var week: CalendarWeek? {
+        guard let page else { return nil }
+        let day = place ?? page.today
+        return page.weeks.last { $0.id <= day } ?? page.weeks.first
+    }
+
+    /// There is nothing in it, and won't be by scrolling either.
+    private var isEmpty: Bool {
+        guard let page else { return false }
+        return !page.hasEarlier && !page.hasLater && page.weeks.allSatisfy { $0.days.allSatisfy(\.entries.isEmpty) }
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            VStack(spacing: 0) {
+                if let page {
+                    WeekStrip(weeks: page.weeks, week: week?.id, selected: place ?? page.today) { go(to: $0) }
+                        .transition(.opacity.animation(Theme.appear))
+                    Divider()
+                    if let message = loading.problem ?? (page.failed.isEmpty ? nil : page.failed) {
+                        StaleStrip(title: loading.problem == nil ? "Not everything is here" : "Couldn't refresh", message: message) { await load(again: true) }
+                            // It stays above the list, which needs room too.
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 8)
+                            .transition(.opacity)
+                    }
+                    ZStack {
+                        // Known by its number, so the one that leaves stays as it is.
+                        ForEach([leaving?.number, lists].compactMap(\.self), id: \.self) { number in
+                            // Not one call for each: that would build it anew as it leaves.
+                            let old = leaving.flatMap { $0.number == number ? $0 : nil }
+                            list(old?.page ?? page, old?.agenda ?? agenda, number: number, held: old?.top ?? top, by: shift - (old?.push ?? 0), height: height(of: number))
+                        }
+                    }
+                    .overlay(alignment: .top) {
+                        if let leaving, !leaving.fits { Seam(at: shift + (leaving.push < 0 ? room : 0), room: room) }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { room = $0 }
+                    // Pushed up, it would go over the week.
+                    .clipShape(OpenShape(open: .bottom))
+                } else if loading.problem == nil {
+                    // Taller than a small screen, it goes on below it.
+                    CalendarSkeleton().frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                        .transition(.opacity.animation(Theme.appear))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .overlay { placeholder }
+            .toolbar {
+                if let page {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        CalendarFilterMenu(filters: page.filters) { filter($0) }.equatable()
+                    }
+                    BarGap()
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Today") { go(to: page.today) }.tint(.primary)
+                    }
+                }
+            }
+            .background(Theme.background)
+            .navigationTitle(week?.month ?? "Calendar")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .opensTitles(zoom: zoom)
+            .opens($pick)
+            .opensListed(opener)
+            .sheet(isPresented: $showsSettings) { SettingsView(account: account) }
+        }
+        .environment(\.openPages, $path)
+        .onSecondTap(.calendar, $path) { if let page { go(to: page.today) } }
+        .task(id: wanted) { await load() }
+        .keepsTrying(loading.missed) { await load() }
+        .keepsTrying(loadingLater.missed) { await loadLater() }
+        .task {
+            // "In 40 min" goes on, and midnight comes.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                // Not behind the player, which can go on for hours.
+                if page != nil, app.playing == nil { show() }
+            }
+        }
+        .onChange(of: phase) { _, phase in
+            if phase == .active { returns += 1 }
+        }
+    }
+
+    private func list(_ page: CalendarPage, _ agenda: [AgendaItem], number: Int, held: ScrollPosition, by: CGFloat, height: CGFloat?) -> some View {
+        // One that fades out for a new one stays where it is.
+        let position = Binding { number == lists ? top : held } set: { if number == lists { top = $0 } }
+        return ScrollView {
+            VStack(spacing: 0) {
+                // Not among the days, or it could be what's at the top.
+                if page.hasEarlier { earlier }
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    ForEach(agenda) { item in
+                        Group {
+                            switch item {
+                            case let .day(day): DayView(day: day, hiding: page.hiding, zoom: zoom, opener: opener) { open($0) }
+                            case let .week(week): QuietWeek(week: week)
+                            }
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { [sight] in sight.tops[number, default: [:]][item.id] = $0 }
+                    }
+                    if page.hasLater { later } else { end(page) }
+                }
+                .scrollTargetLayout()
+                .padding(.bottom, Theme.pageEnd)
+            }
+            // Not the list itself: iOS would make the title small for one
+            // that comes from behind it. Nor for the layout to know: the days
+            // above would load, and move those on the screen.
+            .modifier(Shifted(by: by).ignoredByLayout())
+        }
+        // Each keeps to its side of where they meet.
+        .clipShape(Side(by: by, room: height))
+        .clearsFinishedCard()
+        // Room between the week and the day the list is at.
+        .contentMargins(.top, 16, for: .scrollContent)
+        .scrollPosition(position, anchor: .top)
+        .onScrollTargetVisibilityChange(idType: Int32.self, threshold: 0.01) { if number == lists { sight.rows = $0 } }
+        // Still running on, it would come apart from the one that pushes it.
+        .scrollDisabled(number != lists)
+        .onChange(of: top.viewID(type: Int32.self)) { _, top in
+            // On the way, others are there.
+            if let top, leaving == nil { place = top }
+        }
+        // Again once it is laid out: in large text it starts off beside it.
+        // Only then, and not when a page over it closes.
+        .task {
+            guard settled != lists else { return }
+            settled = lists
+            if let place { top.scrollTo(id: place, anchor: .top) }
+        }
+        .pullsToRefresh { await load(again: true) }
+        .opacity(isEmpty ? 0 : 1)
+        .accessibilityHidden(isEmpty)
+        .overlay { if isEmpty { nothing(page) } }
+        // One that starts elsewhere is a new list, at its place from the start.
+        .transition(Fade(fading: fading))
+    }
+
+    /// How much of a list shows while another one leaves.
+    private func height(of number: Int) -> CGFloat? {
+        guard let leaving else { return nil }
+        return leaving.fits && number == lists ? -leaving.push : room
+    }
+
+    /// Not a state: a list keeps the transition it came with, and only looks
+    /// here as it leaves.
+    @MainActor private final class Fading {
+        var isOn = true
+    }
+
+    private struct Fade: Transition {
+        let fading: Fading
+
+        func body(content: Content, phase: TransitionPhase) -> some View {
+            content.animation(Theme.appear) { $0.opacity(fading.isOn && !phase.isIdentity ? 0 : 1) }
+        }
+    }
+
+    private nonisolated struct Shifted: GeometryEffect {
+        var by: CGFloat
+
+        var animatableData: CGFloat {
+            get { by }
+            set { by = newValue }
+        }
+
+        func effectValue(size: CGSize) -> ProjectionTransform {
+            ProjectionTransform(CGAffineTransform(translationX: 0, y: by))
+        }
+    }
+
+    /// Over where two lists meet, which cuts through a row of each. Gone at
+    /// both ends of the way, where only one list is left.
+    private struct Seam: View, @MainActor Animatable {
+        var at: CGFloat
+        let room: CGFloat
+
+        private static let height: CGFloat = 150
+
+        var animatableData: CGFloat {
+            get { at }
+            set { at = newValue }
+        }
+
+        var body: some View {
+            let clear = Theme.background.opacity(0)
+            LinearGradient(
+                stops: [
+                    .init(color: clear, location: 0), .init(color: Theme.background, location: 0.35),
+                    .init(color: Theme.background, location: 0.65), .init(color: clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: Self.height)
+            .opacity(min(max(min(at, room - at) / (Self.height / 3), 0), 1))
+            .offset(y: at - Self.height / 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// What of a list shows while it is `by` from its place: `room` from its
+    /// top on, all of it without.
+    private nonisolated struct Side: Shape {
+        var by: CGFloat
+        let room: CGFloat?
+
+        var animatableData: CGFloat {
+            get { by }
+            set { by = newValue }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            Path(CGRect(x: rect.minX, y: rect.minY + (room == nil ? -2000 : by), width: rect.width, height: room ?? rect.height + 4000))
+        }
+    }
+
+    private var earlier: some View {
+        Button { Task { await loadEarlier() } } label: {
+            HStack(spacing: 8) {
+                if loadsEarlier { ProgressView() } else { Image(systemName: "chevron.up") }
+                Text("Show Earlier Weeks")
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .disabled(loadsEarlier)
+    }
+
+    @ViewBuilder private var later: some View {
+        if let laterProblem = loadingLater.problem {
+            StaleStrip(title: "Couldn't load more", message: laterProblem) {
+                loadingLater.clear()
+            }
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, minHeight: 88)
+                .task(id: Later(last: page?.weeks.last?.id, loads: loads)) { await loadLater() }
+        }
+    }
+
+    private func end(_ page: CalendarPage) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(page.endTitle).font(.headline).foregroundStyle(Theme.text)
+            Text(page.endText).font(.subheadline).foregroundStyle(Theme.secondary)
+            Group {
+                if page.hiding { Button { clear(page) } label: { Text("Clear Filters").frame(minHeight: 44).contentShape(.rect) } }
+                if let connect = connect(page) {
+                    Button { showsSettings = true } label: { Text(connect).frame(minHeight: 44).contentShape(.rect) }
+                }
+            }
+            
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.margin)
+        .padding(.vertical, 12)
+    }
+
+    private func clear(_ page: CalendarPage) {
+        filter(CalendarFilters(sources: [], kinds: [], statuses: [], byTitle: page.filters.byTitle))
+    }
+
+    /// The services that could put more on the page.
+    private func connect(_ page: CalendarPage) -> String? {
+        page.missing.isEmpty ? nil : "Connect \(page.missing.joined(separator: " or "))"
+    }
+
+    /// Under the week, and to scroll where large text needs more room.
+    private func nothing(_ page: CalendarPage) -> some View {
+        let words = Group {
+            if page.hiding {
+                NothingMatches(hides: "everything on your calendar") { clear(page) }
+            } else {
+                ContentUnavailableView {
+                    Label("Nothing on Your Calendar Yet", systemImage: "calendar")
+                } description: {
+                    Text("Airing anime you follow on AniList, new episodes of your library's shows and your Seerr requests show up here.")
+                } actions: {
+                    if let connect = connect(page) {
+                        Button(connect) { showsSettings = true }.buttonStyle(PrimaryButtonStyle(fills: false))
+                    }
+                }
+            }
+        }
+        return ViewThatFits(in: .vertical) {
+            words
+            ScrollView { words }
+        }
+    }
+
+    @ViewBuilder private var placeholder: some View {
+        if page == nil, let problem = loading.problem {
+            LoadFailure(title: "Couldn't Load Your Calendar", message: problem) {
+                loading.clear()
+                await load()
+            }
+        }
+    }
+
+    // MARK: Loading
+
+    /// Loads what is out of date, around the week that shows, or around
+    /// `day` to go there.
+    private func load(again: Bool = false, day: Int32? = nil) async {
+        // Overtaken by another, that one goes there.
+        if let day { goal = day }
+        // Loaded before the page was opened.
+        if page == nil, loading.problem == nil { show() }
+        var there: Int32?
+        await loading.load(app, pictures: again) {
+            try await $0.openCalendar(day: goal ?? place, again: again)
+            // One that asked nobody may have been quicker, with what was there before.
+            if again { show() }
+        } show: {
+            loads += 1
+            there = goal.flatMap { goal in app.rust?.calendar()?.weeks.contains { $0.has(goal) } == true ? goal : nil }
+            loadingLater.clear()
+            if there == nil { show() }
+        } failed: { _ in
+            goal = nil
+            // It may have thrown out further weeks that were on their way.
+            loads += 1
+        }
+        if let there {
+            goal = nil
+            jump(to: there)
+        }
+    }
+
+    private func loadLater() async {
+        await loadingLater.load(app, pictures: false) {
+            try await $0.moreCalendar(before: false)
+            // Also when its row has gone out of sight meanwhile.
+            show()
+        } show: {}
+    }
+
+    private func loadEarlier() async {
+        guard let rust = app.rust, let first = agenda.first?.id, !loadsEarlier else { return }
+        loadsEarlier = true
+        defer { loadsEarlier = false }
+        let session = app.session
+        do {
+            try await rust.moreCalendar(before: true)
+            show(above: true)
+            // Loaded again meanwhile, around another day.
+            guard agenda.contains(where: { $0.id == first }) else { return }
+            // Held where it was, so the new ones come in above.
+            top.scrollTo(id: first, anchor: .top)
+            // Once it is there, or the list would run past all of them.
+            try? await Task.sleep(for: .milliseconds(50))
+            // The nearest of them, or it would look as if nothing happened.
+            if let next = agenda.last(where: { $0.id < first }) { scroll(to: next.id) }
+        } catch {
+            if let message = app.failure(error, asked: session) { app.toasts.say(message, error: true) }
+        }
+    }
+
+    /// Takes over what is loaded now. `day`: in a new list that starts there.
+    /// `above`: weeks came in above, and the list is about to be moved.
+    private func show(at day: Int32? = nil, above: Bool = false) {
+        guard let new = app.rust?.calendar() else { return }
+        // A reload that failed has its own wait.
+        if loading.problem == nil { loading.misses(new.again) }
+        let rows = new == page ? agenda : new.agenda
+        // With more or less above it, the list wouldn't stay where it is.
+        let isNew = page == nil || day != nil || !above && rows.titles(before: place) != agenda.titles(before: place)
+        // A reload in the middle of a jump ends that, and fades in.
+        if isNew, day == nil, leaving != nil {
+            jumps += 1
+            (leaving, shift) = (nil, 0)
+        }
+        fading.isOn = leaving == nil
+        // A new list fades in as a whole, without its rows moving into place.
+        withAnimation(isNew || above ? nil : Theme.appear) {
+            if new != page {
+                page = new
+                agenda = rows
+            }
+            if isNew {
+                lists += 1
+            }
+            // The one at the top may be gone, with a filter or an empty week.
+            if isNew || !rows.contains(where: { $0.id == place }) {
+                place = rows.place(of: day ?? place ?? new.today)
+                if let place { top.scrollTo(id: place, anchor: .top) }
+            }
+        }
+    }
+
+    private func filter(_ filters: CalendarFilters) {
+        app.rust?.setCalendarFilters(filters: filters)
+        show()
+    }
+
+    // MARK: Going places
+
+    private func go(to day: Int32) {
+        guard let page else { return }
+        if page.weeks.contains(where: { $0.has(day) }) {
+            guard let goal = agenda.place(of: day), let new = agenda.firstIndex(where: { $0.id == goal }) else { return }
+            // Still on its way, it can't be scrolled.
+            guard leaving == nil else {
+                if goal != place { jump(to: goal) }
+                return
+            }
+            // Further than what is on the screen, rows that weren't there yet
+            // would be missing or lie over each other on the way: another list
+            // pushes this one away.
+            if sight.rows.contains(goal) || agenda.firstIndex(where: { $0.id == place }).map({ abs(new - $0) <= 1 }) == true {
+                scroll(to: goal)
+            } else {
+                jump(to: goal)
+            }
+        } else {
+            Task { await load(day: day) }
+        }
+    }
+
+    private func jump(to day: Int32) {
+        jumps += 1
+        let jump = jumps
+        let tops = sight.shown(in: lists)
+        sight.tops = [:]
+        // While one is still being pushed, the next one fades in over it.
+        let pushes = leaving == nil && !reduceMotion && day != place
+        let push = day > place ?? .min ? room : -room
+        leaving = pushes ? page.map { Leaving(number: lists, page: $0, agenda: agenda, top: top, tops: tops, push: push) } : nil
+        shift = leaving == nil ? 0 : push
+        show(at: day)
+        guard leaving != nil else { return }
+        Task {
+            // Laid out and at its day before it moves.
+            try? await Task.sleep(for: .milliseconds(30))
+            guard jump == jumps else { return }
+            shorten()
+            // Drawn there first.
+            try? await Task.sleep(for: .milliseconds(20))
+            guard jump == jumps else { return }
+            withAnimation(Theme.move) { shift = 0 } completion: {
+                guard jump == jumps else { return }
+                leaving = nil
+                if let top = top.viewID(type: Int32.self) { place = top }
+            }
+        }
+    }
+
+    /// Going up less than a screen, only as far as it is: else the days on both
+    /// lists would pass twice.
+    private func shorten() {
+        guard let old = leaving, old.push < 0, let after = sight.tops[lists] else { return }
+        // Any row that is in both says how far they are apart.
+        guard let (row, from) = old.tops.filter({ after[$0.key] != nil }).min(by: { $0.key < $1.key }), let to = after[row] else { return }
+        let way = to - from
+        guard way > 1, way < room else { return }
+        leaving?.push = -way
+        leaving?.fits = true
+        shift = -way
+    }
+
+    private func scroll(to place: Int32) {
+        withAnimation(reduceMotion ? nil : Theme.move) { top.scrollTo(id: place, anchor: .top) }
+    }
+
+    /// Something that isn't in the library.
+    private func open(_ entry: CalendarEntry) {
+        if entry.card.kind == "request" {
+            pick = SeerrPick(entry.card, size: CalendarEntry.poster, isAsked: entry.status == "requested")
+        } else {
+            opener.open(entry.card, entry: entry.card.id, CalendarEntry.poster)
+        }
+    }
+}
+
+/// A row of the list: a day, or a week nothing happens in.
+enum AgendaItem: Identifiable {
+    case day(CalendarDay)
+    case week(CalendarWeek)
+
+    var id: Int32 {
+        switch self {
+        case let .day(day): day.id
+        case let .week(week): week.id
+        }
+    }
+}
+
+extension CalendarWeek {
+    func has(_ day: Int32) -> Bool { id <= day && day < id + 7 }
+}
+
+extension CalendarPage {
+    /// The days that have something, and today.
+    var agenda: [AgendaItem] {
+        weeks.flatMap { week -> [AgendaItem] in
+            let days = week.days.filter { $0.today || !$0.entries.isEmpty }
+            return days.isEmpty ? [.week(week)] : days.map { .day($0) }
+        }
+    }
+}
+
+extension [AgendaItem] {
+    /// What is in the list above a day.
+    func titles(before day: Int32?) -> [Int32: Set<String>] {
+        var titles: [Int32: Set<String>] = [:]
+        for item in self where item.id < day ?? .min {
+            if case let .day(day) = item { titles[day.id] = Set(day.entries.map(\.key)) } else { titles[item.id] = [] }
+        }
+        return titles
+    }
+
+    /// Where to look for a day: itself, its empty week, or the next that shows.
+    func place(of day: Int32) -> Int32? {
+        let found = first { item in
+            if case .week = item { return item.id + 7 > day }
+            return item.id >= day
+        }
+        return (found ?? last)?.id
+    }
+}

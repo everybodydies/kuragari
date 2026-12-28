@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Kuragari
+GenericName=Media Player
+Comment=Desktop client for Jellyfin
+Exec=kuragari
+Icon=kuragari
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=jellyfin;anime;movies;shows;
+StartupWMClass=kuragari

@@ -1,0 +1,323 @@
+// Settings: the Downloads and Auto-download pages.
+
+import { AppState } from "state.slint";
+import { Button, TextField } from "components.slint";
+import { Prefs } from "prefs.slint";
+import { ChoiceRow, CleanupConfirm, DownloadQuality, FadeIn, SyncButton, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSearch, SettingsSections, ToggleRow } from "settings-widgets.slint";
+
+export component DownloadsPage inherits SettingsPage {
+    SettingsGroup {
+        title: "Downloading";
+        note: "Download from a movie's or episode's page to watch offline. Your Jellyfin user needs download permission.";
+        SettingRow {
+            title: "Download folder";
+            description: Prefs.download-dir-error != "" ? Prefs.download-dir-error
+                : Prefs.download-dir == "" ? "New downloads go to " + Prefs.download-dir-default + ", the default. Ones you already have stay where they are."
+                : "New downloads go here. Ones you already have stay where they are.";
+            warn: Prefs.download-dir-error != "";
+            control-width: 300px;
+            HorizontalLayout {
+                spacing: 8px;
+                // Applied on Enter or when the field loses focus, not per
+                // keystroke: a download starting meanwhile would otherwise
+                // pick up a half-typed folder. Rust checks the folder and
+                // may put the old one back, so the field follows
+                // Prefs.download-dir afterwards.
+                property <string> saved-dir: Prefs.download-dir;
+                changed saved-dir => { dir-field.text = self.saved-dir; }
+                dir-field := TextField {
+                    horizontal-stretch: 1;
+                    placeholder: Prefs.download-dir-default;
+                    text: Prefs.download-dir;
+                    accepted => {
+                        if self.text != Prefs.download-dir {
+                            Prefs.download-dir = self.text;
+                            Prefs.changed();
+                        }
+                        self.text = Prefs.download-dir;
+                    }
+                    changed has-focus => {
+                        if !self.has-focus && self.text != Prefs.download-dir {
+                            Prefs.download-dir = self.text;
+                            Prefs.changed();
+                            self.text = Prefs.download-dir;
+                        }
+                    }
+                }
+                Button {
+                    text: "Show";
+                    icon: "folder";
+                    compact: true;
+                    clicked => { AppState.open-downloads-folder(); }
+                }
+            }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Quality";
+            description: (Prefs.download-quality == 0
+                ? "The original file: best quality, and a paused download carries on where it stopped."
+                : "The server converts it to H.264 while downloading. Smaller, but it keeps one audio track, in your preferred language, and a paused download starts again.")
+                + " A series can have its own, in the Download menu on its page.";
+            options: DownloadQuality.options;
+            custom: true;
+            custom-max: 200;
+            custom-unit: "Mbit/s";
+            value <=> Prefs.download-quality;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Downloads at the same time";
+            options: [{ label: "1", value: 1 }, { label: "2", value: 2 }, { label: "3", value: 3 }, { label: "4", value: 4 }];
+            value <=> Prefs.download-concurrency;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Download subtitle files";
+            description: "Subtitles stored next to the video on the server. Subtitles inside the video always come along.";
+            checked <=> Prefs.download-subtitles;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Don't download over cellular";
+            description: Prefs.download-not-on-cellular && Prefs.cellular-unknown
+                ? "Kuragari can't tell what kind of connection this is, so downloads aren't held back. On Linux this needs NetworkManager."
+                : "Downloads wait on mobile data, a phone's hotspot or a metered network, then carry on.";
+            warn: Prefs.download-not-on-cellular && Prefs.cellular-unknown;
+            checked <=> Prefs.download-not-on-cellular;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Storage";
+        SettingRow {
+            title: AppState.downloads.length == 0 ? "No downloads" : AppState.downloads-summary;
+            description: "Manage single downloads on the Downloads page.";
+            control-width: 120px;
+            Button {
+                text: "Downloads";
+                icon: "download";
+                compact: true;
+                clicked => { AppState.go-downloads(); }
+            }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Space limit";
+            description: Prefs.download-limit == 0 ? "Downloads can use all the free space on the disk."
+                : AppState.downloads-over-limit ? "Your downloads already take more than this, so new ones wait. Nothing is deleted to make space."
+                : "New downloads wait when there's no room left. Nothing is deleted to make space.";
+            options: [{ label: "No limit", value: 0 }, { label: "10 GB", value: 10 }, { label: "25 GB", value: 25 }, { label: "50 GB", value: 50 }, { label: "100 GB", value: 100 }, { label: "250 GB", value: 250 }, { label: "500 GB", value: 500 }, { label: "1000 GB", value: 1000 }];
+            custom: true;
+            custom-max: 100000;
+            custom-unit: "GB";
+            value <=> Prefs.download-limit;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Play the downloaded copy";
+            description: "Also when the server can be reached: starts faster and uses no bandwidth. Off: stream, and use the download only when offline.";
+            checked <=> Prefs.prefer-downloads;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Watched downloads";
+        note: Prefs.watched-percent >= 100 ? "Something counts as watched once you reach the very end, here or on another device."
+            : Prefs.watched-at-credits ? "Something counts as watched once the credits start, or past " + Prefs.watched-percent + " % if they aren't marked. Watching on another device counts too."
+            : "Something counts as watched once you're past " + Prefs.watched-percent + " %, here or on another device.";
+        link: "Change in Playback";
+        link-clicked => { SettingsSearch.open(SettingsSections.playback, "Count as watched at"); }
+        ChoiceRow {
+            title: "After watching";
+            // Its own rows only show while they apply.
+            also-lit: (SettingsSearch.flash == "Delete after" && Prefs.delete-watched != 2)
+                || (SettingsSearch.flash == "Watched downloads to keep" && Prefs.delete-watched != 3);
+            description: Prefs.delete-watched == 0 ? "Watched downloads stay until you delete them."
+                : Prefs.delete-watched == 1 ? "Deleted as soon as one counts as watched."
+                : Prefs.delete-watched == 2 ? "Deleted some time after watching, so you can still go back to them."
+                : "Counted per show, and all movies as one group. Older watched ones are deleted.";
+            options: [{ label: "Keep", value: 0 }, { label: "Delete right away", value: 1 }, { label: "Delete after a set time", value: 2 }, { label: "Keep the last few", value: 3 }];
+            value <=> Prefs.delete-watched;
+            // Per-show settings live on the show's page, under Downloaded.
+            picked => { Prefs.changed(); }
+        }
+        if Prefs.delete-watched == 2: RowDivider { }
+        if Prefs.delete-watched == 2: FadeIn {
+            ChoiceRow {
+                title: "Delete after";
+                description: "Counted from when it was watched.";
+                options: [{ label: "1 day", value: 1 }, { label: "3 days", value: 3 }, { label: "1 week", value: 7 }, { label: "2 weeks", value: 14 }, { label: "1 month", value: 30 }];
+                custom: true;
+                custom-max: 365;
+                custom-unit: "days";
+                custom-one: "day";
+                value <=> Prefs.delete-watched-days;
+                picked => { Prefs.changed(); }
+            }
+        }
+        if Prefs.delete-watched == 3: RowDivider { }
+        if Prefs.delete-watched == 3: FadeIn {
+            ChoiceRow {
+                title: "Watched downloads to keep";
+                description: "The most recently watched ones of each show, and of movies.";
+                options: [{ label: "1 download", value: 1 }, { label: "2 downloads", value: 2 }, { label: "3 downloads", value: 3 }, { label: "5 downloads", value: 5 }, { label: "10 downloads", value: 10 }];
+                custom: true;
+                custom-unit: "downloads";
+                custom-one: "download";
+                value <=> Prefs.keep-watched;
+                picked => { Prefs.changed(); }
+            }
+        }
+        CleanupConfirm { scope: "settings"; }
+        RowDivider { }
+        ToggleRow {
+            title: "Delete when completed";
+            // Without a tracker the app asks (ui/finished-card.slint).
+            description: !AppState.tracked
+                ? "Asks when you finish a show or season. Nothing is deleted unless you say so. With a tracking service connected, rating it is enough."
+                : "Once you've rated a show and it's Completed on Simkl, its downloads are deleted and auto-download stops. AniList and MyAnimeList work per season.";
+            link: AppState.tracked ? "" : "Connect a tracking service";
+            link-clicked => { SettingsSearch.open(SettingsSections.tracking, "Simkl"); }
+            checked <=> Prefs.delete-when-rated;
+            toggled => { Prefs.changed(); }
+        }
+    }
+}
+
+export component AutoDownloadPage inherits SettingsPage {
+    // A Watching list auto-downloads.
+    property <bool> listed: Prefs.auto-watching || Prefs.auto-watching-mal || Prefs.auto-watching-simkl;
+
+    SettingsGroup {
+        title: "What to keep downloaded";
+        ToggleRow {
+            title: "Auto-download your AniList Watching list";
+            // The rows for all lists only show while one is on.
+            also-lit: !root.listed
+                && (SettingsSearch.flash == "Episodes of each show" || SettingsSearch.flash == "Episodes in total"
+                    || SettingsSearch.flash == "Continue with next season");
+            description: !AppState.anilist.connected ? "Every show you're watching on AniList. Needs AniList to be connected."
+                : Prefs.auto-watching ? AppState.watching-status
+                : "Every show you're watching on AniList, as far as it's in your library. You choose how many episodes.";
+            link: AppState.anilist.connected ? "" : "Connect AniList";
+            link-clicked => { SettingsSearch.open(SettingsSections.tracking, "AniList"); }
+            enabled: AppState.anilist.connected || Prefs.auto-watching;
+            checked <=> Prefs.auto-watching;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Auto-download your MyAnimeList Watching list";
+            description: !AppState.mal.connected ? "Every show you're watching on MyAnimeList. Needs MyAnimeList to be connected."
+                : Prefs.auto-watching-mal ? AppState.watching-status-mal
+                : "Every show you're watching on MyAnimeList, as far as it's in your library. A show on several lists counts once.";
+            link: AppState.mal.connected ? "" : "Connect MyAnimeList";
+            link-clicked => { SettingsSearch.open(SettingsSections.tracking, "MyAnimeList"); }
+            enabled: AppState.mal.connected || Prefs.auto-watching-mal;
+            checked <=> Prefs.auto-watching-mal;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Auto-download your Simkl Watching list";
+            description: !AppState.simkl.connected ? "Every TV show and anime you're watching on Simkl. Needs Simkl to be connected."
+                : Prefs.auto-watching-simkl ? AppState.watching-status-simkl
+                : "Every TV show and anime you're watching on Simkl, as far as it's in your library. A show on several lists counts once.";
+            link: AppState.simkl.connected ? "" : "Connect Simkl";
+            link-clicked => { SettingsSearch.open(SettingsSections.tracking, "Simkl"); }
+            enabled: AppState.simkl.connected || Prefs.auto-watching-simkl;
+            checked <=> Prefs.auto-watching-simkl;
+            toggled => { Prefs.changed(); }
+        }
+        if root.listed: RowDivider { }
+        if root.listed: FadeIn {
+            ChoiceRow {
+                title: "Episodes of each show";
+                description: "The next ones you haven't watched. A show can have its own number, in the Auto-download menu on its page.";
+                options: [{ label: "1 episode", value: 1 }, { label: "2 episodes", value: 2 }, { label: "3 episodes", value: 3 }, { label: "5 episodes", value: 5 }, { label: "10 episodes", value: 10 }];
+                custom: true;
+                custom-unit: "episodes";
+                custom-one: "episode";
+                value <=> Prefs.auto-watching-per-show;
+                picked => { Prefs.changed(); }
+            }
+        }
+        if root.listed: RowDivider { }
+        if root.listed: FadeIn {
+            ChoiceRow {
+                title: "Episodes in total";
+                description: AppState.watching-total + " Watching one makes room for the next. Shows with their own number don't count.";
+                options: [{ label: "5 episodes", value: 5 }, { label: "10 episodes", value: 10 }, { label: "20 episodes", value: 20 }, { label: "30 episodes", value: 30 }, { label: "50 episodes", value: 50 }, { label: "100 episodes", value: 100 }];
+                custom: true;
+                custom-max: 999;
+                custom-unit: "episodes";
+                custom-one: "episode";
+                value <=> Prefs.auto-watching-total;
+                picked => { Prefs.changed(); }
+            }
+        }
+        if root.listed: RowDivider { }
+        if root.listed: FadeIn {
+            ToggleRow {
+                title: "Continue with next season";
+                description: "When a season runs out, the first episodes of the next one download too, up to the numbers above. Off: only the seasons you're watching.";
+                checked <=> Prefs.auto-watching-next-season;
+                toggled => { Prefs.changed(); }
+            }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Stop auto-download when deleting a show";
+            description: "Deleting a whole show from Downloads turns off its auto-download too. Off: its next episodes download again.";
+            checked <=> Prefs.stop-sync-on-delete;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Auto-download newer files";
+            description: "Replaces a download once its file on the server was replaced, unless you've watched it. The old copy is deleted first.";
+            checked <=> Prefs.auto-newer;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Shows";
+        note: "These shows keep their next unwatched episodes downloaded as you watch. New episodes are checked every 15 minutes.";
+        if AppState.synced-shows.length == 0: SettingRow {
+            title: root.listed ? "No show has its own number" : "No shows auto-download yet";
+            description: "Open a series and pick Auto-download.";
+            control-width: 0px;
+        }
+        for show[i] in AppState.synced-shows: VerticalLayout {
+            if i > 0: RowDivider { }
+            SettingRow {
+                title: show.title;
+                description: show.cleanup;
+                warn: show.failed;
+                control-width: 200px;
+                HorizontalLayout {
+                    alignment: end;
+                    SyncButton {
+                        key: show.key;
+                        title: show.title;
+                        value: show.count;
+                        on-list: show.on-list;
+                        with-quality: true;
+                        quality: show.quality;
+                        compact: true;
+                        heading: "";
+                        note: "";
+                    }
+                }
+            }
+        }
+    }
+}

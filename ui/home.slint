@@ -1,0 +1,1021 @@
+// Home: a backdrop hero for the top Continue Watching item, then rows.
+
+import { Theme } from "theme.slint";
+import { Arrival, Arrive } from "arrive.slint";
+import { AppState, Hero, HomeRow, Screen } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { SettingsSearch, SettingsSections } from "settings-widgets.slint";
+import { CardMenu } from "card-menu.slint";
+import { KeyHint } from "key-hint.slint";
+import { ArtPlaceholder, Button, CardRow, CardSkeleton, EmptyState, ErrorState, FocusRing, FocusTrack, Icon, KeyFocus, OfflineStrip, OfflineStripState, ProgressBar, ScrollIndicator, Skeleton, SmoothScroll, Spinner } from "components.slint";
+import { HoverTip } from "tooltip.slint";
+
+// A Home reload swaps the banner's slides (set_heroes in src/library/home.rs):
+// the slide that was showing stays as a still (`ghost`) under the new ones
+// while the first new slide cross-fades in over it, as a normal change
+// does, and its text fades as the new text slides in. With the same
+// slides, only `index` goes back to 0 (a normal cross-fade).
+export global HomeBanner {
+    // The slide (taken modulo the count).
+    in-out property <int> index: 0;
+    in-out property <image> ghost;
+    in-out property <string> ghost-title;
+    in-out property <string> ghost-meta;
+    // Set with a swap; the banner clears it on the next tick.
+    in-out property <bool> ghost-on: false;
+    // The new first slide is the item that was showing: it is there at once.
+    in-out property <bool> keep-first: false;
+    // Bumped with a swap.
+    in-out property <int> swaps: 0;
+}
+
+// Resume banner: wide artwork across the top of the page with the title, the
+// episode or time-left line and progress at the bottom left, and Resume and
+// Details buttons under them. It cross-fades between up to five Continue
+// Watching items every eight seconds; the bars at the bottom right jump
+// between them, and the one showing fills over those eight seconds, so you
+// can see when it will change and that hovering or focusing it holds it.
+// It holds still with "Reduce motion" on and while scrolled out of view.
+// Clicking the artwork opens the item; Resume plays it straight away.
+component HeroBanner inherits Rectangle {
+    in property <length> edge;
+    in property <length> end-edge: edge;
+    // Which button has keyboard focus: 0 Resume, 1 Details, -1 none.
+    in property <int> focus-button: -1;
+    // Scrolled out of view: the slides hold.
+    in property <bool> paused: false;
+    property <int> count: AppState.heroes.length;
+    in-out property <int> index: 0;
+    out property <int> shown: count > 0 ? Math.mod(index, count) : 0;
+
+    clip: true;
+    background: Theme.bg;
+
+    property <bool> narrow: root.width < 760px;
+    // Room under the text for the buttons.
+    property <length> actions-h: 40px;
+    property <length> bottom: 26px;
+
+    // The first text arrives with its usual 400 ms lag once the banner is
+    // up (it settles on the next tick, so the change animates).
+    property <bool> ready: false;
+    Timer {
+        interval: 1ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+
+    // ----- The 8 s clock -----
+    // Time already spent on this slide before the last pause, and when the
+    // current run started (animation-tick time).
+    property <duration> interval: 8s;
+    property <bool> running: root.ready && root.count > 1 && !hover.has-hover && root.focus-button < 0
+        && !root.buttons-focused && root.focus-bar < 0
+        && !root.paused && !Prefs.reduce-motion && AppState.screen == Screen.home;
+    property <duration> banked: 0ms;
+    property <duration> started: 0ms;
+    property <duration> elapsed: root.banked + (root.running ? animation-tick() - root.started : 0ms);
+    // How full the showing pager bar is. Without rotation it stays full.
+    property <float> progress: Prefs.reduce-motion ? 1 : Math.clamp(root.elapsed / root.interval, 0, 1);
+    init => {
+        root.started = animation-tick();
+        root.push-in-from(1);
+        root.swaps-seen = HomeBanner.swaps;
+    }
+    changed running => {
+        if root.running {
+            root.started = animation-tick();
+        } else {
+            root.banked += animation-tick() - root.started;
+        }
+    }
+    // Any change of slide (a pick, a key or the clock) gets a full 8 s.
+    changed index => {
+        root.banked = 0ms;
+        root.started = animation-tick();
+        if HomeBanner.swaps == root.swaps-seen { root.push-in-from(1); }
+    }
+
+    // How far the showing slide's slow push-in has come: a reload that swaps
+    // the slides goes on from there, or the picture would jump in size.
+    property <duration> push-in: 9s;
+    property <float> zoom-from: 1;
+    property <duration> zoom-start: 0ms;
+    property <float> zoom-kept: 1;
+    property <int> swaps-seen;
+    function push-in-from(scale: float) {
+        root.zoom-from = scale;
+        root.zoom-start = animation-tick();
+    }
+    pure function zoom-at(t: float) -> float {
+        // The push-in's own curve, near enough.
+        return root.zoom-from + (1.05 - root.zoom-from) * t * t * (3 - 2 * t);
+    }
+    property <int> swaps: HomeBanner.swaps;
+    changed swaps => {
+        root.swaps-seen = root.swaps;
+        root.zoom-kept = root.zoom-at(Math.clamp((animation-tick() - root.zoom-start) / root.push-in, 0, 1));
+        root.push-in-from(HomeBanner.keep-first ? root.zoom-kept : 1);
+    }
+
+    function go(i: int) { root.index = i; }
+
+    // Tab focus on Resume, Details or a pager bar holds the slide too, so
+    // Enter acts on the item the user tabbed to.
+    in-out property <bool> buttons-focused: false;
+    property <int> focus-bar: -1;
+
+    // The Home screen plays or opens whichever item is showing.
+    callback resume(int);
+    callback details(int);
+
+    property <length> pager-y: root.height - root.bottom - root.actions-h / 2 - 12px;
+
+    hover := TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.count > 0 ? "Open " + AppState.heroes[root.shown].title : "";
+        clicked => { if root.count > 0 { root.details(root.shown); } }
+
+        // Backdrops. The incoming one fades in on top of the one it
+        // replaces, which holds until it is covered, so the picture never
+        // dips toward black mid-change.
+        // The artwork stops 2 px above the banner's bottom edge, under the
+        // shade: while the page scrolls that edge falls between pixels, and
+        // artwork reaching it (it is zoomed past it) shows below the shade
+        // as a thin line that flickers.
+        Rectangle {
+            y: 0;
+            height: parent.height - 2px;
+            clip: true;
+            // What was showing before a reload swapped the slides; covered
+            // by the new first slide as it fades in, then let go.
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: HomeBanner.ghost;
+                image-fit: cover;
+                vertical-alignment: center;
+                transform-scale: Prefs.reduce-motion ? 1 : root.zoom-kept;
+                opacity: HomeBanner.ghost-on ? 1 : 0;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: HomeBanner.ghost-on ? 0ms : 1ms; delay: HomeBanner.ghost-on ? 0ms : Theme.fade(900ms) + 100ms; }
+            }
+            for h[i] in AppState.heroes: Rectangle {
+                property <bool> on: i == root.shown;
+                // A slide made by a reload's swap fades in like a change
+                // (the first ones, as the banner opens, are there at once).
+                property <bool> born: !root.ready || (i == 0 && HomeBanner.keep-first);
+                Timer {
+                    interval: 1ms;
+                    running: !parent.born || !parent.placed;
+                    triggered => {
+                        parent.born = true;
+                        parent.placed = true;
+                    }
+                }
+                // The slide that stays through a swap goes on from the size
+                // it had; it is drawn there once first.
+                property <bool> placed: false;
+                property <float> base: i == 0 && HomeBanner.keep-first ? root.zoom-kept : 1;
+                // Up all the way. One that leaves before then goes on top
+                // and fades from where it is: held underneath like the
+                // others, it would show through or cut.
+                property <bool> full: false;
+                changed on => {
+                    if self.on { self.full = false; } else { self.base = 1; }
+                }
+                Timer {
+                    interval: Theme.fade(900ms);
+                    running: parent.on && !parent.full;
+                    triggered => { parent.full = true; }
+                }
+                z: self.on ? 1 : self.full ? 0 : 2;
+                opacity: self.on && self.born ? 1 : 0;
+                animate opacity {
+                    duration: self.on ? Theme.fade(900ms) : self.full ? 1ms : Theme.fade(Theme.arrive);
+                    delay: self.on || !self.full ? 0ms : Theme.fade(900ms);
+                    easing: cubic-bezier(0.33, 0, 0.2, 1);
+                }
+                ArtPlaceholder {
+                    kind: h.kind;
+                    icon-size: 0px;
+                    background: @linear-gradient(160deg, #1c1c1c 0%, #0b0b0b 100%);
+                }
+                // The artwork fades up over the placeholder when it arrives.
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    // An episode's own picture, under "Hide spoilers".
+                    source: Prefs.hide-spoilers && h.backdrop-blurred.width > 0 ? h.backdrop-blurred : h.backdrop;
+                    image-fit: cover;
+                    vertical-alignment: center;
+                    opacity: h.has-backdrop ? 1 : 0;
+                    animate opacity { duration: Theme.fade(300ms); easing: ease-out; }
+                    // A slow push-in while the slide shows. The outgoing one
+                    // keeps its scale until it is covered.
+                    transform-scale: Prefs.reduce-motion ? 1 : parent.on && parent.born && parent.placed && root.ready ? 1.05 : parent.base;
+                    animate transform-scale {
+                        duration: !parent.placed ? 0ms : parent.on ? Theme.ms(root.push-in) : 1ms;
+                        delay: parent.on || !parent.placed ? 0ms : 1000ms;
+                        easing: cubic-bezier(0.3, 0, 0.7, 1);
+                    }
+                }
+            }
+        }
+
+        // Shade: darker toward the bottom left where the text sits, so the
+        // white text holds its contrast on bright artwork too.
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.bg.with-alpha(0.8) 0%, Theme.bg.with-alpha(0.35) 40%, Theme.bg.with-alpha(0.0) 70%);
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, Theme.bg.with-alpha(0.0) 0%, Theme.bg.with-alpha(0.0) 40%, Theme.bg.with-alpha(0.75) 82%, Theme.bg 100%);
+        }
+
+        // Per item: title, then the episode / time-left line with progress.
+        // The incoming text slides in from the right 400 ms after its
+        // backdrop; the outgoing text only fades.
+        // The text that was showing before a reload's swap only fades.
+        VerticalLayout {
+            x: root.edge;
+            y: 0;
+            width: root.width - root.edge - root.end-edge - 160px;
+            height: root.height - root.bottom - root.actions-h - 18px;
+            alignment: end;
+            spacing: 8px;
+            opacity: HomeBanner.ghost-on ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: HomeBanner.ghost-on ? 0ms : Theme.fade(200ms); easing: ease-out; }
+            Text {
+                text: HomeBanner.ghost-title;
+                color: Theme.on-art;
+                font-family: Theme.font-display;
+                font-size: root.narrow ? 32px : 46px;
+                font-weight: 700;
+                letter-spacing: root.narrow ? -0.5px : -0.8px;
+                overflow: elide;
+            }
+            Text {
+                text: HomeBanner.ghost-meta;
+                color: Theme.on-art-secondary;
+                font-size: root.narrow ? 14px : 16px;
+                font-weight: 500;
+                overflow: elide;
+            }
+        }
+        Timer {
+            interval: 1ms;
+            running: HomeBanner.ghost-on;
+            triggered => { HomeBanner.ghost-on = false; }
+        }
+        for h[i] in AppState.heroes: VerticalLayout {
+            property <bool> born: !root.ready || (i == 0 && HomeBanner.keep-first);
+            Timer {
+                interval: 1ms;
+                running: !parent.born;
+                triggered => { parent.born = true; }
+            }
+            property <bool> on: i == root.shown && root.ready && self.born;
+            x: root.edge + (self.on ? 0px : Theme.travel(10px));
+            y: 0;
+            width: root.width - root.edge - root.end-edge - 160px;
+            height: root.height - root.bottom - root.actions-h - 18px;
+            alignment: end;
+            spacing: 8px;
+            opacity: self.on ? 1 : 0;
+            animate opacity { duration: Theme.fade(self.on ? 600ms : 200ms); delay: self.on ? Theme.ms(400ms) : 0ms; easing: ease-out; }
+            animate x { duration: self.on ? Theme.ms(600ms) : 1ms; delay: self.on ? Theme.ms(400ms) : 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+            Text {
+                text: h.title;
+                color: Theme.on-art;
+                font-family: Theme.font-display;
+                font-size: root.narrow ? 32px : 46px;
+                font-weight: 700;
+                letter-spacing: root.narrow ? -0.5px : -0.8px;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Text {
+                    text: Prefs.hide-spoilers ? h.safe-meta : h.meta;
+                    color: Theme.on-art-secondary;
+                    font-size: root.narrow ? 14px : 16px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 0;
+                }
+                if h.progress > 0: Rectangle {
+                    width: root.narrow ? 72px : 120px;
+                    horizontal-stretch: 0;
+                    ProgressBar {
+                        width: parent.width;
+                        height: 4px;
+                        value: h.progress;
+                        track: #ffffff33;
+                    }
+                }
+            }
+        }
+
+        // Resume and Details: one set for the item showing (the text above
+        // cross-fades, so these stay put and always act on what is shown).
+        // They and the pager sit inside `hover`, so the banner stays paused
+        // while the pointer is on them.
+        if root.count > 0: HorizontalLayout {
+            x: root.edge;
+            y: root.height - root.bottom - root.actions-h;
+            height: root.actions-h;
+            spacing: 10px;
+            alignment: start;
+            resume-btn := Button {
+                kind: "primary";
+                icon: "play";
+                // Says why the item is here: a started one resumes; with nothing
+                // started, the banner shows Next Up, so it plays the next one,
+                // or else new titles.
+                text: AppState.heroes[root.shown].progress > 0 ? "Resume"
+                    : AppState.heroes[root.shown].kind == "episode" ? "Play next" : "Play";
+                focused: root.focus-button == 0;
+                tip: self.text;
+                tip-keys: ["P"];
+                accessible-label: self.text + " " + AppState.heroes[root.shown].title;
+                clicked => { root.resume(root.shown); }
+                changed has-focus => { root.buttons-focused = self.has-focus || details-btn.has-focus; }
+            }
+            details-btn := Button {
+                icon: "info";
+                text: "Open details";
+                focused: root.focus-button == 1;
+                tip: self.text;
+                // Enter is only its key with the ring on it.
+                tip-keys: self.focused || self.has-focus ? ["Enter"] : [];
+                accessible-label: self.text + " " + AppState.heroes[root.shown].title;
+                clicked => { if root.count > 0 { root.details(root.shown); } }
+                changed has-focus => { root.buttons-focused = self.has-focus || resume-btn.has-focus; }
+            }
+        }
+
+        // Pager bars, bottom right, in 24 px tall click targets. The one
+        // showing is twice as long and fills as its 8 s run out.
+        if root.count > 1: HorizontalLayout {
+            x: root.width - root.end-edge - self.preferred-width + 4px;
+            y: root.pager-y;
+            height: 24px;
+            spacing: 0px;
+            for h[i] in AppState.heroes: bar := Rectangle {
+                property <bool> on: i == root.shown;
+                width: self.on ? 36px : 22px;
+                animate width { duration: Theme.ms(280ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                accessible-role: button;
+                accessible-label: "Show " + h.title;
+                accessible-checked: self.on;
+                accessible-action-default => { root.go(i); }
+                Rectangle {
+                    x: 4px;
+                    width: parent.width - 8px;
+                    height: 4px;
+                    border-radius: 2px;
+                    clip: true;
+                    background: bar.on ? #ffffff40 : (bar-touch.has-hover ? #ffffff80 : #ffffff33);
+                    animate background { duration: Theme.fast; easing: ease-out; }
+                    Rectangle {
+                        x: 0;
+                        width: bar.on ? parent.width * root.progress : 0px;
+                        height: parent.height;
+                        border-radius: 2px;
+                        background: #ffffffd9;
+                    }
+                }
+                bar-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.go(i); }
+                }
+                // A Tab stop per bar: Enter or Space shows that slide, and
+                // focus names it in the tooltip and holds the rotation.
+                bar-fs := KeyFocus {
+                    target-height: 24px;
+                    activated => { root.go(i); }
+                    changed has-focus => {
+                        if self.has-focus {
+                            root.focus-bar = i;
+                        } else if root.focus-bar == i {
+                            root.focus-bar = -1;
+                        }
+                    }
+                }
+                if bar-fs.has-focus: FocusRing { w: bar.width; h: 24px; radius: 4px; }
+                HoverTip {
+                    text: h.title;
+                    shown: bar-touch.has-hover || bar-fs.has-focus;
+                    focused: bar-fs.has-focus;
+                    pressed: bar-touch.pressed;
+                    instant: bar-fs.has-focus;
+                    gap: 4px;
+                }
+            }
+        }
+    }
+
+    // Moves on when the showing slide's 8 s have run out.
+    Timer {
+        interval: 100ms;
+        running: root.running;
+        triggered => {
+            if root.elapsed >= root.interval {
+                root.go(Math.mod(root.shown + 1, root.count));
+            }
+        }
+    }
+}
+
+// Loading placeholders laid out like the page they stand in for: the
+// banner's title, episode line and two buttons where the real ones sit,
+// then the first two rows (usually Continue Watching and Next Up) with
+// their titles, so nothing jumps when the page fades in over them.
+component HomeSkeleton inherits VerticalLayout {
+    in property <length> edge;
+    in property <length> end-edge: edge;
+    in property <length> hero-height;
+    in property <bool> hero: true;
+    spacing: 24px;
+    padding-top: root.hero ? 0px : Theme.top-bar-height + 16px;
+    if root.hero: Rectangle {
+        height: root.hero-height;
+        Skeleton {
+            radius: 0px;
+            width: parent.width;
+            height: parent.height;
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, Theme.bg.with-alpha(0.0) 40%, Theme.bg 100%);
+        }
+        // Title (46 px type), the episode line, then Resume and Details.
+        Skeleton { x: root.edge; y: parent.height - 160px; width: Math.min(300px, parent.width * 0.45); height: 40px; radius: 8px; }
+        Skeleton { x: root.edge; y: parent.height - 100px; width: Math.min(320px, parent.width * 0.5); height: 14px; radius: 7px; }
+        Skeleton { x: root.edge; y: parent.height - 66px; width: 118px; height: 40px; radius: Theme.radius-control; }
+        Skeleton { x: root.edge + 128px; y: parent.height - 66px; width: 151px; height: 40px; radius: Theme.radius-control; }
+    }
+    for cols[r] in AppState.home-skeleton: Rectangle {
+        property <length> w: cols > 0 ? Theme.still-width(root.width - root.edge - root.end-edge, cols) : Theme.poster-width;
+        // CardRow: a 52 px head, then the cards with 10 px of room round them.
+        height: 52px + (cols > 0 ? self.w / 2 + 62px : self.w * 3 / 2 + 54px) + 20px;
+        Skeleton { x: root.edge; y: 5px; width: r == 0 ? 220px : 140px; height: 22px; radius: 6px; }
+        // Enough to reach the right edge.
+        for i in Math.max(0, Math.ceil((root.width - root.edge) / (self.w + Theme.card-gap))): CardSkeleton {
+            x: root.edge + i * (parent.w + Theme.card-gap);
+            y: 52px;
+            width: parent.w;
+            wide: cols > 0;
+        }
+    }
+}
+
+export component HomeScreen inherits Rectangle {
+    public function scroll-page(dir: float) { flick.page(dir); }
+    public function scroll-end(bottom: bool) { flick.to-end(bottom); }
+    property <bool> hero-on: AppState.has-hero && Prefs.show-hero;
+    in property <length> edge: 48px;
+    // The trailing margin matches the leading one minus the rail it clears.
+    property <length> end-edge: Math.max(20px, root.edge - Theme.rail-width);
+    property <length> hero-height: Math.clamp(self.height * 0.38, 300px, 420px);
+
+    background: Theme.bg;
+
+    out property <bool> scrolled: flick.content-y < -8px;
+
+    // ----- Keyboard -----
+    // Arrow keys move a focus ring over the banner's buttons (row -1) and the
+    // cards (rows 0 and up). The first arrow press only shows the ring.
+    // Enter opens (or resumes, for the banner's Resume), Space or P plays,
+    // R requests a focused Seerr card, Esc hides the ring.
+    property <bool> kb: false;
+    // Bumped by the Menu key: the ringed card opens its actions menu.
+    property <int> menu-pulse: 0;
+    property <int> focus-row: -1;
+    property <int> focus-col: 0;
+    property <int> first-row: hero-on ? -1 : 0;
+    property <int> last-row: AppState.home-view.length - 1;
+    // Nothing to show yet, but rows that load on their own may still come
+    // (the others are turned off): the placeholders stay up for them.
+    property <bool> waiting: !root.hero-on && AppState.home-view.length == 0 && AppState.home-some-hidden
+        && AppState.home-error == "" && !AppState.offline && (AppState.discover-loading || AppState.airing-loading);
+    // A row arriving or leaving after load (Airing this week, Seerr's rows),
+    // or a new order from Settings, would move the ring to another row: hide
+    // it instead; the next arrow shows it again.
+    property <int> view-changes: AppState.home-view-changes;
+    changed view-changes => { root.kb = false; }
+    // One focus at a time: Tab reaching a control (a card, a button) hides
+    // the arrow-key ring; the window takes focus back when an arrow shows it.
+    property <int> tab-moves: FocusTrack.moves;
+    changed tab-moves => {
+        if AppState.screen == Screen.home {
+            root.kb = false;
+        }
+    }
+    // Rows created within a moment of a load setting home-enter play the
+    // entrance; after that the flag clears, so rows that only get swapped
+    // later (by another load finishing) don't replay it.
+    Timer {
+        interval: 120ms;
+        running: AppState.home-enter;
+        triggered => { AppState.home-enter = false; }
+    }
+    // Home has been showing loaded rows for a moment: rows created after
+    // this are late arrivals and open their room (Arrival).
+    property <bool> page-up: false;
+    Timer {
+        interval: 400ms;
+        running: !AppState.home-loading && AppState.home-view.length > 0 && !root.page-up;
+        triggered => { root.page-up = true; }
+    }
+    // The keys show once a session: when the ring first appears, or on the
+    // first Tab onto a card.
+    // Space opens there, as a click does.
+    property <bool> tab-hint: false;
+    function tab-focused() {
+        if !hint.used { root.tab-hint = true; }
+        hint.show();
+    }
+    // The keys it names go with the ring.
+    changed kb => { if !root.kb { hint.hide(); } }
+    // The page's own keys have the focus, or one of the banner's buttons.
+    in property <bool> page-keys;
+    property <bool> hero-focused: false;
+    property <int> hero-index <=> HomeBanner.index;
+    property <int> hero-shown: AppState.heroes.length > 0 ? Math.mod(hero-index, AppState.heroes.length) : 0;
+
+    function hero-resume(i: int) {
+        if i < AppState.heroes.length {
+            let h = AppState.heroes[i];
+            if h.kind == "episode" || h.kind == "movie" || h.kind == "series" || h.kind == "other" {
+                AppState.play(h.id, true);
+            } else {
+                AppState.open-item(h.id, h.kind);
+            }
+        }
+    }
+
+    function hero-details(i: int) {
+        if i < AppState.heroes.length {
+            AppState.open-item(AppState.heroes[i].id, AppState.heroes[i].kind);
+        }
+    }
+
+    pure function row-at(r: int) -> HomeRow {
+        return AppState.home-view[r];
+    }
+
+    pure function row-length(r: int) -> int {
+        return r < 0 ? 2 : root.row-at(r).cards.length;
+    }
+
+    function clamp-focus() {
+        root.focus-row = Math.clamp(root.focus-row, root.first-row, Math.max(root.first-row, root.last-row));
+        root.focus-col = Math.clamp(root.focus-col, 0, Math.max(0, root.row-length(root.focus-row) - 1));
+    }
+
+    // Scrolls the page so a row (top and height within the page) is in view.
+    function reveal(top: length, height: length) {
+        let shown = -flick.content-y;
+        let margin = 28px;
+        let target = top - margin < shown ? top - margin
+            : top + height + margin > shown + root.height ? top + height + margin - root.height
+            : shown;
+        flick.content-y = -Math.clamp(target, 0px, flick.range);
+    }
+
+    function play-focused() {
+        let c = root.row-at(root.focus-row).cards[root.focus-col];
+        if c.kind == "request" {
+            // Nothing to play.
+        } else if c.kind == "movie" || c.kind == "episode" || c.kind == "other" {
+            AppState.play(c.id, true);
+        } else {
+            AppState.open-item(c.id, c.kind);
+        }
+    }
+
+    function open-focused() {
+        let row = root.row-at(root.focus-row);
+        let c = row.cards[root.focus-col];
+        // Same rule as a click (Settings > Home and Discover can make it play).
+        if c.kind == "request" {
+            // Its page. Enter never requests (R does): it would be too easy
+            // to send one while looking around.
+            AppState.lists-open(c.id);
+        } else if row.wide && Prefs.continue-click-plays && (c.kind == "episode" || c.kind == "movie") {
+            AppState.play(c.id, true);
+        } else {
+            AppState.open-item(c.id, c.kind);
+        }
+    }
+
+    // Called by the window's key handler while Home is showing. Returns true
+    // when Home used the key.
+    public function handle-key(text: string) -> bool {
+        if AppState.home-loading || (root.last-row < 0 && !root.hero-on) {
+            return false;
+        }
+        let arrow = text == Key.UpArrow || text == Key.DownArrow || text == Key.LeftArrow || text == Key.RightArrow;
+        if arrow && !root.kb {
+            root.kb = true;
+            hint.show();
+            root.clamp-focus();
+            if root.focus-row < 0 {
+                flick.content-y = 0px;
+            }
+            return true;
+        }
+        // P is Resume's key, as its tooltip says, also before any arrow; not
+        // while a card or another control has the focus.
+        if !root.kb && (text == "p" || text == "P") && root.hero-on && flick.content-y > -root.hero-height / 2
+            && (root.page-keys || root.hero-focused) {
+            root.hero-resume(root.hero-shown);
+            return true;
+        }
+        if !root.kb {
+            return false;
+        }
+        if text == Key.Escape {
+            root.kb = false;
+            return true;
+        }
+        root.clamp-focus();
+        if text == Key.UpArrow || text == Key.DownArrow {
+            root.focus-row += text == Key.UpArrow ? -1 : 1;
+            root.clamp-focus();
+            if root.focus-row < 0 {
+                flick.content-y = 0px;
+            }
+            return true;
+        }
+        if text == Key.LeftArrow || text == Key.RightArrow {
+            let n = AppState.heroes.length;
+            // On the banner, Left past Resume and Right past Details change
+            // the slide (each pick gets a full 8 s).
+            if root.focus-row < 0 && n > 1 && (text == Key.LeftArrow ? root.focus-col == 0 : root.focus-col == 1) {
+                root.hero-index = Math.mod(root.hero-shown + (text == Key.LeftArrow ? n - 1 : 1), n);
+                return true;
+            }
+            root.focus-col += text == Key.LeftArrow ? -1 : 1;
+            root.clamp-focus();
+            return true;
+        }
+        if text == Key.Return {
+            if root.focus-row < 0 {
+                if root.focus-col == 0 { root.hero-resume(root.hero-shown); } else { root.hero-details(root.hero-shown); }
+            } else {
+                root.open-focused();
+            }
+            return true;
+        }
+        // The Menu key (or Shift+F10, which the window passes on as Menu):
+        // the ringed card's actions menu.
+        if text == Key.Menu && root.focus-row >= 0 {
+            root.menu-pulse += 1;
+            return true;
+        }
+        if (text == "r" || text == "R") && root.focus-row >= 0 {
+            let c = root.row-at(root.focus-row).cards[root.focus-col];
+            if c.kind == "request" && c.status == "missing" {
+                AppState.request-card(c.id);
+                return true;
+            }
+            return false;
+        }
+        if text == " " || text == "p" || text == "P" {
+            if root.focus-row < 0 { root.hero-resume(root.hero-shown); } else { root.play-focused(); }
+            return true;
+        }
+        return false;
+    }
+
+    property <length> gap: Theme.sp-5;
+    // What the notice says, kept while it folds away.
+    property <bool> stale: AppState.home-stale != "" && !AppState.home-offline;
+    property <bool> stale-leaving: false;
+    property <string> stale-text: AppState.home-stale;
+    property <string> stale-title: AppState.home-stale-title;
+    property <string> stale-now: AppState.home-stale;
+    changed stale-now => {
+        if root.stale-now != "" {
+            root.stale-text = root.stale-now;
+            root.stale-title = AppState.home-stale-title;
+        }
+    }
+    property <string> stale-row: AppState.home-stale-title;
+    changed stale-row => { if root.stale-now != "" { root.stale-title = root.stale-row; } }
+    changed stale => { root.stale-leaving = !root.stale; }
+    Timer {
+        interval: OfflineStripState.fold;
+        running: root.stale-leaving;
+        triggered => { root.stale-leaving = false; }
+    }
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.home;
+        width: root.width;
+        height: root.height;
+        // Fades in over the placeholders once Home has loaded, while they
+        // fade out (a cross-fade, not a dip to black).
+        opacity: AppState.home-loading ? 0 : 1;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: AppState.home-loading ? 0ms : Theme.fade(Theme.arrive); easing: ease-out; }
+        content-height: col.preferred-height;
+
+        col := VerticalLayout {
+            width: root.width;
+            // Each block brings the 24 px below it (`gap`), so a notice that
+            // folds away takes its own along.
+            padding-bottom: 56px - root.gap;
+            padding-top: root.hero-on ? 0px : Theme.top-bar-height + 16px;
+
+            if root.hero-on: VerticalLayout {
+                padding-bottom: root.gap;
+                HeroBanner {
+                    height: root.hero-height;
+                    edge: root.edge;
+                    end-edge: root.end-edge;
+                    index <=> root.hero-index;
+                    buttons-focused <=> root.hero-focused;
+                    resume(i) => { root.hero-resume(i); }
+                    details(i) => { root.hero-details(i); }
+                    focus-button: root.kb && root.focus-row < 0 ? root.focus-col : -1;
+                    // Out of view (scrolled more than half past it): hold the slide.
+                    paused: flick.content-y < -root.hero-height / 2;
+                }
+            }
+            // Offline: Home is made of the downloads; say so, with a way
+            // to try the server again.
+            // Kept for the strip's fold once the server is back.
+            if (AppState.home-offline || OfflineStripState.home-leaving) && AppState.home-view.length > 0: HorizontalLayout {
+                padding-left: root.edge;
+                padding-right: root.end-edge;
+                OfflineStrip {
+                    showing: AppState.home-offline;
+                    gap: root.gap;
+                    message: "Showing what's downloaded. What you watch syncs when your server is back.";
+                    can-retry: true;
+                    busy: AppState.reconnecting;
+                    retry => {
+                        AppState.reconnecting = true;
+                        AppState.refresh-home();
+                    }
+                }
+            }
+            // A reload failed: the rows below stay, marked as possibly out of
+            // date, with a way to try again. Kept for its fold, too.
+            if (root.stale || root.stale-leaving) && !AppState.home-offline && (AppState.home-view.length > 0 || root.hero-on): HorizontalLayout {
+                padding-left: root.edge;
+                padding-right: root.end-edge;
+                OfflineStrip {
+                    icon: "alert";
+                    title: root.stale-title;
+                    busy-title: "Refreshing Home…";
+                    message: root.stale-text;
+                    showing: root.stale;
+                    gap: root.gap;
+                    can-retry: true;
+                    busy: AppState.home-refreshing;
+                    open-room: true;
+                    retry => { AppState.refresh-home(); }
+                }
+            }
+            for row[i] in AppState.home-view: arrive := Arrival {
+                enter: AppState.home-enter;
+                leaving: row.leaving;
+                order: i;
+                content-h: body.preferred-height;
+                page-up: root.page-up;
+                body := VerticalLayout {
+                    spacing: 24px;
+                    padding-bottom: root.gap;
+                    // Seerr: what's out there, not what's on the server. One
+                    // quiet line says so above the first of its rows, with a
+                    // hairline and extra room when they close the page.
+                    if row.lead > 0: VerticalLayout {
+                        padding-left: root.edge;
+                        padding-right: root.end-edge;
+                        padding-top: row.lead == 2 ? 8px : 0px;
+                        spacing: 20px;
+                        if row.lead == 2: Rectangle {
+                            height: 1px;
+                            background: Theme.hairline;
+                        }
+                        Text {
+                            text: "From Seerr. Request anything that isn't on your server yet.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            overflow: elide;
+                        }
+                    }
+                    CardRow {
+                        focus-col: root.kb && root.focus-row == i ? root.focus-col : -1;
+                        focus-moved => { root.reveal(arrive.y, arrive.height - root.gap); }
+                        card-tab-focused(c) => {
+                            root.tab-focused();
+                            root.focus-row = i;
+                            root.focus-col = c;
+                        }
+                        title: row.title;
+                        wide: row.wide;
+                        // The first wide row gets three big cards; later ones
+                        // (Next Up) four, so poster rows come up sooner.
+                        // More of each on a very wide screen.
+                        columns: row.big ? 3 : 4;
+                        dim-absent: !row.seerr;
+                        absent-opens: true;
+                        cards: row.cards;
+                        edge: root.edge;
+                        end-edge: root.end-edge;
+                        tab-stops: true;
+                        r-requests: true;
+                        play-key: "Space";
+                        see-all: row.library != "";
+                        see-all-clicked => { AppState.open-library(row.library); }
+                        card-menu: true;
+                        menu-pulse: root.menu-pulse;
+                        menu-requested(c, x, y, key) => { card-menu.open(c, row.key == "continue", true, x, y, key); }
+                    }
+                }
+            }
+            // Seerr's rows, which come last unless they were moved. Offline,
+            // the strip above says enough.
+            if AppState.discover-missing && !AppState.offline && AppState.home-view.length > 0: HorizontalLayout {
+                padding-left: root.edge;
+                padding-right: root.end-edge;
+                OfflineStrip {
+                    icon: "alert";
+                    title: "Couldn't load what's on Seerr";
+                    busy-title: "Asking Seerr…";
+                    message: AppState.seerr-away ? "Seerr can't be reached right now. Kuragari keeps trying." : "The rest of Home is up to date.";
+                    can-retry: true;
+                    busy: AppState.discover-loading;
+                    gap: root.gap;
+                    open-room: true;
+                    retry => { AppState.retry-discover(); }
+                }
+            }
+            // Couldn't load and nothing to show from before: say so, with a
+            // way to try again, instead of "nothing on your server".
+            if !root.hero-on && AppState.home-view.length == 0 && AppState.home-error != "": Arrive {
+                full-height: root.height - Theme.top-bar-height - 120px;
+                ErrorState {
+                    // Centred in the area right of the rail, like the others.
+                    width: Math.min(440px, parent.width - Theme.rail-width - 40px);
+                    x: Theme.rail-width + (parent.width - Theme.rail-width - self.width) / 2;
+                    title: "Couldn't load Home";
+                    message: AppState.home-error;
+                    retry => { AppState.refresh-home(); }
+                }
+            }
+            if !root.hero-on && AppState.home-view.length == 0 && AppState.home-error == "" && !root.waiting: Arrive {
+                full-height: root.height - Theme.top-bar-height - 120px;
+                EmptyState {
+                    // Centred in the area right of the rail.
+                    width: Math.min(440px, parent.width - Theme.rail-width - 40px);
+                    x: Theme.rail-width + (parent.width - Theme.rail-width - self.width) / 2;
+                    icon: AppState.offline ? "offline" : "film";
+                    // Rows are turned off in Settings, so the server may well
+                    // have something: point there, not at the server.
+                    property <bool> hidden: !AppState.offline && (AppState.home-some-hidden || AppState.has-hero);
+                    title: AppState.offline ? "You're offline" : self.hidden ? "Nothing on Home" : "Nothing to show yet";
+                    // Offline Home is built from finished downloads, so with
+                    // no rows there is nothing downloaded to play.
+                    message: AppState.offline ? (AppState.server-name != "" ? AppState.server-name : "Your server") + " can't be reached, and nothing is downloaded to watch offline."
+                        : self.hidden ? "Every Home row is turned off, empty or didn't load. Choose the ones you want to see."
+                        : "Add media to a library on " + (AppState.server-name != "" ? AppState.server-name : "your server") + ", or start watching something, and it shows up here.";
+                    HorizontalLayout {
+                        alignment: center;
+                        padding-top: 8px;
+                        spacing: 8px;
+                        if parent.hidden: Button {
+                            kind: "primary";
+                            text: "Choose Home rows";
+                            clicked => {
+                                SettingsSearch.open(SettingsSections.home, "Home rows");
+                            }
+                        }
+                        Button {
+                            kind: AppState.offline ? "primary" : "secondary";
+                            text: AppState.offline ? "Try again" : "Refresh";
+                            icon: "reload";
+                            busy: AppState.offline && AppState.reconnecting;
+                            clicked => {
+                                if AppState.offline { AppState.reconnecting = true; }
+                                AppState.refresh-home();
+                            }
+                        }
+                        if AppState.offline: Button {
+                            kind: "ghost";
+                            text: "Open downloads";
+                            icon: "download";
+                            clicked => { AppState.go-downloads(); }
+                        }
+                        if !AppState.offline && AppState.libraries.length > 0: Button {
+                            kind: "ghost";
+                            text: "Open " + AppState.libraries[0].name;
+                            clicked => { AppState.open-library(AppState.libraries[0].id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: Theme.top-bar-height;
+        height: root.height - Theme.top-bar-height - 8px;
+        visible: !AppState.home-loading && self.content-height > self.viewport-height + 1px;
+        viewport-height: root.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+
+    // The placeholders stay up a moment after loading ends, fading out
+    // while the page fades in over them.
+    property <bool> skeleton-hold: true;
+    Timer {
+        interval: 260ms;
+        running: !AppState.home-loading && !root.waiting && root.skeleton-hold;
+        triggered => { root.skeleton-hold = false; }
+    }
+    changed home-loading => {
+        if AppState.home-loading {
+            root.skeleton-hold = true;
+            root.page-up = false;
+        }
+    }
+    property <bool> home-loading: AppState.home-loading;
+    changed waiting => { if root.waiting { root.skeleton-hold = true; } }
+    if AppState.home-loading || root.waiting || root.skeleton-hold: HomeSkeleton {
+        // Under the page, so the page fades in over it rather than the
+        // skeleton's blocks veiling the artwork as both cross.
+        z: -1;
+        width: root.width;
+        y: 0;
+        edge: root.edge;
+        end-edge: root.end-edge;
+        hero-height: root.hero-height;
+        hero: Prefs.show-hero;
+        opacity: AppState.home-loading || root.waiting ? 1 : 0;
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    }
+
+    // Reloading with rows on screen (F5, coming back to Home): a quiet
+    // "Refreshing" at the top right. It waits 300 ms, so a quick reload
+    // shows nothing.
+    Rectangle {
+        x: root.width - root.end-edge - self.width;
+        y: 20px;
+        width: refreshing.preferred-width;
+        height: 32px;
+        border-radius: 16px;
+        background: Theme.glass-strong;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        opacity: 0;
+        visible: self.opacity > 0.01;
+        accessible-role: text;
+        accessible-label: AppState.home-refreshing ? "Refreshing Home" : "";
+        refreshing := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 14px;
+            spacing: 8px;
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                Spinner { size: 14px; tint: Theme.text-secondary; }
+            }
+            Text {
+                text: "Refreshing";
+                color: Theme.text-secondary;
+                font-size: Theme.size-small;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
+        }
+        states [
+            on when AppState.home-refreshing && AppState.screen == Screen.home: {
+                opacity: 1;
+                in { animate opacity { delay: 300ms; duration: Theme.fade(Theme.appear); easing: ease-out; } }
+                out { animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; } }
+            }
+        ]
+    }
+
+    // The first time the ring shows: what the keys do.
+    hint := KeyHint {
+        // R only does something with Seerr's rows on the page.
+        text: (root.tab-hint ? "Enter or Space opens · " : "Enter opens · Space plays · ")
+            + (AppState.discover-rows.length > 0 ? "R requests · " : "") + (root.tab-hint ? "" : "Esc hides · ") + "? all keys";
+    }
+
+    // The card actions menu (right-click, Menu key, Shift+F10).
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
+}

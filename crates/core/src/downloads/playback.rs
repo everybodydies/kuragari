@@ -1,0 +1,78 @@
+//! Playing downloads without the server.
+
+use super::*;
+
+/// What the player needs to play a finished download without the server.
+pub struct LocalPlayback {
+    pub item: Item,
+    pub start: PlaybackStart,
+    pub segments: Vec<MediaSegment>,
+}
+
+/// The downloaded episode after `item` in the same show, for offline
+/// up-next.
+pub fn next_downloaded(es: &[Entry], item: &Item) -> Option<Item> {
+    let here = place(item);
+    downloaded_beside(es, item).filter(|e| place(&e.item) > here).min_by_key(|e| place(&e.item)).map(Entry::item_with_progress)
+}
+
+/// The downloaded episode before `item` in the same show.
+pub fn previous_downloaded(es: &[Entry], item: &Item) -> Option<Item> {
+    let here = place(item);
+    downloaded_beside(es, item).filter(|e| place(&e.item) < here).max_by_key(|e| place(&e.item)).map(Entry::item_with_progress)
+}
+
+/// Season and episode.
+fn place(item: &Item) -> (i32, i32) {
+    (item.parent_index_number.unwrap_or(0), item.index_number.unwrap_or(0))
+}
+
+/// The downloaded episodes of the show that `item` is of, without specials.
+fn downloaded_beside<'a>(es: &'a [Entry], item: &'a Item) -> impl Iterator<Item = &'a Entry> {
+    es.iter()
+        .filter(|e| e.state == State::Done && !e.removed)
+        .filter(|e| item.series_id.is_some() && e.item.series_id == item.series_id)
+        .filter(|e| e.item.parent_index_number != Some(0))
+}
+
+impl Entry {
+    /// How to play it, if it is finished and its file exists. `session`: a new
+    /// play session id.
+    pub fn playback(&self, session: String) -> Option<LocalPlayback> {
+        if self.state != State::Done || self.removed || !Path::new(&self.file).exists() {
+            return None;
+        }
+        let item = self.item_with_progress();
+        let source = self.media_source.clone().unwrap_or_default();
+        let external_subtitles = self
+            .subtitles
+            .iter()
+            .filter(|s| Path::new(&s.path).exists())
+            .map(|s| {
+                let stream = source.media_streams.iter().find(|m| m.index == s.index && m.kind == jellyfin::StreamKind::Subtitle);
+                ExternalSubtitle {
+                    index: s.index,
+                    url: s.path.clone(),
+                    codec: None,
+                    language: s.language.clone(),
+                    title: s.title.clone(),
+                    is_default: stream.is_some_and(|m| m.is_default),
+                    is_forced: stream.is_some_and(|m| m.is_forced),
+                    inside_video: stream.is_some_and(|m| !m.is_external),
+                }
+            })
+            .collect();
+        let start = PlaybackStart {
+            item_id: self.id.clone(),
+            stream_url: self.file.clone(),
+            play_session_id: session,
+            media_source_id: self.source_id().unwrap_or_default().to_owned(),
+            play_method: PlayMethod::DirectPlay,
+            media_source: source,
+            external_subtitles,
+            more_audio: self.audio_files(),
+        };
+        let segments = self.markers();
+        Some(LocalPlayback { item, start, segments })
+    }
+}

@@ -1,0 +1,162 @@
+// The filters that are on, as tags in a screen's bar, each one removable: a
+// narrowed list says why, and a single filter comes off in one click.
+// Library, the Calendar, the AniList and Simkl lists, Browse and Downloads
+// have them between their title or tabs and the Sort and filter button at the
+// far right, or on a line of their own where that has no room
+// (`TagRoom.least`). Search keeps its filters behind the button in its
+// field's row.
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { AppState, FilterToken } from "state.slint";
+import { ControlText, FocusRing, Icon, KeyFocus, PressArea, Pressable } from "components.slint";
+
+// A filter that is on, in the bar: click (or Enter) takes it off.
+component Token inherits Pressable {
+    in property <string> text;
+    // Read out instead of "Remove filter …" (the "+3" token opens the menu).
+    in property <string> label: "Remove filter " + root.text;
+    in property <string> icon: "close";
+    callback removed();
+    property <bool> lit: touch.has-hover || kf.has-focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.removed(); }
+    height: 24px;
+    width: row.preferred-width;
+    border-radius: 12px;
+    background: touch.pressed ? Theme.fill-3 : root.lit ? Theme.fill-2 : Theme.fill-1;
+    border-width: 1px;
+    border-color: #ffffff0d;
+    pressed: touch.pressed;
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 4px;
+        ControlText {
+            text: root.text;
+            color: root.lit ? Theme.text : Theme.text-secondary;
+            font-size: Theme.size-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 14px;
+            Icon {
+                name: root.icon;
+                size: 12px;
+                weight: 2.2px;
+                color: root.lit ? Theme.text : Theme.text-secondary;
+            }
+        }
+    }
+    touch := PressArea {
+        w: root.width;
+        h: root.height;
+        scale: root.transform-scale;
+        clicked => { root.removed(); }
+    }
+    kf := KeyFocus {
+        target-height: root.height;
+        activated => { root.removed(); }
+    }
+    if kf.has-focus: FocusRing { w: root.width; h: root.height; radius: 12px; }
+}
+
+// A token's place in the bar. A new token opens its slot (out
+// quint) and fades in from 90 %, so the ones after it slide over rather
+// than jump; `shown` false closes the slot (overflow, see "+N").
+component TokenSlot inherits Rectangle {
+    in property <string> text;
+    in property <bool> shown: true;
+    callback removed();
+    property <bool> settled: false;
+    Timer {
+        interval: 1ms;
+        running: !root.settled;
+        triggered => { root.settled = true; }
+    }
+    // Taken off: the slot closes (out quint) and the token fades
+    // (ease-in) before it leaves the model, so the ones after it
+    // slide over rather than jump.
+    property <bool> leaving: false;
+    Timer {
+        // A Timer needs a non-zero interval: with Reduce motion, at once.
+        interval: Math.max(1ms, Theme.ms(160ms));
+        running: root.leaving;
+        triggered => {
+            self.running = false;
+            root.removed();
+        }
+    }
+    property <bool> open: root.settled && root.shown && !root.leaving;
+    width: root.open ? tok.width + 6px : 0px;
+    animate width { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    height: 24px;
+    // Clipped only while it opens, so the focus ring isn't cut.
+    clip: self.width < tok.width + 6px;
+    // The slot's own fade and settle, around the token, whose scale is its
+    // press.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: tok.width;
+        height: tok.height;
+        opacity: root.open ? 1 : 0;
+        transform-scale: root.open || Prefs.reduce-motion ? 1 : 0.9;
+        animate opacity { duration: Theme.fade(root.leaving ? Theme.leave : Theme.appear); easing: root.leaving ? ease-in : ease-out; }
+        animate transform-scale { duration: Theme.ms(Theme.appear); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        tok := Token {
+            x: 0;
+            y: 0;
+            text: root.text;
+            removed => { root.leaving = true; }
+        }
+    }
+}
+
+// What a bar needs to know to give the tags their place.
+export global TagRoom {
+    // Beside something else they get at least this, room for one tag and the
+    // "+N"; with less they go on a line of their own.
+    out property <length> least: 210px;
+    // That line, with the gap over it.
+    out property <length> line: 32px;
+}
+
+// Past what fits, the rest go into a "+3" tag that opens the menu, so no
+// pick is cut off unseen.
+export component FilterTags inherits Rectangle {
+    in property <[FilterToken]> tokens;
+    // The tag goes away, and the keyboard focus on it: give it back.
+    callback removed(int, int);    // group, choice
+    // Give the focus back here too: the menu can take the "+3" tag away.
+    callback more();
+    property <int> shown: AppState.tags-fit(root.tokens, root.width / 1px);
+    property <int> hidden: root.tokens.length - root.shown;
+    height: 24px;
+    // As wide as it is let be, whatever it holds: how many tags fit follows
+    // from the width.
+    min-width: 0px;
+    preferred-width: 0px;
+    max-width: 100000px;
+    horizontal-stretch: 1;
+    clip: true;
+    HorizontalLayout {
+        width: self.preferred-width;
+        x: 0;
+        alignment: start;
+        spacing: 0px;
+        for t[i] in root.tokens: TokenSlot {
+            text: t.label;
+            shown: i < root.shown;
+            removed => { root.removed(t.group, t.choice); }
+        }
+        if root.hidden > 0: Token {
+            text: "+" + root.hidden;
+            label: root.hidden + " more filters on, open sort and filter";
+            icon: "chevron-down";
+            removed => { root.more(); }
+        }
+    }
+}

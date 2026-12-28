@@ -1,0 +1,113 @@
+# Kuragari user guide
+
+Only what the app doesn't show you by itself. In the desktop app, press `?` on
+any screen for its keys, and `/` in Settings to search all settings.
+
+**Install:** [Linux](#install-kuragari-on-linux) · [iPhone](#install-kuragari-on-an-iphone)<br>
+**Connect:** [Simkl, AniList and MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr)<br>
+**Fix:** [Wrong title tracked](#a-service-tracks-the-wrong-title) · [Skipping](#intros-or-credits-arent-skipped) · [Report a problem](#report-a-problem)<br>
+**More:** [Shaders](#use-shaders) · [Move your settings](#move-your-settings-to-another-computer)
+
+## Install Kuragari on Linux
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/everybodydies/kuragari/main/scripts/install-linux.sh | sh
+```
+
+You need a 64-bit PC with Ubuntu 22.04, Debian 12, Fedora 36 or newer.
+Kuragari tells you when there is an update. By installing it you agree to its
+[privacy policy](PRIVACY.md).
+
+- **By hand:** get the AppImage from the
+  [Releases page](https://github.com/everybodydies/kuragari/releases/latest),
+  run `chmod +x kuragari-*.AppImage` and open it.
+- **It can't find `fusermount`:** install the `fuse3` package.
+- **It asks you to sign in after every restart:** install GNOME Keyring, KWallet
+  or KeePassXC, which keep your sign-ins.
+- **Remove it** (settings and downloads stay):
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/everybodydies/kuragari/main/scripts/install-linux.sh | sh -s -- --uninstall
+  ```
+
+## Install Kuragari on an iPhone
+
+The iPhone app follows later.
+
+## Connect Simkl, AniList or MyAnimeList
+
+Open Settings > Tracking and press **Connect** on the service's card. If the card
+asks for a client ID instead, create a free app on that service once:
+
+| Service | Fill in | Then copy |
+|---|---|---|
+| Simkl | Type: **TV, devices & command line** | The client ID, not the secret |
+| AniList | Redirect URL: the address the card copied for you | The client's ID, a short number |
+| MyAnimeList | App Type: **other**. App Redirect URL: the address the card copied for you | The client ID |
+
+Any name works. Paste the ID into the card, press **Connect** and approve
+Kuragari in the browser.
+
+**AniList shows an error page after you approve:** copy that page's whole address.
+On the card, press **Browser sign-in not working? Paste a token instead** and
+paste it.
+
+## Connect Seerr
+
+In Seerr, copy the API key from Settings > General. In Kuragari, enter it with the
+server's address in Settings > Seerr. Overseerr and Jellyseerr work too.
+
+## A service tracks the wrong title
+
+1. Open the title. For anime, pick the season that is wrong.
+2. Press **Fix match**, then search for the right title.
+3. If a line about episode numbers shows, check the number. When one entry covers
+   two seasons, season 2 may start at episode 13.
+4. Press **Use this title**.
+
+What was already sent stays on the service until you remove it there.
+
+## Intros or credits aren't skipped
+
+Kuragari needs marks from your server (Jellyfin 10.10 or newer with a plugin that
+finds intros) or chapters with names like "Intro" or "Ending". Without them, set
+the part once and it works for the whole season:
+
+1. While an episode plays, press `O` and pick **Parts to skip**.
+2. Pick the part, then its chapter, or **Mark start and end**.
+
+Choose between a button and automatic skipping in Settings > Playback, or for one
+show on its page.
+
+## Use shaders
+
+Kuragari comes with none. Download shaders made for mpv (`.glsl` or `.hook`).
+
+1. While a video plays, press `O` and open **Shaders**.
+2. Press **Open shader folder** and copy the files into it.
+3. Open **Shaders** again and pick the ones you want.
+
+If the video stutters, turn some off.
+
+## Move your settings to another computer
+
+Export them in Settings > Advanced and import the file on the other computer, then
+sign in there. Sign-ins, the download folder and the audio output aren't in the file.
+
+Of your own mpv options, only those that change how videos look, sound or load come
+along. Kuragari names the others, such as scripts and filters: add them again under
+**mpv options** if you want them. [What is in the file](SETTINGS-FILE.md)
+
+## Report a problem
+
+- **Linux:** in Settings > Advanced, press **Open folder** at **Log** and send
+  `kuragari.log` with what happened and when. If Kuragari doesn't start, the file
+  is in `~/.local/share/kuragari/logs`.
+- **iPhone:** tap **Share Log** in Settings > Help and About.
+
+The log names titles, your server's address and folders, but never passwords.
+
+## Coming from rfin
+
+Kuragari is the new name of rfin. Quit rfin, then start Kuragari: it takes over
+your settings, sign-ins and downloads.

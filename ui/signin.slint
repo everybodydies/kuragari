@@ -1,0 +1,496 @@
+// Sign-in sheet: server address, username, password; or a Quick Connect code.
+
+import { Theme } from "theme.slint";
+import { AppState, QuickConnectStage } from "state.slint";
+import { Button, FormLabel, Icon, IconButton, TextField } from "components.slint";
+import { ApprovalCode } from "approval-code.slint";
+
+export component SignInScreen inherits Rectangle {
+    public function focus-first() {
+        if AppState.server-url == "" {
+            url-field.focus();
+        } else if AppState.username == "" {
+            user-field.focus();
+        } else {
+            pass-field.focus();
+        }
+    }
+
+    // Rust says what's missing (and marks the field) when a field is empty.
+    function submit() {
+        if !AppState.signin-busy {
+            AppState.sign-in(AppState.server-url, AppState.username, AppState.password);
+        }
+    }
+
+    // The code takes the place of the fields, from when the server gives one
+    // until it is cancelled or used.
+    property <bool> code-view: AppState.quick-connect != QuickConnectStage.none && AppState.quick-connect != QuickConnectStage.asking;
+    property <bool> code-expired: AppState.quick-connect == QuickConnectStage.expired || AppState.quick-connect == QuickConnectStage.renewing;
+    property <bool> code-dead: AppState.quick-connect == QuickConnectStage.expired;
+    changed code-view => {
+        // The fields are gone, and the keyboard with them. Not onto Cancel:
+        // Enter may still be down from asking for the code.
+        if root.code-view {
+            keys.focus();
+            // In a window too short for the sheet, the code is what to show.
+            let sheet-height = slot.height - swap.height + code.preferred-height + 48px;
+            scroll.content-y = Math.min(0px, root.height - sheet-height);
+        }
+    }
+    changed code-dead => {
+        if root.code-dead {
+            new-code.focus-key();
+        }
+    }
+    changed code-expired => {
+        // A new code arrived: its button is gone.
+        if !root.code-expired && root.code-view {
+            keys.focus();
+        }
+    }
+
+    // The error is about one field: it gets a red border, the error as its
+    // description, and focus (a wrong password is selected, ready to retype).
+    property <bool> has-error: AppState.signin-error != "";
+    property <string> error-field: has-error ? AppState.signin-error-field : "";
+    property <int> attempts: AppState.signin-attempts;
+    changed attempts => {
+        if root.error-field == "url" {
+            url-field.focus-select-all();
+        } else if root.error-field == "user" {
+            user-field.focus();
+        } else if root.error-field == "password" {
+            pass-field.focus-select-all();
+        } else if root.error-field == "quick-connect" {
+            // Turned off on the server: on to the username and password.
+            if AppState.username == "" {
+                user-field.focus();
+            } else {
+                pass-field.focus();
+            }
+        }
+        // A repeat of the same message still reads as a new answer.
+        err-box.flash = true;
+    }
+    // Editing any field puts the error away: it was about what you had typed.
+    function edited() {
+        if root.has-error {
+            AppState.signin-error = "";
+        }
+    }
+    // A url / username error is shown in that field's help line; the box
+    // under Password is for password and field-less errors.
+    property <bool> inline-error: root.error-field == "url" || root.error-field == "user";
+    property <bool> box-error: root.has-error && !root.inline-error;
+    // While signing in the fields are locked; they dim so that reads.
+    property <float> field-opacity: AppState.signin-busy ? 0.55 : 1;
+    property <bool> show-password: false;
+    // The message stays in the box while it closes.
+    property <string> error-text: AppState.signin-error;
+    property <string> last-error: AppState.signin-error;
+    changed error-text => {
+        if root.error-text != "" {
+            root.last-error = root.error-text;
+        }
+    }
+
+    background: Theme.bg;
+
+    // Warm, quiet light behind the sheet.
+    Rectangle {
+        x: -root.width * 0.2;
+        y: -root.height * 0.45;
+        width: root.width * 1.4;
+        height: root.height * 1.2;
+        background: @radial-gradient(circle, Theme.accent.with-alpha(0.12) 0%, Theme.accent.with-alpha(0.04) 35%, Theme.accent.with-alpha(0.0) 70%);
+    }
+    Rectangle {
+        y: root.height * 0.55;
+        height: root.height * 0.45;
+        background: @linear-gradient(180deg, Theme.bg.with-alpha(0.0) 0%, #070707 100%);
+    }
+
+    property <bool> busy: AppState.signin-busy;
+    // The server is being asked, with the fields still showing.
+    property <bool> contacting: root.busy && !root.code-view;
+    property <bool> password-busy: root.busy && AppState.quick-connect == QuickConnectStage.none;
+    changed contacting => {
+        if !root.contacting {
+            status.shown = false;
+        }
+    }
+    function cancel() {
+        AppState.signin-cancel();
+        root.focus-first();
+    }
+
+    // Esc cancels a running sign-in (the window's key handler leaves
+    // sign-in alone).
+    keys := FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    key-pressed(event) => {
+        if event.text == Key.Escape && (AppState.signin-busy || root.code-view) {
+            root.cancel();
+            return accept;
+        }
+        reject
+    }
+    // The sheet scrolls when the window is shorter than it.
+    scroll := Flickable {
+        content-height: Math.max(self.height, slot.height + 48px);
+        slot := Rectangle {
+            x: (parent.width - self.width) / 2;
+            // Centred without the error, so the error grows the sheet
+            // downward and nothing above it moves.
+            y: Math.max(24px, (root.height - self.height + err-box.height + status.height) / 2);
+            width: Math.min(420px, root.width - 48px);
+            height: content.preferred-height;
+            sheet := Rectangle {
+                // Arrives once: fades in and settles 8 px (fade only with
+                // Reduce motion). Later visits get the page change instead.
+                property <bool> settled: false;
+                Timer {
+                    interval: 1ms;
+                    running: !sheet.settled;
+                    triggered => { sheet.settled = true; }
+                }
+                opacity: self.settled ? 1 : 0;
+                animate opacity { duration: Theme.fade(Theme.move); easing: ease-out; }
+                y: self.settled ? 0px : Theme.travel(8px);
+                animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                border-radius: Theme.radius-panel;
+                background: Theme.paper;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                drop-shadow-blur: 48px;
+                drop-shadow-offset-y: 16px;
+                drop-shadow-color: Theme.shadow-sheet;
+
+                content := VerticalLayout {
+                    padding: 36px;
+                    padding-top: 32px;
+                    spacing: 0px;
+
+                    // The symbol is as wide as this is tall. At 48 px or
+                    // less the logo needs its small version instead.
+                    Rectangle {
+                        height: 52px;
+                        Image {
+                            // The file has a little space before the
+                            // tentacles; line them up with the text.
+                            x: -3px;
+                            source: @image-url("../assets/logo/kuragari-horizontal-on-dark.svg");
+                            height: parent.height;
+                            width: self.height * self.source.width / self.source.height;
+                            accessible-role: image;
+                            accessible-label: "Kuragari";
+                        }
+                    }
+                    Rectangle { height: 24px; }
+                    Text {
+                        text: "Sign in to Jellyfin";
+                        color: Theme.text;
+                        font-family: Theme.font-display;
+                        font-size: Theme.size-title;
+                        font-weight: 700;
+                        letter-spacing: -0.3px;
+                        accessible-role: text;
+                    }
+                    Rectangle { height: 24px; }
+
+                    // The fields and the code share this space: one fades out as
+                    // the other fades in, and the sheet eases to the new height.
+                    swap := Rectangle {
+                        property <float> t: root.code-view ? 1 : 0;
+                        animate t { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                        height: form.preferred-height + (code.preferred-height - form.preferred-height) * self.t;
+                        // Not at rest: focus rings reach outside.
+                        clip: self.t > 0 && self.t < 1;
+                        form := VerticalLayout {
+                            y: 0;
+                            height: self.preferred-height;
+                            visible: !root.code-view || self.opacity > 0;
+                            opacity: root.code-view ? 0 : 1;
+                            animate opacity { duration: Theme.fade(root.code-view ? Theme.fast : Theme.appear); easing: ease-out; }
+                            FormLabel { text: "Server address"; }
+                            Rectangle { height: 8px; }
+                            url-field := TextField {
+                                label: "Server address";
+                                placeholder: "192.168.1.20:8096";
+                                text <=> AppState.server-url;
+                                read-only: AppState.signin-busy;
+                                opacity: root.field-opacity;
+                                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                error: root.error-field == "url";
+                                description: self.error ? AppState.signin-error : url-help.text;
+                                edited => { root.edited(); }
+                                accepted => { user-field.focus(); }
+                            }
+                            Rectangle { height: 6px; }
+                            url-help := HorizontalLayout {
+                                property <bool> err: root.error-field == "url";
+                                property <string> text: "The address you open Jellyfin at in a browser. An IP or name works; Kuragari tries https, http and port 8096.";
+                                spacing: 6px;
+                                opacity: root.field-opacity;
+                                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                if url-help.err: Rectangle {
+                                    width: 14px;
+                                    Icon { y: 1px; name: "alert"; size: 14px; color: Theme.danger; }
+                                }
+                                Text {
+                                    text: url-help.err ? AppState.signin-error : url-help.text;
+                                    color: url-help.err ? Theme.danger : Theme.text-secondary;
+                                    font-size: Theme.size-small;
+                                    font-weight: url-help.err ? 500 : 400;
+                                    line-height-factor: 1.3;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            Rectangle { height: 18px; }
+                            FormLabel { text: "Username"; }
+                            Rectangle { height: 8px; }
+                            user-field := TextField {
+                                label: "Username";
+                                placeholder: "Your username";
+                                text <=> AppState.username;
+                                read-only: AppState.signin-busy;
+                                opacity: root.field-opacity;
+                                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                error: root.error-field == "user";
+                                description: self.error ? AppState.signin-error : user-help.text;
+                                edited => { root.edited(); }
+                                accepted => { pass-field.focus(); }
+                            }
+                            Rectangle { height: 6px; }
+                            user-help := HorizontalLayout {
+                                property <bool> err: root.error-field == "user";
+                                property <string> text: "The same account you use in the Jellyfin web app.";
+                                spacing: 6px;
+                                opacity: root.field-opacity;
+                                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                if user-help.err: Rectangle {
+                                    width: 14px;
+                                    Icon { y: 1px; name: "alert"; size: 14px; color: Theme.danger; }
+                                }
+                                Text {
+                                    text: user-help.err ? AppState.signin-error : user-help.text;
+                                    color: user-help.err ? Theme.danger : Theme.text-secondary;
+                                    font-size: Theme.size-small;
+                                    font-weight: user-help.err ? 500 : 400;
+                                    line-height-factor: 1.3;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            Rectangle { height: 18px; }
+                            FormLabel { text: "Password"; }
+                            Rectangle { height: 8px; }
+                            pass-field := TextField {
+                                label: "Password";
+                                placeholder: "Password";
+                                password: !root.show-password;
+                                text <=> AppState.password;
+                                read-only: AppState.signin-busy;
+                                opacity: root.field-opacity;
+                                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                error: root.error-field == "password";
+                                description: self.error ? AppState.signin-error : "";
+                                // Room for the show / hide button.
+                                trailing-space: 26px;
+                                edited => { root.edited(); }
+                                accepted => { root.submit(); }
+                                IconButton {
+                                    x: parent.width - self.width - 5px;
+                                    y: (parent.height - self.height) / 2;
+                                    size: 28px;
+                                    icon-size: 16px;
+                                    icon: "eye";
+                                    icon-color: root.show-password ? Theme.text : Theme.text-secondary;
+                                    active: root.show-password;
+                                    label: root.show-password ? "Hide password" : "Show password";
+                                    clicked => { root.show-password = !root.show-password; }
+                                }
+                            }
+
+                            // Opens downward (the sheet is centred without it) and fades
+                            // in. A repeat failure dips it and brings it back.
+                            err-box := Rectangle {
+                                in-out property <bool> flash: false;
+                                Timer {
+                                    interval: 1ms;
+                                    running: err-box.flash;
+                                    triggered => { err-box.flash = false; }
+                                }
+                                height: root.box-error ? err-inner.preferred-height + 18px : 0px;
+                                animate height { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                clip: true;
+                                opacity: !root.box-error ? 0 : self.flash ? 0.35 : 1;
+                                animate opacity { duration: self.flash ? 0ms : Theme.fade(root.box-error ? Theme.appear : Theme.fast); easing: ease-out; }
+                                accessible-role: text;
+                                accessible-label: root.box-error ? AppState.signin-error : "";
+                                err-inner := Rectangle {
+                                    y: 18px;
+                                    height: self.preferred-height;
+                                    border-radius: Theme.radius-card;
+                                    background: Theme.danger-fill;
+                                    border-width: 1px;
+                                    border-color: Theme.danger.with-alpha(0.25);
+                                    HorizontalLayout {
+                                        padding: 12px;
+                                        spacing: 10px;
+                                        Rectangle {
+                                            width: 18px;
+                                            Icon { y: 0; name: "alert"; size: 18px; color: Theme.danger; }
+                                        }
+                                        Text {
+                                            text: root.last-error;
+                                            color: Theme.danger;
+                                            font-size: Theme.size-caption;
+                                            font-weight: 500;
+                                            wrap: word-wrap;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 28px; }
+                            HorizontalLayout {
+                                spacing: 0px;
+                                Button {
+                                    horizontal-stretch: 1;
+                                    kind: "primary";
+                                    text: root.password-busy ? "Signing in…" : "Sign in";
+                                    busy: root.password-busy;
+                                    enabled: AppState.quick-connect == QuickConnectStage.none;
+                                    clicked => { root.submit(); }
+                                }
+                                // A wrong address can take a while to give up on.
+                                // Cancel slides in from the right edge (the primary
+                                // eases narrower) and fades in just after.
+                                cancel-slot := Rectangle {
+                                    property <bool> shown: AppState.signin-busy;
+                                    width: self.shown ? cancel.preferred-width + 8px : 0px;
+                                    animate width { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    clip: true;
+                                    visible: self.shown || self.width > 0.5px;
+                                    cancel := Button {
+                                        x: 8px;
+                                        width: self.preferred-width;
+                                        kind: "secondary";
+                                        text: "Cancel";
+                                        enabled: cancel-slot.shown;
+                                        opacity: cancel-slot.shown ? 1 : 0;
+                                        animate opacity { duration: Theme.fade(Theme.appear); delay: cancel-slot.shown ? Theme.ms(60ms) : 0ms; easing: ease-out; }
+                                        clicked => { root.cancel(); }
+                                    }
+                                }
+                            }
+                            Rectangle { height: 8px; }
+                            Button {
+                                // Keeps its words while it fades out for the code.
+                                text: AppState.quick-connect == QuickConnectStage.none ? "Use Quick Connect" : "Asking for a code…";
+                                busy: AppState.quick-connect != QuickConnectStage.none;
+                                enabled: !root.password-busy;
+                                clicked => { AppState.quick-connect-start(AppState.server-url); }
+                            }
+                            // A slow address: say what is being tried.
+                            status := Rectangle {
+                                property <bool> shown: false;
+                                Timer {
+                                    interval: 600ms;
+                                    running: root.contacting && !status.shown;
+                                    triggered => { status.shown = true; }
+                                }
+                                height: self.shown && root.contacting ? status-text.preferred-height + 12px : 0px;
+                                animate height { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                clip: true;
+                                status-text := Text {
+                                    y: 12px;
+                                    width: parent.width;
+                                    text: "Contacting " + AppState.server-url + "…";
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.size-caption;
+                                    wrap: word-wrap;
+                                    opacity: status.shown && root.contacting ? 1 : 0;
+                                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                    accessible-role: text;
+                                }
+                            }
+                        }
+                        code := VerticalLayout {
+                            y: 0;
+                            height: self.preferred-height;
+                            visible: root.code-view || self.opacity > 0;
+                            opacity: root.code-view ? 1 : 0;
+                            animate opacity { duration: Theme.fade(root.code-view ? Theme.appear : Theme.fast); easing: ease-out; }
+                            Text {
+                                text: "Open Jellyfin where you're already signed in, choose Quick Connect in the user menu and enter this code.";
+                                color: root.code-expired ? Theme.text-secondary : Theme.text;
+                                font-size: Theme.size-body;
+                                line-height-factor: 1.4;
+                                wrap: word-wrap;
+                                accessible-role: text;
+                            }
+                            Rectangle { height: 20px; }
+                            Rectangle {
+                                border-radius: Theme.radius-card;
+                                background: Theme.fill-1;
+                                border-width: 1px;
+                                border-color: Theme.hairline;
+                                VerticalLayout {
+                                    padding-top: 20px;
+                                    padding-bottom: 20px;
+                                    ApprovalCode {
+                                        code: AppState.quick-connect-code;
+                                        seconds-left: AppState.quick-connect-seconds-left;
+                                        expired: root.code-expired;
+                                    }
+                                }
+                            }
+                            Rectangle { height: 12px; }
+                            Text {
+                                text: AppState.quick-connect == QuickConnectStage.approved ? "Approved. Signing in…"
+                                    : root.code-expired ? "Codes work for 10 minutes. Get a new one to try again."
+                                    : "Kuragari signs in by itself once you approve it.";
+                                color: AppState.quick-connect == QuickConnectStage.approved ? Theme.success : Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                wrap: word-wrap;
+                                accessible-role: text;
+                            }
+                            Rectangle { height: 24px; }
+                            Rectangle {
+                                // Once the code has expired, "Get a new code"
+                                // opens from the left and Cancel makes room.
+                                property <float> t: root.code-expired ? 1 : 0;
+                                animate t { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                property <length> room: (self.width - 96px) * self.t;
+                                height: 40px;
+                                new-code := Button {
+                                    x: 0;
+                                    width: Math.max(0px, parent.room - 8px);
+                                    visible: root.code-expired || parent.t > 0;
+                                    opacity: root.code-expired ? 1 : 0;
+                                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                                    kind: "primary";
+                                    text: AppState.quick-connect == QuickConnectStage.renewing ? "Getting a new code…" : "Get a new code";
+                                    enabled: root.code-expired;
+                                    busy: AppState.quick-connect == QuickConnectStage.renewing;
+                                    clicked => { AppState.quick-connect-start(AppState.server-url); }
+                                }
+                                Button {
+                                    x: parent.room;
+                                    width: parent.width - self.x;
+                                    text: "Cancel";
+                                    clicked => { root.cancel(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+}

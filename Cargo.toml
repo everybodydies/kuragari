@@ -1,0 +1,112 @@
+[package]
+name = "kuragari"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "Fast native desktop client for Jellyfin, with Seerr requests and AniList, MyAnimeList and Simkl tracking"
+publish = false
+default-run = "kuragari"
+
+[workspace]
+members = ["crates/*"]
+
+# The version of both apps. ios/Config/Kuragari.xcconfig has the same one, and
+# docs/DEVELOPMENT.md says when it goes up.
+[workspace.package]
+version = "0.9.0"
+
+[dependencies]
+jellyfin = { path = "crates/jellyfin" }
+kuragari-core = { path = "crates/core" }
+kuragari-ui = { path = "crates/ui" }
+seerr = { path = "crates/seerr" }
+trackers = { path = "crates/trackers" }
+animemap = { path = "crates/animemap" }
+store = { path = "crates/store" }
+netcost = { path = "crates/netcost" }
+stills = { path = "crates/stills" }
+
+glow = "0.18"
+libmpv2 = "7"
+# Commands that don't wait for mpv (src/player/watch.rs). The version libmpv2 uses.
+libmpv2-sys = "4"
+# Where the system keeps its trusted certificates, for mpv (src/player.rs).
+openssl-probe = "0.2"
+# unstable-winit-030: winit's own mouse events, for the back button (src/mouse.rs).
+# raw-window-handle-06: the window the file dialogs belong to (src/prefs/transfer.rs).
+slint = { version = "1.19", features = ["unstable-winit-030", "raw-window-handle-06"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "io-util"] }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = { version = "1", features = ["serde"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "system-proxy"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+directories = "6"
+open = "5"
+# The system's open and save windows (src/prefs/transfer.rs). 0.18 needs Rust 1.92.
+rfd = "0.17"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.11"
+log = "0.4"
+fs4 = "1.1"
+env_logger = "0.11"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Restarting into a new version (src/updates/file.rs).
+libc = "0.2"
+
+# The OS's "now playing" controls (src/now_playing.rs): MPRIS on Linux and the
+# BSDs, the system's own media session on Windows and macOS. mpris-server stays
+# at 0.10 while Slint uses zbus 5 (0.11 brings in zbus 6 as well).
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+mpris-server = "0.10"
+futures-util = { version = "0.3", default-features = false }
+# Keeping the screen on (src/awake.rs), here and below. The same versions as
+# winit's: Wayland is asked over its connection.
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+x11rb = { version = "0.13", features = ["screensaver", "xkb"] }
+# What the keyboard's layout types (src/keys.rs). Winit's versions: it loads
+# libxkbcommon at run time, so building doesn't need it.
+xkbcommon-dl = "0.4"
+xkeysym = "0.2"
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+souvlaki = { version = "0.9", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Media", "Win32_Foundation", "Win32_System_Power", "Win32_System_WinRT"] }
+# System notifications (src/notify.rs), here and below. Linux talks to the
+# notification service itself, over the zbus that mpris-server brings.
+tauri-winrt-notification = "0.8"
+windows-registry = "0.101"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+notify-rust = { version = "4.19", default-features = false }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSString"] }
+# Hearing that macOS ends the app (src/quit.rs).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication"] }
+block2 = "0.6"
+
+[dev-dependencies]
+proptest = "1"
+wiremock = "0.6"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+lto = "thin"
+
+# Optimise dependencies in debug builds too (image decoding, mpv glue).
+[profile.dev.package."*"]
+opt-level = 2
+
+# The screens are more than 80 MB of generated code. Many small parts and no
+# debug info save 1 GB of memory when they are compiled.
+[profile.dev.package.kuragari-ui]
+codegen-units = 256
+debug = false

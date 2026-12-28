@@ -1,0 +1,45 @@
+// Settings > Home and Discover > Search results: the order of Search's
+// sections, and whether AniList and Simkl have one each (src/search_choices.rs).
+
+import { Theme } from "theme.slint";
+import { FadeIn, RowDivider, SettingsGroup, TextLink, ToggleRow } from "settings-widgets.slint";
+import { ReorderList } from "reorder-list.slint";
+import { Prefs } from "prefs.slint";
+
+export component SearchResultsOrder inherits VerticalLayout {
+    spacing: Theme.sp-3;
+    init => { Prefs.search-sections-opened(); }
+    SettingsGroup {
+        title: "Search results";
+        note: sections.has-focus ? "Up and Down pick a section, Alt with Up or Down moves it."
+            : "What Search shows first. Drag a section by its handle to move it.";
+        // Above the list, whose length it changes: it stays under the pointer.
+        if Prefs.search-can-split: ToggleRow {
+            title: "Separate AniList and Simkl";
+            description: "Each has a section of its own. Off, they share one, where an anime on both shows once.";
+            checked <=> Prefs.search-split;
+            toggled => { Prefs.changed(); }
+        }
+        if Prefs.search-can-split: RowDivider { }
+        sections := ReorderList {
+            label: "Search results";
+            switches: false;
+            rows: Prefs.search-section-choices;
+            moved(from, to) => { Prefs.search-section-move(from, to); }
+        }
+    }
+    if Prefs.search-sections-custom: FadeIn {
+        HorizontalLayout {
+            alignment: start;
+            reset := TextLink {
+                text: "Reset the order";
+                clicked => {
+                    // The link goes once used: keyboard focus moves to the
+                    // list, so it isn't lost with it.
+                    if reset.has-focus { sections.take-focus(); }
+                    Prefs.search-sections-reset();
+                }
+            }
+        }
+    }
+}

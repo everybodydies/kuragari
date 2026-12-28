@@ -1,0 +1,835 @@
+// My list: the signed-in user's Watching, Planning, Completed, Paused and Dropped
+// titles on AniList and Simkl in one, each split into what the library already has (opens
+// and plays like any poster) and what it lacks (opens its own page;
+// its menu and R ask Seerr for it). A sticky glass bar (as in Library and Calendar) holds
+// the title, Refresh, the list chips and the shared Filter & sort menu,
+// which narrows to either half and orders the cards. The last chip,
+// Discover, past a hairline, swaps the grids for rows of titles to find
+// something new in: what is trending or on this season, what comes next,
+// titles like the ones you scored highest, the best rated. Links over the
+// rows, and each row's "See all", open them in full (browse.slint).
+
+import { Prefs } from "prefs.slint";
+import { Theme } from "theme.slint";
+import { KeyLayout } from "key-cap.slint";
+import { AppState, Screen } from "state.slint";
+import { SettingsSearch, SettingsSections, TextLink } from "settings-widgets.slint";
+import { Button, CardRow, CardSkeleton, Chip, ControlText, EmptyState, ErrorState, FocusRing, Icon, IconButton, KeyFocus, PosterGrid, PressArea, Pressable, ScrollIndicator, Skeleton, SkeletonGrid, SmoothScroll, Format, SectionHead } from "components.slint";
+import { FilterMenu } from "filter-menu.slint";
+import { FilterTags, TagRoom } from "filter-tags.slint";
+import { NoticeSlot } from "calendar.slint";
+import { KeyHint } from "key-hint.slint";
+import { RingGrid, RingMoves, RingSpot } from "ring.slint";
+import { Arrival, Arrive, Placeholders } from "arrive.slint";
+import { CardMenu } from "card-menu.slint";
+
+// Section head: "In your library  9".
+
+// A link to Browse over Discover's rows: a chip that leads somewhere, so it
+// carries a chevron and is never "selected".
+component LinkChip inherits Pressable {
+    in property <string> text;
+    callback clicked();
+    height: 36px;
+    min-width: row.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: #ffffff0d;
+    background: touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-hover : Theme.surface-raised;
+    pressed: touch.pressed;
+    accessible-role: button;
+    accessible-label: "Browse " + root.text;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 14px;
+            Icon { name: "chevron-right"; size: 14px; weight: 2.2px; color: Theme.text-secondary; }
+        }
+    }
+    touch := PressArea { w: root.width; h: root.height; scale: root.transform-scale; clicked => { root.clicked(); } }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.clicked(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+}
+
+export component ListsScreen inherits Rectangle {
+    in property <length> edge: 48px;
+    // The right padding, without the rail in it (as in Library).
+    in property <length> end-edge: edge;
+
+    background: Theme.bg;
+    // Under 760 px of panel (the rail floats over the page's left).
+    property <bool> narrow: root.width - Theme.rail-width < 760px;
+    property <length> min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+    property <bool> first-load: AppState.lists-loading && AppState.list-tabs.length == 0;
+    property <bool> failed: AppState.lists-error != "" && AppState.list-tabs.length == 0;
+    property <bool> discovering: AppState.lists-discovering;
+    property <bool> show-have: !discovering && AppState.lists-filter != 2 && AppState.lists-have.length > 0;
+    property <bool> show-missing: !discovering && AppState.lists-filter != 1 && AppState.lists-missing.length > 0;
+    property <bool> list-empty: AppState.lists-total == 0;
+    // Also without a row, when all are off.
+    property <bool> discover-loaded: AppState.lists-discover.length > 0 || AppState.lists-discover-none != "" || AppState.lists-discover-for-you != "";
+    property <bool> discover-first-load: discovering && AppState.lists-discover-loading && !root.discover-loaded;
+    property <bool> discover-failed: discovering && !AppState.lists-discover-loading && AppState.lists-discover-error != "" && !root.discover-loaded;
+    property <string> tab-name: AppState.lists-tab < AppState.list-tabs.length ? AppState.list-tabs[AppState.lists-tab].name : "";
+
+    // ----- Bar -----
+    // A head row (title, summary, Refresh), the list chips with the
+    // Filter & sort menu beside them, and a notice line when matching had
+    // a problem. Its drawn height eases when the notice comes or goes.
+    property <bool> show-chips: AppState.list-tabs.length > 0 || root.first-load;
+    // Discover says why a row is missing in the same line.
+    property <string> note: root.discovering
+        ? (root.discover-loaded ? AppState.lists-discover-note : "")
+        : (root.failed ? "" : AppState.lists-note);
+    property <bool> show-note: root.note != "";
+    // The filters that are on: beside the chips, or on their own line.
+    property <bool> tagged: AppState.lists-filter-tokens.length > 0 && !root.discovering && !root.failed && !root.first-load && root.show-chips;
+    property <length> tags-x: disc.x + disc.width + 16px;
+    property <bool> tags-beside: fm.x - 12px - root.tags-x >= TagRoom.least;
+    // The tag that was taken off had the keyboard.
+    callback leave-bar();
+    function take-off(group: int, choice: int) {
+        root.leave-bar();
+        root.menu-wave = true;
+        AppState.filter-toggled("lists", group, choice);
+        root.scroll-to-top();
+    }
+    property <length> bar-h: 72px + (root.show-chips ? 52px : 0px) + (root.show-note ? 36px : 0px) + (root.tagged && !root.tags-beside ? TagRoom.line : 0px);
+    property <length> bar-shown-h: root.bar-h;
+    animate bar-shown-h { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    // The chips carry their counts while the whole row fits beside the
+    // menu; tighter, they keep only the names (measured, not guessed).
+    // Room for the list chips: what the Discover chip (and its hairline)
+    // and the menu leave.
+    property <length> chip-room: root.width - root.edge - root.end-edge - (disc.width + 25px) - fm.width - 12px;
+    property <length> counted-w: measure.preferred-width + AppState.list-tabs.length * 28px;
+    property <bool> counted: root.counted-w <= root.chip-room;
+
+    function choose-rows() { SettingsSearch.open(SettingsSections.home, "Discover rows"); }
+
+    // Search looks through the lists and both services too.
+    public function search() { AppState.go-search(); }
+
+    public function scroll-to-top() {
+        flick.content-y = 0;
+    }
+    // PageUp / PageDown and Home / End: while the arrow-key ring shows it
+    // moves with the page (as in Library), so it never stays off screen.
+    public function scroll-page(dir: float) {
+        flick.page(dir);
+        if root.kb && root.nh + root.nm > 0 {
+            root.at = RingMoves.page(root.at, dir, RingMoves.rows(flick.height, root.card-h), root.grids);
+            root.reveal-focus();
+        }
+    }
+    public function scroll-end(bottom: bool) {
+        flick.to-end(bottom);
+        if root.kb && root.nh + root.nm > 0 {
+            root.at = RingMoves.end(bottom, root.grids);
+        }
+    }
+
+    // Where the chips' selection is: a list's index, or one past the last
+    // list for Discover (so [ and ] walk into and out of it).
+    // A chip just pressed lights at once, while what was open fades out.
+    property <int> next: -1;
+    property <int> chip-pos: root.next >= 0 ? root.next : root.discovering ? AppState.list-tabs.length : AppState.lists-tab;
+    function pick-tab(i: int) {
+        if i < 0 || i > AppState.list-tabs.length || i == root.chip-pos { return; }
+        // The new list slides in 12 px from the side of its chip while it
+        // fades in, then its posters wave in.
+        root.travel-dir = i > root.chip-pos ? 1 : -1;
+        root.next = i;
+    }
+    Timer {
+        interval: Theme.fade(Theme.fast);
+        running: root.next >= 0;
+        triggered => {
+            let i = root.next;
+            root.content-shown = false;
+            root.menu-wave = false;
+            if i < AppState.list-tabs.length { AppState.lists-tab = i; }
+            AppState.lists-discovering = i == AppState.list-tabs.length;
+            root.next = -1;
+            AppState.lists-changed();
+            root.scroll-to-top();
+            root.kb = false;
+            root.at = { grid: 0, index: 0 };
+        }
+    }
+    // Discover's rows arrive one after another, as Home's: those created
+    // within a moment of the first ones. A refresh swaps them in place.
+    property <bool> discover-enter: true;
+    property <bool> discover-up: root.discovering && AppState.lists-discover.length > 0;
+    changed discover-up => { if !root.discover-up { root.discover-enter = true; } }
+    Timer {
+        interval: 120ms;
+        running: root.discover-up && root.discover-enter;
+        triggered => { root.discover-enter = false; }
+    }
+    function pick-discover() { root.pick-tab(AppState.list-tabs.length); }
+
+    property <bool> content-shown: true;
+    property <int> travel-dir: 0;
+    Timer {
+        interval: 1ms;
+        running: !root.content-shown;
+        triggered => { root.content-shown = true; }
+    }
+    // A menu pick re-sorts or narrows the open list: the posters come back
+    // in the short wave, not the first arrival's.
+    property <bool> menu-wave: false;
+
+    // ----- Keyboard -----
+    // Arrow keys walk one focus ring over both grids, in reading order
+    // (the first press only shows it); Enter opens a title, Space or P
+    // plays a library one, R requests a missing one (Enter never does, so
+    // looking around never sends a request, as on Home), Esc hides the ring.
+    // [ and ] switch lists (Discover is past the last), F opens the menu.
+    // On Discover the arrows are left to its rows (Tab walks the cards).
+    property <bool> kb: false;
+    // The keys the hint names go with the ring.
+    changed kb => { if !root.kb { hint.hide(); } }
+    // Bumped by the Menu key: the ringed card opens its actions menu.
+    property <int> menu-pulse: 0;
+    property <RingSpot> at;      // grid 0 is the library half
+    property <[RingGrid]> grids: [{ count: root.nh, cols: root.hc }, { count: root.nm, cols: root.mc }];
+    property <int> nh: root.show-have ? AppState.lists-have.length : 0;
+    property <int> nm: root.show-missing ? AppState.lists-missing.length : 0;
+    property <int> hc: 1;
+    property <int> mc: 1;
+    property <length> card-h: 0px;
+    public function handle-key(text: string) -> bool {
+        if (text == "f" || text == "F") && !root.failed && !root.first-load && !root.discovering {
+            fm.open();
+            return true;
+        }
+        if text == "[" || text == "]" {
+            root.pick-tab(root.chip-pos + (text == "]" ? 1 : -1));
+            return AppState.list-tabs.length > 0;
+        }
+        if root.nh + root.nm == 0 {
+            return false;
+        }
+        let arrow = RingMoves.is-arrow(text);
+        if arrow && !root.kb {
+            root.kb = true;
+            if root.at.index >= (root.at.grid == 0 ? root.nh : root.nm) { root.at = RingMoves.end(false, root.grids); }
+            root.reveal-focus();
+            hint.show();
+            return true;
+        }
+        if !root.kb {
+            return false;
+        }
+        if text == Key.Escape {
+            root.kb = false;
+            return true;
+        }
+        if arrow {
+            let next = RingMoves.step(root.at, text, root.grids);
+            if next.grid >= 0 { root.at = next; }
+            root.reveal-focus();
+            return true;
+        }
+        let have = root.at.grid == 0;
+        // The Menu key (Shift+F10 comes as Menu): its actions menu.
+        if text == Key.Menu {
+            root.menu-pulse += 1;
+            return true;
+        }
+        if text == "e" || text == "E" {
+            let c = have ? AppState.lists-have[root.at.index] : AppState.lists-missing[root.at.index];
+            AppState.entry-edit(c.list-id, c.title);
+            return true;
+        }
+        if have {
+            let c = AppState.lists-have[root.at.index];
+            if text == Key.Return {
+                AppState.open-item(c.id, c.kind);
+                return true;
+            }
+            if text == " " || text == "p" || text == "P" {
+                AppState.play(c.id, true);
+                return true;
+            }
+        } else {
+            let c = AppState.lists-missing[root.at.index];
+            if text == "r" || text == "R" {
+                if c.status == "missing" { AppState.request-card(c.id); }
+                return true;
+            }
+            // Its own page (src/lists/page.rs).
+            if text == Key.Return {
+                AppState.lists-open(c.id);
+                return true;
+            }
+        }
+        return false;
+    }
+    function reveal-focus() {
+        if root.at.grid == 0 {
+            flick.reveal(body.y + have-box.y + have-grid.y + Math.floor(root.at.index / root.hc) * (root.card-h + 28px), root.card-h);
+        } else {
+            flick.reveal(body.y + missing-box.y + missing-grid.y + Math.floor(root.at.index / root.mc) * (root.card-h + 28px), root.card-h);
+        }
+    }
+    // Another list, order or filter: the ring starts over.
+    property <int> shape: root.nh * 1000 + root.nm;
+    changed shape => {
+        root.at = { grid: 0, index: 0 };
+        root.kb = false;
+    }
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.lists;
+        top-inset: root.bar-shown-h;
+        width: root.width;
+        height: root.height;
+        content-height: col.preferred-height;
+        opacity: root.content-shown && root.next < 0 ? 1 : 0;
+        animate opacity {
+            duration: root.next >= 0 ? Theme.fade(Theme.fast) : root.content-shown ? Theme.fade(Theme.appear) : 0ms;
+            easing: root.next >= 0 ? ease-in : ease-out;
+        }
+        x: root.content-shown ? 0px : Theme.travel(root.travel-dir * 12px);
+        animate x { duration: root.content-shown ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-top: root.bar-shown-h + 24px;
+            padding-bottom: 64px;
+            // Everything but Discover's rows, which run to the window edge.
+            body := VerticalLayout {
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            spacing: 0px;
+
+            Placeholders {
+                loading: root.first-load;
+                VerticalLayout {
+                    spacing: 16px;
+                    Skeleton { width: 180px; height: 24px; radius: 6px; }
+                    SkeletonGrid {
+                        count: 12;
+                        min-card: root.min-card;
+                    }
+                }
+            }
+
+            // State blocks fade in and rise 8 px, as Library's do.
+            if root.failed: Arrive {
+                full-height: 360px;
+                ErrorState {
+                    title: "Couldn't load your lists";
+                    message: AppState.lists-error;
+                    busy: AppState.lists-loading;
+                    action: AppState.lists-error-fix != "" ? "Settings" : "";
+                    action-icon: "settings";
+                    act => { SettingsSearch.open(SettingsSections.tracking, AppState.lists-error-fix); }
+                    retry => { AppState.lists-refresh(); }
+                }
+            }
+
+            if !root.first-load && !root.failed && !root.discovering && AppState.list-tabs.length > 0 && root.list-empty: Arrive {
+                full-height: 320px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 20px;
+                    EmptyState {
+                        height: 140px;
+                        icon: "list";
+                        title: "Nothing on " + root.tab-name;
+                        message: "Titles you put on " + root.tab-name + " show up here. Discover has some to start with.";
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Discover";
+                            icon: "compass";
+                            clicked => { root.pick-discover(); }
+                        }
+                    }
+                }
+            }
+            // The filter hides everything this list has.
+            if !root.discovering && !root.list-empty && !root.show-have && !root.show-missing: Arrive {
+                full-height: 300px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 20px;
+                    EmptyState {
+                        height: 140px;
+                        property <string> only: AppState.lists-only;
+                        property <bool> none-of-kind: AppState.lists-have.length == 0 && AppState.lists-missing.length == 0;
+                        icon: none-of-kind ? "filter" : AppState.lists-filter == 1 ? "download" : "check";
+                        title: none-of-kind ? "No " + only + " on " + root.tab-name
+                            : AppState.lists-filter == 1 ? (only == "" ? "None of " + root.tab-name + " is in your library" : "No " + only + " from " + root.tab-name + " in your library")
+                            : "You have " + (only == "" ? "everything" : "all " + only) + " on " + root.tab-name;
+                        message: none-of-kind ? "The other titles on this list are hidden."
+                            : AppState.lists-filter == 1 ? "Request them from Not in your library."
+                            : only == "" ? "Every title on this list is in your library." : "The other titles on this list are hidden.";
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Clear filters";
+                            clicked => { AppState.lists-show-all(); }
+                        }
+                    }
+                }
+            }
+
+            have-box := VerticalLayout {
+                visible: root.show-have;
+                height: root.show-have ? self.preferred-height : 0px;
+                spacing: 16px;
+                if root.show-have: SectionHead {
+                    title: "In your library";
+                    note: Format.count(AppState.lists-have.length);
+                }
+                have-grid := PosterGrid {
+                    items: AppState.lists-have;
+                    enter: true;
+                    card-menu: true;
+                    menu-pulse: root.menu-pulse;
+                    menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                    glide-ring: true;
+                    short-wave: root.menu-wave;
+                    min-card: root.min-card;
+                    focus-index: root.kb && root.at.grid == 0 ? root.at.index : -1;
+                    init => { root.hc = self.cols; root.card-h = self.card-height; }
+                    changed cols => { root.hc = self.cols; }
+                    changed card-height => { root.card-h = self.card-height; }
+                }
+            }
+
+            if root.show-have && root.show-missing: Rectangle { height: 40px; }
+
+            missing-box := VerticalLayout {
+                visible: root.show-missing;
+                height: root.show-missing ? self.preferred-height : 0px;
+                spacing: 16px;
+                if root.show-missing: SectionHead {
+                    title: "Not in your library";
+                    note: Format.count(AppState.lists-missing.length);
+                    if !AppState.seerr-enabled: HorizontalLayout {
+                        padding-left: 6px;
+                        spacing: 6px;
+                        Text {
+                            text: "Connect Seerr to request these.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            vertical-alignment: center;
+                        }
+                        TextLink {
+                            text: "Set up Seerr";
+                            base: Theme.accent;
+                            font-weight: 600;
+                            clicked => { SettingsSearch.open(SettingsSections.requests, "Seerr"); }
+                        }
+                    }
+                }
+                missing-grid := PosterGrid {
+                    items: AppState.lists-missing;
+                    enter: true;
+                    glide-ring: true;
+                    short-wave: root.menu-wave;
+                    // Arrives after the half above it (two steps, 48 ms).
+                    wave-offset: root.show-have ? Math.min(2, Math.ceil(root.nh / Math.max(1, root.hc))) : 0;
+                    quiet-absent: true;
+                    dim-absent: false;
+                    request-button: false;
+                    absent-opens: true;
+                    card-menu: true;
+                    menu-pulse: root.menu-pulse;
+                    menu-requested(c, x, y, key) => { card-menu.open(c, false, true, x, y, key); }
+                    min-card: root.min-card;
+                    focus-index: root.kb && root.at.grid == 1 ? root.at.index : -1;
+                    init => { root.mc = self.cols; root.card-h = self.card-height; }
+                    changed cols => { root.mc = self.cols; }
+                }
+            }
+
+            // ----- Discover -----
+            if root.discover-failed: Arrive {
+                full-height: 360px;
+                ErrorState {
+                    title: "Couldn't load Discover";
+                    message: AppState.lists-discover-error;
+                    retry => { AppState.lists-refresh(); }
+                }
+            }
+            }
+
+            // Discover's rows scroll sideways out to the window edge, like Home's.
+            // Loading: rows shaped like the real ones, so nothing jumps.
+            Placeholders {
+                loading: root.discover-first-load;
+                VerticalLayout {
+                    padding-top: 8px;
+                    padding-left: root.edge;
+                    spacing: 40px;
+                    for r in 2: VerticalLayout {
+                        spacing: 20px;
+                        Rectangle {
+                            height: 32px;
+                            Skeleton { x: 0; y: 4px; width: 240px; height: 24px; radius: 6px; }
+                        }
+                        Rectangle {
+                            height: Theme.poster-width * 3 / 2 + 54px;
+                            clip: true;
+                            for c[i] in 8: CardSkeleton {
+                                x: i * (Theme.poster-width + Theme.card-gap);
+                                y: 0;
+                                width: Theme.poster-width;
+                            }
+                        }
+                    }
+                }
+            }
+            if root.discovering: VerticalLayout {
+                padding-top: 8px;
+                spacing: 20px;
+                // Straight to a season or a list, in full.
+                if root.discover-loaded: HorizontalLayout {
+                    padding-left: root.edge;
+                    padding-right: root.end-edge;
+                    padding-bottom: 12px;
+                    FlexboxLayout {
+                        spacing: 8px;
+                        for l in AppState.lists-discover-links: LinkChip {
+                            text: l.text;
+                            clicked => { AppState.open-browse(l.service, l.key); }
+                        }
+                    }
+                }
+                for row[i] in AppState.lists-discover: Arrival {
+                    order: i;
+                    enter: root.discover-enter;
+                    content-h: cards.preferred-height;
+                    cards := VerticalLayout {
+                        CardRow {
+                            title: row.title;
+                            cards: row.cards;
+                            wide: false;
+                            edge: root.edge;
+                            dim-absent: false;
+                            request-button: false;
+                            absent-opens: true;
+                            tab-stops: true;
+                            r-requests: true;
+                            card-menu: true;
+                            menu-requested(c, x, y, key) => { card-menu.open(c, false, true, x, y, key); }
+                            see-all: row.more != "";
+                            see-all-clicked => { AppState.open-browse(row.service, row.more); }
+                        }
+                    }
+                }
+                if AppState.lists-discover-none != "": VerticalLayout {
+                    padding-left: root.edge;
+                    padding-right: root.end-edge;
+                    spacing: Theme.sp-4;
+                    EmptyState {
+                        height: 180px;
+                        icon: "compass";
+                        title: "No rows to show";
+                        message: AppState.lists-discover-none;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        Button { text: "Choose rows"; clicked => { root.choose-rows(); } }
+                    }
+                }
+                // For you couldn't be picked: say why where it would be.
+                if AppState.lists-discover-for-you != "": VerticalLayout {
+                    padding-left: root.edge;
+                    padding-right: root.edge;
+                    spacing: 10px;
+                    Text {
+                        text: "For you";
+                        color: Theme.text;
+                        font-family: Theme.font-display;
+                        font-size: Theme.size-title;
+                        font-weight: 700;
+                        letter-spacing: -0.2px;
+                    }
+                    Text {
+                        text: AppState.lists-discover-for-you;
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-body;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: root.bar-shown-h + 4px;
+        height: root.height - self.y - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+
+    // Chip label widths with their counts, to decide whether they fit.
+    measure := HorizontalLayout {
+        visible: false;
+        spacing: 8px;
+        for t in AppState.list-tabs: Text {
+            text: t.name + " · " + Format.count(t.count);
+            font-size: Theme.size-caption;
+            font-weight: 500;
+        }
+    }
+
+    property <length> back-w: AppState.can-go-back ? 44px + 12px : 0px;
+    animate back-w { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    // Sticky glass bar.
+    Rectangle {
+        y: 0;
+        height: root.bar-shown-h;
+        background: Theme.glass;
+        backdrop-blur: 24px;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.hairline;
+        }
+        TouchArea { }
+
+        VerticalLayout {
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-bottom: 12px;
+            spacing: 8px;
+            alignment: start;
+            HorizontalLayout {
+                height: 72px;
+                spacing: 12px;
+                // Room for the floating back button; the title starts at the
+                // content edge otherwise.
+                padding-left: root.back-w;
+                Text {
+                    text: "Lists";
+                    color: Theme.text;
+                    font-family: Theme.font-display;
+                    font-size: root.narrow ? 20px : Theme.size-title;
+                    font-weight: 700;
+                    letter-spacing: -0.3px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                // "mia on AniList · 4 of 6 in your library", or its placeholder.
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    Placeholders {
+                        y: (parent.height - 14px) / 2;
+                        loading: root.first-load;
+                        HorizontalLayout {
+                            alignment: start;
+                            Skeleton { width: Math.min(240px, root.width / 3); height: 14px; radius: 4px; }
+                        }
+                    }
+                    if !root.first-load: Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.discovering ? AppState.lists-discover-summary : AppState.lists-summary;
+                        color: Theme.text-secondary;
+                        font-size: root.narrow ? Theme.size-caption : Theme.size-headline;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                // Not only these lists: over all of the services (browse.slint).
+                if !root.failed: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        compact: true;
+                        icon: "search";
+                        text: "Search";
+                        clicked => { root.search(); }
+                    }
+                }
+                if !root.failed && !root.first-load: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        compact: true;
+                        icon: "reload";
+                        text: "Refresh";
+                        busy: root.discovering ? AppState.lists-discover-loading : AppState.lists-loading;
+                        clicked => { AppState.lists-refresh(); }
+                    }
+                }
+            }
+
+            // The list chips, Discover past a hairline, then the menu that
+            // narrows the open list (hidden on Discover, its room kept so
+            // nothing shifts).
+            chip-box := Rectangle {
+                visible: root.show-chips;
+                height: root.show-chips ? 32px : 0px;
+                Placeholders {
+                    y: 0;
+                    loading: root.first-load;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for w in [112px, 104px, 120px, 88px]: Skeleton { width: w; height: 32px; radius: Theme.radius-control; }
+                    }
+                }
+                // The chips in a plain row while they fit; a scroller only when
+                // they don't. No hover hints: they covered the bar, and the
+                // keys are in the ? sheet and the first-arrow pill.
+                property <bool> fits: chip-row.preferred-width <= root.chip-room;
+                property <length> chips-w: Math.min(chip-row.preferred-width, root.chip-room);
+                chip-row := HorizontalLayout {
+                    x: 0;
+                    width: self.preferred-width;
+                    visible: !root.first-load && chip-box.fits;
+                    spacing: 8px;
+                    alignment: start;
+                    for t[i] in AppState.list-tabs: Chip {
+                        text: root.counted ? t.name + " · " + Format.count(t.count) : t.name;
+                        selected: root.chip-pos == i;
+                        clicked => { root.pick-tab(i); }
+                    }
+                }
+                if !root.first-load && !chip-box.fits: chips := Flickable {
+                    x: 0;
+                    width: chip-box.chips-w;
+                    height: 32px;
+                    content-width: scroll-row.preferred-width;
+                    // Brings a chip clear of the fades at both ends.
+                    function show(x: length, w: length) {
+                        let at = -self.content-x;
+                        let to = x - 48px < at ? x - 48px : x + w + 48px > at + self.width ? x + w + 48px - self.width : at;
+                        self.scroll-to({ x: Math.clamp(to, 0px, Math.max(0px, scroll-row.preferred-width - self.width)), y: 0px },
+                            Prefs.reduce-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
+                    }
+                    scroll-row := HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for t[i] in AppState.list-tabs: Chip {
+                            text: t.name;
+                            selected: root.chip-pos == i;
+                            property <bool> picked: root.chip-pos == i;
+                            changed picked => { if self.picked { chips.show(self.x, self.width); } }
+                            init => { if self.picked { chips.show(self.x, self.width); } }
+                            clicked => { root.pick-tab(i); }
+                        }
+                    }
+                    // More chips off to either side: fade them out under the edge.
+                    if chips.content-x < -1px: Rectangle {
+                        x: -chips.content-x;
+                        width: 48px;
+                        background: @linear-gradient(270deg, Theme.bg.with-alpha(0) 0%, Theme.bg 100%);
+                    }
+                    if scroll-row.preferred-width + chips.content-x > chips.width + 1px: Rectangle {
+                        x: chips.width - self.width - chips.content-x;
+                        width: 48px;
+                        background: @linear-gradient(90deg, Theme.bg.with-alpha(0) 0%, Theme.bg 100%);
+                    }
+                }
+                // Discover is a different kind of tab: past a hairline, and
+                // always in view (the list chips scroll when they don't fit).
+                Rectangle {
+                    x: chip-box.chips-w + 12px;
+                    visible: !root.first-load;
+                    width: 1px;
+                    Rectangle { y: 6px; height: parent.height - 12px; background: Theme.hairline; }
+                }
+                disc := Chip {
+                    x: chip-box.chips-w + 25px;
+                    width: self.preferred-width;
+                    visible: !root.first-load;
+                    icon: "compass";
+                    text: "Discover";
+                    selected: root.chip-pos == AppState.list-tabs.length;
+                    clicked => { root.pick-discover(); }
+                }
+                // Which rows Discover has, and in what order: where the lists
+                // have their menu.
+                IconButton {
+                    x: chip-box.width - self.width;
+                    visible: root.discovering && !root.first-load;
+                    size: 32px;
+                    icon: "settings";
+                    icon-size: 16px;
+                    icon-color: Theme.text-secondary;
+                    label: "Choose rows";
+                    tip-side: below;
+                    clicked => { root.choose-rows(); }
+                }
+                fm := FilterMenu {
+                    x: chip-box.width - self.width;
+                    visible: !root.first-load && !root.failed && !root.discovering;
+                    label: AppState.lists-filter-label;
+                    active: AppState.lists-filter-tokens.length;
+                    groups: AppState.lists-filters;
+                    panel-width: Math.min(360px, root.width - root.edge - root.end-edge);
+                    max-panel-height: root.height - root.bar-shown-h - 24px;
+                    toggled(g, c) => { root.menu-wave = true; AppState.filter-toggled("lists", g, c); root.scroll-to-top(); }
+                    direction-picked(g, d) => { root.menu-wave = true; AppState.filter-direction("lists", g, d); root.scroll-to-top(); }
+                    reset => { root.menu-wave = true; AppState.filter-reset("lists"); root.scroll-to-top(); }
+                }
+                if root.tagged && root.tags-beside: FilterTags {
+                    x: root.tags-x;
+                    y: 4px;
+                    width: fm.x - 12px - self.x;
+                    tokens: AppState.lists-filter-tokens;
+                    removed(g, c) => { root.take-off(g, c); }
+                    more => { root.leave-bar(); fm.open(); }
+                }
+            }
+            if root.tagged && !root.tags-beside: FilterTags {
+                tokens: AppState.lists-filter-tokens;
+                removed(g, c) => { root.take-off(g, c); }
+                more => { root.leave-bar(); fm.open(); }
+            }
+
+            // Notices: their slots open and close with the bar.
+            VerticalLayout {
+                spacing: 0px;
+                NoticeSlot {
+                    on: root.show-note;
+                    // A refresh that failed (the old lists stay up), a
+                    // matching problem, or on Discover a row that couldn't load.
+                    icon: !root.discovering && AppState.lists-error != "" ? "alert" : "info";
+                    icon-color: !root.discovering && AppState.lists-error != "" ? Theme.danger : Theme.text-secondary;
+                    text: root.note;
+                    action: "Try again";
+                    act => { AppState.lists-refresh(); }
+                }
+            }
+        }
+    }
+
+    // The grids' keys, once, on the first arrow press (Library's pill).
+    hint := KeyHint {
+        text: "Enter opens · Space plays · R requests · E edits · " + KeyLayout.bracket-left + " " + KeyLayout.bracket-right + " switches lists · F filters · Esc hides";
+    }
+
+    // The card actions menu (right-click, Menu key, Shift+F10).
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
+}

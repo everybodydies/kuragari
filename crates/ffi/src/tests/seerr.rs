@@ -1,0 +1,618 @@
+//! Seerr against a stand-in server.
+
+use std::sync::Mutex;
+use std::time::Instant;
+
+use kuragari_core::seerr_link::{SECRET_KEY, URL_KEY};
+use serde_json::{Value, json};
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::*;
+use crate::tests::{answer, fresh, launch, posted, signed_in};
+
+/// Remembers what the app was told.
+#[derive(Default)]
+struct Ear {
+    now: Mutex<Option<Seerr>>,
+    said: Mutex<Vec<(String, bool, Option<SeerrOffer>)>>,
+    over: Mutex<Vec<u64>>,
+}
+
+impl SeerrListener for Ear {
+    fn changed(&self, seerr: Seerr) {
+        *self.now.lock().unwrap() = Some(seerr);
+    }
+
+    fn said(&self, message: String, error: bool, offer: Option<SeerrOffer>, _: Option<crate::MessageGroup>) {
+        self.said.lock().unwrap().push((message, error, offer));
+    }
+
+    fn offer_over(&self, id: u64) {
+        self.over.lock().unwrap().push(id);
+    }
+
+    fn requests_changed(&self) {}
+}
+
+impl Ear {
+    fn words(&self) -> Vec<String> {
+        self.said.lock().unwrap().iter().map(|(m, ..)| m.clone()).collect()
+    }
+
+    fn last_offer(&self) -> SeerrOffer {
+        self.said.lock().unwrap().last().and_then(|(.., o)| o.clone()).expect("an offer")
+    }
+}
+
+async fn until(what: &str, done: impl AsyncFn() -> bool) {
+    let start = Instant::now();
+    while !done().await {
+        assert!(start.elapsed() < Duration::from_secs(5), "timed out: {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+async fn seerr_server() -> MockServer {
+    // One of its own: a shared one goes on answering once it is dropped.
+    let server = MockServer::builder().listener(std::net::TcpListener::bind("127.0.0.1:0").unwrap()).start().await;
+    is_there(&server).await;
+    server
+}
+
+async fn is_there(server: &MockServer) {
+    answer(server, "GET", "/api/v1/status", json!({ "version": "2.7.3" })).await;
+    answer(server, "GET", "/api/v1/auth/me", json!({ "id": 1, "displayName": "mika", "permissions": 2 })).await;
+}
+
+async fn takes_requests(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path("/api/v1/request"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 1, "status": 2 })))
+        .mount(server)
+        .await;
+}
+
+async fn connect(app: &Arc<Kuragari>, server: &MockServer) -> Arc<Ear> {
+    let ear = Arc::new(Ear::default());
+    app.start_seerr(ear.clone()).expect("start");
+    app.connect_seerr(server.uri(), " key ".into());
+    until("connecting", async || !app.seerr().busy).await;
+    assert!(app.seerr().connected, "{}", app.seerr().label);
+    ear
+}
+
+/// Whether no request is on its way or waits for its Undo.
+fn all_answered(app: &Kuragari) -> bool {
+    app.inner.seerr().held.is_empty()
+}
+
+async fn requests_to(server: &MockServer) -> Vec<Value> {
+    posted(server, "/api/v1/request").await
+}
+
+#[tokio::test]
+async fn a_connection_is_there_after_a_restart_and_gone_after_disconnecting() {
+    let server = seerr_server().await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    assert!(app.seerr().label.ends_with("as mika · Seerr 2.7.3"), "{}", app.seerr().label);
+    until("saving", async || secrets.get(SECRET_KEY).unwrap().is_some() && store.get::<String>(URL_KEY).unwrap().is_some()).await;
+    assert_eq!(secrets.get(SECRET_KEY).unwrap().as_deref(), Some("key"));
+
+    let app = launch(&store, &secrets);
+    assert!(app.seerr().busy && !app.seerr().connected);
+    app.start_seerr(Arc::new(Ear::default())).unwrap();
+    until("restoring", async || app.seerr().connected && !app.seerr().busy).await;
+    app.disconnect_seerr();
+    assert!(!app.seerr().connected);
+    until("forgetting", async || secrets.get(SECRET_KEY).unwrap().is_none() && store.get::<String>(URL_KEY).unwrap().is_none()).await;
+}
+
+#[tokio::test]
+async fn a_rejected_key_says_so_and_saves_nothing() {
+    let server = MockServer::start().await;
+    answer(&server, "GET", "/api/v1/status", json!({ "version": "2.7.3" })).await;
+    Mock::given(path("/api/v1/auth/me"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({ "error": "no" })))
+        .mount(&server)
+        .await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    app.start_seerr(Arc::new(Ear::default())).unwrap();
+    app.connect_seerr(server.uri(), "wrong".into());
+    until("connecting", async || !app.seerr().busy).await;
+    assert!(!app.seerr().connected);
+    assert!(app.seerr().label.contains("API key"), "{}", app.seerr().label);
+    assert_eq!(secrets.get(SECRET_KEY).unwrap(), None);
+    app.connect_seerr("".into(), "key".into());
+    assert!(!app.seerr().busy);
+    assert!(app.seerr().label.starts_with("Invalid"), "{}", app.seerr().label);
+}
+
+#[tokio::test]
+async fn an_unreachable_seerr_stays_connected_and_is_asked_again() {
+    let (store, secrets) = fresh();
+    store.set(URL_KEY, "http://127.0.0.1:1").unwrap();
+    secrets.set(SECRET_KEY, "key").unwrap();
+    let app = launch(&store, &secrets);
+    app.start_seerr(Arc::new(Ear::default())).unwrap();
+    until("restoring", async || !app.seerr().busy).await;
+    assert_eq!((app.seerr().connected, app.seerr().label.as_str()), (true, "Seerr can't be reached right now"));
+}
+
+#[tokio::test]
+async fn an_undone_request_never_reaches_seerr() {
+    let server = seerr_server().await;
+    takes_requests(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 60, None).unwrap();
+    // A second tap changes nothing.
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 60, None).unwrap();
+    assert_eq!(ear.words(), ["Requested Fight Club"]);
+    assert_eq!(app.seerr().requested, ["movie:550"]);
+    assert!(!all_answered(&app));
+
+    app.take_offer(ear.last_offer().id);
+    assert_eq!(app.seerr().requested, [""; 0]);
+    assert!(all_answered(&app));
+    assert_eq!(ear.words().last().unwrap(), "Fight Club won't be requested");
+    app.finish_seerr(1).await;
+    assert!(requests_to(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_request_goes_out_after_its_undo_or_when_the_app_leaves() {
+    let server = seerr_server().await;
+    takes_requests(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 0, None).unwrap();
+    until("sending", async || all_answered(&app)).await;
+    assert_eq!(*ear.over.lock().unwrap(), [ear.last_offer().id]);
+
+    let quality = SeerrQuality { label: "UHD".into(), server: 2, profile: 7 };
+    app.request_title("tv:1399".into(), "Thrones".into(), vec![1, 3], Some(quality), 60, None).unwrap();
+    assert_eq!(ear.words().last().unwrap(), "Requested Thrones in UHD");
+    app.finish_seerr(5).await;
+    assert_eq!(
+        requests_to(&server).await,
+        [
+            json!({ "mediaType": "movie", "mediaId": 550 }),
+            json!({ "mediaType": "tv", "mediaId": 1399, "seasons": [1, 3], "serverId": 2, "profileId": 7 }),
+        ]
+    );
+    assert_eq!(app.seerr().requested, ["movie:550", "tv:1399", "tv:1399/1", "tv:1399/3"]);
+    assert!(app.request_title("tv:1".into(), "Empty".into(), vec![], None, 60, None).is_err());
+    assert!(app.request_title("person:1".into(), "Nobody".into(), vec![], None, 60, None).is_err());
+}
+
+#[tokio::test]
+async fn a_request_that_failed_can_be_tried_again() {
+    let server = seerr_server().await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/request"))
+        .respond_with(ResponseTemplate::new(500).set_body_json(json!({ "message": "oops" })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    takes_requests(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 0, None).unwrap();
+    until("failing", async || ear.said.lock().unwrap().iter().any(|(_, error, _)| *error)).await;
+    assert!(app.seerr().requested.is_empty() && all_answered(&app));
+    let again = ear.last_offer();
+    assert_eq!(again.label, "Try again");
+    app.take_offer(again.id);
+    assert_eq!(app.seerr().requested, ["movie:550"]);
+    until("sending", async || all_answered(&app)).await;
+    // Good for one tap.
+    app.take_offer(again.id);
+    app.finish_seerr(1).await;
+    assert_eq!(requests_to(&server).await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_request_that_cannot_reach_seerr_is_given_up() {
+    let server = seerr_server().await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 60, None).unwrap();
+    let address = *server.address();
+    drop(server);
+    app.finish_seerr(5).await;
+    assert_eq!(ear.words(), ["Requested Fight Club"], "nobody is there to read an error");
+    assert!(app.seerr().requested.is_empty() && all_answered(&app));
+    app.resume_seerr();
+    let (message, error, offer) = ear.said.lock().unwrap()[1].clone();
+    assert_eq!((message.as_str(), error), ("Couldn't reach Seerr, so Fight Club wasn't requested", true));
+
+    // Seerr is back. Only the user's tap sends it.
+    let Ok(listener) = std::net::TcpListener::bind(address) else { return };
+    let server = MockServer::builder().listener(listener).start().await;
+    takes_requests(&server).await;
+    app.resume_seerr();
+    app.finish_seerr(1).await;
+    assert!(requests_to(&server).await.is_empty());
+    app.take_offer(offer.expect("an offer").id);
+    until("sending", async || all_answered(&app)).await;
+    assert_eq!(requests_to(&server).await.len(), 1);
+    assert_eq!(app.seerr().requested, ["movie:550"]);
+}
+
+#[tokio::test]
+async fn a_seerr_that_was_away_is_found_again() {
+    let server = seerr_server().await;
+    let (base, address) = (server.uri(), *server.address());
+    drop(server);
+    let (store, secrets) = fresh();
+    store.set(URL_KEY, &base).unwrap();
+    secrets.set(SECRET_KEY, "key").unwrap();
+    let app = launch(&store, &secrets);
+    app.start_seerr(Arc::new(Ear::default())).unwrap();
+    until("restoring", async || app.seerr().label.contains("reached")).await;
+    let changes = app.seerr().changes;
+
+    let Ok(listener) = std::net::TcpListener::bind(address) else { return };
+    let server = MockServer::builder().listener(listener).start().await;
+    is_there(&server).await;
+    until("asking", async || {
+        app.resume_seerr();
+        app.seerr().label.contains("as mika")
+    })
+    .await;
+    assert_eq!(app.seerr().changes, changes + 1, "the pages load again");
+}
+
+#[tokio::test]
+async fn a_request_that_was_declined_on_seerr_can_be_made_again() {
+    let server = seerr_server().await;
+    takes_requests(&server).await;
+    answer(&server, "GET", "/api/v1/movie/550", json!({ "id": 550, "title": "Fight Club" })).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 60, None).unwrap();
+    // Seerr doesn't know it yet, which says nothing.
+    app.seerr_title("movie:550".into(), String::new(), None).await.expect("title");
+    assert_eq!(app.seerr().requested, ["movie:550"]);
+    app.finish_seerr(5).await;
+    let title = app.seerr_title("movie:550".into(), String::new(), None).await.expect("title");
+    assert!(title.can_request && app.seerr().requested.is_empty());
+}
+
+#[tokio::test]
+async fn more_seasons_wait_for_the_last_request() {
+    let server = seerr_server().await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    app.request_title("tv:1".into(), "Show".into(), vec![1], None, 60, None).unwrap();
+    let more = app.request_title("tv:1".into(), "Show".into(), vec![2], None, 60, None);
+    assert!(matches!(more, Err(Error::Failed { message, .. }) if message.contains("still on its way")));
+}
+
+#[tokio::test]
+async fn disconnecting_drops_what_waits() {
+    let server = seerr_server().await;
+    takes_requests(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 0, None).unwrap();
+    until("sending", async || all_answered(&app)).await;
+    app.request_title("movie:551".into(), "Other".into(), vec![], None, 60, None).unwrap();
+    let offer = ear.last_offer().id;
+    app.disconnect_seerr();
+    assert!(ear.over.lock().unwrap().contains(&offer));
+    assert!(app.seerr().requested.is_empty() && all_answered(&app));
+    app.take_offer(offer);
+    app.finish_seerr(1).await;
+    assert_eq!(requests_to(&server).await.len(), 1);
+}
+
+#[tokio::test]
+async fn what_goes_wrong_while_the_app_is_away_is_said_later() {
+    let server = seerr_server().await;
+    let refuses = |id: i32, status: u16| {
+        Mock::given(method("POST"))
+            .and(path("/api/v1/request"))
+            .and(wiremock::matchers::body_partial_json(json!({ "mediaId": id })))
+            .respond_with(ResponseTemplate::new(status).set_body_json(json!({ "message": "no" })))
+    };
+    refuses(550, 502).mount(&server).await;
+    refuses(551, 403).mount(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 60, None).unwrap();
+    app.request_title("movie:551".into(), "Other".into(), vec![], None, 60, None).unwrap();
+    app.finish_seerr(5).await;
+    assert!(app.seerr().requested.is_empty() && all_answered(&app));
+    assert_eq!(ear.words().len(), 2, "nobody is there to read an error");
+    app.resume_seerr();
+    for title in ["Fight Club", "Other"] {
+        let said = ear.said.lock().unwrap();
+        let (message, error, offer) = said[2..].iter().find(|(m, ..)| m.contains(title)).expect(title);
+        assert!(*error && offer.is_some(), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn a_request_under_way_cannot_bring_a_left_seerr_back() {
+    let server = seerr_server().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500).set_delay(Duration::from_millis(300)))
+        .mount(&server)
+        .await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 0, None).unwrap();
+    until("sending", async || !requests_to(&server).await.is_empty()).await;
+    app.disconnect_seerr();
+    until("failing", async || app.inner.seerr().held.is_empty()).await;
+    assert_eq!(ear.words(), ["Requested Fight Club"]);
+    assert!(!app.seerr().connected && all_answered(&app));
+}
+
+#[tokio::test]
+async fn an_overtaken_load_ends_as_the_newer_one_does() {
+    let server = seerr_server().await;
+    let slow = |ms: u64| ResponseTemplate::new(500).set_delay(Duration::from_millis(ms));
+    let list = || Mock::given(method("GET")).and(path("/api/v1/request"));
+    list().respond_with(slow(50)).up_to_n_times(1).mount(&server).await;
+    list().respond_with(slow(300)).mount(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    let first = tokio::spawn({
+        let app = app.clone();
+        async move { app.load_seerr_requests(false).await }
+    });
+    until("the first", async || app.inner.seerr().loads > 1).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(app.load_seerr_requests(false).await.is_err());
+    assert!(first.await.unwrap().is_err());
+}
+
+fn show(name: &str) -> Value {
+    json!({
+        "id": 1399, "name": name, "firstAirDate": "2011-04-17", "overview": "o", "numberOfSeasons": 2,
+        "voteAverage": 8.44, "genres": [{ "id": 1, "name": "Drama" }],
+        "seasons": [
+            { "airDate": "2011-04-17", "episodeCount": 10, "name": "Season 1", "seasonNumber": 1 },
+            { "airDate": "2012-04-01", "episodeCount": 10, "name": "", "seasonNumber": 2, "posterPath": "/two.jpg" }
+        ],
+        "backdropPath": "/wall.jpg",
+        "credits": { "cast": [
+            { "id": 5, "name": "Ann Lee", "character": "The Queen", "profilePath": "/ann.jpg" },
+            { "id": 6, "name": "Bo", "character": "", "profilePath": null }
+        ] },
+        "mediaInfo": { "status": 4, "seasons": [{ "seasonNumber": 1, "status": 5 }] }
+    })
+}
+
+#[tokio::test]
+async fn a_show_lists_what_is_missing_and_leads_to_the_library() {
+    let (jellyfin, app) = signed_in().await;
+    let in_library = json!({ "Id": "s9", "Name": "Thrones", "Type": "Series", "ProviderIds": { "Tmdb": "1399" } });
+    answer(&jellyfin, "GET", "/Items", json!({ "Items": [
+        { "Id": "s8", "Name": "Thrones", "Type": "Series", "ProviderIds": { "Tmdb": "7" } }, in_library
+    ], "TotalRecordCount": 2 })).await;
+    Mock::given(path("/Items/s9")).respond_with(ResponseTemplate::new(200).set_body_json(&in_library)).mount(&jellyfin).await;
+    Mock::given(path("/Users/u1/Items/s9")).respond_with(ResponseTemplate::new(200).set_body_json(&in_library)).mount(&jellyfin).await;
+    let server = seerr_server().await;
+    takes_requests(&server).await;
+    answer(&server, "GET", "/api/v1/tv/1399", show("Thrones")).await;
+    connect(&app, &server).await;
+
+    let title = app.seerr_title("tv:1399".into(), String::new(), None).await.expect("title");
+    assert_eq!((title.meta.as_str(), title.genres.as_str()), ("2011 · 2 seasons · ★ 8.4 · Drama", "Drama"));
+    assert_eq!(title.backdrop_url.as_deref(), Some("https://image.tmdb.org/t/p/w1280/wall.jpg"));
+    let cast: Vec<_> = title.cast.iter().map(|f| (f.name.as_str(), f.role.as_str(), f.initials.as_str(), f.photo_url.as_deref())).collect();
+    assert_eq!(cast, [("Ann Lee", "The Queen", "AL", Some("https://image.tmdb.org/t/p/w185/ann.jpg")), ("Bo", "", "B", None)]);
+    assert_eq!((title.stand, title.library_id.as_deref(), title.can_request), (Stand::Partial, Some("s9"), true));
+    let seasons: Vec<_> = title.seasons.iter().map(|s| (s.number, s.name.as_str(), s.can_request, s.ticked)).collect();
+    assert_eq!(seasons, [(1, "Season 1", false, false), (2, "Season 2", true, true)]);
+    assert_eq!(title.seasons.iter().map(|s| s.stand).collect::<Vec<_>>(), [Stand::InLibrary, Stand::Missing]);
+    assert_eq!(title.seasons[1].poster_url.as_deref(), Some("https://image.tmdb.org/t/p/w342/two.jpg"));
+    // Its qualities didn't load, so there is only the default.
+    assert_eq!(title.qualities.iter().map(|q| q.profile).collect::<Vec<_>>(), [0]);
+
+    let missing = app.missing_seasons("s9".into()).await.expect("missing");
+    assert_eq!(missing, Some(MissingSeasons { id: "tv:1399".into(), label: "Request 1 missing season".into() }));
+    app.set_seerr_settings(SeerrSettings { in_library: false, seasons: 3, ..Default::default() }).unwrap();
+    assert_eq!(app.missing_seasons("s9".into()).await, Ok(None));
+    assert!(app.seerr_title("tv:1399".into(), String::new(), None).await.unwrap().seasons.iter().all(|s| !s.ticked));
+
+    // Looking at a show again sends its request first.
+    app.request_title("tv:1399".into(), "Thrones".into(), vec![2], None, 60, None).unwrap();
+    app.seerr_title("tv:1399".into(), String::new(), None).await.expect("title");
+    assert_eq!(requests_to(&server).await.len(), 1);
+    // From here on it stands as Seerr says.
+    app.seerr_title("tv:1399".into(), String::new(), None).await.expect("title");
+    assert!(app.seerr().requested.is_empty());
+}
+
+#[tokio::test]
+async fn requests_are_listed_and_can_be_deleted() {
+    let server = seerr_server().await;
+    let film = json!({ "id": 3, "type": "movie", "status": 1, "requestedBy": { "id": 7, "displayName": "Mia" },
+        "media": { "tmdbId": 550, "mediaType": "movie", "status": 2 } });
+    let list = |films: Vec<&Value>| json!({ "pageInfo": { "results": films.len() }, "results": films });
+    Mock::given(method("GET"))
+        .and(path("/api/v1/request"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(list(vec![&film])))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    answer(&server, "GET", "/api/v1/request", list(vec![])).await;
+    answer(&server, "GET", "/api/v1/movie/550", json!({ "id": 550, "title": "Fight Club" })).await;
+    Mock::given(method("DELETE")).and(path("/api/v1/request/3")).respond_with(ResponseTemplate::new(204)).mount(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    assert!(app.load_seerr_requests(false).await.is_err(), "not connected");
+    let ear = connect(&app, &server).await;
+    app.load_seerr_requests(false).await.expect("load");
+    until("the title", async || app.seerr_requests().rows.iter().all(|r| r.title == "Fight Club")).await;
+    let shown = app.seerr_requests();
+    assert!(shown.loaded && shown.has_others && !shown.has_more);
+    let row = &shown.rows[0];
+    assert_eq!((row.title_id.as_str(), row.status.as_str(), row.can_answer, row.can_delete), ("movie:550", "waiting", true, true));
+
+    let before = app.seerr().changes;
+    app.change_request(3, RequestChange::Delete).await;
+    assert_eq!(ear.words(), ["Deleted the request for Fight Club"]);
+    assert!(app.seerr_requests().rows.is_empty());
+    assert!(app.seerr().changes > before);
+    app.change_request(99, RequestChange::Approve).await;
+}
+
+#[tokio::test]
+async fn a_title_seerr_did_not_name_is_read_with_the_next_load() {
+    let server = seerr_server().await;
+    let film = json!({ "id": 3, "type": "movie", "status": 1, "requestedBy": { "id": 7, "displayName": "Mia" },
+        "media": { "tmdbId": 550, "mediaType": "movie", "status": 2 } });
+    answer(&server, "GET", "/api/v1/request", json!({ "pageInfo": { "results": 1 }, "results": [film] })).await;
+    let named = || Mock::given(method("GET")).and(path("/api/v1/movie/550"));
+    named().respond_with(ResponseTemplate::new(503)).up_to_n_times(1).mount(&server).await;
+    named().respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": 550, "title": "Fight Club" }))).mount(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    app.load_seerr_requests(false).await.expect("load");
+    until("the failure", async || app.seerr_requests().again.is_some()).await;
+    let again = app.seerr_requests().again.unwrap();
+    assert_eq!((again.pauses[0], again.pauses.last()), (5, Some(&60)));
+    app.load_seerr_requests(false).await.expect("load");
+    until("the title", async || app.seerr_requests().rows[0].title == "Fight Club").await;
+    assert_eq!(app.seerr_requests().again, None);
+}
+
+#[tokio::test]
+async fn only_what_can_pass_is_asked_for_again() {
+    let server = seerr_server().await;
+    let title = |id: u64, status| Mock::given(method("GET")).and(path(format!("/api/v1/movie/{id}"))).respond_with(ResponseTemplate::new(status));
+    title(1, 503).mount(&server).await;
+    title(2, 404).mount(&server).await;
+    answer(&server, "GET", "/api/v1/service/radarr", json!([])).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    let failure = async |id: &str| match app.seerr_title(id.into(), String::new(), None).await {
+        Err(Error::Failed { message, again, .. }) => (message.ends_with(" Kuragari keeps trying."), again.is_some()),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(failure("movie:1").await, (true, true));
+    assert_eq!(failure("movie:2").await, (false, false));
+}
+
+#[tokio::test]
+async fn searching_needs_two_letters_and_a_connection() {
+    let server = seerr_server().await;
+    answer(&server, "GET", "/api/v1/search", json!({ "page": 1, "totalPages": 1, "totalResults": 2, "results": [
+        { "id": 550, "mediaType": "movie", "title": "Fight Club", "releaseDate": "1999-10-15", "posterPath": "/p.jpg" },
+        { "id": 9, "mediaType": "tv", "name": "Fighters", "mediaInfo": { "status": 5 } }
+    ] })).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    assert!(app.search_seerr("fight".into()).await.is_err());
+    connect(&app, &server).await;
+    assert_eq!(app.search_seerr(" f ".into()).await, Ok(SeerrFound { cards: vec![], note: String::new() }));
+    let found = app.search_seerr("fight".into()).await.expect("search");
+    let seen: Vec<_> = found.cards.iter().map(|c| (c.card.id.as_str(), c.card.subtitle.as_str(), c.stand)).collect();
+    assert_eq!(seen, [("movie:550", "1999 · Movie", Stand::Missing), ("tv:9", "Series", Stand::InLibrary)]);
+}
+
+#[tokio::test]
+async fn without_a_service_a_title_has_no_page_there() {
+    let (_server, app) = signed_in().await;
+    assert_eq!(app.seerr_pages("tv:1396".into()).await.unwrap(), []);
+    assert!(app.seerr_pages("al:1".into()).await.is_err());
+}
+
+#[test]
+fn where_it_streams_is_one_line() {
+    let all = |names: &[&str]| vec![Streams { country: "DE".into(), names: names.iter().map(|&n| n.into()).collect() }];
+    assert_eq!(streams_in(&all(&["Netflix"]), "de"), "On Netflix");
+    assert_eq!(streams_in(&all(&["Netflix", "Max"]), "DE"), "On Netflix and Max");
+    assert_eq!(streams_in(&all(&["Netflix", "Max", "Joyn", "RTL"]), "DE"), "On Netflix, Max and 2 more");
+    assert_eq!(streams_in(&all(&[]), "DE"), "");
+    assert_eq!(streams_in(&all(&["Netflix"]), "US"), "");
+}
+
+#[tokio::test]
+async fn a_title_has_a_page_on_seerrs_site() {
+    let (_jellyfin, app) = signed_in().await;
+    assert_eq!(app.seerr_web_page("tv:1396".into()).await.unwrap(), None, "not connected");
+    let server = seerr_server().await;
+    connect(&app, &server).await;
+    assert_eq!(app.seerr_web_page("tv:1396".into()).await.unwrap(), Some(format!("{}/tv/1396", server.uri())));
+    // One whose page wasn't opened.
+    assert_eq!(app.seerr_web_page("al:5".into()).await.unwrap(), None);
+}
+
+/// Hears what can't be reached.
+#[derive(Default)]
+struct Reaches(Mutex<Vec<crate::Party>>);
+
+impl crate::ReachListener for Reaches {
+    fn changed(&self, away: Vec<crate::Party>, _online: bool) {
+        *self.0.lock().unwrap() = away;
+    }
+}
+
+#[tokio::test]
+async fn a_seerr_that_goes_away_is_noticed_and_so_is_its_return() {
+    let (_jellyfin, app) = signed_in().await;
+    let server = seerr_server().await;
+    let heard = Arc::new(Reaches::default());
+    app.watch_reach(heard.clone());
+    connect(&app, &server).await;
+    let before = app.seerr();
+    // A proxy in front of it answers.
+    server.reset().await;
+    Mock::given(method("GET")).respond_with(ResponseTemplate::new(502)).mount(&server).await;
+    assert!(app.search_seerr("fight".into()).await.is_err());
+    until("it is away", async || *heard.0.lock().unwrap() == [crate::Party::Seerr]).await;
+    assert_eq!((app.seerr().connected, app.seerr().label), (true, "Seerr can't be reached right now".into()));
+    server.reset().await;
+    is_there(&server).await;
+    until("it is back", async || {
+        app.resume_seerr();
+        heard.0.lock().unwrap().is_empty()
+    })
+    .await;
+    assert_eq!(app.seerr().label, before.label);
+    assert!(app.seerr().changes > before.changes, "pages load again");
+}
+
+#[tokio::test]
+async fn a_season_is_requested_without_the_others() {
+    let server = seerr_server().await;
+    takes_requests(&server).await;
+    let season = |n| json!({ "id": n, "seasonNumber": n, "name": format!("Season {n}"), "episodeCount": 12, "airDate": "2024-10-04" });
+    let known = json!({ "status": 3, "seasons": [{ "seasonNumber": 1, "status": 3, "status4k": 1 }], "requests": [] });
+    answer(&server, "GET", "/api/v1/tv/7", json!({ "id": 7, "name": "Dusk", "seasons": [season(1), season(2)], "mediaInfo": known })).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+
+    // Requested elsewhere: only that season is.
+    let show = app.seerr_title("tv:7".into(), String::new(), None).await.expect("title");
+    assert!(!show.seasons[0].can_request && show.seasons[1].can_request, "{:?}", show.seasons);
+    assert_eq!(app.seerr().requested, ["tv:7/1"]);
+
+    app.request_title("tv:7".into(), "Dusk".into(), vec![2], None, 60, Some("al:9".into())).unwrap();
+    assert_eq!(app.seerr().requested, ["al:9", "tv:7", "tv:7/1", "tv:7/2"]);
+    app.take_offer(ear.last_offer().id);
+    assert_eq!(app.seerr().requested, ["tv:7/1"], "Undo takes back only what it added");
+}

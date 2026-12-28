@@ -1,0 +1,168 @@
+// Design tokens from DESIGN.md. Change values here, not in components.
+//
+// Anime-library style: a near-black ground, artwork-led banners, a
+// lavender brand colour, rounded 8 px corners and soft motion.
+// The accent colour, the black background, card sizes and motion follow
+// the Appearance settings (Prefs).
+
+import { Prefs } from "prefs.slint";
+
+export global Theme {
+    // Surfaces: near-black ground, cards a step lighter.
+    out property <color> bg: Prefs.black-background ? #000000 : #070707;
+    out property <color> surface: #101010;          // cards, popups
+    out property <color> surface-raised: #141414;
+    // Secondary buttons and chips under the pointer, and while pressed.
+    out property <color> surface-hover: #1c1c1c;
+    out property <color> surface-pressed: #282828;
+    out property <color> paper: #0b0b0b;            // hover popups
+    out property <color> tooltip: #1e1e1e;          // lifts off every ground above
+    out property <color> glass: #0b0b0be6;
+    out property <color> glass-strong: #0b0b0bf2;
+    // A glass button over a picture, under the pointer and while pressed.
+    out property <color> glass-hover: root.surface-hover.with-alpha(0.95);
+    out property <color> glass-pressed: root.surface-pressed.with-alpha(0.95);
+    out property <color> hairline: #ffffff14;
+    out property <color> row-border: #ffffff0d;
+
+    // Text
+    out property <color> text: #e6e6e6;
+    out property <color> text-secondary: #8f8f8f;
+    out property <color> text-tertiary: #5a5a5a;
+    // Text laid over artwork (banners, hover shades), where the shade under
+    // it keeps it readable.
+    out property <color> on-art: #ffffff;
+    out property <color> on-art-secondary: #ffffffcc;
+
+    // Brand: lavender (by default) for text, progress and focus; a deeper
+    // shade fills buttons. Palette order matches Settings > Appearance.
+    // Button fills keep white labels at 4.5:1 or more, so the light hues
+    // (teal, green, amber) use their 700 shade rather than 600.
+    property <int> a: Prefs.accent;
+    // Lavender, blue, teal, green, amber, rose (the swatches in Settings).
+    out property <[color]> accent-palette: [#c7c2ff, #93c5fd, #5eead4, #86efac, #fcd34d, #fda4af];
+    out property <color> accent: a >= 1 && a <= 5 ? accent-palette[a] : accent-palette[0];
+    out property <color> brand: a == 1 ? #2563eb : a == 2 ? #0f766e : a == 3 ? #15803d : a == 4 ? #b45309 : a == 5 ? #e11d48 : #6152df;
+    out property <color> brand-hover: brand.darker(0.12);
+    out property <color> brand-pressed: brand.darker(0.25);
+    out property <color> accent-pressed: a == 1 ? #60a5fa : a == 2 ? #2dd4bf : a == 3 ? #4ade80 : a == 4 ? #fbbf24 : a == 5 ? #fb7185 : #9f92ff;
+    out property <color> on-accent: a == 1 ? #0b1e47 : a == 2 ? #042f2e : a == 3 ? #052e16 : a == 4 ? #451a03 : a == 5 ? #4c0519 : #1a144f;
+    out property <color> accent-soft: brand.with-alpha(0.2);
+    out property <color> track: #ffffff1f;
+    out property <color> buffered: #ffffff40;
+    out property <color> danger: #fca5a5;
+    // Danger button and error panel fill, from the same red.
+    out property <color> danger-fill: #fca5a51a;
+    out property <color> success: #86efac;
+    out property <color> warning: #fcd34d;    // offline, waiting
+    // Partly there (e.g. some seasons available on Seerr).
+    out property <color> partial: #fcd34d;
+
+    // Translucent fills for controls
+    out property <color> fill-1: #ffffff08;
+    out property <color> fill-2: #ffffff10;   // hover
+    out property <color> fill-3: #ffffff1c;   // selected / pressed
+    out property <color> fill-4: #ffffff2a;
+    // A row that is clicked, in every list and menu.
+    pure public function row-fill(pressed: bool, lit: bool) -> color {
+        return pressed ? root.fill-3 : lit ? root.fill-2 : transparent;
+    }
+
+    // Shadows: under what floats over a page (menus, cards, toasts), and
+    // under sheets.
+    out property <color> shadow-float: #00000080;
+    out property <color> shadow-sheet: #00000099;
+
+    // Type: Inter for everything, Inter Display for big titles.
+    out property <string> font-text: "Inter";
+    out property <string> font-display: "Inter Display";
+    out property <length> size-display: 40px;
+    out property <length> size-title: 24px;
+    out property <length> size-headline: 16px;
+    out property <length> size-body: 14px;
+    out property <length> size-caption: 13px;
+    out property <length> size-small: 12px;
+
+    // Spacing scale
+    out property <length> sp-1: 4px;
+    out property <length> sp-2: 8px;
+    out property <length> sp-3: 12px;
+    out property <length> sp-4: 16px;
+    out property <length> sp-5: 24px;
+    out property <length> sp-6: 32px;
+
+    // Radii
+    out property <length> radius-small: 6px;
+    out property <length> radius-control: 8px;
+    out property <length> radius-card: 8px;
+    out property <length> radius-panel: 12px;
+
+    // Layout
+    out property <length> rail-width: 72px;
+    out property <length> top-bar-height: 64px;   // space screens leave at their top inside the panel
+    out property <length> poster-width: Prefs.card-size == 0 ? 160px : Prefs.card-size == 2 ? 230px : 190px;
+    // Smallest card width in library and search grids.
+    out property <length> grid-card: Prefs.card-size == 0 ? 128px : Prefs.card-size == 2 ? 200px : 156px;
+    out property <length> card-gap: 16px;
+    // Width of Home's stills in a row this wide (its margins left out):
+    // `columns` across, or more on a wide screen, so that they never grow
+    // past a size that sits well beside the posters. In a small window they
+    // stop shrinking and the row scrolls.
+    pure public function still-width(room: length, columns: int) -> length {
+        let least = columns > 3 ? 240px : 280px;
+        let most = columns > 3 ? 500px : 640px;
+        let across = Math.max(columns, Math.ceil((room + root.card-gap) / (most + root.card-gap)));
+        return Math.max(least, (room - (across - 1) * root.card-gap) / across);
+    }
+
+    // Motion (easing for quick and slow moves: `ease-out-quint`, which is
+    // cubic-bezier(0.22, 1, 0.36, 1)).
+    // "Reduce motion" keeps short fades and colour changes, because they say
+    // what changed, and drops movement: slides, zooms, push-ins and pulses.
+    //
+    // Five speeds, picked by what happens. The player and Home's banner keep
+    // their own.
+    out property <duration> fast: 110ms;       // hover and press colour changes
+    out property <duration> leave: 140ms;      // something goes away
+    out property <duration> appear: 180ms;     // something shows up in place: menus, chips, notes
+    out property <duration> move: 240ms;       // something slides, grows or opens; a late picture
+    out property <duration> arrive: 400ms;     // a page, its posters, and a cover's slow zoom
+    // Use them through ms() for movement and fade() for a fade, which is
+    // what Reduce motion goes by.
+    out property <duration> quick: 120ms;
+    out property <duration> controls-fade: Prefs.reduce-motion ? 120ms : 200ms;
+    out property <duration> page: Prefs.reduce-motion ? 0ms : root.arrive;
+    out property <duration> slow: Prefs.reduce-motion ? 0ms : 300ms;
+    out property <duration> scroll: Prefs.reduce-motion ? 0ms : 260ms;    // wheel scroll glide
+    out property <float> press-scale: Prefs.reduce-motion ? 1 : 0.96;
+    // Sheets, menus and dialogs: in over 240 ms, out over 140 ms.
+    out property <duration> sheet-in: Prefs.reduce-motion ? 120ms : root.move;
+    out property <duration> sheet-out: Prefs.reduce-motion ? 90ms : root.leave;
+
+    // Pop-up menus (choice lists, Sync, Filter & sort, card actions): fade in
+    // while rising this far, both over this long, out quint.
+    out property <duration> menu-in: root.appear;
+    out property <length> menu-rise: root.travel(8px);
+
+    // Animation length for movement, or none with "Reduce motion" on.
+    pure public function ms(d: duration) -> duration {
+        return Prefs.reduce-motion ? 0ms : d;
+    }
+
+    // Animation length for a fade. With "Reduce motion" on it stays, capped
+    // at 120 ms, so things still appear and leave instead of popping.
+    pure public function fade(d: duration) -> duration {
+        return Prefs.reduce-motion ? Math.min(d, 120ms) : d;
+    }
+
+    // A distance something travels while it moves into place, or none with
+    // "Reduce motion" on (it then only fades).
+    pure public function travel(d: length) -> length {
+        return Prefs.reduce-motion ? 0px : d;
+    }
+
+    // Content padding inside the panel: 32 px on desktop, 20 px when narrow.
+    pure public function edge(panel-width: length) -> length {
+        return panel-width < 760px ? 20px : 40px;
+    }
+}

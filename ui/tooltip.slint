@@ -1,0 +1,267 @@
+// Tooltips: one look and one set of rules for the whole app.
+//
+// A control holds a HoverTip, which draws nothing. While the pointer or
+// keyboard focus rests on the control, it tells `Tips` what to say and where
+// the control is. The one TipLayer, over everything in the window (app.slint),
+// draws it there, so no list clips it, nothing covers it, and it always fits
+// in the window.
+
+import { Theme } from "theme.slint";
+import { AppState, Screen } from "state.slint";
+import { KeyCap } from "key-cap.slint";
+
+export enum TipSide {
+    // Above the control, or below it near the top of the window. It goes by
+    // the control's middle, so everything in a row opens on the same side
+    // whatever its height.
+    auto,
+    // Below wherever there is room: a button whose menu opens there too, or
+    // one with other buttons right above it.
+    below,
+    // To the right, or to the left where the right has no room: for controls
+    // stacked in a column, where above or below is the next one to click.
+    beside,
+}
+
+struct TipInfo {
+    text: string,
+    // The shortcut, one cap per key: ["Ctrl", "K"].
+    keys: [string],
+    // A quieter second line; "" for none.
+    detail: string,
+    side: TipSide,
+    // Between the control and the tip.
+    gap: length,
+    // Without the usual wait.
+    instant: bool,
+    // The control has keyboard focus.
+    focused: bool,
+    // The control, in the window.
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+}
+
+global Tips {
+    // The control whose tip shows (or is about to), 0 for none.
+    in-out property <int> owner: 0;
+    in-out property <int> last: 0;
+    in-out property <TipInfo> info;
+    // A control that is removed can't say it's gone. The layer asks while a
+    // tip is up, and drops it when no answer comes.
+    in-out property <int> asked: 0;
+    in-out property <int> answered: 0;
+
+    public function claim(info: TipInfo) -> int {
+        self.last += 1;
+        self.info = info;
+        self.answered = self.asked;
+        self.owner = self.last;
+        return self.last;
+    }
+    public function release(id: int) {
+        if self.owner == id { self.owner = 0; }
+    }
+}
+
+// Exists only while its control's tip is wanted, so the many controls that
+// aren't pointed at cost nothing.
+component TipClaim inherits Rectangle {
+    in property <string> text;
+    in property <[string]> keys;
+    in property <string> detail;
+    in property <TipSide> side;
+    in property <length> gap;
+    in property <bool> instant;
+    in property <bool> focused;
+    in-out property <int> id;
+    property <TipInfo> info: {
+        text: root.text, keys: root.keys, detail: root.detail, side: root.side, gap: root.gap, instant: root.instant,
+        focused: root.focused,
+        x: root.absolute-position.x, y: root.absolute-position.y, w: root.width, h: root.height,
+    };
+    changed info => { if Tips.owner == root.id { Tips.info = root.info; } }
+    property <int> asked: Tips.asked;
+    changed asked => { if Tips.owner == root.id { Tips.answered = root.asked; } }
+    init => { root.id = Tips.claim(root.info); }
+}
+
+// A control's tooltip: what it does and its key. Put it in the control, whose
+// size it takes.
+export component HoverTip inherits Rectangle {
+    in property <string> text;
+    in property <[string]> keys;
+    in property <string> detail;
+    // The pointer or keyboard focus is on the control.
+    in property <bool> shown;
+    // It is keyboard focus: the tip then outlasts scrolling into view.
+    in property <bool> focused;
+    // The control is held down. A press answers what the tip was for: it
+    // goes, and stays away until the pointer comes back.
+    in property <bool> pressed;
+    in property <TipSide> side: auto;
+    in property <length> gap: 6px;
+    in property <bool> instant: false;
+
+    property <bool> quiet: false;
+    property <int> id;
+    property <bool> live: root.shown && !root.quiet && root.text != "";
+    changed pressed => { if root.pressed { root.quiet = true; } }
+    changed shown => { if !root.shown { root.quiet = false; } }
+    changed live => { if !root.live { Tips.release(root.id); } }
+    if root.live: TipClaim {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        id <=> root.id;
+        text: root.text;
+        keys: root.keys;
+        detail: root.detail;
+        side: root.side;
+        gap: root.gap;
+        instant: root.instant;
+        focused: root.focused;
+    }
+}
+
+// Draws the tooltip. One, over everything else in the window.
+export component TipLayer inherits Rectangle {
+    // A sheet, a menu or another screen came or went: the tip belonged to
+    // what was there before.
+    in property <bool> sheet;
+    changed sheet => { Tips.owner = 0; }
+    property <Screen> screen: AppState.screen;
+    changed screen => { Tips.owner = 0; }
+    property <bool> menu: AppState.menu-open;
+    changed menu => { Tips.owner = 0; }
+
+    property <TipInfo> info: Tips.info;
+    property <int> owner: Tips.owner;
+    property <bool> wanted: root.owner != 0;
+    property <bool> on: false;
+    // One was up a moment ago: the next control's shows without the wait.
+    property <bool> warm: false;
+    changed wanted => {
+        if !root.wanted {
+            root.warm = root.on;
+            root.on = false;
+        } else if root.warm || root.info.instant {
+            root.on = true;
+        }
+    }
+    changed owner => { if root.wanted && !root.on { rest.restart(); } }
+
+    // Scrolling moves the control. From under the pointer: its tip goes, or
+    // never comes. With keyboard focus it was scrolled into view: the tip
+    // waits until it rests. Things that arrive (a page, the player's controls)
+    // move less than this.
+    property <int> from-owner;
+    property <length> from-x;
+    property <length> from-y;
+    changed info => {
+        let moved = root.from-owner == Tips.owner
+            && (Math.abs((root.info.x - root.from-x) / 1px) > 24 || Math.abs((root.info.y - root.from-y) / 1px) > 24);
+        if root.from-owner != Tips.owner || moved {
+            root.from-owner = Tips.owner;
+            root.from-x = root.info.x;
+            root.from-y = root.info.y;
+        }
+        if moved && root.info.focused {
+            root.on = false;
+            rest.restart();
+        } else if moved {
+            Tips.owner = 0;
+        }
+    }
+    rest := Timer {
+        interval: 450ms;
+        running: root.wanted && !root.on;
+        triggered => { root.on = true; }
+    }
+    Timer {
+        interval: 300ms;
+        running: root.warm && !root.on;
+        triggered => { root.warm = false; }
+    }
+    Timer {
+        interval: 100ms;
+        running: root.owner != 0;
+        triggered => {
+            if Tips.answered != Tips.asked { Tips.owner = 0; } else { Tips.asked += 1; }
+        }
+    }
+
+    // Kept this far inside the window.
+    property <length> margin: 8px;
+    property <bool> beside: root.info.side == TipSide.beside;
+    // Room for a tip of two lines, from the control's middle.
+    property <length> room: 84px;
+    property <length> middle: root.info.y + root.info.h / 2;
+    property <bool> below: root.middle < root.room
+        || (root.info.side == TipSide.below && root.middle <= root.height - root.room);
+    property <bool> left: root.info.x + root.info.w + root.info.gap + tip.width + root.margin > root.width;
+
+    tip := Rectangle {
+        // The way it slides out: away from the control.
+        property <length> slide: root.on ? 0px : Theme.travel(4px);
+        animate slide { duration: Theme.ms(root.on ? Theme.appear : Theme.leave); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        width: Math.min(body.preferred-width, Math.min(360px, root.width - 2 * root.margin));
+        height: body.preferred-height;
+        x: Math.round((root.beside
+            ? (root.left ? Math.max(root.margin, root.info.x - root.info.gap - self.width) + self.slide
+                : root.info.x + root.info.w + root.info.gap - self.slide)
+            : Math.clamp(root.info.x + (root.info.w - self.width) / 2, root.margin, root.width - root.margin - self.width)) / 1px) * 1px;
+        y: Math.round((root.beside
+            ? Math.clamp(root.info.y + (root.info.h - self.height) / 2, root.margin, root.height - root.margin - self.height)
+            : root.below ? root.info.y + root.info.h + root.info.gap - self.slide
+            : root.info.y - root.info.gap - self.height + self.slide) / 1px) * 1px;
+        visible: self.opacity > 0.01;
+        opacity: root.on ? 1 : 0;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        border-radius: Theme.radius-control;
+        background: Theme.tooltip;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-float;
+
+        body := VerticalLayout {
+            width: tip.width;
+            padding-left: 10px;
+            // The cap sits as far from the end as from the top and bottom.
+            padding-right: root.info.keys.length > 0 && root.info.detail == "" ? 5px : 10px;
+            padding-top: 5px;
+            padding-bottom: root.info.detail != "" ? 8px : 5px;
+            spacing: 1px;
+            HorizontalLayout {
+                spacing: 8px;
+                min-height: 18px;
+                Text {
+                    text: root.info.text;
+                    color: Theme.text;
+                    font-size: Theme.size-small;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                if root.info.keys.length > 0: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    HorizontalLayout {
+                        spacing: 3px;
+                        for key in root.info.keys: KeyCap { small: true; key: key; }
+                    }
+                }
+            }
+            if root.info.detail != "": Text {
+                text: root.info.detail;
+                color: Theme.text-secondary;
+                font-size: Theme.size-small;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

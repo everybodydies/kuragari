@@ -1,0 +1,1047 @@
+// Settings: the Tracking page, the Seerr page, and the Jellyfin
+// account card.
+
+import { Theme } from "theme.slint";
+import { AppState, ServiceStatus } from "state.slint";
+import { Button, FormLabel, Icon, Spinner, TextField } from "components.slint";
+import { ApprovalCode } from "approval-code.slint";
+import { Prefs } from "prefs.slint";
+import { ChoiceRow, ConfirmButtons, FadeIn, FlashTint, SettingsSearch, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSections, Switch, TextLink, ToggleRow } from "settings-widgets.slint";
+
+// A card with a header row (mark, name, status) and a body.
+component ServiceCard inherits Rectangle {
+    in property <string> name;
+    in property <string> mark;
+    in property <color> mark-color: #2a2a2a;
+    in property <ServiceStatus> status;
+    // Connected, but it can't be reached.
+    in property <bool> away: false;
+    in property <string> description;
+    // Header button on the right (Disconnect), the same place on every card.
+    in property <string> action-text;
+    // When set, the action asks first and this says what would be lost.
+    in property <string> action-warning;
+    callback action();
+    property <bool> armed: false;
+
+    border-radius: Theme.radius-panel;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    // Lit after a settings search jump to "Simkl", "AniList" or "Seerr".
+    property <bool> lit: SettingsSearch.flash == root.name || root.also-lit;
+    in property <bool> also-lit: false;
+    changed lit => { if lit { SettingsSearch.report(self.absolute-position.y, self.height); } }
+    FlashTint { lit: root.lit; border-radius: Theme.radius-panel; }
+
+    VerticalLayout {
+        // Connected, a card is one line: closer to a row's height.
+        padding: root.status.connected && root.description == "" ? Theme.sp-4 : Theme.sp-5;
+        spacing: 18px;
+
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 40px;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 10px;
+                    background: root.mark-color;
+                    Text {
+                        text: root.mark;
+                        color: #ffffff;
+                        font-size: Theme.size-headline;
+                        font-weight: 700;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.name;
+                    color: Theme.text;
+                    font-size: Theme.size-headline;
+                    font-weight: 600;
+                }
+                HorizontalLayout {
+                    spacing: 7px;
+                    alignment: start;
+                    Rectangle {
+                        width: 8px;
+                        if root.status.busy: Spinner { size: 10px; tint: Theme.accent; }
+                        if !root.status.busy: Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: !root.status.connected ? Theme.text-tertiary : root.away ? Theme.warning : Theme.success;
+                        }
+                    }
+                    Text {
+                        text: root.status.label != "" ? root.status.label : (root.status.connected ? "Connected" : "Not connected");
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        font-weight: 500;
+                        overflow: elide;
+                    }
+                }
+            }
+            if root.action-text != "": VerticalLayout {
+                alignment: center;
+                if !root.armed: Button {
+                    kind: "secondary";
+                    icon: "logout";
+                    text: root.action-text;
+                    compact: true;
+                    clicked => {
+                        if root.action-warning != "" {
+                            root.armed = true;
+                        } else {
+                            root.action();
+                        }
+                    }
+                }
+                if root.armed: ConfirmButtons {
+                    text: root.action-text;
+                    icon: "logout";
+                    cancelled => { root.armed = false; }
+                    confirmed => {
+                        root.armed = false;
+                        root.action();
+                    }
+                }
+            }
+        }
+        if root.armed: FadeIn {
+            Text {
+                text: root.action-warning;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                line-height-factor: 1.3;
+                wrap: word-wrap;
+            }
+        }
+        if root.description != "": Text {
+            text: root.description;
+            color: Theme.text-secondary;
+            font-size: Theme.size-body;
+            line-height-factor: 1.3;
+            wrap: word-wrap;
+        }
+        @children
+    }
+}
+
+// Label above a field.
+component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 8px;
+    FormLabel { text: root.label; }
+    @children
+}
+
+// One numbered step of registering your own app with a service: what to do,
+// how, and the controls for it.
+component SetupStep inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> title;
+    in property <string> help;
+    spacing: 14px;
+    VerticalLayout {
+        alignment: start;
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: Theme.fill-3;
+            Text {
+                text: root.number;
+                color: Theme.text;
+                font-size: Theme.size-caption;
+                font-weight: 600;
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 12px;
+        VerticalLayout {
+            spacing: 4px;
+            // Lines the title up with the number.
+            padding-top: 2px;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.help;
+                color: Theme.text-secondary;
+                font-size: Theme.size-body;
+                line-height-factor: 1.3;
+                wrap: word-wrap;
+            }
+        }
+        @children
+    }
+}
+
+// The first step of an app of one's own: the address the service sends the
+// browser back to, and where to fill it in.
+component RedirectStep inherits SetupStep {
+    in property <string> url;
+    in property <string> service;
+    in property <bool> next: true;    // this is what to do now
+    callback open();
+    // It was just copied: its button says so for a moment.
+    property <bool> copied: false;
+    copied-timer := Timer {
+        interval: 2s;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+    function copy() {
+        redirect.copy-all();
+        root.copied = true;
+        copied-timer.restart();
+    }
+    number: "1";
+    HorizontalLayout {
+        spacing: 10px;
+        redirect := TextField {
+            horizontal-stretch: 1;
+            label: "Redirect URL";
+            text: root.url;
+            read-only: true;
+            monospace: true;
+        }
+        Button {
+            min-width: 108px;
+            kind: "secondary";
+            icon: root.copied ? "check" : "copy";
+            text: root.copied ? "Copied" : "Copy";
+            clicked => { root.copy(); }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            kind: root.next ? "primary" : "secondary";
+            icon: "external";
+            text: "Copy URL and open " + root.service;
+            clicked => { root.copy(); root.open(); }
+        }
+    }
+}
+
+// The second: its client ID, which connects.
+component ClientIdStep inherits SetupStep {
+    in property <string> service;
+    in-out property <string> id;
+    in property <bool> busy;
+    in property <string> problem;     // the ID can't be right
+    callback connect();
+    callback cancel();
+    number: "2";
+    title: "Paste its client ID";
+    HorizontalLayout {
+        spacing: 10px;
+        TextField {
+            horizontal-stretch: 1;
+            label: root.service + " client ID";
+            placeholder: "Paste your " + root.service + " client ID";
+            monospace: root.id != "";
+            text <=> root.id;
+            enabled: !root.busy;
+            error: root.problem != "";
+            description: root.problem;
+            accepted => { if root.id != "" { root.connect(); } }
+        }
+        Button {
+            kind: "primary";
+            icon: "external";
+            text: "Connect";
+            busy: root.busy;
+            enabled: root.id != "";
+            clicked => { root.connect(); }
+        }
+        if root.busy: FadeIn {
+            hug: true;
+            Button {
+                kind: "ghost";
+                text: "Cancel";
+                clicked => { root.cancel(); }
+            }
+        }
+    }
+    if root.problem != "": Text {
+        text: root.problem;
+        color: Theme.danger;
+        font-size: Theme.size-caption;
+        wrap: word-wrap;
+    }
+}
+
+component SimklCard inherits ServiceCard {
+    // Paste your own app's client ID instead of using Kuragari's. `prefer-own`
+    // is the click on "Use your own Simkl app"; "Use Kuragari's app" clears it.
+    property <bool> prefer-own: false;
+    property <bool> own-app: !AppState.simkl-has-app || AppState.simkl-client-id != "" || root.prefer-own;
+    name: "Simkl";
+    // Shown once a service is connected: until then a settings search for one
+    // lights this card, where to connect.
+    also-lit: (!AppState.simkl.connected && (SettingsSearch.flash == "Keep rewatches on Simkl"
+            || SettingsSearch.flash == "Start with the same lists"))
+        || (!AppState.tracked
+        && (SettingsSearch.flash == "Update automatically"
+            || SettingsSearch.flash == "Sync what you watched elsewhere"
+            || SettingsSearch.flash == "Ask for a rating when you finish"
+            || SettingsSearch.flash == "Rate on a scale of"));
+    mark: "S";
+    mark-color: #1d2a33;
+    status: AppState.simkl;
+    away: AppState.simkl-away;
+    action-text: AppState.simkl.connected ? "Disconnect" : "";
+    action-warning: AppState.sync-status != "" ? "Some updates haven't been sent yet. Disconnecting drops the ones waiting for Simkl." : "What you watch no longer reaches Simkl until you sign in there again.";
+    action => { AppState.simkl-disconnect(); }
+    description: AppState.simkl.connected && AppState.simkl-v1
+            ? "This sign-in still works, but Simkl plans to end it around April 2027. To move to the new one, disconnect and create a new app."
+        : AppState.simkl.connected || AppState.simkl-pin != "" ? ""
+        : root.own-app ? "Marks episodes and movies as watched on Simkl when you finish them. It needs a free app on your Simkl account, which you create once."
+        : "Marks episodes and movies as watched on Simkl when you finish them. Connect opens Simkl in your browser to approve it.";
+
+    // Waiting for the user to enter the PIN.
+    if AppState.simkl-pin != "": FadeIn {
+        Rectangle {
+            border-radius: Theme.radius-card;
+            background: Theme.fill-1;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                alignment: center;
+                Text {
+                    text: "Approve Kuragari in the browser. On another device, enter this code at "
+                        + (AppState.simkl-pin-url != "" ? AppState.simkl-pin-url.replace-all("https://", "") : "simkl.com/pin") + ".";
+                    wrap: word-wrap;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-body;
+                    horizontal-alignment: center;
+                }
+                ApprovalCode {
+                    code: AppState.simkl-pin;
+                    seconds-left: AppState.simkl-pin-seconds-left;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    padding-top: 6px;
+                    Button {
+                        kind: "primary";
+                        icon: "external";
+                        text: "Open Simkl again";
+                        clicked => { AppState.open-url(AppState.simkl-pin-link); }
+                    }
+                    Button {
+                        kind: "ghost";
+                        text: "Cancel";
+                        clicked => { AppState.simkl-cancel(); }
+                    }
+                }
+            }
+        }
+    }
+
+    if AppState.simkl-pin == "" && !AppState.simkl.connected && !root.own-app: HorizontalLayout {
+        alignment: start;
+        spacing: 16px;
+        Button {
+            kind: "primary";
+            icon: "external";
+            text: "Connect Simkl";
+            busy: AppState.simkl.busy;
+            clicked => { AppState.simkl-connect(""); }
+        }
+        TextLink {
+            text: "Use your own Simkl app";
+            clicked => { root.prefer-own = true; }
+        }
+    }
+
+    if AppState.simkl-pin == "" && !AppState.simkl.connected && root.own-app: FadeIn {
+        SetupStep {
+            number: "1";
+            title: "Create an app on Simkl";
+            help: "Any name works. For the type, pick “TV, devices & command line”. It can't be changed later.";
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    // The next thing to do until there is an ID to connect with.
+                    kind: AppState.simkl-client-id == "" ? "primary" : "secondary";
+                    icon: "external";
+                    text: "Open Simkl developer settings";
+                    clicked => { AppState.open-url("https://simkl.com/settings/developer/"); }
+                }
+            }
+        }
+    }
+    if AppState.simkl-pin == "" && !AppState.simkl.connected && root.own-app: FadeIn {
+        SetupStep {
+            number: "2";
+            title: "Paste its client ID";
+            help: "Simkl shows it once the app is created. You don't need the client secret.";
+            HorizontalLayout {
+                spacing: 10px;
+                TextField {
+                    horizontal-stretch: 1;
+                    label: "Simkl client ID";
+                    placeholder: "Paste your Simkl client ID";
+                    monospace: AppState.simkl-client-id != "";
+                    text <=> AppState.simkl-client-id;
+                    enabled: !AppState.simkl.busy;
+                    accepted => {
+                        if AppState.simkl-client-id != "" { AppState.simkl-connect(AppState.simkl-client-id); }
+                    }
+                }
+                Button {
+                    kind: "primary";
+                    icon: "external";
+                    text: "Connect";
+                    busy: AppState.simkl.busy;
+                    enabled: AppState.simkl-client-id != "";
+                    clicked => { AppState.simkl-connect(AppState.simkl-client-id); }
+                }
+            }
+        }
+    }
+    if AppState.simkl-pin == "" && !AppState.simkl.connected && root.own-app && AppState.simkl-has-app: HorizontalLayout {
+        alignment: start;
+        TextLink {
+            text: "Use Kuragari's app instead";
+            clicked => {
+                AppState.simkl-client-id = "";
+                root.prefer-own = false;
+            }
+        }
+    }
+
+}
+
+component AniListCard inherits ServiceCard {
+    also-lit: AppState.simkl.connected && !AppState.anilist.connected
+        && SettingsSearch.flash == "Start with the same lists";
+    property <bool> show-token: false;
+    property <string> token;
+    // AniList's IDs are plain numbers, so anything else is most likely the
+    // secret shown beside it. Only a hint: Connect still works.
+    // Spaces from a sloppy paste don't count: connecting trims them.
+    property <string> bare-id: AppState.anilist-client-id.replace-all(" ", "").replace-all("\u{9}", "");
+    property <bool> not-an-id: root.bare-id != "" && !root.bare-id.is-float();
+    property <string> not-an-id-text: "That doesn't look like a client ID, which is only digits. Check that you didn't copy the secret.";
+    property <bool> prefer-own: false;
+    property <bool> own-app: !AppState.anilist-has-app || AppState.anilist-client-id != "" || root.prefer-own;
+    name: "AniList";
+    mark: "A";
+    mark-color: #13405c;
+    status: AppState.anilist;
+    away: AppState.anilist-away;
+    action-text: AppState.anilist.connected ? "Disconnect" : "";
+    action-warning: AppState.sync-status != "" ? "Some updates haven't been sent yet. Disconnecting drops the ones waiting for AniList." : "What you watch no longer reaches AniList until you sign in there again.";
+    action => { AppState.anilist-disconnect(); root.show-token = false; }
+    description: AppState.anilist.connected ? ""
+        : root.own-app ? "Updates your anime list when you finish an episode. It needs a free API client on your AniList account, which you create once."
+        : "Updates your anime list when you finish an episode. Connect opens AniList in your browser to sign in.";
+
+    if !AppState.anilist.connected && !root.own-app: HorizontalLayout {
+        alignment: start;
+        spacing: 16px;
+        Button {
+            kind: "primary";
+            icon: "external";
+            text: "Connect AniList";
+            busy: AppState.anilist.busy;
+            clicked => { AppState.anilist-connect(""); }
+        }
+        if AppState.anilist.busy: FadeIn {
+            hug: true;
+            Button {
+                kind: "ghost";
+                text: "Cancel";
+                clicked => { AppState.anilist-cancel(); }
+            }
+        }
+        if !AppState.anilist.busy: TextLink {
+            text: "Use your own AniList app";
+            clicked => { root.prefer-own = true; }
+        }
+    }
+
+    if !AppState.anilist.connected && root.own-app: FadeIn {
+        RedirectStep {
+            title: "Create an API client on AniList";
+            help: "Any name works. Paste this address as the redirect URL, exactly as it is:";
+            url: AppState.anilist-redirect-url;
+            service: "AniList";
+            // The next thing to do until there is an ID to connect with.
+            next: AppState.anilist-client-id == "";
+            open => { AppState.open-url("https://anilist.co/settings/developer"); }
+        }
+    }
+
+    if !AppState.anilist.connected && root.own-app: FadeIn {
+        ClientIdStep {
+            help: "AniList lists it as ID, a short number. You don't need the client secret.";
+            service: "AniList";
+            id <=> AppState.anilist-client-id;
+            busy: AppState.anilist.busy;
+            problem: root.not-an-id ? root.not-an-id-text : "";
+            connect => { AppState.anilist-connect(AppState.anilist-client-id); }
+            cancel => { AppState.anilist-cancel(); }
+        }
+    }
+    if !AppState.anilist.connected && root.own-app && AppState.anilist-has-app: HorizontalLayout {
+        alignment: start;
+        TextLink {
+            text: "Use Kuragari's app instead";
+            clicked => {
+                AppState.anilist-client-id = "";
+                root.prefer-own = false;
+            }
+        }
+    }
+
+    if !AppState.anilist.connected && !root.show-token: HorizontalLayout {
+        alignment: start;
+        TextLink {
+            text: "Browser sign-in not working? Paste a token instead";
+            clicked => { root.show-token = true; }
+        }
+    }
+
+    if !AppState.anilist.connected && root.show-token: FadeIn {
+        Field {
+            label: "Access token";
+            HorizontalLayout {
+                spacing: 10px;
+                TextField {
+                    horizontal-stretch: 1;
+                    placeholder: "Paste the token AniList showed you";
+                    password: true;
+                    text <=> root.token;
+                    accepted => {
+                        if root.token != "" { AppState.anilist-paste-token(root.token); root.token = ""; }
+                    }
+                }
+                Button {
+                    kind: "secondary";
+                    text: "Save token";
+                    enabled: root.token != "";
+                    clicked => { AppState.anilist-paste-token(root.token); root.token = ""; }
+                }
+            }
+        }
+    }
+
+}
+
+component MyAnimeListCard inherits ServiceCard {
+    name: "MyAnimeList";
+    mark: "M";
+    mark-color: #2e51a2; // own value: MyAnimeList's blue
+    status: AppState.mal;
+    away: AppState.mal-away;
+    action-text: AppState.mal.connected ? "Disconnect" : "";
+    action-warning: AppState.sync-status != "" ? "Some updates haven't been sent yet. Disconnecting drops the ones waiting for MyAnimeList." : "What you watch no longer reaches MyAnimeList until you sign in there again.";
+    action => { AppState.mal-disconnect(); }
+    description: AppState.mal.connected ? "" : "Updates your anime list when you finish an episode. It needs a free app on your MyAnimeList account, which you create once.";
+
+    if !AppState.mal.connected: FadeIn {
+        RedirectStep {
+            title: "Create an app on MyAnimeList";
+            help: "For App Type, pick “other”. Paste this address as the App Redirect URL, exactly as it is. Any name, description and homepage work.";
+            url: AppState.mal-redirect-url;
+            service: "MyAnimeList";
+            next: AppState.mal-client-id == "";
+            open => { AppState.open-url("https://myanimelist.net/apiconfig/create"); }
+        }
+    }
+    if !AppState.mal.connected: FadeIn {
+        ClientIdStep {
+            help: "Open your new app there with Edit. The client ID is at the top.";
+            service: "MyAnimeList";
+            id <=> AppState.mal-client-id;
+            busy: AppState.mal.busy;
+            connect => { AppState.mal-connect(AppState.mal-client-id); }
+            cancel => { AppState.mal-cancel(); }
+        }
+    }
+}
+
+component SeerrCard inherits ServiceCard {
+    name: "Seerr";
+    mark: "Se";
+    mark-color: #2f2a5c;
+    status: AppState.seerr;
+    away: AppState.seerr-away;
+    // Its settings only show once connected: until then a settings search
+    // for one lights the card, which is where to connect.
+    also-lit: !AppState.seerr.connected
+        && (SettingsSearch.flash == "Show missing titles in the library"
+            || SettingsSearch.flash == "Show Seerr results in search"
+            || SettingsSearch.flash == "Seasons ticked at first"
+            || SettingsSearch.flash == "Ask for the quality of movies");
+    action-text: AppState.seerr.connected ? "Disconnect" : "";
+    action-warning: "To connect again you need its address and API key.";
+    action => { AppState.seerr-disconnect(); }
+    description: AppState.seerr.connected ? ""
+        : "Request movies and shows that aren't on your server yet. Find the API key in Seerr under Settings → General.";
+
+    if !AppState.seerr.connected: Field {
+        label: "Server address";
+        TextField {
+            label: "Seerr server address";
+            placeholder: "https://requests.example.com";
+            text <=> AppState.seerr-url;
+            enabled: !AppState.seerr.busy;
+        }
+    }
+    if !AppState.seerr.connected: Field {
+        label: "API key";
+        HorizontalLayout {
+            spacing: 10px;
+            TextField {
+                horizontal-stretch: 1;
+                label: "Seerr API key";
+                placeholder: "Paste your Seerr API key";
+                password: true;
+                text <=> AppState.seerr-api-key;
+                enabled: !AppState.seerr.busy;
+                accepted => {
+                    if AppState.seerr-url != "" && AppState.seerr-api-key != "" {
+                        AppState.seerr-connect(AppState.seerr-url, AppState.seerr-api-key);
+                    }
+                }
+            }
+            Button {
+                kind: "primary";
+                text: "Connect";
+                busy: AppState.seerr.busy;
+                enabled: AppState.seerr-url != "" && AppState.seerr-api-key != "";
+                clicked => { AppState.seerr-connect(AppState.seerr-url, AppState.seerr-api-key); }
+            }
+        }
+    }
+}
+
+// Jellyfin account card.
+export component AccountCard inherits Rectangle {
+    // Sign out stops playback and forgets the saved sign-in, so it asks.
+    property <bool> confirm-sign-out: false;
+    border-radius: Theme.radius-panel;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    property <bool> lit: SettingsSearch.flash == "Jellyfin";
+    changed lit => { if lit { SettingsSearch.report(self.absolute-position.y, self.height); } }
+    FlashTint { lit: root.lit; border-radius: Theme.radius-panel; }
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 16px;
+        Rectangle {
+            width: 48px;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: @linear-gradient(135deg, #3a3a3a 0%, #262626 100%);
+                border-width: 1px;
+                border-color: Theme.hairline;
+                Icon { name: "user"; size: 24px; color: Theme.text-secondary; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text {
+                text: AppState.user-name != "" ? AppState.user-name : "Signed in";
+                color: Theme.text;
+                font-size: Theme.size-headline;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.confirm-sign-out: Text {
+                text: "Sign out of " + (AppState.server-name != "" ? AppState.server-name : "this server") + "? You'll need your password or Quick Connect to sign in again.";
+                color: Theme.text;
+                font-size: Theme.size-caption;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+            if !root.confirm-sign-out: Text {
+                text: AppState.server-name != "" && AppState.server-address != ""
+                    ? AppState.server-name + "  ·  " + AppState.server-address
+                    : AppState.server-name + AppState.server-address;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                font-weight: 500;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if !root.confirm-sign-out: Button {
+                kind: "secondary";
+                icon: "logout";
+                text: "Sign out";
+                clicked => { root.confirm-sign-out = true; }
+            }
+            if root.confirm-sign-out: ConfirmButtons {
+                text: "Sign out";
+                icon: "logout";
+                compact: false;
+                cancelled => { root.confirm-sign-out = false; }
+                confirmed => {
+                    root.confirm-sign-out = false;
+                    AppState.sign-out();
+                }
+            }
+        }
+    }
+}
+
+// One service's column in "What gets updated": its name or a switch, centred.
+component ServiceColumn inherits VerticalLayout {
+    // As wide as a switch, so Simkl's or AniList's lines up with the other
+    // groups' switches.
+    width: 42px;
+    alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+// The columns side by side.
+component ServiceColumns inherits HorizontalLayout {
+    spacing: 22px;
+}
+
+component ServiceName inherits ServiceColumn {
+    in property <string> text;
+    Text {
+        text: root.text;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        font-weight: 600;
+    }
+}
+
+component ServiceSwitch inherits ServiceColumn {
+    in property <string> label;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+    Switch {
+        label: root.label;
+        enabled: root.enabled;
+        opacity: root.enabled ? 1 : 0.45;
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        checked <=> root.checked;
+        toggled => { root.toggled(); }
+    }
+}
+
+// A service's switch for anime. `on` is what counts, not always the setting.
+component AnimeRow inherits ToggleRow {
+    in property <bool> on;
+    init => { self.checked = self.on; }
+    changed on => { self.checked = self.on; }
+}
+
+export component TrackingPage inherits SettingsPage {
+    property <bool> connected: AppState.tracked;
+    // The services "What gets updated" has a switch for: the connected ones,
+    // or all while none is, to choose before connecting.
+    property <bool> simkl: AppState.simkl.connected || !root.connected;
+    property <bool> anilist: AppState.anilist.connected || !root.connected;
+    property <bool> mal: AppState.mal.connected || !root.connected;
+    property <int> count: (root.simkl ? 1 : 0) + (root.anilist ? 1 : 0) + (root.mal ? 1 : 0);
+    // MyAnimeList's column is as wide as its name, which stands over the
+    // switches with several services.
+    property <length> mal-column: root.count > 1 ? 80px : 42px; // own value: the name's width
+    property <length> columns: (root.simkl ? 42px : 0px) + (root.anilist ? 42px : 0px) + (root.mal ? root.mal-column : 0px) + (root.count - 1) * 22px;
+
+    // The connected services that have the user's anime: all of them while it
+    // is off for each, as the others were signed out since.
+    property <bool> anime-off: !(AppState.simkl.connected && Prefs.anime-simkl) && !(AppState.anilist.connected && Prefs.anime-anilist) && !(AppState.mal.connected && Prefs.anime-mal);
+    property <bool> anime-simkl: AppState.simkl.connected && (Prefs.anime-simkl || root.anime-off);
+    property <bool> anime-anilist: AppState.anilist.connected && (Prefs.anime-anilist || root.anime-off);
+    property <bool> anime-mal: AppState.mal.connected && (Prefs.anime-mal || root.anime-off);
+    property <int> anime-count: (root.anime-simkl ? 1 : 0) + (root.anime-anilist ? 1 : 0) + (root.anime-mal ? 1 : 0);
+
+    // Before one is switched, the settings become what the switches show.
+    function keep-anime() {
+        if root.anime-off {
+            Prefs.anime-simkl = Prefs.anime-simkl || AppState.simkl.connected;
+            Prefs.anime-anilist = Prefs.anime-anilist || AppState.anilist.connected;
+            Prefs.anime-mal = Prefs.anime-mal || AppState.mal.connected;
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.sp-3;
+        if AppState.sync-status != "": FadeIn {
+            HorizontalLayout {
+                padding-top: 4px;
+                spacing: 8px;
+                alignment: start;
+                Rectangle {
+                    width: 16px;
+                    Icon { name: "sync"; size: 16px; color: Theme.text-secondary; }
+                }
+                Text {
+                    text: AppState.sync-status;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+                if !AppState.offline: TextLink {
+                    text: "Send now";
+                    base: Theme.accent;
+                    font-weight: 600;
+                    clicked => { AppState.sync-now(); }
+                }
+                if AppState.offline: Text {
+                    text: "Sends when you're back online";
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        SimklCard { }
+        AniListCard { }
+        MyAnimeListCard { }
+    }
+
+    if root.connected && root.count > 1: SettingsGroup {
+        title: "Anime";
+        note: (root.anime-count < 2 ? "" : Prefs.anime-together ? "What you watch, rate and change goes to all of these in one go. "
+                : "What you watch and rate goes to all of these. In the list editor you change each on its own. ")
+            + (AppState.simkl.connected && !root.anime-simkl ? "Simkl gets your shows and movies, but no anime. " : "")
+            + (AppState.anilist.connected && !root.anime-anilist ? "AniList gets nothing, and its lists don't show. " : "")
+            + (AppState.mal.connected && !root.anime-mal ? "MyAnimeList gets nothing, and its lists don't show." : "");
+        if AppState.simkl.connected: AnimeRow {
+            title: "Simkl";
+            findable: false;
+            // One of them keeps it.
+            enabled: !root.anime-simkl || root.anime-count > 1;
+            on: root.anime-simkl;
+            toggled(on) => { root.keep-anime(); Prefs.anime-simkl = on; Prefs.changed(); }
+        }
+        if AppState.simkl.connected && AppState.anime-list: RowDivider { }
+        if AppState.anilist.connected: AnimeRow {
+            title: "AniList";
+            findable: false;
+            enabled: !root.anime-anilist || root.anime-count > 1;
+            on: root.anime-anilist;
+            toggled(on) => { root.keep-anime(); Prefs.anime-anilist = on; Prefs.changed(); }
+        }
+        if AppState.anilist.connected && AppState.mal.connected: RowDivider { }
+        if AppState.mal.connected: AnimeRow {
+            title: "MyAnimeList";
+            findable: false;
+            enabled: !root.anime-mal || root.anime-count > 1;
+            on: root.anime-mal;
+            toggled(on) => { root.keep-anime(); Prefs.anime-mal = on; Prefs.changed(); }
+        }
+        if root.anime-count > 1: RowDivider { }
+        if root.anime-count > 1: ToggleRow {
+            title: "Change them together";
+            description: "Editing an anime's entry changes it on " + AppState.service-names(root.anime-anilist, root.anime-mal, root.anime-simkl) + ".";
+            checked <=> Prefs.anime-together;
+            toggled => { Prefs.changed(); }
+        }
+        // Only while both get anime: their lists needn't match otherwise.
+        if root.anime-simkl && root.anime-anilist: RowDivider { }
+        if root.anime-simkl && root.anime-anilist: SettingRow {
+            title: "Start with the same lists";
+            description: "Kuragari sends what you change from now on, not what was already on your lists. Simkl can copy your AniList list on its website.";
+            control-width: 140px;
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    alignment: end;
+                    Button {
+                        text: "Open Simkl";
+                        icon: "external";
+                        compact: true;
+                        clicked => { AppState.open-url("https://simkl.com/apps/import/anilist/"); }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.connected: SettingsGroup {
+        title: "Updates and ratings";
+        ToggleRow {
+            title: "Sync what you watched elsewhere";
+            description: "Episodes and movies you mark as watched, or watch in another Jellyfin app, also go to " + AppState.service-names(AppState.anilist.connected, AppState.mal.connected, AppState.simkl.connected) + ".";
+            checked <=> Prefs.track-elsewhere;
+            toggled => { Prefs.changed(); }
+        }
+        if AppState.simkl.connected: RowDivider { }
+        if AppState.simkl.connected: ToggleRow {
+            title: "Keep rewatches on Simkl";
+            description: "What you start again with Rewatch gets its own dates and progress there. Needs Simkl PRO or VIP.";
+            checked <=> Prefs.simkl-rewatches;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Ask for a rating when you finish";
+            description: "After a movie or the last episode of a season, if you haven't rated it yet.";
+            checked <=> Prefs.ask-rating;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Rate on a scale of";
+            property <string> tens: AppState.service-names(false, AppState.mal.connected, AppState.simkl.connected)
+                + (AppState.mal.connected && AppState.simkl.connected ? " get" : " gets") + " it rounded to 1 to 10 (83 is 8).";
+            description: !AppState.anilist.connected ? self.tens
+                : !AppState.simkl.connected && !AppState.mal.connected ? "AniList keeps it exactly."
+                : "One score goes to all: AniList keeps it exactly, " + self.tens;
+            options: [{ label: "1 to 10", value: 10 }, { label: "1 to 100", value: 100 }];
+            value <=> Prefs.rating-scale;
+            picked => { Prefs.changed(); }
+        }
+    }
+
+    // Last, as long as there are libraries.
+    if root.connected || Prefs.tracked-libraries.length > 0: SettingsGroup {
+        title: "What gets updated";
+        note: root.count > 1
+            ? "Each service only hears about what you watch in the libraries switched on for it."
+            : "Watching something in a library that is switched off doesn't update " + AppState.service-names(root.anilist, root.mal, root.simkl) + ".";
+        if root.count > 1: ServiceColumns {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 10px;
+            padding-bottom: 2px;
+            Rectangle { horizontal-stretch: 1; }
+            if root.simkl: ServiceName { text: "Simkl"; }
+            if root.anilist: ServiceName { text: "AniList"; }
+            if root.mal: ServiceName { width: root.mal-column; text: "MyAnimeList"; }
+        }
+        // Only once connected: a switch you can't use reads as switched on but
+        // broken.
+        if root.connected: SettingRow {
+            title: "Update automatically";
+            description: "Off keeps you signed in but sends nothing.";
+            control-width: root.columns;
+            ServiceColumns {
+                if root.simkl: ServiceSwitch {
+                    label: "Update Simkl automatically";
+                    checked <=> Prefs.simkl-enabled;
+                    toggled => { Prefs.changed(); }
+                }
+                if root.anilist: ServiceSwitch {
+                    label: "Update AniList automatically";
+                    checked <=> Prefs.anilist-enabled;
+                    toggled => { Prefs.changed(); }
+                }
+                if root.mal: ServiceSwitch {
+                    label: "Update MyAnimeList automatically";
+                    width: root.mal-column;
+                    checked <=> Prefs.mal-enabled;
+                    toggled => { Prefs.changed(); }
+                }
+            }
+        }
+        for lib[i] in Prefs.tracked-libraries: VerticalLayout {
+            if i > 0 || root.connected: RowDivider { }
+            SettingRow {
+                title: lib.name;
+                findable: false;
+                control-width: root.columns;
+                ServiceColumns {
+                    if root.simkl: ServiceSwitch {
+                        label: lib.name + ", Simkl";
+                        enabled: Prefs.simkl-enabled || !AppState.simkl.connected;
+                        checked <=> lib.simkl;
+                        toggled => { Prefs.toggle-simkl-library(lib.id); }
+                    }
+                    if root.anilist: ServiceSwitch {
+                        label: lib.name + ", AniList";
+                        enabled: Prefs.anilist-enabled || !AppState.anilist.connected;
+                        checked <=> lib.anilist;
+                        toggled => { Prefs.toggle-anilist-library(lib.id); }
+                    }
+                    if root.mal: ServiceSwitch {
+                        label: lib.name + ", MyAnimeList";
+                        width: root.mal-column;
+                        enabled: Prefs.mal-enabled || !AppState.mal.connected;
+                        checked <=> lib.mal;
+                        toggled => { Prefs.toggle-mal-library(lib.id); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component RequestsPage inherits SettingsPage {
+    SeerrCard { }
+
+    if AppState.seerr.connected: SettingsGroup {
+        title: "Where Seerr shows up";
+        note: "Its rows on Home are in the Home rows list.";
+        link: "Change Home rows";
+        link-clicked => { SettingsSearch.open(SettingsSections.home, "Home rows"); }
+        ToggleRow {
+            title: "Show missing titles in the library";
+            description: "Movies missing from a collection and seasons missing from a show, on their pages.";
+            checked <=> Prefs.seerr-in-library;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Show Seerr results in search";
+            description: "Titles you can request, below the ones in your library.";
+            checked <=> Prefs.seerr-in-search;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    if AppState.seerr.connected: SettingsGroup {
+        title: "When you request";
+        ChoiceRow {
+            title: "Seasons ticked at first";
+            description: "When you request a show. You can change them before it goes to Seerr.";
+            options: [
+                { label: "All", value: 0 },
+                { label: "First missing", value: 1 },
+                { label: "Newest", value: 2 },
+                { label: "None", value: 3 },
+            ];
+            value <=> Prefs.request-seasons;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Ask for the quality of movies";
+            description: Prefs.request-ask-quality ? "Before each movie request."
+                : "Movies are requested at once, in Seerr's default quality.";
+            checked <=> Prefs.request-ask-quality;
+            toggled => { Prefs.changed(); }
+        }
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "kuragari-ui"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "Kuragari's Slint screens, compiled once for the app and ui-preview"
+publish = false
+
+# No tests here, and building the screens a second time for them takes minutes.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+slint = "1.19"
+
+[build-dependencies]
+slint-build = "1.19"

@@ -1,0 +1,399 @@
+//! Adding to the queue, a series' download menu, pausing and resuming, and
+//! [`pump`], which starts what may run.
+
+use super::*;
+
+/// Adds `id` to the queue (no-op if it's already there).
+pub fn enqueue(app: &AppRef, w: &AppWindow, id: &str, title: &str) -> bool {
+    enqueue_many(app, w, &[Item { id: id.to_string(), name: title.to_string(), ..Item::default() }]) > 0
+}
+
+/// Adds items to the queue (an id and a name are enough), then saves and refreshes once.
+/// Returns how many were added.
+fn enqueue_many(app: &AppRef, w: &AppWindow, items: &[Item]) -> usize {
+    finish_trashed(app, items.iter().map(|i| i.id.clone()).collect());
+    let added = downloads().map_or(0, |d| d.add(items, &account(app).unwrap_or_default(), now_unix()));
+    if added > 0 {
+        save(app);
+        refresh_ui(app, w, true);
+        pump(app);
+    }
+    added
+}
+
+/// "Download" on a details page: a movie or an episode.
+pub(super) fn download_from_details(app: &AppRef, w: &AppWindow, id: String) {
+    if app.jf().is_none() {
+        return;
+    }
+    let st = w.global::<AppState>();
+    let d = st.get_details();
+    // "Hide spoilers": the show and number stand in for the name (in the queue
+    // too, until the details arrive with the file).
+    let hidden = |played: bool, progress: f32| crate::prefs::get().hide_spoilers && !played && progress <= 0.0;
+    let title = if d.id == id.as_str() {
+        // An episode's subtitle: "Meridian · S1 · E3".
+        if d.kind == "episode" && hidden(d.played, d.progress) { d.subtitle.to_string() } else { d.title.to_string() }
+    } else {
+        st.get_episodes()
+            .iter()
+            .find(|e| e.id == id.as_str())
+            .map(|e| {
+                if !hidden(e.played, e.progress) {
+                    return e.title.to_string();
+                }
+                let season = st.get_seasons().row_data(st.get_selected_season().max(0) as usize).map(|s| s.name.to_string());
+                crate::library::join(&[d.title.to_string(), season.unwrap_or_default(), e.safe_title.to_string()])
+            })
+            .unwrap_or_default()
+    };
+    download_one(app, w, &id, &title);
+}
+
+fn download_one(app: &AppRef, w: &AppWindow, id: &str, title: &str) {
+    if !enqueue(app, w, id, title) {
+        return;
+    }
+    if lacks_space(id) {
+        wake_sync();
+        toast_no_space(app, title);
+        return;
+    }
+    let what = if title.is_empty() { "it" } else { title };
+    if held() {
+        // It doesn't start, so that shows either way.
+        app.toast(format!("{HELD_TOAST} {what}"), false);
+    } else {
+        app.toast_about(MessageGroup::Downloads, format!("Downloading {what}"));
+    }
+}
+
+/// What the card menu offers for a title: "add", "show" for a movie or an
+/// episode that is in Downloads, or "" when it can't be downloaded. A show
+/// gets "add" also with some of it there: whether that is all is only known
+/// once the server was asked.
+pub(super) fn card_state(id: &str, kind: &str) -> &'static str {
+    match kind {
+        "series" if downloads().is_some() => "add",
+        "movie" | "episode" => match with_entries(|es| es.iter().any(|e| !e.removed && e.has_version(id))) {
+            Some(true) => "show",
+            Some(false) => "add",
+            None => "",
+        },
+        _ => "",
+    }
+}
+
+/// "Show in Downloads" in a card's menu: an episode's show opens, and for a
+/// movie the tab it is on.
+pub(super) fn show_download(w: &AppWindow, id: &str) {
+    let found = with_entries(|es| es.iter().find(|e| e.has_version(id)).map(|e| (e.item.kind, group_key(&e.item)))).flatten();
+    let st = w.global::<AppState>();
+    match found {
+        Some((ItemKind::Episode, show)) => st.invoke_open_download_show(show.into()),
+        _ => {
+            st.set_downloads_tab(1);
+            st.invoke_go_downloads();
+        }
+    }
+}
+
+/// "Download" in a card's menu: a movie, an episode, or what is left of a
+/// show without its specials.
+pub(super) fn download_card(app: &AppRef, id: &str, kind: &str, title: &str) {
+    let (Some(client), Some(asked)) = (app.jf(), account(app)) else { return };
+    let (app2, id, title) = (app.clone(), id.to_owned(), title.to_owned());
+    let series = kind == "series";
+    let ask = async move {
+        // A card in Continue Watching has the show's name, not the episode's.
+        if series { client.episodes(&id, None).await } else { client.item(&id).await.map(|item| vec![item]) }
+    };
+    app.spawn(ask, move |w, result| {
+        // Somebody else signed in since.
+        if account(&app2).as_ref() != Some(&asked) {
+            return;
+        }
+        let items = match result {
+            Ok(items) => items,
+            Err(e) => return crate::library::report(&app2, w, "Couldn't download it", &e),
+        };
+        if !series {
+            let hide = crate::prefs::get().hide_spoilers;
+            items.iter().for_each(|item| download_one(&app2, w, &item.id, &shown_item_name(item, hide)));
+            return;
+        }
+        let seasons = by_season(&items);
+        // The first row is all of them, or the only season.
+        match season_rows(&seasons, &all_states(), &no_space()).first() {
+            Some(row) if row.left.is_empty() => app2.toast_info(format!("All of {title} is in Downloads already")),
+            Some(row) => add_row(&app2, w, &title, row),
+            None => app2.toast_info(format!("{title} has no episodes to download")),
+        }
+    });
+}
+
+thread_local! {
+    /// The series on the details page and its seasons (UI thread).
+    static PAGE_SEASONS: RefCell<(String, Vec<SeasonEpisodes>)> = const { RefCell::new((String::new(), Vec::new())) };
+}
+
+/// Reads the rows for the series on the page; none until its episodes are
+/// known.
+fn with_season_rows<T>(series: &str, read: impl FnOnce(Vec<SeasonRow>) -> T) -> T {
+    PAGE_SEASONS.with_borrow(|(id, seasons)| {
+        read(if id == series && !seasons.is_empty() { season_rows(seasons, &all_states(), &no_space()) } else { Vec::new() })
+    })
+}
+
+/// Every download on the list by id.
+fn all_states() -> HashMap<String, State> {
+    with_entries(|es| es.iter().filter(|e| !e.removed).map(|e| (e.id.clone(), e.state)).collect()).unwrap_or_default()
+}
+
+pub(super) fn show_season_rows(w: &AppWindow) {
+    let st = w.global::<AppState>();
+    let (whole, mut options) = with_season_rows(&st.get_details().id, |rows| {
+        let status = rows.first().map(|r| r.status.clone()).unwrap_or_default();
+        let whole = SeasonDownload {
+            note: status.note.into(),
+            left: status.left as i32,
+            active: rows.iter().filter(|r| !r.all).map(|r| r.status.active).sum::<usize>() as i32,
+            started: rows.iter().any(|r| r.status.started),
+            state: status.state.into(),
+        };
+        let options: Vec<Opt> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| Opt {
+                label: r.name.as_str().into(),
+                value: i as i32,
+                detail: r.status.note.as_str().into(),
+                disabled: r.status.left == 0,
+            })
+            .collect();
+        (whole, options)
+    });
+    st.set_season_download_count(options.len() as i32);
+    if whole.started {
+        options.push(Opt { label: "Show downloaded episodes".into(), value: -1, ..Default::default() });
+    }
+    if st.get_season_download() != whole {
+        st.set_season_download(whole);
+    }
+    // Rows change in place, so an open menu keeps its place.
+    let current = st.get_season_downloads();
+    if current.row_count() == options.len() {
+        for (i, o) in options.into_iter().enumerate() {
+            if current.row_data(i).as_ref() != Some(&o) {
+                current.set_row_data(i, o);
+            }
+        }
+    } else {
+        st.set_season_downloads(model(options));
+    }
+}
+
+/// Finds the episodes of the series on the details page, for its download
+/// button.
+pub fn load_seasons(app: &AppRef, series_id: &str) {
+    let Some(client) = app.jf() else { return };
+    let id = series_id.to_string();
+    let series = id.clone();
+    let load = async move {
+        // The button waits for this: a hiccup gets two more tries.
+        for wait in [2, 6] {
+            match client.episodes(&id, None).await {
+                Err(e) if e.is_transient() => tokio::time::sleep(Duration::from_secs(wait)).await,
+                result => return result,
+            }
+        }
+        client.episodes(&id, None).await
+    };
+    app.spawn(load, move |w, result| {
+        if w.global::<AppState>().get_details().id != series.as_str() {
+            return;
+        }
+        match result {
+            Ok(episodes) => {
+                PAGE_SEASONS.set((series, by_season(&episodes)));
+                show_season_rows(w);
+            }
+            // The button stays as it was; picking a season tries again.
+            Err(e) => log::warn!("couldn't list the show's episodes to download: {e}"),
+        }
+    });
+}
+
+/// Picking a season tries again when the show's episodes didn't load.
+pub fn load_seasons_if_missing(app: &AppRef, series_id: &str) {
+    if PAGE_SEASONS.with_borrow(|(id, _)| id != series_id) {
+        load_seasons(app, series_id);
+    }
+}
+
+/// Downloads a row of the open series' menu: its episodes not in downloads
+/// yet. The toast offers Undo.
+pub(super) fn download_season(app: &AppRef, w: &AppWindow, row: i32) {
+    if app.jf().is_none() {
+        return;
+    }
+    let d = w.global::<AppState>().get_details();
+    with_season_rows(&d.id, |rows| {
+        if let Some(row) = usize::try_from(row).ok().and_then(|at| rows.get(at)) {
+            add_row(app, w, if row.all { &d.title } else { &row.name }, row);
+        }
+    });
+}
+
+/// Adds the episodes of `row` that aren't in downloads yet, and says so. `of`:
+/// what the toast calls them.
+fn add_row(app: &AppRef, w: &AppWindow, of: &str, row: &SeasonRow) {
+    let all: HashSet<&str> = row.episodes.iter().map(|e| e.id.as_str()).collect();
+    let left: Vec<Item> = row.left.iter().map(|e| (*e).clone()).collect();
+    // Auto-download queued some already: the user wants those too now.
+    with_entries(|es| es.iter_mut().filter(|e| all.contains(e.id.as_str())).for_each(|e| e.auto = false));
+    let n = enqueue_many(app, w, &left);
+    if n == 0 {
+        return;
+    }
+    let ids: Vec<String> = left.into_iter().map(|i| i.id).collect();
+    let waiting = ids.iter().filter(|id| lacks_space(id)).count();
+    let message = if waiting >= n {
+        format!("Added {n} episode{} of {of}. Waiting for space{}", plural(n), under(room(), "computer"))
+    } else {
+        let now = n - waiting;
+        let doing = if held() { HELD_TOAST } else { "Downloading" };
+        format!("{doing} {now} episode{} of {of}{}", plural(now), and_waiting(waiting))
+    };
+    app.toast_undo_beside(
+        message,
+        crate::app::UNDO_DELETE,
+        move |app, _| remove_entries(app, &ids),
+        |_| {},
+    );
+}
+
+pub(super) fn resume(app: &AppRef, w: &AppWindow, id: &str) {
+    resume_ids(app, w, &[id.to_string()]);
+}
+
+pub(super) fn delete(app: &AppRef, w: &AppWindow, id: &str) {
+    trash_ids(app, w, &[id.to_string()], Vec::new());
+}
+
+/// Pauses downloads, then saves and refreshes once.
+pub(super) fn pause_ids(app: &AppRef, w: &AppWindow, ids: &[String]) {
+    if let Some(d) = downloads() {
+        d.pause(ids);
+    }
+    save(app);
+    refresh_ui(app, w, false);
+    pump(app);
+}
+
+/// Resumes paused or failed downloads, then saves and refreshes once.
+pub(super) fn resume_ids(app: &AppRef, w: &AppWindow, ids: &[String]) {
+    if let Some(d) = downloads() {
+        d.resume(ids);
+    }
+    save(app);
+    refresh_ui(app, w, false);
+    pump(app);
+}
+
+/// Downloads the newer files the server has of these again. The ones there
+/// are go first; how far they were watched stays.
+pub(super) fn download_again(app: &AppRef, _: &AppWindow, ids: &[String]) {
+    let Some(client) = app.jf() else { return };
+    let (app, ids) = (app.clone(), ids.to_vec());
+    app.rt.clone().spawn(async move {
+        // The old copy goes only while the server is there.
+        match tokio::time::timeout(SERVER_CHECK_TIMEOUT, client.me()).await {
+            Ok(Ok(_)) => app.clone().on_ui(move |w| start_again(&app, w, &ids)),
+            Ok(Err(e)) => app.clone().on_ui(move |w| crate::library::report(&app, w, "Couldn't download it again", &e)),
+            Err(_) => app.toast("Your server didn't answer. What you have stays.", true),
+        }
+    });
+}
+
+fn start_again(app: &AppRef, w: &AppWindow, ids: &[String]) {
+    if held() {
+        return app.toast(AGAIN_HELD, false);
+    }
+    let (Some(list), Some(acct)) = (downloads(), account(app)) else { return };
+    let ids: Vec<String> = ids.iter().filter(|id| !list.is_playing(id)).cloned().collect();
+    let again = list.download_again(&ids, &acct, &limits(), now_unix());
+    let Some(text) = again_text(&again, room(), "computer", name_shown) else { return };
+    let plain = again.is_plain();
+    if let Some(files) = again.files {
+        delete_files(app, files);
+        save(app);
+        refresh_ui(app, w, true);
+        pump(app);
+    }
+    if plain {
+        app.toast_about(MessageGroup::Downloads, text);
+    } else {
+        app.toast(text, false);
+    }
+}
+
+/// "Auto-download newer files": starts on the next one, if it's time for one.
+pub(super) async fn replace_next(app: &AppRef) {
+    if !crate::prefs::get().auto_newer {
+        return;
+    }
+    let (Some(client), Some(acct), Some(list)) = (app.jf(), account(app), downloads()) else { return };
+    let ready = || may_start() && server() == Server::Up;
+    let again = list.replace_next(&client, &acct, &limits(), ready, |e| list.plays(e), |item| server_user_data(app, item), now_unix()).await;
+    if !again.changed {
+        return;
+    }
+    if let Some(files) = again.files {
+        delete_files(app, files);
+    }
+    save(app);
+    let app2 = app.clone();
+    app.on_ui(move |w| refresh_ui(&app2, w, true));
+}
+
+/// Gets the pictures for the timeline of downloads that have none.
+pub(super) async fn fill_previews(app: &AppRef) {
+    let (Some(client), Some(acct), Some(list)) = (app.jf(), account(app), downloads()) else { return };
+    list.fill_previews(&client, &acct, || may_start() && server() == Server::Up).await;
+}
+
+/// Starts waiting downloads, e.g. when more may run at once.
+pub fn start_queued(app: &AppRef) {
+    pump(app);
+}
+
+/// Signed out: what runs goes back to the queue, or it would hold up the next
+/// account's downloads. It carries on once its own account signs in again.
+pub fn hold_signed_out(app: &AppRef, w: &AppWindow) {
+    if let Some(list) = downloads() {
+        list.hold_running();
+        save(app);
+        refresh_ui(app, w, false);
+    }
+}
+
+/// Starts queued downloads while there are free slots.
+pub(super) fn pump(app: &AppRef) {
+    let Some(list) = downloads() else { return };
+    if app.jf().is_none() {
+        return;
+    }
+    let account = account(app).unwrap_or_default();
+    // Held as a whole: the space limit isn't what they wait for.
+    let Some(started) = list.start_next(&account, &limits(), || may_start() && server() == Server::Up) else { return };
+    for (id, flag) in started {
+        app.rt.spawn(run_task(app.clone(), id, flag));
+    }
+    if let Some(client) = app.jf().filter(|_| may_start() && server() == Server::Up) {
+        for job in list.next_audio(&client, &limits(), |e| e.belongs_to(&account)) {
+            app.rt.spawn(run_audio(app.clone(), client.clone(), job));
+        }
+    }
+    announce_no_space(app, true);
+}

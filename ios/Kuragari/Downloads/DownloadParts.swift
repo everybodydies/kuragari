@@ -1,0 +1,296 @@
+import KuragariKit
+import SwiftUI
+
+extension DownloadMark {
+    var isComing: Bool { state == "queued" || state == "downloading" }
+    var isDone: Bool { state == "done" }
+    var canResume: Bool { state == "paused" || state == "failed" }
+
+    /// The word for it on a button.
+    var word: String {
+        switch state {
+        case "downloading": "Downloading, \(Int(progress * 100))%"
+        case "done": "Downloaded"
+        case "paused": "Paused"
+        case "failed": "Download failed"
+        case "no-space": "Waiting for space"
+        default: "Waiting"
+        }
+    }
+}
+
+extension String {
+    /// Breaks lines between its parts, not in "Requested 3 days ago". The largest text
+    /// needs every space, or it would break inside words.
+    func brokenBetweenParts(at size: DynamicTypeSize) -> String {
+        guard !size.isAccessibilitySize else { return self }
+        return components(separatedBy: " · ")
+            .map { $0.count > 22 ? $0 : $0.replacingOccurrences(of: " ", with: "\u{a0}") }
+            .joined(separator: " · ")
+    }
+}
+
+/// What was watched of a download still has to sync.
+enum Unsynced {
+    static let words = "Progress waiting to sync"
+    static let symbol = "icloud.and.arrow.up"
+}
+
+extension Text {
+    /// With the icon for that at the end of the line, which it stays a part of.
+    func markedUnsynced(_ isUnsynced: Bool) -> Text {
+        isUnsynced ? Text("\(self)\u{a0}\u{a0}\(Image(systemName: Unsynced.symbol))") : self
+    }
+}
+
+/// How far a download is: a ring while it comes, a mark otherwise.
+struct DownloadGlyph: View {
+    let state: String
+    let progress: Float
+    @ScaledMetric private var size: CGFloat
+
+    /// `size` is at the usual text size, and grows with the text.
+    init(state: String, progress: Float, size: CGFloat = 24, relativeTo style: Font.TextStyle = .body) {
+        self.state = state
+        self.progress = progress
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+    }
+
+    var body: some View {
+        ZStack {
+            switch state {
+            case "downloading":
+                Circle().stroke(Theme.hairline, lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0, to: max(CGFloat(progress), 0.02))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.5), value: progress)
+                Image(systemName: "pause.fill")
+                    .font(.system(size: size * 0.36))
+                    .foregroundStyle(Theme.accent)
+            // What a tap does, where the words beside it say how it stands.
+            case "pauses": symbol("pause.circle", Theme.text)
+            case "retries": symbol("arrow.clockwise.circle", Theme.danger)
+            case "queued", "no-space": symbol("clock", Theme.secondary)
+            case "paused": symbol("pause.circle", Theme.text)
+            case "failed": symbol("exclamationmark.circle", Theme.danger)
+            case "done": symbol("arrow.down.circle.fill", Theme.accent)
+            default: symbol("arrow.down.circle", Theme.text)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private func symbol(_ name: String, _ colour: Color) -> some View {
+        Image(systemName: name)
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(colour)
+            .transition(.opacity)
+    }
+}
+
+/// The button under Play that downloads a film, or shows what a show has
+/// to download. Once there is something, it opens what can be done with it.
+struct DownloadButton: View {
+    let title: Details
+
+    @Environment(AppModel.self) private var app
+    /// `nil` until they are loaded.
+    @State private var options: [DownloadOption]?
+    @State private var failed = false
+    @State private var tries = 0
+    @State private var isSetting = false
+
+    private struct Wanted: Equatable {
+        var changes: Int
+        var tries: Int
+    }
+
+    private var isShow: Bool { title.kind == "series" }
+    // What the menus depend on, which would close with each step of a download.
+    private var mark: DownloadMark? { app.downloads.page?.marks[title.id] }
+
+    var body: some View {
+        let card = isShow ? app.downloads.show(title.id)?.card : nil
+        Group {
+            if isShow {
+                Menu {
+                    AutoDownloadPicker(key: title.id, title: title.title, inMenu: true)
+                    Section { seasons }
+                    Button("Download Settings", systemImage: "slider.horizontal.3") { isSetting = true }
+                    if let card { DownloadedShowActions(card: card) }
+                } label: { DownloadLabel(id: title.id, isShow: true) }
+                    .task(id: Wanted(changes: app.changes, tries: tries)) {
+                        failed = false
+                        let new = await app.downloads.options(of: title.id)
+                        guard !Task.isCancelled else { return }
+                        if let new { options = new } else { failed = true }
+                    }
+                    .onChange(of: app.downloads.changes) {
+                        if let new = app.downloads.optionsNow(of: title.id) { options = new }
+                    }
+            } else if let mark {
+                Menu {
+                    // How far it is would be old here.
+                    Section(mark.state == "downloading" ? "Downloading" : mark.unsynced ? "\(mark.status) · \(Unsynced.words)" : mark.status) { DownloadActions(id: title.id, mark: mark) }
+                } label: { DownloadLabel(id: title.id, isShow: false) }
+            } else {
+                Button { app.downloads.download(title.id) } label: { DownloadLabel(id: title.id, isShow: false) }
+            }
+        }
+        .sheet(isPresented: $isSetting) { ShowDownloadsSheet(key: title.id, title: title.title) }
+    }
+
+    @ViewBuilder private var seasons: some View {
+        if let options {
+            if options.isEmpty { Text("There is nothing to download.") }
+        } else if failed {
+            Section("The episodes couldn't be loaded") {
+                Button("Try Again", systemImage: "arrow.clockwise") { tries += 1 }
+            }
+        } else {
+            Text("Loading episodes")
+        }
+        ForEach(options ?? [], id: \.name) { option in
+            Button { app.downloads.download(option) } label: {
+                Text(option.name)
+                Text(option.note)
+            }
+            .disabled(option.left == 0)
+        }
+    }
+}
+
+/// How far a film or show is, on its Download button. By itself, so only this
+/// is drawn again with each step.
+private struct DownloadLabel: View {
+    let id: String
+    let isShow: Bool
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if isShow {
+            // Not a card of the page, which can leave it out.
+            let _ = app.downloads.steps
+            let card = app.downloads.show(id)?.card
+            // Its card has no state once all that was asked for is here.
+            face(card.map { $0.state.isEmpty ? "done" : $0.state } ?? "", card?.progress ?? 0, spoken: card.map { "Downloads: \($0.subtitle)" })
+        } else {
+            let mark = app.downloads.mark(id)
+            face(mark?.state ?? "", mark?.progress ?? 0, spoken: mark?.word)
+        }
+    }
+
+    private func face(_ state: String, _ progress: Float, spoken: String?) -> some View {
+        Group {
+            if state.isEmpty {
+                Image(systemName: "arrow.down.to.line").fontWeight(.semibold).foregroundStyle(Theme.text)
+            } else {
+                DownloadGlyph(state: state, progress: progress, size: 22)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken ?? "Download")
+    }
+}
+
+/// The same with all of a show, for a poster's menu.
+struct WholeShowActions: View {
+    let id: String
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        // Its own section, as there it says how much of it is here.
+        if let card = app.downloads.show(id)?.card { DownloadedShowActions(card: card) }
+        Button("Download All Episodes", systemImage: "arrow.down.circle") { app.downloads.download(id) }
+    }
+}
+
+/// What can be done with the downloads of a show, for a menu.
+private struct DownloadedShowActions: View {
+    let card: DownloadCard
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Section(card.subtitle) {
+            if card.canPause { Button("Pause Downloads", systemImage: "pause") { app.downloads.pause(card.ids) } }
+            if card.canResume { Button("Resume Downloads", systemImage: "arrow.down") { app.downloads.resume(card.ids) } }
+            if !card.newer.isEmpty { AgainButton(ids: card.ids, isShow: true) }
+            Button("Delete Downloads", systemImage: "trash", role: .destructive) { app.downloads.delete(card.ids, shows: true) }
+        }
+    }
+}
+
+/// The server has a newer file than this download.
+struct NewerLine: View {
+    let text: String
+
+    var body: some View {
+        if !text.isEmpty {
+            Label(text, systemImage: "arrow.clockwise")
+                .labelStyle(CloseLabelStyle())
+                .font(.caption)
+                .foregroundStyle(Theme.accent)
+                .multilineTextAlignment(.leading)
+        }
+    }
+}
+
+/// The same on a page, where it opens what can be done about it.
+struct NewerMenu: View {
+    let text: String
+    let ids: [String]
+    var isShow = false
+
+    var body: some View {
+        Menu { AgainButton(ids: ids, isShow: isShow) } label: { MenuLine(text: text) }
+            .buttonStyle(CardButtonStyle())
+            .accessibilityLabel(text)
+    }
+}
+
+/// Gets the newer files of downloads, for a menu.
+struct AgainButton: View {
+    let ids: [String]
+    var isShow = false
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button { app.downloads.downloadAgain(ids) } label: {
+            Text(isShow ? "Download Newer Files" : "Download Again")
+            Text("Your copy is deleted first")
+            Image(systemName: "arrow.clockwise")
+        }
+    }
+}
+
+/// What can be done with one download, for a menu.
+struct DownloadActions: View {
+    let id: String
+    /// `nil`: it isn't downloaded.
+    let mark: DownloadMark?
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let mark {
+            if mark.isComing || mark.state == "no-space" {
+                Button("Pause Download", systemImage: "pause") { app.downloads.pause([id]) }
+            } else if mark.canResume {
+                Button(mark.state == "failed" ? "Try Again" : "Resume Download", systemImage: mark.state == "failed" ? "arrow.clockwise" : "arrow.down") { app.downloads.resume([id]) }
+            }
+            if !mark.newer.isEmpty { AgainButton(ids: [id]) }
+            Button("Delete Download", systemImage: "trash", role: .destructive) { app.downloads.delete([id]) }
+        } else {
+            Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(id) }
+        }
+    }
+}

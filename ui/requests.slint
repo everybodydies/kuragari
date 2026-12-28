@@ -1,0 +1,440 @@
+// The Requests tab in Downloads: what was asked for on Seerr, newest first,
+// with where each request stands (src/request_list.rs). A row opens its
+// title. Its buttons are only there when the account may use them; Decline
+// and delete ask first, in the row.
+
+import { Theme } from "theme.slint";
+import { AppState, Screen, RequestRow } from "state.slint";
+import { ArtPlaceholder, Button, EmptyState, ErrorState, FocusRing, FocusTrack, Icon, IconButton, LongFade, ProgressBar, Skeleton, Spinner } from "components.slint";
+import { Arrive, Placeholders } from "arrive.slint";
+import { ConfirmButtons, FadeIn } from "settings-widgets.slint";
+
+// The arrow keys and the open question. Kept here because the window's key
+// handler reaches it while the tab itself comes and goes.
+export global RequestKeys {
+    in-out property <int> moves: 0;         // counts the keys that moved the ring
+    in-out property <int> asking: -1;       // the request whose question shows
+    in-out property <string> question: "";  // "delete" | "decline"
+    in-out property <bool> by-key: false;   // it was asked from the keyboard
+
+    public function reset() {
+        AppState.requests-ring = -1;
+        self.asking = -1;
+        self.by-key = false;
+    }
+    public function ask(id: int, question: string, by-key: bool) {
+        self.question = question;
+        self.by-key = by-key;
+        self.asking = id;
+    }
+    public function handle(text: string) -> bool {
+        let n = AppState.requests-list.length;
+        if text == Key.Escape {
+            if self.asking >= 0 {
+                self.asking = -1;
+                return true;
+            }
+            if AppState.requests-ring >= 0 {
+                AppState.requests-ring = -1;
+                return true;
+            }
+            return false;
+        }
+        if n == 0 {
+            return false;
+        }
+        if text == Key.UpArrow || text == Key.DownArrow {
+            // The question belongs to the row it leaves.
+            self.asking = -1;
+            AppState.requests-ring = AppState.requests-ring < 0 ? 0 : Math.clamp(AppState.requests-ring + (text == Key.UpArrow ? -1 : 1), 0, n - 1);
+            self.moves += 1;
+            return true;
+        }
+        if AppState.requests-ring < 0 || AppState.requests-ring >= n {
+            return false;
+        }
+        let row = AppState.requests-list[AppState.requests-ring];
+        if text == Key.Return {
+            AppState.requests-open(row.id);
+            return true;
+        }
+        if (text == Key.Delete || text == Key.Backspace) && row.can-delete && !row.busy {
+            self.ask(row.id, "delete", true);
+            return true;
+        }
+        return false;
+    }
+}
+
+component RequestActions inherits HorizontalLayout {
+    in property <RequestRow> request;
+    in property <bool> asking;
+    // The smallest windows: shorter buttons.
+    in property <bool> tight;
+    // A button that had the keyboard is gone.
+    callback return-focus();
+    spacing: 4px;
+    alignment: end;
+    if root.request.busy: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 32px;
+            height: 40px;
+            Spinner { size: 18px; }
+        }
+    }
+    if root.asking && !root.request.busy: VerticalLayout {
+        alignment: center;
+        ConfirmButtons {
+            text: RequestKeys.question == "decline" ? "Decline" : root.tight ? "Delete" : "Delete request";
+            icon: RequestKeys.question == "decline" ? "close" : "trash";
+            init => { if RequestKeys.by-key { self.focus-key(); } }
+            cancelled => {
+                RequestKeys.asking = -1;
+                root.return-focus();
+            }
+            confirmed => {
+                RequestKeys.asking = -1;
+                root.return-focus();
+                AppState.requests-act(root.request.id, RequestKeys.question);
+            }
+        }
+    }
+    if !root.asking && !root.request.busy && root.request.can-answer: VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 4px;
+            Button {
+                text: "Approve";
+                icon: root.tight ? "" : "check";
+                compact: true;
+                clicked => {
+                    root.return-focus();
+                    AppState.requests-act(root.request.id, "approve");
+                }
+            }
+            decline := Button {
+                text: "Decline";
+                kind: "ghost";
+                compact: true;
+                clicked => { RequestKeys.ask(root.request.id, "decline", decline.has-focus); }
+            }
+        }
+    }
+    if !root.asking && !root.request.busy && root.request.can-retry: VerticalLayout {
+        alignment: center;
+        Button {
+            text: "Try again";
+            icon: "reload";
+            compact: true;
+            clicked => {
+                root.return-focus();
+                AppState.requests-act(root.request.id, "retry");
+            }
+        }
+    }
+    if !root.asking && !root.request.busy && root.request.can-delete: VerticalLayout {
+        alignment: center;
+        bin := IconButton {
+            icon: "trash";
+            icon-size: 18px;
+            icon-color: Theme.text-secondary;
+            label: "Delete request";
+            clicked => { RequestKeys.ask(root.request.id, "delete", bin.has-focus); }
+        }
+    }
+}
+
+component RequestItem inherits Rectangle {
+    in property <RequestRow> request;
+    in property <bool> focused;
+    in property <bool> narrow;
+    callback return-focus();
+    // Not when a refresh says it can't be done any more.
+    property <bool> asking: RequestKeys.asking == root.request.id
+        && (RequestKeys.question == "decline" ? root.request.can-answer : root.request.can-delete);
+    property <bool> acts: root.request.busy || root.request.can-answer || root.request.can-retry || root.request.can-delete;
+    // No room for buttons with words beside the text: they go under it. The
+    // bin alone, or the spinner, always fits.
+    property <bool> under: root.narrow && (root.asking || root.request.can-answer || root.request.can-retry);
+    property <color> tint: root.request.status == "failed" ? Theme.danger
+        : root.request.status == "waiting" ? Theme.warning
+        : root.request.status == "partial" ? Theme.partial
+        : root.request.status == "available" ? Theme.success
+        : root.request.status == "downloading" ? Theme.accent
+        : Theme.text-secondary;
+
+    // Only a key scrolls to the ring: a list that is read again leaves the
+    // page where it is.
+    property <int> moves: RequestKeys.moves;
+    changed moves => {
+        if root.focused {
+            FocusTrack.y = root.absolute-position.y;
+            FocusTrack.height = root.height;
+            FocusTrack.moves += 1;
+        }
+    }
+
+    border-radius: Theme.radius-control;
+    background: Theme.row-fill(touch.pressed, touch.has-hover);
+    animate background { duration: Theme.fast; easing: ease-out; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { AppState.requests-open(root.request.id); }
+    }
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 56px;
+                height: 84px;
+                border-radius: Theme.radius-small;
+                clip: true;
+                background: Theme.surface;
+                accessible-role: button;
+                accessible-label: "Open " + root.request.title;
+                accessible-description: root.request.status-text + ". " + root.request.meta;
+                accessible-action-default => { AppState.requests-open(root.request.id); }
+                ArtPlaceholder { kind: root.request.kind; icon-size: 20px; }
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.request.poster;
+                    image-fit: cover;
+                    opacity: root.request.has-poster ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.move); easing: ease-out; }
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            if root.request.title == "": HorizontalLayout {
+                alignment: start;
+                Skeleton { width: 180px; height: 17px; radius: 4px; }
+            }
+            if root.request.title != "": Text {
+                text: root.request.title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.request.meta;
+                color: Theme.text-secondary;
+                font-size: Theme.size-small;
+                wrap: root.narrow ? word-wrap : no-wrap;
+                max-lines: root.narrow ? 2 : 1;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                padding-top: 2px;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 14px;
+                        height: 16px;
+                        Icon {
+                            name: root.asking ? (RequestKeys.question == "decline" ? "close" : "trash")
+                                : root.request.status == "failed" ? "alert"
+                                : root.request.status == "waiting" ? "clock"
+                                : root.request.status == "available" ? "check"
+                                : root.request.status == "downloading" ? "download"
+                                : root.request.status == "partial" ? "stack"
+                                : root.request.status == "declined" ? "close"
+                                : root.request.status == "gone" ? "info"
+                                : "check-circle";
+                            size: 14px;
+                            color: root.asking ? Theme.danger : root.tint;
+                        }
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: !root.asking ? root.request.status-text
+                        : RequestKeys.question == "decline" ? "Decline this request? It can be requested again later."
+                        : root.request.delete-note;
+                    color: root.asking || root.request.status == "failed" ? Theme.danger : Theme.text;
+                    font-size: Theme.size-small;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    max-lines: 3;
+                    overflow: elide;
+                }
+            }
+            if root.request.progress >= 0: HorizontalLayout {
+                padding-top: 4px;
+                alignment: start;
+                ProgressBar {
+                    // Shorter where the bin needs the room.
+                    width: Math.min(200px, root.width - 144px);
+                    value: root.request.progress;
+                    smooth: true;
+                }
+            }
+            if root.under: HorizontalLayout {
+                padding-top: 4px;
+                alignment: start;
+                RequestActions {
+                    request: root.request;
+                    asking: root.asking;
+                    tight: root.width < 400px;
+                    return-focus => { root.return-focus(); }
+                }
+            }
+        }
+        if !root.under && root.acts: RequestActions {
+            request: root.request;
+            asking: root.asking;
+            return-focus => { root.return-focus(); }
+        }
+    }
+    if root.focused: FocusRing { w: root.width; h: root.height; radius: root.border-radius; gap: 0px; }
+}
+
+export component RequestsTab inherits VerticalLayout {
+    // The screen's height, for loading older ones as the end comes near.
+    in property <length> view-height;
+    callback return-focus();
+    property <bool> on-screen: AppState.screen == Screen.downloads;
+
+    init => { AppState.requests-shown(); }
+    changed on-screen => {
+        RequestKeys.reset();
+        if self.on-screen { AppState.requests-shown(); }
+    }
+    // Keeps up with Seerr, whose own look at Radarr and Sonarr is a minute
+    // apart.
+    Timer {
+        interval: 30s;
+        running: root.on-screen && AppState.requests-error == "";
+        triggered => { AppState.requests-shown(); }
+    }
+
+    property <bool> first-load: AppState.requests-list.length == 0 && AppState.requests-loading;
+    Placeholders {
+        loading: root.first-load;
+        VerticalLayout {
+            spacing: 4px;
+            for i in 5: HorizontalLayout {
+                padding: 8px;
+                spacing: 16px;
+                Skeleton { width: 56px; height: 84px; radius: Theme.radius-small; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 8px;
+                    HorizontalLayout { alignment: start; Skeleton { width: 180px; height: 16px; radius: 4px; } }
+                    HorizontalLayout { alignment: start; Skeleton { width: 240px; height: 12px; radius: 4px; } }
+                    HorizontalLayout { alignment: start; Skeleton { width: 120px; height: 12px; radius: 4px; } }
+                }
+            }
+        }
+    }
+
+    LongFade {
+        min-height: col.min-height;
+        preferred-height: col.preferred-height;
+        level: root.first-load ? 0 : 1;
+        animate level { duration: root.first-load ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
+        col := VerticalLayout {
+            spacing: 4px;
+            // Reading it again failed: what was there stays.
+            if AppState.requests-error != "" && AppState.requests-list.length > 0: HorizontalLayout {
+                padding-bottom: 8px;
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "This may be out of date. " + AppState.requests-error;
+                    color: Theme.danger;
+                    font-size: Theme.size-caption;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Try again";
+                        icon: "reload";
+                        compact: true;
+                        clicked => { AppState.requests-refresh(); }
+                    }
+                }
+            }
+
+            if AppState.requests-list.length == 0 && !AppState.requests-loading: Arrive {
+                full-height: state.preferred-height;
+                state := VerticalLayout {
+                    padding-top: 64px;
+                    padding-bottom: 64px;
+                    if AppState.requests-error != "": ErrorState {
+                        title: "Couldn't load your requests";
+                        message: AppState.requests-error;
+                        retry => { AppState.requests-refresh(); }
+                    }
+                    if AppState.requests-error == "": EmptyState {
+                        icon: "clock";
+                        title: AppState.requests-mine ? "You haven't requested anything" : "No requests yet";
+                        message: "Request a movie or show from Search or Home, and follow it here.";
+                        HorizontalLayout {
+                            padding-top: 8px;
+                            alignment: center;
+                            Button {
+                                icon: "search";
+                                text: "Search";
+                                clicked => { AppState.go-search(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for r[i] in AppState.requests-list: RequestItem {
+                request: r;
+                focused: AppState.requests-ring == i;
+                narrow: root.width < 620px;
+                return-focus => { root.return-focus(); }
+            }
+
+            if AppState.requests-more && AppState.requests-list.length > 0: end := Rectangle {
+                height: 56px;
+                property <bool> near: self.absolute-position.y < root.view-height + 600px;
+                // Also when a load that just ended leaves the end in view.
+                property <int> loads: AppState.requests-loads;
+                function more() {
+                    if self.near && !AppState.requests-more-failed { AppState.requests-load-more(); }
+                }
+                init => { self.more(); }
+                changed near => { self.more(); }
+                changed loads => { self.more(); }
+                if !AppState.requests-more-failed: Spinner { size: 20px; }
+                if AppState.requests-more-failed: HorizontalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Text {
+                        text: "Couldn't load more.";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Try again";
+                            icon: "reload";
+                            compact: true;
+                            clicked => { AppState.requests-load-more(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

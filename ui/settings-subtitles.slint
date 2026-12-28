@@ -1,0 +1,441 @@
+// Settings: the Languages and subtitles and Subtitle style pages.
+
+import { Theme } from "theme.slint";
+import { Chip } from "components.slint";
+import { LibraryLanguages, Prefs } from "prefs.slint";
+import { ChoiceRow, FadeIn, RowDivider, SettingRow, SettingsGroup, SettingsPage, TextLink, TextRow, ToggleRow } from "settings-widgets.slint";
+
+// Quick-add chips under a language list, so nobody has to know the codes.
+component LangChips inherits Rectangle {
+    in property <string> label;        // the list in words
+    callback toggled(string);          // a language's code
+    property <[{name: string, code: string}]> langs: [
+        { name: "English", code: "eng" }, { name: "Japanese", code: "jpn" }, { name: "Spanish", code: "spa" },
+        { name: "German", code: "ger" }, { name: "French", code: "fre" }, { name: "Portuguese", code: "por" },
+    ];
+    // One row, or three (two at the smallest) to a row on a narrow window. The width asks for
+    // nothing, so the chips never push the row wider than its card.
+    property <int> per-row: root.width >= 690px ? 6 : root.width >= 380px ? 3 : 2;
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    height: rows.preferred-height;
+    rows := VerticalLayout {
+        x: 0;
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-bottom: 14px;
+        spacing: 8px;
+        for r in Math.ceil(root.langs.length / root.per-row): HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            // The chips are the control: a click adds the language at the end
+            // of the order, or takes it out again.
+            for k in root.per-row: Chip {
+                property <{name: string, code: string}> l: root.langs[r * root.per-row + k];
+                // In the list already, in any code style? Read from the label Rust
+                // builds ("English, then Japanese"), so it agrees with lang-toggle.
+                property <bool> has: root.label.replace-all(self.l.name, "") != root.label;
+                text: self.l.name;
+                icon: self.has ? "check" : "plus";
+                selected: self.has;
+                accessible-description: self.has ? "Picked. Click to take it out." : "Click to add it at the end.";
+                clicked => { root.toggled(self.l.code); }
+            }
+        }
+    }
+}
+
+// Preferred languages: the order in words, the chips that change it, and
+// the raw codes behind "Edit as codes" for languages without a chip.
+component LangRow inherits VerticalLayout {
+    in property <string> title;
+    in property <int> target;          // 0 subtitles, 1 audio
+    in property <string> empty;        // what happens with nothing picked
+    in property <string> placeholder;
+    property <string> label: target == 0 ? Prefs.sub-lang-label : Prefs.audio-lang-label;
+    property <bool> codes: false;
+    SettingRow {
+        title: root.title;
+        description: root.label != "" ? "In this order: " + root.label + "." : root.empty;
+        control-width: 90px;
+        HorizontalLayout {
+            alignment: end;
+            TextLink {
+                text: root.codes ? "Done" : "Edit as codes";
+                clicked => { root.codes = !root.codes; }
+            }
+        }
+    }
+    LangChips {
+        label: root.label;
+        toggled(code) => { Prefs.lang-toggle(root.target, code); }
+    }
+    if root.codes: FadeIn {
+        RowDivider { }
+        if root.target == 0: TextRow {
+            title: "Language codes";
+            description: "In order, separated by commas, e.g. jpn,eng.";
+            placeholder: root.placeholder;
+            text <=> Prefs.sub-lang;
+            edited => { Prefs.changed(); }
+        }
+        if root.target == 1: TextRow {
+            title: "Language codes";
+            description: "In order, separated by commas, e.g. jpn,eng.";
+            placeholder: root.placeholder;
+            text <=> Prefs.audio-lang;
+            edited => { Prefs.changed(); }
+        }
+    }
+}
+
+// One list of a library's languages: where they come from on the right,
+// the chips below. The first chip starts a list of the library's own.
+component LibraryLangRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> library;      // its id
+    in property <int> target;          // 0 subtitles, 1 audio
+    in-out property <int> source;      // 0 same as everywhere, 1 the file's default, 2 picked here
+    in-out property <string> list;     // the codes
+    in property <string> label;        // the codes in words
+    in property <string> shared;       // the order everywhere else, in words
+    in property <string> file-default; // "The file's default track."
+    in property <bool> codes;          // show the codes as a field
+    ChoiceRow {
+        title: root.title;
+        description: root.source == 0 ? (root.shared != "" ? "Everywhere: " + root.shared + "." : "Everywhere: the file's default.")
+            : root.source == 1 ? root.file-default
+            : "In this order: " + root.label + ".";
+        // "Picked below" is what the chips make of it, not a choice to make.
+        options: root.source == 2
+            ? [{ label: "Same as everywhere", value: 0 }, { label: "File's default", value: 1 }, { label: "Picked below", value: 2 }]
+            : [{ label: "Same as everywhere", value: 0 }, { label: "File's default", value: 1 }];
+        value <=> root.source;
+        picked(v) => { Prefs.library-lang-source(root.library, root.target, v); }
+    }
+    LangChips {
+        label: root.label;
+        toggled(code) => { Prefs.library-lang-toggle(root.library, root.target, code); }
+    }
+    if root.codes: FadeIn {
+        TextRow {
+            title: "Language codes";
+            description: "In order, separated by commas, e.g. jpn,eng.";
+            placeholder: "jpn,eng";
+            text <=> root.list;
+            edited(t) => { Prefs.library-lang-codes(root.library, root.target, t); }
+        }
+    }
+}
+
+// A library in "Languages per library": what it plays in, and behind
+// "Change" its audio, its subtitles and when they show.
+component LibraryLangs inherits VerticalLayout {
+    in-out property <LibraryLanguages> lib;
+    property <bool> open: false;
+    property <bool> codes: false;
+    SettingRow {
+        title: root.lib.name;
+        description: root.lib.summary;
+        control-width: 80px;
+        row-clickable: true;
+        row-clicked => { root.open = !root.open; }
+        HorizontalLayout {
+            alignment: end;
+            TextLink {
+                text: root.open ? "Done" : "Change";
+                accessible-label: self.text + ", " + root.lib.name;
+                accessible-description: root.lib.summary;
+                clicked => { root.open = !root.open; }
+            }
+        }
+    }
+    if root.open: FadeIn {
+        LibraryLangRow {
+            title: "Audio";
+            library: root.lib.id;
+            target: 1;
+            source <=> root.lib.audio-source;
+            list <=> root.lib.audio-codes;
+            label: root.lib.audio-label;
+            shared: Prefs.audio-lang-label;
+            file-default: "The file's default track.";
+            codes: root.codes;
+        }
+        LibraryLangRow {
+            title: "Subtitles";
+            library: root.lib.id;
+            target: 0;
+            source <=> root.lib.sub-source;
+            list <=> root.lib.sub-codes;
+            label: root.lib.sub-label;
+            shared: Prefs.sub-lang-label;
+            file-default: "The file's default subtitles.";
+            codes: root.codes;
+        }
+        ChoiceRow {
+            title: "When to show them";
+            options: [{ label: "Same as everywhere", value: -1 }, { label: "Always", value: 0 }, { label: "Only for other languages", value: 1 }, { label: "Off", value: 2 }];
+            value <=> root.lib.sub-mode;
+            picked(v) => { Prefs.library-sub-mode(root.lib.id, v); }
+        }
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 4px;
+            padding-bottom: 14px;
+            alignment: start;
+            TextLink {
+                text: root.codes ? "Hide the codes" : "Edit as codes";
+                clicked => { root.codes = !root.codes; }
+            }
+        }
+    }
+}
+
+// A still with a sample line drawn in the current subtitle style.
+component SubtitlePreview inherits Rectangle {
+    property <[color]> text-colors: [#ffffff, #ffee58, #d0d0d0, #7ee8fa, #9cf29c];
+    property <[color]> edge-colors: [#000000, #404040, #ffffff];
+    height: 150px;
+    border-radius: Theme.radius-panel;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    clip: true;
+    background: @linear-gradient(170deg, #3b3550 0%, #1c2232 55%, #0d0f14 100%);
+    // A soft horizon so it reads as a picture, not a box.
+    Rectangle {
+        y: parent.height * 0.62;
+        height: parent.height * 0.38;
+        background: @linear-gradient(180deg, #11131a 0%, #07080b 100%);
+    }
+    Rectangle {
+        x: parent.width * 0.68;
+        y: parent.height * 0.18;
+        width: 46px;
+        height: 46px;
+        border-radius: 23px;
+        background: #f4e9d0;
+        opacity: 0.8;
+    }
+    sample := Text {
+        property <float> scale: Prefs.sub-size / 55;
+        x: (parent.width - self.width) / 2;
+        // Never off the top: a custom position can be anywhere.
+        y: Math.max(8px, parent.height * Prefs.sub-position / 100 - self.height - 12px);
+        text: "Not every river forgets where it used to run.";
+        font-size: 17px * self.scale;
+        font-weight: Prefs.sub-bold ? 700 : 500;
+        font-italic: Prefs.sub-italic;
+        font-family: Prefs.sub-font;
+        color: root.text-colors[Prefs.sub-color];
+        stroke: root.edge-colors[Prefs.sub-border-color];
+        stroke-width: Prefs.sub-border-size * 0.6px;
+        stroke-style: outside;
+    }
+    if Prefs.sub-background > 0: Rectangle {
+        x: sample.x - 8px;
+        y: sample.y - 3px;
+        width: sample.width + 16px;
+        height: sample.height + 6px;
+        border-radius: 3px;
+        background: Prefs.sub-background == 1 ? #00000099 : #000000;
+    }
+    // Draw the text again above its box.
+    if Prefs.sub-background > 0: Text {
+        x: sample.x;
+        y: sample.y;
+        text: sample.text;
+        font-size: sample.font-size;
+        font-weight: sample.font-weight;
+        font-italic: sample.font-italic;
+        font-family: sample.font-family;
+        color: sample.color;
+        stroke: sample.stroke;
+        stroke-width: sample.stroke-width;
+        stroke-style: outside;
+    }
+    Text {
+        x: 12px;
+        y: 10px;
+        text: "Preview";
+        color: #ffffff80;
+        font-size: Theme.size-small;
+        font-weight: 600;
+    }
+}
+
+export component LanguagesPage inherits SettingsPage {
+    SettingsGroup {
+        title: "Everywhere";
+        LangRow {
+            title: "Preferred audio languages";
+            target: 1;
+            empty: "None picked: the file's default track.";
+            placeholder: "File default";
+        }
+        RowDivider { }
+        LangRow {
+            title: "Preferred subtitle languages";
+            target: 0;
+            empty: "None picked: the file's default subtitles.";
+            placeholder: "en,eng";
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Show subtitles";
+            description: Prefs.sub-mode == 1 ? "Off when the audio is in one of your subtitle languages." : "";
+            options: [{ label: "Always", value: 0 }, { label: "Only for other languages", value: 1 }, { label: "Off", value: 2 }];
+            value <=> Prefs.sub-mode;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Remember track choices per show or movie";
+            description: "Audio and subtitle tracks you pick are chosen again when you come back and for the next episodes.";
+            checked <=> Prefs.remember-tracks;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    if Prefs.library-languages.length > 0: SettingsGroup {
+        title: "Languages per library";
+        note: "Audio and subtitles for one library, like Japanese audio for anime." + (Prefs.remember-tracks ? " Tracks you pick while watching still come first." : "");
+        for lib[i] in Prefs.library-languages: VerticalLayout {
+            if i > 0: RowDivider { }
+            LibraryLangs { lib <=> lib; }
+        }
+    }
+}
+
+export component SubtitleStylePage inherits SettingsPage {
+    // How far the page has scrolled past the point where the preview stops.
+    in property <length> past;
+    // Whether the window is tall enough to keep the preview in sight.
+    in property <bool> pins;
+
+    // The preview stays in sight while the settings scroll under it: they
+    // all change how it looks.
+    Rectangle {
+        height: preview.height;
+        z: 1;
+        property <length> down: root.pins ? Math.max(0px, root.past) : 0px;
+        // Hides the settings that went past it, and keeps clicks from them.
+        if self.down > 0px: Rectangle {
+            x: -Theme.sp-1;
+            y: preview.height + Theme.sp-3;
+            width: parent.width + 2 * Theme.sp-1;
+            height: parent.down;
+            background: Theme.bg;
+        }
+        preview := SubtitlePreview {
+            y: parent.down;
+            width: parent.width;
+        }
+        if self.down > 0px: TouchArea {
+            y: Math.min(parent.down, preview.height + Theme.sp-3);
+            height: parent.down + preview.height + Theme.sp-3 - self.y;
+        }
+    }
+
+    SettingsGroup {
+        title: "Text";
+        TextRow {
+            title: "Font";
+            description: "Leave empty for the default.";
+            placeholder: "sans-serif";
+            text <=> Prefs.sub-font;
+            edited => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Size";
+            options: [{ label: "Extra small", value: 40 }, { label: "Small", value: 48 }, { label: "Normal", value: 55 }, { label: "Large", value: 64 }, { label: "Extra large", value: 76 }];
+            custom: true;
+            custom-min: 10;
+            custom-max: 200;
+            custom-hint: "Normal is 55.";
+            value <=> Prefs.sub-size;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Text colour";
+            options: [{ label: "White", value: 0 }, { label: "Yellow", value: 1 }, { label: "Light grey", value: 2 }, { label: "Cyan", value: 3 }, { label: "Green", value: 4 }];
+            value <=> Prefs.sub-color;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Bold";
+            checked <=> Prefs.sub-bold;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Italic";
+            checked <=> Prefs.sub-italic;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Outline and background";
+        ChoiceRow {
+            title: "Outline";
+            options: [{ label: "None", value: 0 }, { label: "Thin", value: 2 }, { label: "Normal", value: 3 }, { label: "Thick", value: 5 }];
+            custom: true;
+            custom-max: 20;
+            custom-hint: "Normal is 3.";
+            value <=> Prefs.sub-border-size;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Outline colour";
+            enabled: Prefs.sub-border-size > 0;
+            options: [{ label: "Black", value: 0 }, { label: "Dark grey", value: 1 }, { label: "White", value: 2 }];
+            value <=> Prefs.sub-border-color;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Background";
+            description: "A box behind the text. Needs mpv 0.38 or newer.";
+            options: [{ label: "None", value: 0 }, { label: "See-through box", value: 1 }, { label: "Solid box", value: 2 }];
+            value <=> Prefs.sub-background;
+            picked => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Placement and styled subtitles";
+        ChoiceRow {
+            title: "Position";
+            options: [{ label: "Bottom", value: 100 }, { label: "A little higher", value: 95 }, { label: "Higher", value: 90 }, { label: "Much higher", value: 80 }];
+            custom: true;
+            custom-min: 0;
+            custom-max: 100;
+            custom-unit: "%";
+            custom-hint: "100 is the bottom.";
+            value <=> Prefs.sub-position;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Use the black bars";
+            description: "Lets subtitles sit below a widescreen picture instead of over it.";
+            checked <=> Prefs.sub-use-margins;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Styled subtitles";
+            description: "Subtitles in .ass files, common for anime, bring their own fonts and placement.";
+            options: [{ label: "Keep their style", value: 0 }, { label: "Keep, scale with my size", value: 1 }, { label: "Use my style", value: 2 }, { label: "Remove all styling", value: 3 }];
+            value <=> Prefs.sub-ass-override;
+            picked => { Prefs.changed(); }
+        }
+    }
+}

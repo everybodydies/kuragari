@@ -1,0 +1,327 @@
+// The toasts at the bottom centre of the window: short messages, stacked.
+// The newest is in front, up to two show their upper edge behind it, and the
+// pointer or the keyboard (F8) on them spreads them out so each can be read.
+// Rust decides which are up, in what order and for how long (src/toasts.rs).
+
+import { Theme } from "theme.slint";
+import { AppState, ToastRow } from "state.slint";
+import { Button, Icon, IconButton } from "components.slint";
+
+// One toast. Three kinds: success (check), a neutral notice (info, grey),
+// error (alert, red border). It can carry one action ("Try again"), wraps to
+// four lines, and has a close button. An Undo toast carries a hairline along its
+// foot that drains as the offer runs out.
+component ToastCard inherits Rectangle {
+    // The stack's own size.
+    in property <length> stack-width;
+    in property <length> stack-height;
+    in property <ToastRow> toast;
+    // The room it has, and the front one's size, which those behind it take.
+    in property <length> room;
+    in property <length> front-width;
+    in property <length> front-height;
+    // How far up it goes when the stack is spread out.
+    in property <length> spread-up;
+    in property <bool> spread;
+    // When this changes, the toast at that depth takes the focus: on its first
+    // button, or on its last.
+    in property <int> focus-call;
+    in property <int> focus-depth;
+    in property <bool> focus-last;
+    out property <length> own-width: Math.min(row.preferred-width, Math.min(560px, root.room));
+    out property <length> own-height: Math.max(48px, row.preferred-height);
+    out property <bool> focused: action-focus || close.has-focus;
+    out property <bool> pulling: drag.held && root.pulled > 0px;
+    // Tells the stack its size.
+    callback sized();
+    callback leave-stack();
+    // The keyboard goes on to the toast behind this (1) or before it (-1).
+    callback step(int, bool);
+
+    property <bool> action-focus: false;
+    property <string> shown: root.toast.message;
+    property <bool> covered: root.toast.depth > 0 && !root.spread;
+    // Drawn at its start first, so the entrance animates.
+    property <bool> entered: false;
+    // Its words changed: they rise 4 px and brighten.
+    property <bool> swapped: false;
+    changed shown => { root.swapped = true; }
+    Timer {
+        interval: 16ms;
+        running: !root.entered || root.swapped;
+        triggered => {
+            root.entered = true;
+            root.swapped = false;
+        }
+    }
+    property <bool> up: root.entered && !root.toast.leaving;
+    // Pulled down by the pointer. Far or fast enough, it goes.
+    property <length> pulled: 0px;
+    property <duration> pulled-at;
+
+    property <int> action-call: 0;
+    changed focus-call => {
+        if root.toast.depth == root.focus-depth && !root.toast.leaving {
+            if root.toast.action != "" && !root.focus-last { root.action-call += 1; } else { close.focus-key(); }
+        }
+    }
+    property <string> size: root.toast.depth + "/" + root.own-width / 1px + "/" + root.own-height / 1px + "/" + (root.toast.leaving ? 1 : 0);
+    changed size => { root.sized(); }
+    init => { root.sized(); }
+
+    // How far up it is: apart from `y`, since the stack it is measured in
+    // changes its own height at once.
+    property <length> lift: (root.spread ? root.spread-up : root.toast.depth * 8px) - root.pulled
+        - (root.up || root.toast.depth > 0 ? 0px : Theme.travel(12px));
+    animate lift { duration: root.pulled > 0px ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
+
+    width: root.covered ? root.front-width - root.toast.depth * 24px : root.own-width;
+    height: root.covered ? root.front-height : root.own-height;
+    x: (root.stack-width - self.width) / 2;
+    y: root.stack-height - self.height - root.lift;
+    visible: self.opacity > 0.01;
+    opacity: root.up ? 1 : 0;
+    animate opacity { duration: Theme.fade(root.up ? Theme.arrive : Theme.leave); easing: root.up ? ease-out-quint : ease-in; }
+    animate width, height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+    border-radius: Theme.radius-panel;
+    background: Theme.glass-strong;
+    border-width: 1px;
+    border-color: root.toast.error ? Theme.danger.with-alpha(0.4) : Theme.hairline;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow-float;
+    clip: true;
+    // Read out by screen readers as the message, announced when it changes;
+    // the front Undo names its shortcut.
+    accessible-role: text;
+    accessible-live-region: polite;
+    accessible-label: (root.toast.error ? "Error: " : "") + root.toast.message
+        + (root.toast.undo && root.toast.depth == 0 ? ". Control+Z to undo." : "");
+
+    drag := TouchArea {
+        enabled: !root.toast.leaving && !root.covered;
+        property <length> from;
+        // By the left button: `moved` also comes for the others.
+        property <bool> held: false;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                self.held = true;
+                self.from = self.mouse-y + root.y;
+                root.pulled-at = animation-tick();
+            } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                self.held = false;
+                let time = Math.max((animation-tick() - root.pulled-at) / 1ms, 1);
+                if root.pulled >= 45px || (root.pulled > 8px && root.pulled / 1px / time > 0.3) {
+                    AppState.toast-dismissed(root.toast.number);
+                } else {
+                    root.pulled = 0px;
+                }
+            } else if event.kind == PointerEventKind.cancel {
+                self.held = false;
+                root.pulled = 0px;
+            }
+        }
+        moved => {
+            if self.held { root.pulled = Math.max(0px, self.mouse-y + root.y - self.from); }
+        }
+    }
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape || event.text == Key.F8 {
+                root.leave-stack();
+                return accept;
+            }
+            if event.text == Key.Delete || event.text == Key.Backspace {
+                AppState.toast-dismissed(root.toast.number);
+                return accept;
+            }
+            if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                root.step(event.text == Key.UpArrow ? 1 : -1, false);
+                return accept;
+            }
+            // Between the buttons of one toast Tab finds its way.
+            if event.text == Key.Tab && !event.modifiers.shift && close.has-focus {
+                root.step(1, false);
+                return accept;
+            }
+            if (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) && (root.toast.action == "" || !close.has-focus) {
+                root.step(-1, true);
+                return accept;
+            }
+            reject
+        }
+        // As wide as the toast is when it isn't covered, so its words don't
+        // wrap anew on the way.
+        row := HorizontalLayout {
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2 + (root.swapped ? Theme.travel(4px) : 0px);
+            width: root.own-width;
+            height: root.own-height;
+            padding-left: 16px;
+            padding-right: 8px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 10px;
+            opacity: root.covered ? 0 : root.swapped ? 0.4 : 1;
+            animate opacity { duration: root.swapped ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
+            animate y { duration: root.swapped ? 0ms : Theme.ms(Theme.appear); easing: ease-out; }
+            Rectangle {
+                width: 18px;
+                Icon {
+                    name: root.toast.error ? "alert" : root.toast.info ? "info" : "check";
+                    size: 18px;
+                    color: root.toast.error ? Theme.danger : root.toast.info ? Theme.text-secondary : Theme.success;
+                }
+            }
+            // Centred by the layout: with an alignment of its own a text that
+            // is cut off shows its middle.
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: root.toast.message;
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 4 * 22px;
+                }
+            }
+            if root.toast.action != "": VerticalLayout {
+                alignment: center;
+                Button {
+                    compact: true;
+                    kind: "ghost";
+                    text: root.toast.action;
+                    enabled: !root.toast.leaving && !root.covered;
+                    changed has-focus => { root.action-focus = self.has-focus; }
+                    property <int> call: root.action-call;
+                    changed call => { self.focus-key(); }
+                    clicked => { AppState.toast-pressed(root.toast.number); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                close := IconButton {
+                    icon: "close";
+                    label: "Dismiss";
+                    tooltip: false;
+                    size: 32px;
+                    icon-size: 16px;
+                    icon-color: Theme.text-secondary;
+                    enabled: !root.toast.leaving && !root.covered;
+                    clicked => { AppState.toast-dismissed(root.toast.number); }
+                }
+            }
+        }
+    }
+    // What's left of the Undo offer: drains right to left in 100 ms steps
+    // that it glides between (steps without Reduce motion's glide), inset so
+    // it clears the corners.
+    if root.toast.undo: Rectangle {
+        x: 14px;
+        y: parent.height - 4px;
+        width: (parent.width - 28px) * Math.clamp(root.toast.left, 0, 1);
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.text-secondary.with-alpha(0.7);
+        opacity: root.covered ? 0 : 1;
+        animate width { duration: Theme.ms(100ms); easing: linear; }
+    }
+}
+
+export component ToastStack inherits Rectangle {
+    in property <length> bottom: 32px;
+    // The keyboard was on a toast and has nowhere to go now.
+    callback return-focus();
+
+    // The sizes by depth, set by the toasts themselves.
+    property <[length]> widths: [0px, 0px, 0px];
+    property <[length]> heights: [0px, 0px, 0px];
+    property <int> count: AppState.toasts-count;
+    // The number of the toast the keyboard is on, 0 for none.
+    property <int> on-key: 0;
+    property <int> focus-call: 0;
+    property <int> focus-depth: 0;
+    property <bool> focus-last: false;
+    // The number of the toast that is being pulled, 0 for none.
+    property <int> pulling: 0;
+    property <length> gap: Theme.sp-2;
+    property <bool> held: root.count > 0 && (hold.has-hover || root.on-key > 0 || root.pulling > 0);
+    property <bool> spread: root.count > 1 && root.held;
+    property <length> reach: root.count == 0 ? 0px
+        : !root.spread ? root.heights[0] + (root.count - 1) * 8px
+        : root.heights[0] + root.gap + root.heights[1] + (root.count > 2 ? root.gap + root.heights[2] : 0px);
+    changed reach => { AppState.toasts-height = root.reach; }
+    changed held => { AppState.toasts-held = root.held; }
+
+    // F8. False when there are none.
+    public function take-focus() -> bool {
+        if root.count == 0 { return false; }
+        root.focus-on(0, false);
+        return true;
+    }
+    // Past either end, back to the page.
+    function focus-on(depth: int, last: bool) {
+        if depth >= 0 && depth < root.count {
+            root.focus-depth = depth;
+            root.focus-last = last;
+            root.focus-call += 1;
+        } else {
+            root.on-key = 0;
+            root.return-focus();
+        }
+    }
+
+    // The pointer anywhere on the stack holds it, also between two toasts.
+    hold := TouchArea {
+        enabled: root.count > 0;
+        width: !root.spread ? root.widths[0] : Math.max(root.widths[0], root.widths[1], root.count > 2 ? root.widths[2] : 0px);
+        height: root.reach;
+        x: (root.width - self.width) / 2;
+        y: root.height - root.bottom - self.height;
+
+        for toast in AppState.toasts: card := ToastCard {
+            toast: toast;
+            stack-width: hold.width;
+            stack-height: hold.height;
+            room: root.width - 48px;
+            front-width: root.widths[0];
+            front-height: root.heights[0];
+            spread-up: toast.depth == 0 ? 0px : toast.depth == 1 ? root.heights[0] + root.gap
+                : root.heights[0] + root.heights[1] + 2 * root.gap;
+            spread: root.spread;
+            focus-call: root.focus-call;
+            focus-depth: root.focus-depth;
+            focus-last: root.focus-last;
+            step(by, last) => { root.focus-on(toast.depth + by, last); }
+            sized => {
+                if !toast.leaving {
+                    root.widths[toast.depth] = card.own-width;
+                    root.heights[toast.depth] = card.own-height;
+                }
+            }
+            changed pulling => {
+                if card.pulling && !toast.leaving { root.pulling = toast.number; }
+                else if root.pulling == toast.number { root.pulling = 0; }
+            }
+            changed focused => {
+                if card.focused { root.on-key = toast.number; }
+                else if !toast.leaving && root.on-key == toast.number { root.on-key = 0; }
+            }
+            property <bool> gone: toast.leaving;
+            changed gone => {
+                if self.gone && root.pulling == toast.number { root.pulling = 0; }
+                // The one the keyboard was on goes: on to the next.
+                if self.gone && root.on-key == toast.number {
+                    root.on-key = 0;
+                    root.focus-on(0, false);
+                }
+            }
+            leave-stack => { root.focus-on(-1, false); }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "stills"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "Small pictures of a video at any time, made with libmpv, for its timeline"
+publish = false
+
+[dependencies]
+# Kept at the version the app's libmpv2 uses.
+libmpv2-sys = "4"
+log = "0.4"

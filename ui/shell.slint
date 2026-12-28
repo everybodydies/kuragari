@@ -1,0 +1,377 @@
+// App chrome: a slim, see-through icon rail on the left (names show in a
+// tooltip on hover) and a floating back button. Screens run full-bleed
+// under the rail so banners reach the window edge.
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { AppState, Screen } from "state.slint";
+import { FocusRing, Icon, IconButton, KeyFocus, OfflineStripState, Pressable, FloatingBack } from "components.slint";
+import { HoverTip } from "tooltip.slint";
+import { SyncPlay, GroupState } from "watch-together.slint";
+
+// Status dot at a rail icon's top right (downloads running, the Watch
+// Together group's state): 8 px with a 2 px ring of the ground. Pops in from
+// 60 % and changes colour in a fade.
+component RailBadge inherits Rectangle {
+    in property <bool> on;
+    in property <color> dot: Theme.accent;
+    x: 38px;
+    y: 8px;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: Theme.bg;
+    visible: self.opacity > 0.01;
+    opacity: root.on ? 1 : 0;
+    transform-scale: root.on || Prefs.reduce-motion ? 1 : 0.6;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    animate transform-scale { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.dot;
+        animate background { duration: Theme.fade(Theme.appear); }
+    }
+}
+
+// The same place, with a number: requests that wait for this account's answer.
+component RailCount inherits Rectangle {
+    in property <int> count;
+    // Kept while it fades out.
+    property <int> shown;
+    changed count => { if root.count > 0 { root.shown = root.count; } }
+    init => { root.shown = root.count; }
+    x: 38px;
+    y: 2px;
+    width: Math.max(self.height, number.preferred-width + 10px);
+    height: 20px;
+    border-radius: self.height / 2;
+    background: Theme.bg;
+    visible: self.opacity > 0.01;
+    opacity: root.count > 0 ? 1 : 0;
+    transform-scale: root.count > 0 || Prefs.reduce-motion ? 1 : 0.6;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    animate transform-scale { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-radius: self.height / 2;
+        background: Theme.warning;
+        number := Text {
+            text: root.shown > 99 ? "99+" : root.shown;
+            color: Theme.bg;
+            font-size: Theme.size-small;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component RailItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> selected;
+    // Keyboard shortcut shown in the tooltip (["Ctrl", "3"]).
+    in property <[string]> keys;
+    // Needs the server while offline: drawn faded, and the tooltip says so.
+    in property <bool> unavailable: false;
+    // The icon in a colour of its own (the amber offline marker) instead of
+    // the usual grey and white.
+    in property <bool> tinted: false;
+    in property <color> tint: Theme.text;
+    // Lit like the selected item's icon without the pill (in a group).
+    in property <bool> lit: false;
+    // The icon breathes while something runs (fade only; it holds still
+    // with "Reduce motion" on).
+    in property <bool> pulsing: false;
+    // The tooltip's second line; and a fuller name for screen readers.
+    in property <string> detail: "";
+    in property <string> a11y-label: "";
+    callback clicked();
+    // Keyboard focus arrived here.
+    callback focus-in();
+
+    accessible-role: button;
+    accessible-label: root.a11y-label != "" ? root.a11y-label : root.text + (root.unavailable ? ", needs a connection" : "");
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    height: 44px;
+
+    // Hover shows only once the page's entrance has run (the rail is
+    // created again on the way back from the player), so a pointer resting
+    // here doesn't pop a tooltip over the returning page.
+    property <bool> armed: false;
+    Timer {
+        interval: 400ms;
+        running: !root.armed;
+        triggered => { root.armed = true; }
+    }
+    property <bool> hover: (touch.has-hover && root.armed) || fs.has-focus;
+
+    pill := Pressable {
+        x: 12px;
+        width: parent.width - 24px;
+        border-radius: Theme.radius-control;
+        background: root.selected ? Theme.fill-3 : Theme.row-fill(touch.pressed, root.hover);
+        pressed: touch.pressed;
+    }
+    Icon {
+        x: 26px;
+        name: root.icon;
+        size: 20px;
+        color: root.tinted ? root.tint : root.selected || root.hover || root.lit ? Theme.text : Theme.text-secondary;
+        // The marker's breath is on its own layer (below): an animation can't
+        // follow a value that never stands still.
+        visible: !root.pulsing;
+        opacity: root.unavailable && !root.selected ? 0.4 : 1;
+        animate opacity { duration: Theme.fade(Theme.appear); }
+    }
+    if root.pulsing: Icon {
+        x: 26px;
+        name: root.icon;
+        size: 20px;
+        color: root.tinted ? root.tint : Theme.text;
+        opacity: Prefs.reduce-motion ? 1 : 0.7 + 0.3 * Math.cos(animation-tick() / 1ms * 0.36deg);
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.clicked(); }
+        got-focus => { root.focus-in(); }
+    }
+    if fs.has-focus: FocusRing {
+        x: 12px - 3px;
+        w: root.width - 24px;
+        h: root.height;
+    }
+    // At once: an icon has no other name.
+    HoverTip {
+        x: pill.x;
+        width: pill.width;
+        text: root.text;
+        keys: root.unavailable ? [] : root.keys;
+        detail: root.unavailable ? "Needs a connection" : root.detail;
+        side: beside;
+        gap: 8px;
+        instant: true;
+        shown: root.hover;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
+    @children
+}
+
+export component Rail inherits Rectangle {
+    // Seanime's default: the rail never expands; names show as tooltips.
+    width: Theme.rail-width;
+    // The page's margin beside the rail: the fade ends with it, where the
+    // content starts.
+    in property <length> reach: 40px;
+
+    // The offline marker is made once the app first goes offline, then
+    // kept so it can fade out when the server is back.
+    property <bool> offline-seen: false;
+    property <bool> offline: AppState.offline;
+    changed offline => {
+        if offline { root.offline-seen = true; } else { OfflineStripState.leaving = true; }
+    }
+    // Home's strip follows home-offline, which can clear on its own.
+    property <bool> home-offline: AppState.home-offline;
+    changed home-offline => { if !home-offline { OfflineStripState.home-leaving = true; } }
+    // The pages' offline strips fold away over this, then unmount.
+    Timer {
+        interval: OfflineStripState.fold;
+        running: OfflineStripState.leaving;
+        triggered => { OfflineStripState.leaving = false; }
+    }
+    Timer {
+        interval: OfflineStripState.fold;
+        running: OfflineStripState.home-leaving;
+        triggered => { OfflineStripState.home-leaving = false; }
+    }
+    init => { if AppState.offline { root.offline-seen = true; } }
+    // "Try again": Home shows it running and Rust says how it went. A
+    // backstop clears it if no answer comes.
+    function reconnect() {
+        AppState.reconnecting = true;
+        AppState.go-home();
+        AppState.refresh-home();
+    }
+    Timer {
+        interval: 20s;
+        running: AppState.reconnecting;
+        triggered => { AppState.reconnecting = false; }
+    }
+
+    // Library items sit 48 px apart (44 px tall plus spacing) below the
+    // list's 4 px padding, which leaves room for the focus ring.
+    property <length> lib-pitch: 48px;
+    property <length> lib-pad: 4px;
+
+    // No panel: a soft fade behind the icons keeps them readable over
+    // artwork.
+    Rectangle {
+        x: 0;
+        width: root.width + root.reach;
+        background: @linear-gradient(90deg, Theme.bg.with-alpha(0.85) 0%, Theme.bg.with-alpha(0.55) 55%, Theme.bg.with-alpha(0) 100%);
+    }
+
+    VerticalLayout {
+        padding-top: 18px;
+        padding-bottom: 16px;
+        spacing: 4px;
+
+        RailItem {
+            icon: "home";
+            text: "Home";
+            keys: ["Ctrl", "1"];
+            selected: AppState.screen == Screen.home;
+            clicked => { AppState.go-home(); }
+        }
+        RailItem {
+            icon: "search";
+            text: "Search";
+            keys: ["/"];
+            selected: AppState.screen == Screen.search;
+            clicked => { AppState.go-search(); }
+        }
+        RailItem {
+            icon: "calendar";
+            text: "Calendar";
+            keys: ["Ctrl", "K"];
+            unavailable: AppState.offline;
+            selected: AppState.screen == Screen.calendar;
+            clicked => { AppState.go-calendar(); }
+        }
+        // The signed-in user's lists on the tracking services, while connected.
+        if AppState.tracked: RailItem {
+            icon: "list";
+            text: "Lists";
+            keys: ["Ctrl", "L"];
+            unavailable: AppState.offline;
+            selected: AppState.screen == Screen.lists || AppState.screen == Screen.browse;
+            clicked => { AppState.go-lists(); }
+        }
+        Rectangle {
+            height: 21px - root.lib-pad;
+            Rectangle { x: 26px; width: 20px; height: 1px; background: Theme.hairline; }
+        }
+        // The libraries scroll between the fixed top and bottom items, so
+        // Downloads and Settings stay reachable with many libraries or a
+        // short window.
+        libs := Flickable {
+            // As tall as the list when it fits; the spacer below then keeps
+            // the bottom items at the bottom. Shrinks and scrolls when not.
+            vertical-stretch: 1;
+            min-height: 0px;
+            max-height: lib-col.preferred-height;
+            content-height: lib-col.preferred-height;
+            lib-col := VerticalLayout {
+                width: parent.width;
+                padding-top: root.lib-pad;
+                padding-bottom: root.lib-pad;
+                spacing: root.lib-pitch - 44px;
+                for lib[i] in AppState.libraries: RailItem {
+                    // Anime libraries are TV libraries in Jellyfin; tell them apart by name.
+                    icon: lib.name.to-lowercase().starts-with("anime") ? "sparkle"
+                        : lib.kind == "tvshows" ? "tv" : lib.kind == "movies" ? "film"
+                        : lib.kind == "boxsets" ? "stack" : "folder";
+                    text: lib.name;
+                    keys: i < 8 ? ["Ctrl", i + 2] : [];
+                    unavailable: AppState.offline;
+                    selected: AppState.screen == Screen.library && AppState.current-library-id == lib.id;
+                    clicked => { AppState.open-library(lib.id); }
+                    // Tab onto a library scrolled out of sight: bring it in.
+                    focus-in => {
+                        let top = i * root.lib-pitch;
+                        let bottom = top + 44px + 2 * root.lib-pad;
+                        if top + libs.content-y < 0px {
+                            libs.content-y = -top;
+                        } else if bottom + libs.content-y > libs.height {
+                            libs.content-y = libs.height - bottom;
+                        }
+                    }
+                }
+            }
+        }
+        // Takes only what the list leaves over (the list stretches first).
+        Rectangle { vertical-stretch: 0.001; }
+        // Offline marker: says the app is showing what's downloaded, and
+        // tries the server again when clicked. Its slot opens (and closes)
+        // while it fades, so going offline or coming back is
+        // seen, not just a jump.
+        Rectangle {
+            clip: true;
+            height: AppState.offline ? 44px : 0px;
+            animate height { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            if root.offline-seen: RailItem {
+                y: 0px;
+                height: 44px;
+                width: parent.width;
+                visible: self.opacity > 0.01;
+                opacity: AppState.offline ? 1 : 0;
+                animate opacity { duration: Theme.fade(AppState.offline ? Theme.appear : Theme.leave); easing: ease-out; }
+                icon: "offline";
+                tinted: true;
+                tint: Theme.warning;
+                pulsing: AppState.reconnecting;
+                text: "You're offline";
+                detail: AppState.reconnecting ? "Trying the server…" : "Your server can't be reached. Click to try again.";
+                a11y-label: AppState.reconnecting ? "Offline. Trying the server again" : "Offline. Your server can't be reached. Try again";
+                clicked => { root.reconnect(); }
+            }
+        }
+        RailItem {
+            icon: "group";
+            text: "Watch Together";
+            detail: !SyncPlay.in-group ? "" : SyncPlay.group-name + " · " + (SyncPlay.state == "playing" ? "Playing" : SyncPlay.state == "paused" ? "Paused" : SyncPlay.state == "waiting" ? "Waiting" : "Nothing playing");
+            keys: ["Ctrl", "G"];
+            unavailable: AppState.offline && !SyncPlay.in-group;
+            selected: SyncPlay.sheet-open;
+            lit: SyncPlay.in-group;
+            a11y-label: SyncPlay.in-group ? "Watch Together, in " + SyncPlay.group-name + ", " + SyncPlay.status : "";
+            clicked => { SyncPlay.open-sheet(); }
+            RailBadge {
+                on: SyncPlay.in-group;
+                dot: GroupState.tint(SyncPlay.state);
+            }
+        }
+        downloads-item := RailItem {
+            // The offline marker above carries the offline icon.
+            icon: "download";
+            keys: ["Ctrl", "D"];
+            text: AppState.downloads-active > 0 ? "Downloads (" + AppState.downloads-active + ")" : "Downloads";
+            selected: AppState.screen == Screen.downloads;
+            clicked => { AppState.go-downloads(); }
+            detail: AppState.requests-waiting == 0 ? "" : AppState.requests-waiting == 1 ? "1 request waits for your answer" : AppState.requests-waiting + " requests wait for your answer";
+            a11y-label: self.detail == "" ? "" : self.text + ", " + self.detail;
+            // Dot while something downloads; requests to answer go before.
+            RailBadge { on: AppState.downloads-active > 0 && AppState.requests-waiting == 0; }
+            RailCount { count: AppState.requests-waiting; }
+        }
+        RailItem {
+            icon: "settings";
+            text: "Settings";
+            keys: ["Ctrl", ","];
+            selected: AppState.screen == Screen.settings;
+            clicked => { AppState.go-settings(); }
+        }
+    }
+}
+
+// The back button floating at the top of the page.
+export component BackButton inherits FloatingBack {
+    visible: self.opacity > 0.01;
+    opacity: AppState.can-go-back ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.appear); }
+    enabled: AppState.can-go-back;
+    clicked => { AppState.back(); }
+}

@@ -1,0 +1,406 @@
+import KuragariKit
+import Observation
+import SwiftUI
+
+/// What the app has to say for a moment. The messages stack: the front one can
+/// be read, up to two show behind it, and the rest wait. Those with a button
+/// are in front, then the newest. A tap spreads them out.
+///
+/// The time of a message only runs while it is in front, so none is lost
+/// behind another. That of a button runs in any case, since what it takes back
+/// is carried out at its end.
+@Observable
+final class Toasts {
+    struct Toast: Equatable, Identifiable {
+        let id: Int
+        var message: String
+        var error: Bool
+        var offer: Offer?
+        var about: MessageAbout?
+    }
+
+    /// A button on a message.
+    struct Offer: Equatable {
+        /// Unlike any other's.
+        let id: UInt64
+        let label: String
+        let action: () -> Void
+
+        static func == (a: Offer, b: Offer) -> Bool { a.id == b.id }
+    }
+
+    /// How many are in the stack. The others wait behind it.
+    static let most = 3
+    /// Less time than this isn't worth coming back for: such a message was
+    /// read before another covered it.
+    private static let glimpse = Duration.seconds(1.5)
+    /// How long the stack stays spread out after a tap.
+    private static let spreadTime = Duration.seconds(6)
+
+    /// The front one first.
+    private var all: [Toast] = []
+    var shown: [Toast] { Array(all.prefix(Self.most)) }
+    /// All can be read. Meanwhile the time of those without a button stands
+    /// still.
+    private(set) var isSpread = false
+    /// How high a page's own switch over the tab bar is, which they stay clear
+    /// of.
+    var lift: CGFloat = 0
+    /// Which messages the user wants. Changed with `AppModel.setMessages`.
+    var settings = MessageSettings(sync: true, lists: true, requests: true, downloads: true)
+    private var count = 0
+    /// Where they can show, the one on top last. Only that one does, or a
+    /// message would also be seen behind an open sheet.
+    private var places: [UUID] = []
+
+    /// What is left of the time of those without a button.
+    @ObservationIgnored private var left: [Int: Duration] = [:]
+    /// The one whose time runs.
+    @ObservationIgnored private var running: (id: Int, since: ContinuousClock.Instant, clock: Task<Void, Never>)?
+    @ObservationIgnored private var closing: Task<Void, Never>?
+
+    func isOnTop(_ place: UUID) -> Bool { places.last == place }
+
+    func open(_ place: UUID) { if !places.contains(place) { places.append(place) } }
+
+    func close(_ place: UUID) { places.removeAll { $0 == place } }
+
+    /// How long an offer stays.
+    static var offerSeconds: UInt32 { UIAccessibility.takesTime ? 20 : 6 }
+
+    /// `group`: the switch in Settings that turns the message off. Errors and
+    /// what has a button show either way.
+    /// `about`: it takes the place of one about the same that still shows.
+    func say(_ message: String, error: Bool, offer: Offer? = nil, group: MessageGroup? = nil, about: MessageAbout? = nil) {
+        if !error, offer == nil, let group, !settings.shows(group) { return }
+        var (message, about) = (message, about)
+        let old = offer == nil ? all.firstIndex { isSame($0, message, error, about) } : nil
+        if let old, let was = all[old].about, let now = about {
+            let joined = joinMessages(before: was, new: now)
+            about = joined.about
+            message = joined.message ?? message
+        }
+        UIAccessibility.say(offer.map { "\(message). There is a button to \($0.label.lowercased())." } ?? message)
+
+        let at = offer == nil ? all.prefix { $0.offer != nil }.count : 0
+        let id: Int
+        if let old, old == at {
+            // In front of the others already: its words just change.
+            id = all[old].id
+            (all[old].message, all[old].error, all[old].about) = (message, error, about)
+        } else {
+            if let old { remove(all[old].id) }
+            count += 1
+            id = count
+            all.insert(Toast(id: id, message: message, error: error, offer: offer, about: about), at: at)
+        }
+        if offer == nil {
+            // From the start again.
+            if running?.id == id { stop() }
+            left[id] = .seconds(error ? 6 : 3)
+        } else {
+            Task {
+                try? await Task.sleep(for: .seconds(Int(Self.offerSeconds)))
+                dismiss(id)
+            }
+        }
+        turn()
+    }
+
+    private func isSame(_ toast: Toast, _ message: String, _ error: Bool, _ about: MessageAbout?) -> Bool {
+        guard toast.offer == nil else { return false }
+        if toast.about == nil, about == nil { return toast.error == error && toast.message == message }
+        return toast.about?.what == about?.what
+    }
+
+    /// The offer no longer stands.
+    func end(offer id: UInt64) {
+        if let toast = all.first(where: { $0.offer?.id == id }) { dismiss(toast.id) }
+    }
+
+    func take(_ offer: Offer) {
+        end(offer: offer.id)
+        offer.action()
+    }
+
+    /// Its time is up, or it was swiped away. What its button would have taken
+    /// back goes on as if it had not been tapped.
+    func dismiss(_ id: Int) {
+        remove(id)
+        turn()
+    }
+
+    func spread(_ on: Bool) {
+        closing?.cancel()
+        isSpread = on && all.count > 1
+        if isSpread {
+            closing = Task {
+                try? await Task.sleep(for: Self.spreadTime)
+                if !Task.isCancelled { spread(false) }
+            }
+        }
+        turn()
+    }
+
+    private func remove(_ id: Int) {
+        if running?.id == id { stop() }
+        all.removeAll { $0.id == id }
+        left[id] = nil
+    }
+
+    /// Stops the time that runs, and notes what is left of it.
+    private func stop() {
+        guard let running else { return }
+        running.clock.cancel()
+        left[running.id]? -= running.since.duration(to: .now)
+        self.running = nil
+    }
+
+    /// Lets the time of the front one run, after any change.
+    private func turn() {
+        if all.count < 2, isSpread {
+            closing?.cancel()
+            isSpread = false
+        }
+        let front = all.first.flatMap { $0.offer == nil && !isSpread ? $0.id : nil }
+        if front == nil || front != running?.id { stop() }
+        if !isSpread {
+            for toast in all.dropFirst() where (left[toast.id] ?? Self.glimpse) < Self.glimpse {
+                if toast.error { left[toast.id] = Self.glimpse } else { remove(toast.id) }
+            }
+        }
+        guard let front, running == nil else { return }
+        let time = max(left[front] ?? .zero, .zero)
+        running = (front, .now, Task {
+            try? await Task.sleep(for: time)
+            if !Task.isCancelled { dismiss(front) }
+        })
+    }
+}
+
+extension MessageAbout {
+    /// The newest word on `what` replaces the one before, also an error.
+    static func latest(_ what: String) -> MessageAbout { MessageAbout(what: what, items: [], several: "") }
+}
+
+private extension MessageSettings {
+    func shows(_ group: MessageGroup) -> Bool {
+        switch group {
+        case .sync: sync
+        case .lists: lists
+        case .requests: requests
+        case .downloads: downloads
+        }
+    }
+}
+
+extension View {
+    /// Shows the messages at the top, under the bar with its buttons: in a
+    /// sheet its main button is at the bottom.
+    /// `leaving`: this is about to close, and what is under it shows them.
+    /// `beside`: how wide a panel at its right end is, which they stay clear of.
+    func showsToasts(leaving: Bool = false, beside: CGFloat = 0) -> some View { modifier(ShowsToasts(leaving: leaving, beside: beside)) }
+
+    /// Shows them in the thumb's reach, over the tab bar
+    /// and the card that takes `covered`.
+    func showsToasts(overTabBar covered: CGFloat) -> some View { modifier(ShowsToasts(leaving: false, covered: covered)) }
+}
+
+private struct ShowsToasts: ViewModifier {
+    let leaving: Bool
+    var beside: CGFloat = 0
+    /// `nil` at the top.
+    var covered: CGFloat?
+
+    @Environment(AppModel.self) private var app
+    @State private var place = UUID()
+    /// What the iPhone itself takes at the bottom, or its keyboard.
+    @State private var edge: CGFloat = 34
+
+    /// From the edge, or from the keyboard and the search field on it.
+    private var bottom: CGFloat {
+        guard let covered else { return 0 }
+        return edge > 100 ? 80 : TabBar.height(over: edge) + covered + app.toasts.lift + 8
+    }
+    private var isLow: Bool { covered != nil }
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: isLow ? .bottom : .top) {
+            ToastStack(toasts: app.toasts, shown: app.toasts.isOnTop(place) ? app.toasts.shown : [], isLow: isLow)
+                .padding(.top, isLow ? 0 : 56)
+                .padding(.bottom, bottom)
+                .padding(.trailing, beside)
+                .frame(maxHeight: .infinity, alignment: isLow ? .bottom : .top)
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { edge = $0 }
+                .animation(Theme.move, value: app.toasts.lift)
+        }
+        .onAppear { if !leaving { app.toasts.open(place) } }
+        .onDisappear { app.toasts.close(place) }
+        .onChange(of: leaving) { if leaving { app.toasts.close(place) } }
+    }
+}
+
+/// The front one is at the edge, the others behind it further in.
+private struct ToastStack: View {
+    let toasts: Toasts
+    let shown: [Toasts.Toast]
+    let isLow: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
+    /// How large each is by itself.
+    @State private var sizes: [Int: CGSize] = [:]
+
+    private static let gap: CGFloat = 8
+
+    /// With VoiceOver every button has to be in reach.
+    private var isSpread: Bool { toasts.isSpread || voiceOver || switchControl }
+
+    var body: some View {
+        ZStack(alignment: isLow ? .bottom : .top) {
+            // With Reduce Motion nothing travels: one fades into the other.
+            if reduceMotion, isSpread { stack(isSpread: true) } else { stack(isSpread: isSpread) }
+        }
+        .animation(Theme.move, value: shown)
+        .animation(Theme.move, value: isSpread)
+        .onChange(of: shown.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
+    }
+
+    private func stack(isSpread: Bool) -> some View {
+        ZStack(alignment: isLow ? .bottom : .top) {
+            ForEach(Array(shown.enumerated()), id: \.element.id) { depth, toast in
+                ToastView(
+                    toasts: toasts, toast: toast, isLow: isLow,
+                    isCovered: depth > 0 && !isSpread, front: shown.first.flatMap { sizes[$0.id] }
+                ) { sizes[toast.id] = $0 }
+                    .scaleEffect(isSpread ? 1 : 1 - 0.06 * CGFloat(depth), anchor: isLow ? .top : .bottom)
+                    .offset(y: (isLow ? -1 : 1) * way(depth, isSpread: isSpread))
+                    .zIndex(Double(-depth))
+                    .transition(reduceMotion || depth > 0 ? .opacity : .opacity.combined(with: .offset(y: isLow ? 12 : -12)))
+            }
+        }
+    }
+
+    /// How far in from the edge.
+    private func way(_ depth: Int, isSpread: Bool) -> CGFloat {
+        guard isSpread else { return Self.gap * CGFloat(depth) }
+        return shown.prefix(depth).reduce(0) { $0 + (sizes[$1.id]?.height ?? 44) + Self.gap }
+    }
+}
+
+private struct ToastView: View {
+    let toasts: Toasts
+    let toast: Toasts.Toast
+    let isLow: Bool
+    let isCovered: Bool
+    /// The size of the front one, which those behind it take.
+    let front: CGSize?
+    let measured: (CGSize) -> Void
+
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// How far a finger has moved it. Back at rest by itself, also when the
+    /// system takes the finger away.
+    @GestureState(resetTransaction: Transaction(animation: Theme.move)) private var pull: CGFloat = 0
+    /// Where a swipe sent it, so that it doesn't come back while it fades.
+    @State private var gone: CGFloat = 0
+
+    var body: some View {
+        Sized(size: isCovered ? front : nil) { words }
+            // Not on the message as a whole: VoiceOver would take all of it for
+            // one button called Undo.
+            .background {
+                ground
+                    .contentShape(.rect(cornerRadius: 22))
+                    .onTapGesture { toasts.spread(!toasts.isSpread) }
+                    .accessibilityHidden(true)
+            }
+            .gesture(swipe)
+            .offset(y: pull + gone)
+            .frame(maxWidth: 480)
+            .padding(.horizontal, Theme.margin)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    @ViewBuilder private var words: some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Label {
+                Text(toast.message).lineLimit(4)
+            } icon: {
+                Image(systemName: toast.error ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(toast.error ? Theme.danger : Theme.accent)
+            }
+            .foregroundStyle(Theme.text)
+            .padding(.vertical, 12)
+            // VoiceOver has read it out.
+            .accessibilityHidden(true)
+            // The tap is for what is behind it.
+            .allowsHitTesting(false)
+            if let offer = toast.offer {
+                Button { toasts.take(offer) } label: {
+                    Text(offer.label)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(toast.message)
+                .accessibilityAction(.escape) { toasts.dismiss(toast.id) }
+            }
+        }
+        .font(.subheadline)
+        .padding(.leading, 16)
+        .padding(.trailing, toast.offer == nil ? 16 : 8)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { measured($0) }
+        .opacity(isCovered ? 0 : 1)
+    }
+
+    /// Glass only for those that can be read: it is never on other glass.
+    @ViewBuilder private var ground: some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        if isCovered {
+            shape.fill(Theme.raised).strokeBorder(Theme.edge)
+        } else {
+            shape.fill(.black.opacity(0.35)).glass(in: .rect(cornerRadius: 22), interactive: false)
+        }
+    }
+
+    /// Towards its edge it goes. The other way it only gives a little.
+    private var swipe: some Gesture {
+        // Not by its own place, which moves with the finger.
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($pull) { drag, pull, _ in
+                let way = drag.translation.height
+                pull = (way > 0) == isLow ? way : way / (1.5 + abs(way) / 20)
+            }
+            .onEnded { drag in
+                let way = isLow ? drag.translation.height : -drag.translation.height
+                let thrown = isLow ? drag.predictedEndTranslation.height : -drag.predictedEndTranslation.height
+                if way > 45 || (way > 0 && thrown > 90) {
+                    withAnimation(Theme.move) { gone = (isLow ? 1 : -1) * (reduceMotion ? way : max(way, 90)) }
+                    toasts.dismiss(toast.id)
+                }
+            }
+    }
+}
+
+/// As large as another, while what is in it keeps the lines it has by itself:
+/// its words don't wrap anew when it is uncovered.
+private struct Sized: Layout {
+    /// `nil` for its own.
+    let size: CGSize?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        size ?? subviews[0].sizeThatFits(proposal)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: proposal)
+    }
+}

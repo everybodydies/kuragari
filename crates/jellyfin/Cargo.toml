@@ -1,0 +1,27 @@
+[package]
+name = "jellyfin"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+description = "Async Jellyfin HTTP API client for Kuragari"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+reach = { path = "../reach" }
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls", "http2", "charset", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+url = "2"
+jiff = "1.1"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+reqwest-websocket = "0.6"
+# Only to tell certificate errors from other connect failures (same version
+# reqwest uses, so no second copy is built).
+rustls = { version = "0.23", default-features = false }
+tokio = { version = "1", features = ["time", "macros"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"

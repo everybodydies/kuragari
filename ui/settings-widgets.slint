@@ -1,0 +1,1423 @@
+// Building blocks for the Settings screen: groups of rows with a switch,
+// a pop-up choice list, a text field or a button on the right.
+
+import { Theme } from "theme.slint";
+import { Button, ControlText, FocusRing, Icon, IconButton, KeyFocus, PressArea, Pressable, TextField, Viewport } from "components.slint";
+import { MenuPanel, MenuRow } from "menu.slint";
+import { TipSide } from "tooltip.slint";
+import { AppState, MarkRow, Opt, Screen, ShowSkips } from "state.slint";
+import { Prefs } from "prefs.slint";
+
+// The sections of Settings, in the order of its list. The numbers are what
+// `AppState.settings-tab` and a search result hold: use the names, here and
+// in Rust (`section` in src/settings_index.rs, which a test keeps in step).
+export struct SettingsSection {
+    name: string,
+    icon: string,
+    gaps: int,      // how many gaps the list has above it
+}
+export global SettingsSections {
+    out property <int> general: 0;
+    out property <int> playback: 1;
+    out property <int> controls: 2;
+    out property <int> languages: 3;
+    out property <int> subtitle-style: 4;
+    out property <int> audio-video: 5;
+    out property <int> appearance: 6;
+    out property <int> home: 7;
+    out property <int> downloads: 8;
+    out property <int> auto-download: 9;
+    out property <int> tracking: 10;
+    out property <int> requests: 11;
+    out property <int> advanced: 12;
+    out property <[SettingsSection]> all: [
+        { name: "General", icon: "user", gaps: 0 },
+        { name: "Playback", icon: "play", gaps: 1 },
+        { name: "Player controls", icon: "fast-forward", gaps: 1 },
+        { name: "Languages and subtitles", icon: "subtitles", gaps: 1 },
+        { name: "Subtitle style", icon: "wand", gaps: 1 },
+        { name: "Audio and video", icon: "speaker", gaps: 1 },
+        { name: "Appearance", icon: "sparkle", gaps: 2 },
+        { name: "Home and Discover", icon: "home", gaps: 2 },
+        { name: "Downloads", icon: "download", gaps: 2 },
+        { name: "Auto-download", icon: "auto-download", gaps: 2 },
+        { name: "Tracking", icon: "check-circle", gaps: 3 },
+        { name: "Seerr", icon: "plus", gaps: 3 },
+        { name: "Advanced", icon: "settings", gaps: 4 },
+    ];
+}
+
+// Settings search. Rust holds the index (src/settings_index.rs) and
+// answers `find`; a jump sets `flash` to the setting's title, and the row,
+// group or card with that title lights up, then reports where it is so
+// the screen scrolls to it.
+export struct SettingHit {
+    title: string,
+    description: string,
+    section: int,
+    section-name: string,
+}
+export global SettingsSearch {
+    pure callback find(string) -> [SettingHit];
+    // What is typed in the field.
+    in-out property <string> query: "";
+    // A jump the screen still has to make: Settings clears the title once it
+    // has. `open` sets both.
+    in-out property <int> jump-section;
+    in-out property <string> jump-title: "";
+    in-out property <string> flash: "";
+    // Set by the lit row: its window y and height, and a count that
+    // changes with every report.
+    in-out property <length> flash-y;
+    in-out property <length> flash-h;
+    in-out property <int> flash-seq: 0;
+    // Goes to a setting from anywhere: its section, and its title (the row,
+    // group or card with it lights up).
+    public function open(section: int, title: string) {
+        SettingsSearch.jump-section = section;
+        SettingsSearch.jump-title = title;
+        if AppState.screen != Screen.settings { AppState.go-settings(); }
+    }
+    public function report(y: length, h: length) {
+        SettingsSearch.flash-y = y;
+        SettingsSearch.flash-h = h;
+        SettingsSearch.flash-seq += 1;
+    }
+}
+
+// The accent tint a setting gets after a search jump: on at once (a
+// quick fade), then fading out over 1.2 s once `lit` goes false.
+export component FlashTint inherits Rectangle {
+    in property <bool> lit;
+    border-radius: Theme.radius-small;
+    background: Theme.accent-soft;
+    opacity: root.lit ? 1 : 0;
+    visible: self.opacity > 0.01;
+    animate opacity { duration: root.lit ? Theme.fast : 1200ms; easing: ease-out; }
+}
+
+// A quiet text link ("Use your own Simkl app"). Reads as a button, and is
+// a Tab stop with the focus ring like one.
+export component TextLink inherits ControlText {
+    in property <color> base: Theme.text-secondary;
+    out property <bool> has-focus: fs.has-focus;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-action-default => { root.clicked(); }
+    color: touch.has-hover || fs.has-focus ? Theme.text : root.base;
+    font-size: Theme.size-caption;
+    font-weight: 500;
+    vertical-alignment: center;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.clicked(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: 4px; gap: 2px; }
+}
+
+// One section's settings.
+export component SettingsPage inherits VerticalLayout {
+    spacing: 28px;
+}
+
+// The name over a card.
+export component GroupTitle inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.size-body;
+    font-weight: 600;
+}
+
+// A titled card holding setting rows.
+export component SettingsGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    // A link at the end of the note, to the setting it names.
+    in property <string> link;
+    callback link-clicked();
+    spacing: 10px;
+    property <bool> lit: root.title != "" && SettingsSearch.flash == root.title;
+    changed lit => { if lit { SettingsSearch.report(self.absolute-position.y, self.height); } }
+
+    if root.title != "": GroupTitle { text: root.title; }
+    if root.note != "" && root.link == "": Text {
+        text: root.note;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        wrap: word-wrap;
+    }
+    if root.note != "" && root.link != "": HorizontalLayout {
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 0;
+            text: root.note;
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            wrap: word-wrap;
+        }
+        TextLink {
+            horizontal-stretch: 0;
+            text: root.link;
+            base: Theme.accent;
+            font-weight: 600;
+            clicked => { root.link-clicked(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Rectangle {
+        border-radius: Theme.radius-panel;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        FlashTint { lit: root.lit; border-radius: Theme.radius-panel; }
+        VerticalLayout {
+            padding-top: 4px;
+            padding-bottom: 4px;
+            @children
+        }
+    }
+}
+
+// Title and description on the left, a control on the right.
+export component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> enabled: true;
+    in property <length> control-width: 52px;
+    in property <bool> warn: false;   // the description is a problem to fix
+    // Side padding; 0 when the row sits inside a card that already has it.
+    in property <length> inset: 20px;
+    // Top and bottom padding.
+    in property <length> inset-y: 12px;
+    // The whole row (title and description too) answers clicks.
+    in property <bool> row-clickable: false;
+    callback row-clicked();
+    // A link under the description ("Connect Seerr"), to what the row needs.
+    in property <string> link;
+    callback link-clicked();
+
+    min-height: 56px;
+    // Off for a row on another screen that shares its title with a setting:
+    // a settings search would scroll to it.
+    in property <bool> findable: true;
+    // Also lit for a setting that hides behind this one for now.
+    in property <bool> also-lit: false;
+    property <bool> lit: root.findable && root.title != "" && (SettingsSearch.flash == root.title || root.also-lit);
+    changed lit => { if lit { SettingsSearch.report(self.absolute-position.y, self.height); } }
+    // Inside a card's own padding (inset 0) it reaches out around the row.
+    property <length> tint-x: root.inset == 0px ? -10px : 4px;
+    property <length> tint-y: root.inset-y == 0px ? -8px : 2px;
+    FlashTint { x: root.tint-x; y: root.tint-y; width: parent.width - 2 * root.tint-x; height: parent.height - 2 * root.tint-y; lit: root.lit; }
+    // Dims the row but not its link, which is how to make it usable. Fades
+    // because the switch the user just touched is usually the cause.
+    property <float> dim: root.enabled ? 1 : 0.45;
+    animate dim { duration: Theme.fade(Theme.appear); easing: ease-out; }
+
+    // Behind the row's content, so the control keeps its own clicks.
+    if root.row-clickable: TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.row-clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.inset;
+        padding-right: root.inset;
+        padding-top: root.inset-y;
+        padding-bottom: root.inset-y;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 500;
+                wrap: word-wrap;
+                opacity: root.dim;
+            }
+            if root.description != "": Text {
+                opacity: root.dim;
+                text: root.description;
+                color: root.warn ? Theme.danger : Theme.text-secondary;
+                font-size: Theme.size-caption;
+                line-height-factor: 1.25;
+                wrap: word-wrap;
+            }
+            if root.link != "": HorizontalLayout {
+                alignment: start;
+                padding-top: 2px;
+                TextLink {
+                    text: root.link;
+                    base: Theme.accent;
+                    font-weight: 600;
+                    clicked => { root.link-clicked(); }
+                }
+            }
+        }
+        Rectangle {
+            width: root.control-width;
+            horizontal-stretch: 0;
+            opacity: root.dim;
+            @children
+        }
+    }
+}
+
+// On / off switch.
+export component Switch inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    // What it turns on, for screen readers.
+    in property <string> label;
+    // Off where the list it is in has its own keys for it.
+    in property <bool> tab-stop: true;
+    callback toggled(bool);
+
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.flip(); } }
+
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? Theme.brand : Theme.fill-4;
+    animate background { duration: Theme.fast; easing: ease-out; }
+
+    Rectangle {
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: #ffffff;
+        // The knob slides; with Reduce motion it jumps and the track's
+        // colour change carries the switch.
+        animate x { duration: Theme.ms(Theme.leave); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+    function flip() {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.flip(); }
+    }
+    fs := KeyFocus {
+        enabled: root.enabled && root.tab-stop;
+        activated => { root.flip(); }
+    }
+    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
+}
+
+export component ToggleRow inherits SettingRow {
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    control-width: 42px;
+    // The whole row toggles, not only the switch.
+    row-clickable: true;
+    row-clicked => {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+    Switch {
+        x: 0;
+        enabled: root.enabled;
+        label: root.title;
+        accessible-description: root.description;
+        checked <=> root.checked;
+        toggled(v) => { root.toggled(v); }
+    }
+}
+
+// "Custom…" in a choice list: a whole number typed into a field, its unit
+// and Set (or Enter), with what is allowed on a line below. The line turns
+// red when the number doesn't fit.
+component CustomEntry inherits VerticalLayout {
+    in property <string> label;      // for screen readers
+    in property <string> lead;       // before the field: "Next"
+    in property <string> unit;       // after it: "seconds"
+    in property <string> hint;       // after the range: "Normal is 55."
+    in property <int> min: 1;
+    in property <int> max: 99;
+    in property <string> initial;
+    callback set(int);
+
+    property <float> n: number.text.to-float();
+    property <bool> ok: number.text.is-float() && root.n >= root.min && root.n <= root.max && Math.round(root.n) == root.n;
+    property <bool> wrong: number.text != "" && !root.ok;
+    property <string> help: (root.wrong ? "Enter a whole number from " + root.min + " to " + root.max + "." : root.min + " to " + root.max + ".")
+        + (root.hint != "" ? " " + root.hint : "");
+
+    padding: 6px;
+    padding-left: 10px;
+    padding-bottom: 8px;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        if root.lead != "": Text {
+            text: root.lead;
+            color: Theme.text;
+            font-size: Theme.size-body;
+            vertical-alignment: center;
+        }
+        number := TextField {
+            width: 72px;
+            label: root.label;
+            description: root.help;
+            error: root.wrong;
+            text: root.initial;
+            // Selected, so typing replaces the value there was.
+            init => { self.focus-select-all(); }
+            accepted => { if root.ok { root.set(root.n); } }
+        }
+        Text {
+            text: root.unit;
+            color: Theme.text-secondary;
+            font-size: Theme.size-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Set";
+                kind: "primary";
+                compact: true;
+                enabled: root.ok;
+                clicked => { root.set(root.n); }
+            }
+        }
+    }
+    Text {
+        text: root.help;
+        color: root.wrong ? Theme.danger : Theme.text-secondary;
+        font-size: Theme.size-caption;
+        line-height-factor: 1.25;
+        wrap: word-wrap;
+    }
+}
+
+// A button showing the current choice; clicking it lists the options. With
+// `custom`, a last "Custom…" row takes any whole number from `custom-min`
+// to `custom-max`.
+export component ChoiceRow inherits SettingRow {
+    in property <[Opt]> options;
+    in-out property <int> value;
+    in property <bool> custom: false;
+    in property <int> custom-min: 1;
+    in property <int> custom-max: 99;
+    in property <string> custom-unit: "";    // "seconds"
+    in property <string> custom-one: root.custom-unit;  // for 1: "second"
+    in property <string> custom-hint: "";    // beside the range: "Normal is 55."
+    callback picked(int);
+    // The list's width, for choices with more to say.
+    in property <length> menu-width: 260px;
+    // Narrower in the smallest windows, to leave the title room.
+    property <length> button-w: Viewport.width < 560px ? 140px : 200px;
+    control-width: root.button-w;
+
+    // Whether the value is one of the choices (at most 10 of them), and not
+    // a number of the person's own.
+    pure function is-option(i: int) -> bool {
+        return i < root.options.length && root.options[i].value == root.value;
+    }
+    property <bool> custom-checked: root.custom && !(root.is-option(0) || root.is-option(1) || root.is-option(2)
+        || root.is-option(3) || root.is-option(4) || root.is-option(5) || root.is-option(6)
+        || root.is-option(7) || root.is-option(8) || root.is-option(9));
+    property <string> custom-text: root.custom-unit == "" ? root.value
+        : root.value + " " + (root.value == 1 ? root.custom-one : root.custom-unit);
+    // "Custom…" was picked: the list gives way to the number field.
+    property <bool> entering: false;
+    property <bool> closing: false;
+    // A choice was picked: it is told once the list has closed, as the row
+    // may be made anew by it, without the list that is still open.
+    property <bool> acting: false;
+    function open() {
+        root.entering = false;
+        root.closing = false;
+        root.acting = false;
+        popup.show();
+    }
+    function pick(v: int) {
+        if root.closing { return; }
+        root.value = v;
+        root.acting = true;
+        root.closing = true;
+    }
+
+    button := Pressable {
+        pressed: touch.pressed && root.enabled;
+        width: root.button-w;
+        height: 36px;
+        accessible-role: combobox;
+        accessible-label: root.title;
+        accessible-description: root.description;
+        accessible-enabled: root.enabled;
+        accessible-action-default => { if root.enabled { root.open(); } }
+        border-radius: Theme.radius-control;
+        background: self.pressed ? Theme.fill-4 : touch.has-hover && root.enabled ? Theme.fill-3 : Theme.fill-2;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 6px;
+            Rectangle {
+                horizontal-stretch: 1;
+                for o in root.options: Text {
+                    visible: o.value == root.value;
+                    width: parent.width;
+                    text: o.label;
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if root.custom-checked: Text {
+                    width: parent.width;
+                    text: root.custom-text;
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            Rectangle {
+                width: 18px;
+                Icon { name: "chevron-down"; size: 16px; color: Theme.text-secondary; }
+            }
+        }
+        touch := PressArea {
+            w: button.width;
+            h: button.height;
+            scale: button.transform-scale;
+            enabled: root.enabled;
+            clicked => { root.open(); }
+        }
+        fs := KeyFocus {
+            enabled: root.enabled;
+            activated => { root.open(); }
+        }
+        if fs.has-focus: FocusRing { w: root.button-w; h: 36px; radius: Theme.radius-control; }
+        property <bool> menu-open: popup.is-open;
+        changed menu-open => { AppState.menu-open = self.menu-open; }
+        popup := PopupWindow {
+            close-policy: no-auto-close;
+            width: Viewport.width;
+            height: Viewport.height;
+            forward-focus: keys;
+            // Arrow keys move over the choices (starting on the current
+            // one), Enter or Space picks, Esc closes.
+            keys := FocusScope {
+            property <int> cursor: -1;
+            // Moved with the keyboard: the row gets the ring, and the list
+            // scrolls to it.
+            property <bool> keyed: false;
+            property <int> last: root.options.length - (root.custom ? 0 : 1);
+            function move(to: int) {
+                self.keyed = true;
+                self.cursor = Math.clamp(to, 0, self.last);
+                self.reveal();
+            }
+            // Keeps the row (36 px each) in view.
+            function reveal() {
+                let top = 4px + self.cursor * 36px;
+                list.content-y = -Math.clamp(-list.content-y, top + 40px - list.height, top - 4px);
+            }
+            focus-on-click: false;
+            init => { self.focus(); }
+            key-pressed(event) => {
+                if root.closing {
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    root.closing = true;
+                    return accept;
+                }
+                if root.entering {
+                    return reject;
+                }
+                if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                    self.move(self.cursor + (event.text == Key.DownArrow ? 1 : -1));
+                    return accept;
+                }
+                if event.text == Key.Home || event.text == Key.End {
+                    self.move(event.text == Key.Home ? 0 : self.last);
+                    return accept;
+                }
+                if (event.text == Key.Return || event.text == " ") && self.cursor >= 0 {
+                    // Not from the press that opened it, still held.
+                    if !event.repeat {
+                        if self.cursor < root.options.length { root.pick(root.options[self.cursor].value); }
+                        else if root.custom { root.entering = true; }
+                    }
+                    return accept;
+                }
+                reject
+            }
+            panel := MenuPanel {
+                panel-width: Math.min(Math.max(button.width, root.menu-width), Viewport.width - 16px);
+                panel-height: menu.preferred-height;
+                panel-x: button.absolute-position.x + button.width - self.panel-width;
+                panel-y: button.absolute-position.y + button.height + 4px;
+                label: root.title;
+                closing <=> root.closing;
+                closed => {
+                    popup.close();
+                    if root.acting {
+                        root.acting = false;
+                        root.picked(root.value);
+                    }
+                }
+                list := Flickable {
+                    // The number field is short: from its top.
+                    property <bool> entering: root.entering;
+                    changed entering => { self.content-y = 0px; }
+                    // The current choice is in view from the start.
+                    init => { if keys.cursor >= 0 { keys.reveal(); } }
+                    height: panel.fits;
+                    content-height: menu.preferred-height;
+                    interactive: self.content-height > self.height;
+                    menu := VerticalLayout {
+                        padding: 4px;
+                        for o[i] in root.entering ? [] : root.options: MenuRow {
+                            init => { if o.value == root.value { keys.cursor = i; } }
+                            text: o.label;
+                            choice: true;
+                            checked: o.value == root.value;
+                            lit: keys.cursor == i;
+                            ringed: keys.keyed && keys.cursor == i;
+                            hovered => { keys.keyed = false; keys.cursor = i; }
+                            picked => { root.pick(o.value); }
+                        }
+                        if root.custom && !root.entering: MenuRow {
+                            init => { if root.custom-checked { keys.cursor = root.options.length; } }
+                            text: root.custom-checked ? "Custom (" + root.custom-text + ")" : "Custom…";
+                            choice: true;
+                            checked: root.custom-checked;
+                            lit: keys.cursor == root.options.length;
+                            ringed: keys.keyed && keys.cursor == root.options.length;
+                            hovered => { keys.keyed = false; keys.cursor = root.options.length; }
+                            picked => { root.entering = true; }
+                        }
+                        if root.entering: CustomEntry {
+                            label: root.title;
+                            unit: root.custom-unit;
+                            hint: root.custom-hint;
+                            min: root.custom-min;
+                            max: root.custom-max;
+                            initial: root.custom-checked ? root.value : "";
+                            set(v) => { root.pick(v); }
+                        }
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+// The choices of a SegmentRow, with a pill on the picked one.
+export component Segments inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <[Opt]> options;
+    in-out property <int> value;
+    callback picked(int);
+    in property <length> pitch: 100px;
+    // The width of the first one, for a longer name.
+    in property <length> lead: root.pitch;
+    // A menu with its own keyboard cursor has it on this one.
+    in property <bool> cursor: false;
+    in property <bool> enabled: true;
+    property <length> pad: 3px;
+    // Which one is picked.
+    property <int> at: root.options[0].value == root.value ? 0 : root.options[1].value == root.value ? 1
+        : root.options.length > 3 && root.options[3].value == root.value ? 3 : 2;
+    pure function left(i: int) -> length {
+        return root.pad + (i == 0 ? 0px : root.lead + (i - 1) * root.pitch);
+    }
+    // The one `by` further, if there is one.
+    public function step(by: int) {
+        root.pick(Math.clamp(root.at + by, 0, root.options.length - 1));
+    }
+    function pick(i: int) {
+        if i == root.at || !root.enabled { return; }
+        root.value = root.options[i].value;
+        root.picked(root.value);
+    }
+    width: root.lead + root.pitch * (root.options.length - 1) + 2 * root.pad;
+    height: 34px;
+    opacity: root.enabled ? 1 : 0.45;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    accessible-role: radio-group;
+    accessible-enabled: root.enabled;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    border-radius: Theme.radius-control;
+    background: Theme.fill-1;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    Rectangle {
+        x: root.left(root.at);
+        width: root.at == 0 ? root.lead : root.pitch;
+        height: root.height - 2 * root.pad;
+        border-radius: Theme.radius-small;
+        background: Theme.accent-soft;
+        animate x, width { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+    }
+    for o[i] in root.options: Rectangle {
+        x: root.left(i);
+        width: i == 0 ? root.lead : root.pitch;
+        height: root.height - 2 * root.pad;
+        border-radius: Theme.radius-small;
+        background: root.at == i ? transparent : Theme.row-fill(touch.pressed, touch.has-hover);
+        animate background { duration: Theme.fast; easing: ease-out; }
+        accessible-role: radio-button;
+        accessible-label: o.label;
+        accessible-checkable: true;
+        accessible-checked: root.at == i;
+        accessible-action-default => { root.pick(i); }
+        Text {
+            text: o.label;
+            color: root.at == i ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            animate color { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        }
+        touch := TouchArea {
+            // Also as tall as the track.
+            y: -root.pad;
+            height: root.height;
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { root.pick(i); }
+        }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.pick(Math.mod(root.at + 1, root.options.length)); }
+        other-key(key) => {
+            if key != Key.LeftArrow && key != Key.RightArrow { return false; }
+            root.step(key == Key.LeftArrow ? -1 : 1);
+            return true;
+        }
+    }
+    if fs.has-focus || root.cursor: FocusRing { w: root.width; h: root.height; }
+}
+
+// A setting with two or three short choices, all in sight. One Tab stop: Left
+// and Right pick, Enter goes to the next. In a small window it is a list like
+// the others, to leave room for the title.
+export component SegmentRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> description;
+    in property <[Opt]> options;
+    in-out property <int> value;
+    callback picked(int);
+    if Viewport.width < 700px: ChoiceRow {
+        title: root.title;
+        description: root.description;
+        options: root.options;
+        value <=> root.value;
+        picked(v) => { root.picked(v); }
+    }
+    if Viewport.width >= 700px: SettingRow {
+        min-height: 50px;
+        inset-y: Theme.sp-2;
+        title: root.title;
+        description: root.description;
+        control-width: segments.width;
+        segments := Segments {
+            label: root.title;
+            description: root.description;
+            options: root.options;
+            value <=> root.value;
+            picked(v) => { root.picked(v); }
+        }
+    }
+}
+
+// A short text value, saved as it is typed.
+export component TextRow inherits SettingRow {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback edited(string);
+
+    control-width: 200px;
+    TextField {
+        width: 200px;
+        placeholder: root.placeholder;
+        label: root.title;
+        enabled: root.enabled;
+        text <=> root.text;
+        edited(t) => { root.edited(t); }
+    }
+}
+
+// Thin line between rows.
+export component RowDivider inherits Rectangle {
+    in property <length> inset: 20px;
+    height: 1px;
+    Rectangle {
+        x: root.inset;
+        width: parent.width - 2 * root.inset;
+        background: Theme.row-border;
+    }
+}
+
+// The qualities a download can have, for Settings and each show's own.
+export global DownloadQuality {
+    out property <[Opt]> options: [{ label: "Original file", value: 0 }, { label: "20 Mbit/s (1080p)", value: 20 }, { label: "10 Mbit/s (1080p)", value: 10 }, { label: "6 Mbit/s (720p)", value: 6 }, { label: "4 Mbit/s (720p)", value: 4 }, { label: "2 Mbit/s (480p)", value: 2 }];
+    out property <[Opt]> show-options: [{ label: "As in Settings", value: -1, detail: root.name(Prefs.download-quality) }, { label: "Original file", value: 0 }, { label: "20 Mbit/s (1080p)", value: 20 }, { label: "10 Mbit/s (1080p)", value: 10 }, { label: "6 Mbit/s (720p)", value: 6 }, { label: "4 Mbit/s (720p)", value: 4 }, { label: "2 Mbit/s (480p)", value: 2 }];
+    // "Original file", "6 Mbit/s".
+    public pure function name(v: int) -> string {
+        return v < 0 ? "As in Settings" : v == 0 ? "Original file" : v + " Mbit/s";
+    }
+}
+
+// What the rows under it are about.
+component MenuHeading inherits HorizontalLayout {
+    in property <string> text;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 8px;
+    padding-bottom: 6px;
+    Text {
+        text: root.text;
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        line-height-factor: 1.25;
+        wrap: word-wrap;
+    }
+}
+
+// A button that lists choices when clicked, e.g. "Sync" on a series page.
+// The list takes the arrow keys, Enter and Esc while open.
+export component MenuButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> kind: "secondary";
+    in property <bool> compact: false;
+    in property <bool> enabled: true;
+    in property <string> heading;     // above the choices
+    in property <string> note;        // below the choices
+    in property <[Opt]> options;
+    in property <int> value;
+    // A last "Custom…" row that asks for a number from 1 to `custom-max`.
+    in property <bool> custom: false;
+    in property <bool> custom-checked: false;
+    in property <string> custom-unit: "";   // after the field: "episodes"
+    in property <int> custom-max: 99;
+    // A last row for a second setting ("Quality", with its value on the
+    // right) that swaps the list for its own choices.
+    in property <string> more-label: "";
+    in property <string> more-heading: "";
+    in property <[Opt]> more-options;
+    in property <int> more-value;
+    in property <string> more-text;
+    callback more-picked(int);
+    // The choices from 0 up each open a page of their own instead: `more-...`
+    // then describes `page`, and a pick there goes back to the list.
+    in property <bool> paged: false;
+    out property <int> page: 0;
+    // Things set elsewhere, under the first list with a name over them. A
+    // press takes one away.
+    in property <string> extra-heading: "";
+    in property <[MarkRow]> extra: [];
+    callback extra-removed(MarkRow);
+    // The choices are actions, not a setting: no checkmark column.
+    in property <bool> actions: false;
+    // Nothing to choose: a press calls `pressed` instead of opening the list.
+    in property <bool> direct: false;
+    // The tooltip, as Button's.
+    in property <string> tip: "";
+    in property <[string]> tip-keys;
+    in property <TipSide> tip-side: auto;
+    // An outlined icon button, its text and tip in the tooltip: for a column
+    // too narrow for the text.
+    in property <bool> icon-only: false;
+    // Shows the choice itself, `text` with its `icon`, on a button as wide as
+    // it is given: a list to go by, not an action (Settings' sections in a
+    // small window). The list takes all the window's height if it needs it.
+    in property <bool> picker: false;
+    // The icon button's choice is on: its icon takes the accent.
+    in property <bool> active: false;
+    // At least this wide, for choices with more to say.
+    in property <length> menu-width: 300px;
+    // Each choice's detail goes under its label: for labels too long to
+    // share a line with it.
+    in property <bool> stacked: false;
+    callback picked(int);
+    callback pressed();
+    // As a click on the button (a page's key for it).
+    public function press() {
+        if !root.enabled { return; }
+        if root.direct {
+            root.pressed();
+        } else {
+            root.entering = false;
+            root.in-more = false;
+            root.closing = false;
+            root.acting = false;
+            popup.show();
+        }
+    }
+
+    width: root.icon-only ? 50px : btn.preferred-width;
+    height: root.compact ? 32px : 40px;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: root.heading;
+
+    if root.icon-only: IconButton {
+        outlined: true;
+        icon: root.icon;
+        icon-color: root.active ? Theme.accent : Theme.text;
+        active: root.active;
+        enabled: root.enabled;
+        label: root.text;
+        tip-keys: root.tip-keys;
+        tip-side: root.tip-side;
+        tip-detail: root.tip != root.text ? root.tip : "";
+        clicked => { root.press(); }
+    }
+    btn := Button {
+        visible: !root.icon-only;
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        text: root.picker ? "" : root.text;
+        accessible-label: root.text;
+        icon: root.picker ? "" : root.icon;
+        kind: root.kind;
+        compact: root.compact;
+        enabled: root.enabled && !root.icon-only;
+        tip: root.tip;
+        tip-keys: root.tip-keys;
+        tip-side: root.tip-side;
+        clicked => { root.press(); }
+    }
+    if root.picker: HorizontalLayout {
+        padding-left: Theme.sp-3;
+        padding-right: Theme.sp-3;
+        spacing: Theme.sp-3;
+        Rectangle {
+            width: 18px;
+            Icon { name: root.icon; size: 18px; color: Theme.accent; }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.size-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            width: 16px;
+            Icon { name: "chevron-down"; size: 16px; color: Theme.text-secondary; }
+        }
+    }
+    property <bool> closing: false;
+    // A row was picked: `chosen` is done once the menu has closed. It may
+    // move to another screen, or make this button anew, which would leave
+    // the menu without the one that closes it.
+    property <bool> acting: false;
+    property <int> chosen;
+    // It was one of the second setting's.
+    property <bool> chosen-more: false;
+    // It was in `extra`, and which.
+    property <int> chosen-extra: -1;
+    property <bool> extra-shown: root.extra.length > 0 && !root.entering && !root.in-more;
+    // "Custom…" swaps the list for a number field inside the same popup.
+    property <bool> entering: false;
+    // The second setting's choices are showing.
+    property <bool> in-more: false;
+    property <[Opt]> shown-options: root.in-more ? root.more-options : root.options;
+    property <int> shown-value: root.in-more ? root.more-value : root.value;
+    property <bool> shown-actions: root.actions && !root.in-more;
+    property <int> more-row: root.paged ? root.page : root.options.length + (root.custom ? 1 : 0);
+    property <bool> more-shown: root.more-label != "" && !root.paged && !root.entering && !root.in-more;
+    function remove(i: int) {
+        root.chosen-extra = i;
+        root.acting = true;
+        root.closing = true;
+    }
+    function choose(v: int) {
+        root.chosen-extra = -1;
+        root.chosen = v;
+        root.chosen-more = root.in-more;
+        root.acting = true;
+    }
+    property <bool> menu-open: popup.is-open;
+    changed menu-open => { AppState.menu-open = self.menu-open; }
+    popup := PopupWindow {
+        close-policy: no-auto-close;
+        forward-focus: keys;
+        width: Viewport.width;
+        height: Viewport.height;
+
+        panel := MenuPanel {
+            panel-x: root.absolute-position.x;
+            panel-y: root.absolute-position.y + root.height + 4px;
+            panel-width: Math.max(root.width, root.menu-width);
+            panel-height: menu.preferred-height;
+            label: root.text;
+            closing <=> root.closing;
+            closed => {
+                popup.close();
+                if root.acting {
+                    root.acting = false;
+                    if root.chosen-extra >= 0 {
+                        if root.chosen-extra < root.extra.length { root.extra-removed(root.extra[root.chosen-extra]); }
+                    } else if root.chosen-more { root.more-picked(root.chosen); } else { root.picked(root.chosen); }
+                }
+            }
+
+            keys := FocusScope {
+                width: panel.panel-width;
+                height: panel.fits;
+                focus-on-click: false;
+                property <int> cursor: -1;
+                // Moved with the keyboard: the row gets the ring, and the
+                // list scrolls to it.
+                property <bool> keyed: false;
+                function move(to: int) {
+                    self.keyed = true;
+                    self.cursor = Math.clamp(to, 0, self.last);
+                }
+                function point(row: int) {
+                    self.keyed = false;
+                    self.cursor = row;
+                }
+                // Where `extra` starts, after all else.
+                property <int> extra-row: root.paged ? root.options.length : root.more-row + (root.more-label != "" ? 1 : 0);
+                property <int> last: root.in-more ? root.more-options.length - 1 : self.extra-row + root.extra.length - 1;
+                function open-more() {
+                    root.in-more = true;
+                    self.cursor = -1;
+                }
+                // Back to the first list, on the row that led here.
+                function leave-more() {
+                    root.in-more = false;
+                    self.cursor = root.more-row;
+                }
+                // A row was picked.
+                function take(v: int) {
+                    if root.paged && !root.in-more && v >= 0 {
+                        root.page = v;
+                        self.open-more();
+                    } else if root.paged && root.in-more {
+                        // The menu stays, for the next one.
+                        root.more-picked(v);
+                        self.leave-more();
+                    } else {
+                        root.choose(v);
+                        root.closing = true;
+                    }
+                }
+                init => {
+                    self.focus();
+                    // The arrow keys start from the section that is open.
+                    if root.picker { self.cursor = root.value; }
+                }
+                key-pressed(event) => {
+                    if root.closing {
+                        return accept;
+                    }
+                    if root.in-more && (event.text == Key.Escape || event.text == Key.LeftArrow || event.text == Key.Backspace) {
+                        self.leave-more();
+                        return accept;
+                    }
+                    if event.text == Key.Escape {
+                        root.closing = true;
+                        return accept;
+                    }
+                    if root.entering {
+                        return reject;
+                    }
+                    if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                        self.move(self.cursor + (event.text == Key.DownArrow ? 1 : -1));
+                        return accept;
+                    }
+                    if event.text == Key.Home || event.text == Key.End {
+                        self.move(event.text == Key.Home ? 0 : self.last);
+                        return accept;
+                    }
+                    // Not from the press that opened it, still held.
+                    if (event.text == Key.Return || event.text == " ") && event.repeat {
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && root.extra-shown && self.cursor >= self.extra-row {
+                        root.remove(self.cursor - self.extra-row);
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && self.cursor >= 0 && self.cursor < root.shown-options.length {
+                        if !root.shown-options[self.cursor].disabled {
+                            self.take(root.shown-options[self.cursor].value);
+                        }
+                        return accept;
+                    }
+                    if event.text == Key.RightArrow && root.paged && !root.in-more && self.cursor >= 0 && self.cursor < root.options.length && root.options[self.cursor].value >= 0 {
+                        self.take(root.options[self.cursor].value);
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " " || event.text == Key.RightArrow) && !root.paged
+                        && root.more-label != "" && !root.in-more && self.cursor == root.more-row {
+                        self.open-more();
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && !root.in-more && self.cursor == root.options.length && root.custom {
+                        root.entering = true;
+                        return accept;
+                    }
+                    reject
+                }
+
+                menu := VerticalLayout {
+                    padding: 4px;
+                    // Back to the first list.
+                    if root.in-more: MenuRow {
+                        icon: "chevron-left";
+                        text: root.more-label;
+                        title: true;
+                        lit: back-over;
+                        property <bool> back-over: keys.cursor == -2;
+                        hovered => { keys.point(-2); }
+                        picked => { keys.leave-more(); }
+                    }
+                    if (root.in-more ? root.more-heading : root.heading) != "": MenuHeading {
+                        text: root.in-more ? root.more-heading : root.heading;
+                    }
+                    if !root.entering: VerticalLayout {
+                    // A long list scrolls; the row cut in half says so.
+                    list := Flickable {
+                        property <bool> stacked: root.stacked && !root.in-more;
+                        property <length> pitch: self.stacked ? 54px : 36px;
+                        property <length> rows-h: root.shown-options.length * self.pitch;
+                        // 10 rows (6 tall ones), or fewer in a low window (200 px for the
+                        // rest of the panel). A picker has nothing else in it.
+                        property <int> most: root.picker ? Math.max(3, Math.floor((Viewport.height - 24px) / self.pitch))
+                            : Math.clamp(Math.floor((Viewport.height - 200px) / self.pitch), 3, self.stacked ? 6 : 10);
+                        height: root.shown-options.length > self.most ? (self.most - 0.5) * self.pitch : self.rows-h;
+                        content-width: self.width;
+                        content-height: self.rows-h;
+                        interactive: self.rows-h > self.height;
+                        init => {
+                            if root.picker { self.content-y = -Math.clamp((root.value + 0.5) * self.pitch - self.height / 2, 0px, self.rows-h - self.height); }
+                        }
+                        property <int> cursor: keys.cursor;
+                        changed cursor => {
+                            if keys.keyed && self.cursor >= 0 && self.cursor < root.shown-options.length {
+                                self.content-y = Math.clamp(self.content-y, -self.cursor * self.pitch,
+                                    self.height - (self.cursor + 1) * self.pitch);
+                            }
+                        }
+                        for o[i] in root.shown-options: MenuRow {
+                            y: i * list.pitch;
+                            width: list.width;
+                            text: o.label;
+                            detail: o.detail;
+                            stacked: list.stacked;
+                            choice: !root.shown-actions;
+                            checked: o.value == root.shown-value;
+                            leads: root.paged && !root.in-more && o.value >= 0;
+                            enabled: !o.disabled;
+                            lit: keys.cursor == i;
+                            ringed: keys.keyed && keys.cursor == i;
+                            hovered => { keys.point(i); }
+                            picked => { keys.take(o.value); }
+                        }
+                    }
+                    if root.custom && !root.in-more: MenuRow {
+                        text: root.custom-checked ? "Custom (" + root.value + ")" : "Custom…";
+                        choice: true;
+                        checked: root.custom-checked;
+                        lit: keys.cursor == root.options.length;
+                        ringed: keys.keyed && keys.cursor == root.options.length;
+                        hovered => { keys.point(root.options.length); }
+                        picked => { root.entering = true; }
+                    }
+                    }
+                    // The second setting.
+                    if root.more-shown: Rectangle {
+                        height: 1px;
+                        background: Theme.hairline;
+                    }
+                    if root.more-shown: MenuRow {
+                        text: root.more-label;
+                        detail: root.more-text;
+                        choice: !root.actions;
+                        leads: true;
+                        lit: keys.cursor == root.more-row;
+                        ringed: keys.keyed && keys.cursor == root.more-row;
+                        hovered => { keys.point(root.more-row); }
+                        picked => { keys.open-more(); }
+                    }
+                    if root.extra-shown: Rectangle {
+                        height: 1px;
+                        background: Theme.hairline;
+                    }
+                    if root.extra-shown: MenuHeading { text: root.extra-heading; }
+                    if root.extra-shown: extra-list := Flickable {
+                        property <length> pitch: 54px;
+                        property <length> rows-h: root.extra.length * self.pitch;
+                        // As many as there is room for under the first list;
+                        // the row cut in half says there are more.
+                        property <int> most: Math.clamp(Math.floor((Viewport.height - 380px) / self.pitch), 1, 5);
+                        property <int> cursor: keys.cursor - keys.extra-row;
+                        changed cursor => {
+                            if keys.keyed && self.cursor >= 0 && self.cursor < root.extra.length {
+                                self.content-y = Math.clamp(self.content-y, -self.cursor * self.pitch,
+                                    self.height - (self.cursor + 1) * self.pitch);
+                            }
+                        }
+                        height: root.extra.length > self.most ? (self.most + 0.5) * self.pitch : self.rows-h;
+                        content-width: self.width;
+                        content-height: self.rows-h;
+                        interactive: self.rows-h > self.height;
+                        for m[i] in root.extra: MenuRow {
+                            y: i * extra-list.pitch;
+                            width: extra-list.width;
+                            text: m.title;
+                            detail: m.detail;
+                            stacked: true;
+                            does: "Remove";
+                            lit: keys.cursor == keys.extra-row + i;
+                            ringed: keys.keyed && keys.cursor == keys.extra-row + i;
+                            hovered => { keys.point(keys.extra-row + i); }
+                            picked => { root.remove(i); }
+                        }
+                    }
+                    if root.entering: CustomEntry {
+                        label: root.text;
+                        lead: "Next";
+                        unit: root.custom-unit;
+                        max: root.custom-max;
+                        initial: root.custom-checked ? root.value : "";
+                        set(v) => {
+                            root.choose(v);
+                            root.closing = true;
+                        }
+                    }
+                    if root.note != "" && !root.in-more: Rectangle {
+                        height: 1px;
+                        background: Theme.hairline;
+                    }
+                    if root.note != "" && !root.in-more: HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        padding-top: 6px;
+                        padding-bottom: 8px;
+                        Text {
+                            text: root.note;
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-caption;
+                            line-height-factor: 1.25;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SyncButton inherits MenuButton {
+    in property <string> key;    // series id
+    in property <string> title;  // series name, for Settings' list
+    in property <string> cleanup; // "Watched episodes are kept."
+    in property <int> quality: -1; // the show's own download quality, -1 as in Settings
+    // On a Watching list while that auto-downloads: value -1 ("As
+    // in Settings") applies unless the show has its own number or is off.
+    in property <bool> on-list: false;
+    property <int> next: root.value < 0 ? Prefs.auto-watching-per-show : root.value;
+    // Where the show's quality has no other place: elsewhere it is in the
+    // Download menu or under "Settings for this show", and only there.
+    in property <bool> with-quality: false;
+    // The show's page is on its downloads: the note points down that page.
+    in property <bool> in-downloads: false;
+    more-label: root.with-quality ? "Quality" : "";
+    more-heading: "For new downloads of this show. Episodes you already have stay as they are.";
+    more-options: DownloadQuality.show-options;
+    more-value: root.quality;
+    more-text: DownloadQuality.name(root.quality);
+    more-picked(v) => { AppState.set-show-quality(root.key, root.title, v); }
+    icon: "auto-download";
+    active: root.value != 0;
+    enabled: !AppState.offline;
+    // Named by what it does, so it reads without opening the menu.
+    // One name everywhere: "Auto-download". Compact (Settings' "Auto-
+    // downloaded shows" list, which names it already) keeps to "Next 3".
+    text: root.value != 0 ? (root.compact ? "Next " : "Auto-download · next ") + root.next : root.compact ? "Off" : "Auto-download";
+    accessible-label: root.value != 0 ? "Auto-download, keeping the next " + root.next + " episodes downloaded" : "Auto-download, off";
+    custom: true;
+    custom-unit: "episodes";
+    custom-checked: root.value > 0 && root.value != 1 && root.value != 2 && root.value != 3 && root.value != 5 && root.value != 10;
+    heading: "Keeps your next unwatched episodes downloaded as you watch. Specials aren't included.";
+    note: root.cleanup + (root.cleanup != "" ? " " : "") + (root.in-downloads ? "Change it under Settings for this show." : "Change it on the show's page, under Downloaded.");
+    options: root.on-list
+        ? [{ label: "As in Settings", value: -1, detail: "Watching list, next " + Prefs.auto-watching-per-show }, { label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }]
+        : [{ label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }];
+    picked(v) => { AppState.set-show-sync(root.key, root.title, v); }
+}
+
+// A show's own say over the "Skip ..." settings, on its page: one row for
+// each part, with its choices behind it. An icon among the named tools: it is
+// set once, if ever.
+export component SkipsButton inherits MenuButton {
+    in property <string> key;    // series id
+    in property <ShowSkips> skips;
+    extra-heading: "Set by you while watching";
+    extra-removed(m) => { AppState.remove-mark(root.key, m.season, m.part); }
+    pure function words(mode: int) -> string {
+        return mode == 2 ? "Skips automatically" : mode == 1 ? "Skip button" : mode == 0 ? "Never skips" : "As in Settings";
+    }
+    property <bool> own: root.skips.intro >= 0 || root.skips.recap >= 0 || root.skips.credits >= 0 || root.skips.preview >= 0;
+    property <[Opt]> parts: [
+        { label: "Intros", value: 0, detail: root.words(root.skips.intro) },
+        { label: "Recaps", value: 1, detail: root.words(root.skips.recap) },
+        { label: "Credits", value: 2, detail: root.words(root.skips.credits) },
+        { label: "Previews", value: 3, detail: root.words(root.skips.preview) },
+    ];
+    icon-only: true;
+    icon: "settings";
+    active: root.own || root.extra.length > 0;
+    text: self.active ? "Skipping in this show, changed" : "Skipping in this show";
+    heading: "What to skip in this show.";
+    paged: true;
+    actions: true;
+    options: root.own ? [root.parts[0], root.parts[1], root.parts[2], root.parts[3], { label: "Use Settings for all", value: -1 }] : root.parts;
+    picked(v) => { AppState.set-show-skip(root.key, -1, -1); }
+    more-label: root.parts[root.page].label;
+    more-value: root.page == 0 ? root.skips.intro : root.page == 1 ? root.skips.recap : root.page == 2 ? root.skips.credits : root.skips.preview;
+    more-options: [
+        { label: "As in Settings", value: -1, detail: root.words(root.page == 0 ? Prefs.skip-intro : root.page == 1 ? Prefs.skip-recap : root.page == 2 ? Prefs.skip-credits : Prefs.skip-preview) },
+        { label: "Never skip", value: 0 },
+        { label: "Show a skip button", value: 1 },
+        { label: "Skip automatically", value: 2 },
+    ];
+    more-picked(v) => { AppState.set-show-skip(root.key, root.page, v); }
+}
+
+// Fades its contents in when it appears (an inline confirm, a section),
+// so a row that replaces another or pushes the page down is noticed. No
+// movement: the layout change itself stays instant.
+export component FadeIn inherits Rectangle {
+    in property <duration> duration: Theme.appear;
+    // In a row: only as wide as what it holds (a Cancel button).
+    in property <bool> hug: false;
+    property <bool> shown: false;
+    // One frame at opacity 0 first, so the change animates.
+    Timer {
+        interval: 16ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.fade(root.duration); easing: ease-out; }
+    min-height: inner.min-height;
+    preferred-height: inner.preferred-height;
+    max-height: inner.max-height;
+    min-width: inner.min-width;
+    preferred-width: inner.preferred-width;
+    max-width: root.hug ? inner.preferred-width : inner.max-width;
+    horizontal-stretch: root.hug ? 0 : 1;
+    inner := VerticalLayout {
+        width: root.width;
+        height: root.height;
+        @children
+    }
+}
+
+// The one inline confirm for a step that can't be undone: the button that
+// asked is replaced by [Cancel] [danger], fading in. The danger
+// button ignores clicks for its first 400 ms, so a double-click on the
+// button that asked never confirms. Create it with `if armed:` so the guard
+// restarts each time.
+export component ConfirmButtons inherits FadeIn {
+    in property <string> text;
+    in property <string> icon: "trash";
+    in property <string> cancel-text: "Cancel";
+    in property <bool> compact: true;
+    callback confirmed();
+    callback cancelled();
+    // Keyboard focus on the action (a confirm opened from the keyboard).
+    public function focus-key() { yes.focus-key(); }
+    // Tab is on one of the two.
+    out property <bool> has-focus: no.has-focus || yes.has-focus;
+    property <bool> ready: false;
+    hug: true;
+    Timer {
+        interval: 400ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        no := Button {
+            text: root.cancel-text;
+            kind: "ghost";
+            compact: root.compact;
+            clicked => { root.cancelled(); }
+        }
+        yes := Button {
+            text: root.text;
+            icon: root.icon;
+            kind: "danger";
+            compact: root.compact;
+            clicked => { if root.ready { root.confirmed(); } }
+        }
+    }
+}
+
+// Asks before a cleanup change deletes downloads: what goes, then Delete
+// or Cancel (which puts the setting back). `scope`: "settings" or a series id.
+export component CleanupConfirm inherits VerticalLayout {
+    in property <string> scope;
+    property <bool> open: AppState.cleanup-confirm-scope != "" && AppState.cleanup-confirm-scope == root.scope;
+    if root.open: FadeIn {
+        Rectangle { height: 1px; background: Theme.hairline; }
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 12px;
+            Rectangle {
+                width: 18px;
+                Icon { name: "trash"; size: 16px; color: Theme.danger; }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: AppState.cleanup-confirm-text;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            ConfirmButtons {
+                text: "Delete " + AppState.cleanup-confirm-count;
+                cancelled => { AppState.cleanup-confirm(false); }
+                confirmed => { AppState.cleanup-confirm(true); }
+            }
+        }
+    }
+}
+

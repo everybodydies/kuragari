@@ -1,0 +1,177 @@
+# Menus, swipes and actions
+
+What each place in both apps offers for a title, an episode, a download or a
+request, so the same thing can be done wherever it is shown.
+[BOTH-APPS.md](BOTH-APPS.md) says which app has which feature, and
+[KEYS.md](KEYS.md) lists every key.
+
+Before you add or change a menu entry, swipe, hold action, button or key, read
+the whole table it belongs to, and the one for the other app. Add it at every
+place there, or write why it doesn't fit. Change this list in the same pull
+request.
+
+- **Yes**: it is there, sometimes only when it makes sense (Resume for
+  something that was started, Pause for a download that is coming).
+- **No**: left out on purpose, and why.
+- **Not yet**: missing by mistake, and to be added.
+- **Open**: it differs, and nobody has decided yet.
+
+## iPhone
+
+### Covers of titles in your library
+
+Hold a cover to open its menu. Home's covers, libraries, Search, a person's
+page, a movie's collection, similar titles and extras share one menu
+(`CardMenu`). In Seerr's rows, a title you already have gets it too.
+
+| Action | Those covers | Lists | Calendar |
+|---|---|---|---|
+| Play or Resume | Yes | Yes | Yes |
+| Play from Start | Yes for a movie, an episode or an extra. No for a show: its cover doesn't know where Play goes on | Yes for a movie | Yes for a movie or an episode |
+| Open Its Page | Yes in Continue Watching when a tap plays there (a setting). No elsewhere: a tap does it | No: a tap does it | No: a tap does it |
+| Mark Watched or Unwatched | Yes | No: it could be taken for the entry on the list. The title's page does it | Yes for a movie or an episode. No for a show: the row is a single date |
+| Add to or Remove from Favourites | Yes for a movie, show or collection | Yes | Yes |
+| Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes for a movie or an episode | Yes for a movie | Yes for a movie or an episode |
+| Download All Episodes, and Pause, Resume, newer files or Delete for a show's downloads | Yes for a show | Yes for a show | Yes for a show |
+| Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
+| Request More, Add to Planning, Edit List Entry, Open AniList or Simkl | No: they need the entry on the list | Yes | No: they need the entry on the list |
+
+Home's banner has no menu: its buttons and the title's page do the same.
+
+### Covers of titles you don't have
+
+| Action | Seerr's covers (Home, Search, a person, a collection) | Lists, Discover, Related | Calendar |
+|---|---|---|---|
+| Request, Request More | Yes | Yes | Yes |
+| Add to Planning, Add to Another List, Edit List Entry | No: Seerr doesn't know the entry on the list | Yes | Edit List Entry for an anime. No for the others: it is on your list already, or a title from Seerr |
+| Open AniList, MyAnimeList or Simkl | No: it is a title from Seerr | Yes | Yes for an anime |
+
+### Episodes on a show's page
+
+| Action | All Episodes, side by side | All Episodes, as a list | Downloaded |
+|---|---|---|---|
+| Play or Resume | Yes | Yes | Yes |
+| Play from Start | Yes | Yes | Yes |
+| Mark Watched or Unwatched | Yes | Yes, also by swiping right | Yes, also by swiping right in the list |
+| Mark Watched up to Here | Yes | Yes | Yes |
+| Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes | Yes; Download and Delete also by swiping left | Yes; Delete also by swiping left in the list |
+| Episode Details | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) |
+| Select several | No: a row to scroll sideways | Yes: Download, Mark, Delete | Yes, in the list: Pause, Resume, Mark, Delete |
+| Download Season | No: the title page's Download does it | Yes, in the "…" | No: All Episodes, a tap away, has it |
+| Auto-download, Download Settings | No: the title page has them | Yes, in the "…" | Yes, in the "…" of the list |
+
+### Downloads
+
+| Action | Hold a row or poster | Swipe a row | Select |
+|---|---|---|---|
+| Play or Resume | Yes | No: a tap does it, or opens the show | No: one at a time |
+| Play from Start | Yes | No: rarely used | No: one at a time |
+| Open Details | Yes | No: rarely used | No: one at a time |
+| Mark Watched or Unwatched | Yes; of a show the downloaded episodes | No: Delete is the one swipe here | No: it is for the files |
+| Add to or Remove from Favourites | Yes, with the server | No: rarely used | No: it is for the files |
+| Pause, Resume | Yes | No: the row has a button | Yes |
+| Auto-download | Yes for a show | No: it is a choice of several | No: it is set for each show |
+| Download Again, newer files | Yes | No: rarely used | No: rarely used |
+| Delete | Yes | Yes | Yes |
+
+A button at the top pauses or resumes all downloads at once.
+
+### Requests
+
+| Action | Buttons | Hold | Swipe |
+|---|---|---|---|
+| Approve | Yes | No: the button is beside it | Yes, right |
+| Decline | Yes | No: the button is beside it | No: too easy to do by mistake |
+| Try Again | Yes | No: the button is beside it | No: rarely used |
+| Delete Request | No: the row would get too full | Yes | Yes, left |
+
+### Swipes
+
+Swiping all the way does the action at once. An action that deletes something
+or starts a download needs a tap on its button instead.
+
+| Row | Right | Left | All the way left |
+|---|---|---|---|
+| Episode, All Episodes | Mark Watched or Unwatched | Download, or Delete Download | No: needs a tap |
+| Episode, Downloaded | Mark Watched or Unwatched | Delete Download | No: needs a tap |
+| Downloads | No | Delete | No: needs a tap |
+| Request | Approve | Delete Request, which asks first | No: needs a tap |
+| Recent search | No | Delete | Deletes: it is only a word |
+| Part to skip | No | Remove | Removes it, with Undo |
+
+## Desktop
+
+### Covers
+
+Right-click, or press the Menu key or `Shift`+`F10`. All screens share one menu
+(`ui/card-menu.slint`).
+
+| Action | Home, libraries, Search, a person, title pages, Lists, Discover | Calendar by week | Calendar by month |
+|---|---|---|---|
+| Play or Resume | Yes, also with `Space` or `P` | Yes, also with `Space` or `P` | Yes |
+| Play from start | Yes for a movie, an episode or an extra. No for a show: its cover doesn't know where Play goes on | Yes for a movie or an episode | Yes for a movie or an episode |
+| Mark watched or unwatched | Yes | Yes for a movie or an episode. No for a show: the card is a single date | As by week |
+| Add to or remove from favourites | Yes for a movie, show or collection | Yes | Yes |
+| Download, or Show in Downloads | Yes | Yes for a movie or an episode. No for a show: the card is a single date | As by week |
+| Download all episodes | Yes | No: the card is a single date | No: the line is a single date |
+| Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
+| Open details | Yes | Yes | Yes |
+| Request | Yes, also on hover and with `R` | Open | Open |
+| Edit the entry on your list | Yes for titles from your lists, also with `E` | Yes for an anime you don't have | Yes for an anime you don't have |
+| Add to Planning | On hover, for titles from AniList or Simkl. No in the menu: Edit entry does it | Open | Open |
+
+### Episodes on a show's page
+
+| Action | All episodes | Downloaded |
+|---|---|---|
+| Play or Resume | Yes | Yes |
+| Play from start | Yes | Yes |
+| Mark watched or unwatched | Yes, also with the check on the card and `W` | Yes, also with the check on the card and `W` |
+| Mark watched up to here | Yes, also with `Shift`+`W` | Yes, also with `Shift`+`W` |
+| Mark the season | Yes | No: only some of its episodes may be there |
+| Download, or Show in Downloads | Yes, also with `D` | No: it is downloaded |
+| Pause, Resume, Try again, Download again, Delete | No: Show in Downloads leads there | Yes |
+| Open details | Yes, unless a click opens them (a setting) | Yes |
+| Select several | Not yet | Yes: Pause, Resume, Mark, Delete |
+
+### Downloads
+
+| Action | Right-click | Select |
+|---|---|---|
+| Play or Resume | Yes | No: one at a time |
+| Play from start | Yes | No: one at a time |
+| Open details, or Show all episodes | Yes | No: one at a time |
+| Mark watched or unwatched | Yes; of a show the downloaded episodes | No: it is for the files |
+| Add to or remove from favourites | Yes, with the server | No: it is for the files |
+| Pause, Resume | Yes | Yes |
+| Turn off auto-download | Yes for a show. The rest is on its page | No: it is set for each show |
+| Download again, newer files | Yes | No: rarely used |
+| Delete watched episodes | Yes for a show | No: a show's menu does it |
+| Delete | Yes | Yes |
+
+### Requests
+
+Approve, Decline, Try again and Delete are buttons on the row, so it has no
+menu. `Delete` or `Backspace` asks to delete the one with the ring.
+
+## Undo
+
+| What was done | Desktop | iPhone |
+|---|---|---|
+| Marked a movie or an episode watched | Yes from a cover; on its page only if it had been started, as the button puts back the rest | Yes, wherever it was marked |
+| Marked one unwatched | No: marking it watched again puts it back | No: marking it watched again puts it back |
+| Marked a show, a season, several picked or up to an episode | Yes | Yes |
+| Marked something while the server is away | Yes | Yes |
+| Removed from Continue Watching | Yes | Yes |
+| Changed a favourite | Yes | No: the same button puts it back |
+| Deleted downloads | Yes | Yes |
+| Sent a request | Yes, until it goes out | Yes, until it goes out |
+
+## Between the apps
+
+Other differences between the two menus of a show's downloads:
+
+- **Delete watched episodes** is only in the desktop
+  app. Open for the iPhone.
+- **Auto-download** in that menu can be set to anything on the iPhone, and only
+  turned off in the desktop app, whose show page has the whole choice.

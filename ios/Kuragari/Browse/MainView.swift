@@ -1,0 +1,102 @@
+import KuragariKit
+import SwiftUI
+
+/// The app once someone is signed in: its tabs, and the player over them.
+struct MainView: View {
+    let account: Account
+
+    @Environment(AppModel.self) private var app
+    /// What the card above the tab bar covers of a page, which can scroll
+    /// that much further.
+    @State private var covered: CGFloat = 0
+
+    var body: some View {
+        TabView(selection: Binding { app.tab } set: { app.tapped($0) }) {
+            Tab("Home", systemImage: "house", value: .home) { HomeView(account: account) }
+            Tab("Library", systemImage: "square.grid.2x2", value: .library) { LibraryView() }
+            Tab("Calendar", systemImage: "calendar", value: .calendar) { CalendarView(account: account) }
+            Tab("Downloads", systemImage: "arrow.down.circle", value: .downloads) { DownloadsView() }
+            Tab(value: .search, role: .search) { SearchView() }
+        }
+        .setsSearchApart()
+        .holdsSwitch(app.parts.show)
+        .environment(\.coveredByCard, covered)
+        .tint(Theme.accent)
+        .overlay(alignment: .bottom) { FinishedCard(covered: $covered) }
+        .fullScreenCover(
+            isPresented: Binding(get: { app.playing != nil }, set: { if !$0 { app.playing = nil } }),
+            onDismiss: {
+                if app.playing == nil { Orientation.pages() }
+                Task { await app.closedPlayer() }
+            }
+        ) {
+            // The one that was closed stays while the cover slides away.
+            if let model = app.playing ?? app.played {
+                PlayerView(model: model).id(model.id)
+            }
+        }
+        // Not in the player, which is a new one for each episode.
+        .onChange(of: app.playing != nil) { _, plays in Orientation.video(plays) }
+        // Signed out during a video, nothing else says that it's over.
+        .onDisappear { Orientation.pages() }
+        .confirmationDialog(
+            app.question?.title ?? "",
+            isPresented: Binding(get: { app.question != nil }, set: { if !$0 { app.question = nil } }),
+            titleVisibility: .visible, presenting: app.question
+        ) { question in
+            Button(question.played ? "Mark Watched" : "Mark Unwatched") {
+                Task { await app.setPlayed(question.id, question.played) }
+            }
+        } message: { question in
+            Text(question.message)
+        }
+        .showsToasts(overTabBar: covered)
+        .alert("That didn't work", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
+        } message: {
+            Text(app.problem ?? "")
+        }
+    }
+}
+
+private extension View {
+    /// On its own beside the other tabs, with its field at the bottom. From
+    /// iOS 27 it only is if it opens with the keyboard.
+    @ViewBuilder func setsSearchApart() -> some View {
+        if #available(iOS 26, *) { tabViewSearchActivation(.searchTabSelection) } else { self }
+    }
+
+    /// Library's switch between its parts, in the tab bar. While it is there,
+    /// the tabs shrink on the way down a page, and both fit in one row.
+    @ViewBuilder func holdsSwitch(_ holds: Bool) -> some View {
+        if #available(iOS 26.1, *) {
+            tabViewBottomAccessory(isEnabled: holds) { SwitchInTabBar() }
+                .tabBarMinimizeBehavior(holds ? .onScrollDown : .never)
+        } else {
+            self
+        }
+    }
+}
+
+extension View {
+    /// Opens a title's page out of the card that was tapped, and someone's out
+    /// of their photo. Pulling such a page down closes it, which is iOS's own,
+    /// so it has no `pullsToRefresh`: iOS would close it all the same.
+    func opensTitles(zoom: Namespace.ID) -> some View {
+        navigationDestination(for: Route.self) { route in
+            DetailsView(route: route, zoom: zoom)
+                .navigationTransition(.zoom(sourceID: route.source, in: zoom))
+        }
+        .navigationDestination(for: SeerrPick.self) { pick in
+            SeerrTitleView(pick: pick, zoom: zoom)
+                .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
+        }
+        .navigationDestination(for: FoundPick.self) { FoundTitleView(pick: $0, zoom: zoom) }
+        .opensCatalogues(zoom: zoom)
+        .navigationDestination(for: RequestsRoute.self) { _ in RequestsView() }
+        .navigationDestination(for: SeasonRoute.self) { SeasonView(route: $0) }
+        .navigationDestination(for: PersonRoute.self) { route in
+            PersonView(route: route, zoom: zoom)
+                .navigationTransition(.zoom(sourceID: route.source, in: zoom))
+        }
+    }
+}

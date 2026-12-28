@@ -1,0 +1,70 @@
+// The one-time key hint: a glass pill at the bottom of a screen, shown on
+// the first arrow press (`show()`), naming the screen's keys. It rises
+// 8 px (out quint) as it fades in, stays 6 s, longer while the
+// pointer is over it, and fades out slowly. Reduce motion: fades only.
+// Used by Home, Library, Calendar and the lists.
+
+import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
+
+export component KeyHint inherits Rectangle {
+    in property <string> text;
+    // Shown once per screen visit; `toggle()` brings it back.
+    out property <bool> used: false;
+    out property <bool> on: false;
+    public function show() {
+        if !root.used {
+            root.used = true;
+            root.on = true;
+        }
+    }
+    public function toggle() {
+        root.used = true;
+        root.on = !root.on;
+    }
+    public function hide() { root.on = false; }
+
+    Timer {
+        interval: 6s;
+        running: root.on && !hover.has-hover;
+        triggered => { root.on = false; }
+    }
+
+    // Placed by the parent's size: centred, 24 px off the bottom, or above
+    // the toasts (32 px off it) while there are any.
+    property <length> over-toast: AppState.toasts-height > 0px ? AppState.toasts-height + 20px : 0px;
+    property <length> room: root.width;
+    property <length> pill-w: Math.min(hint-text.preferred-width + 24px, root.room - 32px);
+    pill := Rectangle {
+        y: root.height - self.height - 24px - root.over-toast + (root.on ? 0px : Theme.travel(8px));
+        animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        x: (root.width - self.width) / 2;
+        width: root.pill-w;
+        height: 28px;
+        border-radius: 14px;
+        background: Theme.glass-strong;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-float;
+        opacity: root.on ? 1 : 0;
+        animate opacity { duration: Theme.fade(root.on ? Theme.appear : Theme.arrive); easing: ease-out; }
+        visible: self.opacity > 0.01;
+        hint-text := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: root.text;
+            color: Theme.text-secondary;
+            font-size: Theme.size-small;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        // Only to hold it while read; clicks pass to nothing under it.
+        hover := TouchArea {
+            enabled: root.on;
+        }
+    }
+}

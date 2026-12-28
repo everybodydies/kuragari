@@ -1,0 +1,336 @@
+// Settings: the Playback, Player controls, and Audio and video pages.
+
+import { AppState, Opt, Screen } from "state.slint";
+import { PlayOpts } from "player-menus.slint";
+import { Prefs } from "prefs.slint";
+import { ChoiceRow, RowDivider, SegmentRow, SettingsGroup, SettingsPage, ToggleRow } from "settings-widgets.slint";
+
+export component PlaybackPage inherits SettingsPage {
+    property <[Opt]> skip-choices: [{ label: "Off", value: 0 }, { label: "Show button", value: 1 }, { label: "Automatic", value: 2 }];
+
+    SettingsGroup {
+        ChoiceRow {
+            title: "Clicking an episode";
+            description: "Episode cards on a series page.";
+            options: [{ label: "Plays", value: 0 }, { label: "Opens details", value: 1 }];
+            value: Prefs.episode-click-opens ? 1 : 0;
+            picked(v) => { Prefs.episode-click-opens = v == 1; Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Next episode";
+        ToggleRow {
+            title: "Play the next episode automatically";
+            checked <=> Prefs.autoplay-next;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Up next countdown";
+            description: "How long Up next shows before the next episode starts.";
+            enabled: Prefs.autoplay-next;
+            options: [{ label: "Don't show it", value: 0 }, { label: "3 seconds", value: 3 }, { label: "5 seconds", value: 5 }, { label: "10 seconds", value: 10 }, { label: "15 seconds", value: 15 }, { label: "30 seconds", value: 30 }];
+            custom: true;
+            custom-max: 120;
+            custom-unit: "seconds";
+            custom-one: "second";
+            value <=> Prefs.up-next-countdown;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "No countdown after the end";
+            description: "Up next counts down only while the episode still plays. Once it is over, the next one starts at once, also after a skip.";
+            enabled: Prefs.autoplay-next && Prefs.up-next-countdown > 0;
+            checked <=> Prefs.up-next-only-while-playing;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Skipping";
+        note: "Where your server marks these parts, or a chapter is named for them. A show can have its own choice, on its page. What neither finds you can set while you watch, under Parts to skip.";
+        SegmentRow {
+            title: "Skip intros";
+            options: root.skip-choices;
+            value <=> Prefs.skip-intro;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        SegmentRow {
+            title: "Skip recaps";
+            options: root.skip-choices;
+            value <=> Prefs.skip-recap;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        SegmentRow {
+            title: "Skip credits";
+            description: "Skipping the credits of an episode goes to the next one.";
+            options: root.skip-choices;
+            value <=> Prefs.skip-credits;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        SegmentRow {
+            title: "Skip previews";
+            options: root.skip-choices;
+            value <=> Prefs.skip-preview;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Wait before skipping";
+            description: "For automatic skips, here or on a show's page. The skip button shows the countdown.";
+            options: [{ label: "Skip straight away", value: 0 }, { label: "3 seconds", value: 3 }, { label: "5 seconds", value: 5 }, { label: "10 seconds", value: 10 }];
+            custom: true;
+            custom-max: 60;
+            custom-unit: "seconds";
+            custom-one: "second";
+            value <=> Prefs.skip-delay;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Skip connected parts together";
+            description: "When one automatic part follows straight on another, such as a preview and the intro, there is one countdown and one jump for both.";
+            checked <=> Prefs.skip-joined;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Hide skip button after";
+            description: "If you don't press it. It comes back with the controls, and Enter still skips.";
+            options: [{ label: "Never", value: 0 }, { label: "5 seconds", value: 5 }, { label: "10 seconds", value: 10 }, { label: "15 seconds", value: 15 }];
+            custom: true;
+            custom-max: 60;
+            custom-unit: "seconds";
+            custom-one: "second";
+            value <=> Prefs.hide-skip-after;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Use chapter names when the server has no marks";
+            description: "Finds these parts by chapters named Opening, Ending and so on. Server marks need Jellyfin 10.10 or newer and a plugin.";
+            checked <=> Prefs.skip-by-chapters;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Watched";
+        ChoiceRow {
+            title: "Count as watched at";
+            description: "How much of an episode or movie you need to see before it counts as watched: on Jellyfin and the tracking services, and for Delete after watching.";
+            options: [{ label: "75 %", value: 75 }, { label: "80 %", value: 80 }, { label: "85 %", value: 85 }, { label: "90 %", value: 90 }, { label: "95 %", value: 95 }, { label: "The very end", value: 100 }];
+            custom: true;
+            custom-min: 50;
+            custom-max: 100;
+            custom-unit: "%";
+            value <=> Prefs.watched-percent;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Count as watched when the credits start";
+            description: Prefs.watched-percent >= 100 ? "Not used while Count as watched at is The very end."
+                : "Where your server or a chapter name marks the credits. Everything else counts at " + Prefs.watched-percent + " %.";
+            enabled: Prefs.watched-percent < 100;
+            checked <=> Prefs.watched-at-credits;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Streaming";
+        ChoiceRow {
+            title: "Streaming quality";
+            description: "Lower limits make the server convert videos that are above them. Useful away from home.";
+            options: [{ label: "Original", value: 0 }, { label: "60 Mbit/s", value: 60 }, { label: "40 Mbit/s", value: 40 }, { label: "20 Mbit/s", value: 20 }, { label: "10 Mbit/s", value: 10 }, { label: "8 Mbit/s", value: 8 }, { label: "4 Mbit/s", value: 4 }, { label: "2 Mbit/s", value: 2 }, { label: "1 Mbit/s", value: 1 }];
+            custom: true;
+            custom-max: 200;
+            custom-unit: "Mbit/s";
+            value <=> Prefs.max-bitrate;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Playback buffer";
+            description: "A larger buffer rides out slow networks but uses more memory.";
+            options: [{ label: "Normal", value: 0 }, { label: "Large", value: 1 }, { label: "Extra large", value: 2 }];
+            value <=> Prefs.buffer;
+            picked => { Prefs.changed(); }
+        }
+    }
+}
+
+export component ControlsPage inherits SettingsPage {
+    SettingsGroup {
+        title: "Moving through a video";
+        ChoiceRow {
+            title: "Short skip";
+            description: "Arrow keys and the skip buttons.";
+            options: [{ label: "5 seconds", value: 5 }, { label: "10 seconds", value: 10 }, { label: "15 seconds", value: 15 }, { label: "20 seconds", value: 20 }, { label: "30 seconds", value: 30 }];
+            custom: true;
+            custom-max: 600;
+            custom-unit: "seconds";
+            custom-one: "second";
+            value <=> Prefs.skip-small;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Long skip";
+            description: "Shift + arrow keys, and J and L.";
+            options: [{ label: "10 seconds", value: 10 }, { label: "30 seconds", value: 30 }, { label: "60 seconds", value: 60 }, { label: "90 seconds", value: 90 }, { label: "2 minutes", value: 120 }, { label: "5 minutes", value: 300 }];
+            custom: true;
+            custom-max: 600;
+            custom-unit: "seconds";
+            custom-one: "second";
+            value <=> Prefs.skip-large;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Rewind when resuming";
+            description: "Go back a little when you continue a video or play on after a pause.";
+            options: [{ label: "Off", value: 0 }, { label: "3 seconds", value: 3 }, { label: "5 seconds", value: 5 }, { label: "10 seconds", value: 10 }, { label: "15 seconds", value: 15 }, { label: "30 seconds", value: 30 }];
+            custom: true;
+            custom-max: 300;
+            custom-unit: "seconds";
+            custom-one: "second";
+            value <=> Prefs.rewind-on-resume;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Show chapters on the seek bar";
+            description: "Marks where chapters start. Hover the bar to see the chapter name.";
+            checked <=> Prefs.show-chapters;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Mouse, volume and speed";
+        ToggleRow {
+            title: "Click the video to play or pause";
+            description: "Double-click always toggles fullscreen.";
+            checked <=> Prefs.click-toggles-pause;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Maximum volume";
+            options: [{ label: "100 %", value: 100 }, { label: "130 %", value: 130 }, { label: "150 %", value: 150 }, { label: "200 %", value: 200 }];
+            custom: true;
+            custom-min: 100;
+            custom-max: 300;
+            custom-unit: "%";
+            value <=> Prefs.max-volume;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Keep the playback speed";
+            description: "Off: every video starts at normal speed.";
+            checked <=> Prefs.keep-speed;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Fullscreen";
+        ToggleRow {
+            title: "Play in fullscreen";
+            description: "Switch to fullscreen when a video starts.";
+            checked <=> Prefs.start-fullscreen;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Leave fullscreen when the player closes";
+            checked <=> Prefs.exit-fullscreen-on-close;
+            toggled => { Prefs.changed(); }
+        }
+    }
+}
+
+export component AudioVideoPage inherits SettingsPage {
+    // What is plugged in can change: looked up as the page opens, and when you
+    // come back to it from another screen.
+    property <bool> on-screen: AppState.screen == Screen.settings;
+    init => { PlayOpts.list-outputs(); }
+    changed on-screen => { if self.on-screen { PlayOpts.list-outputs(); } }
+
+    SettingsGroup {
+        title: "Audio";
+        ChoiceRow {
+            title: "Audio output";
+            description: PlayOpts.output-missing ? "The one you picked isn't connected. Until it is, sound plays on the automatic one."
+                : "Where sound plays. Also in the player, under Playback settings.";
+            // Two devices' names often differ only at the end.
+            menu-width: 420px;
+            options: PlayOpts.output-options;
+            value <=> PlayOpts.output;
+            picked(id) => { PlayOpts.set-output(id); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Audio channels";
+            description: "Stereo mixes surround down for headphones or TV speakers. Up to 5.1 folds 7.1 into 5.1.";
+            options: [{ label: "Original", value: 0 }, { label: "Up to 5.1", value: 1 }, { label: "Stereo", value: 2 }];
+            value <=> Prefs.audio-channels;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Normalise volume when downmixing";
+            description: "Keeps surround audio from clipping when it plays on stereo speakers.";
+            checked <=> Prefs.downmix-normalize;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Even out loudness";
+            description: "Makes quiet dialogue and loud scenes closer in volume. Audio passthrough is off while this is on.";
+            checked <=> Prefs.loudnorm;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Audio passthrough";
+            description: Prefs.loudnorm ? "Off while “Even out loudness” is on, which needs decoded audio."
+                : "Sends Dolby and DTS audio untouched to a receiver over HDMI or S/PDIF.";
+            checked <=> Prefs.passthrough;
+            enabled: !Prefs.loudnorm;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Video";
+        ToggleRow {
+            title: "Hardware decoding";
+            description: "Uses the graphics card to decode video. Turn off if you see glitches.";
+            checked <=> Prefs.hwdec;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Deinterlacing";
+            description: "For old TV recordings with comb-like lines.";
+            checked <=> Prefs.deinterlace;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Ambient light";
+            description: "Fills the black bars around the picture with its colours. Also in the player, under Playback settings.";
+            checked <=> Prefs.ambient-light;
+            toggled => { Prefs.changed(); }
+        }
+    }
+}

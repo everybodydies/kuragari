@@ -1,0 +1,149 @@
+# Builds Kuragari for Linux: checks that it builds and the tests pass.
+# Run on a v* tag, it also publishes a GitHub release with the build.
+name: build
+
+# Builds run only when started by hand (Actions > build > Run workflow).
+# Run it on a v* tag to also publish a release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Smaller test builds: less memory and disk, still line numbers in backtraces.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Link-time optimisation more than doubles the time to compile kuragari and
+  # makes drawing up to 10% faster. Only releases (v* tags) get it.
+  RELEASE_LTO: ${{ startsWith(github.ref, 'refs/tags/v') && 'thin' || 'off' }}
+
+# Each action is named by its commit: a tag can be moved to other code, and that
+# would run while the download is built. Dependabot updates the commit and the
+# version beside it.
+jobs:
+  # The tests and the release build share no compiled code, so they run side by
+  # side, each with its own cache.
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: tests
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libmpv-dev libfontconfig-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libgl-dev libegl-dev libdbus-1-dev pkg-config
+          # fontconfig's build script watches this folder. Fresh dates here would
+          # make Cargo rebuild it, and half of Slint, despite the cache.
+          sudo find /usr/lib/x86_64-linux-gnu -exec touch -h -d 2020-01-01 {} +
+      # Compiling the screens (crates/ui) takes 8.5 GB in one compiler process,
+      # and the runner has 8. With too little swap the runner dies without a
+      # word. The deleted SDKs aren't used here and make room.
+      - name: Make room and add swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android
+          sudo fallocate -l 12G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -h
+          df -h /
+      # Without pipelining the app waits until the screens are done, instead of
+      # compiling beside them when they need the most memory.
+      - name: Test
+        env:
+          CARGO_BUILD_PIPELINING: false
+        run: cargo test --workspace --locked
+
+  # The AppImage, built inside an Ubuntu 22.04 image that also has FFmpeg and mpv
+  # compiled from source: see packaging/linux.
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Before the long build, so that a forgotten step stops the release early.
+      - name: Check the version and its notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: scripts/changelog.py "$GITHUB_REF_NAME"
+      # Compiling kuragari for release needs more than the runner's 8 GB. The
+      # deleted SDKs aren't used here and make room for the image.
+      - name: Make room and add swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android
+          sudo fallocate -l 12G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -h
+          df -h /
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: packaging/linux
+          load: true
+          tags: kuragari-linux-build
+          cache-from: type=gha,scope=appimage
+          cache-to: type=gha,scope=appimage,mode=max
+      # The compiled dependencies. The key names what they depend on.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/appimage/release
+            target/appimage/cargo-home/registry/cache
+            target/appimage/cargo-home/registry/index
+          key: appimage-${{ env.RELEASE_LTO }}-${{ hashFiles('packaging/linux/Dockerfile', 'packaging/linux/sources.txt', 'packaging/linux/build-libs.sh') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          restore-keys: |
+            appimage-${{ env.RELEASE_LTO }}-${{ hashFiles('packaging/linux/Dockerfile', 'packaging/linux/sources.txt', 'packaging/linux/build-libs.sh') }}-
+      - name: Build
+        env:
+          CARGO_PROFILE_RELEASE_LTO: ${{ env.RELEASE_LTO }}
+        run: |
+          SKIP_IMAGE=1 packaging/linux/build.sh "${GITHUB_REF_NAME//\//-}"
+          # Always built anew, so not worth caching.
+          rm -rf target/appimage/release/{kuragari,deps/*kuragari}*
+          df -h /
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: target/appimage/dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        run: |
+          # A beta (v0.5.0-beta.1) must not become the "latest" release: that is
+          # what new users and the updater get.
+          case "$GITHUB_REF_NAME" in *-*) beta=--prerelease ;; *) beta= ;; esac
+          notes=$(scripts/changelog.py "$GITHUB_REF_NAME")
+          gh release create "$GITHUB_REF_NAME" dist/* $beta \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Kuragari ${GITHUB_REF_NAME#v}" \
+            --notes "$notes
+
+          ## Install on Linux
+
+          Download the AppImage, allow it to run (\`chmod +x\`) and open it. Everything it needs is inside. It runs on Ubuntu 22.04, Debian 12, Fedora 36 and anything newer.
+
+          The \`bundled-sources\` file has the source code of the libraries inside, such as mpv and FFmpeg. You don't need it to run Kuragari.
+
+          See the [user guide](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/USER-GUIDE.md) for the other ways to install Kuragari and for connecting Jellyfin, Simkl, AniList and Seerr."

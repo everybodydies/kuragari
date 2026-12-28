@@ -1,0 +1,13 @@
+/target
+.claude/settings.local.json
+.impeccable/config.local.json
+.impeccable/review/
+# Written by scripts/ios-rust.sh.
+/ios/KuragariKit/Sources
+/ios/KuragariKit/Headers
+/ios/KuragariKit/KuragariRust.xcframework
+/ios/KuragariKit/.build
+/ios/Config/Local.xcconfig
+xcuserdata
+/ios/build
+__pycache__

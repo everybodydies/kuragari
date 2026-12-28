@@ -1,0 +1,381 @@
+// "Parts to skip" in the player: the panel to mark where a part starts and
+// ends, and the question after going back from one that was skipped in the
+// wrong place. The pages that lead here are in player-menus.slint. Rust fills
+// SkipParts (src/player/parts.rs).
+
+import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { Button, Format, IconButton, MoreBelow, ScrollIndicator } from "components.slint";
+import { Segments } from "settings-widgets.slint";
+
+// The recap, intro, credits or preview, in the order they come, or one that
+// the user added.
+export struct SkipPart {
+    id: int,             // 0 intro, 1 recap, 2 credits, 3 preview, as in set-show-skip; from 10 the user's own
+    title: string,       // "Recap"
+    note: string,        // "Found: chapter “Opening”"
+    own: bool,           // set by the user
+    mode: int,           // 0 off, 1 button, 2 automatic
+}
+
+// One of the ways to say where a part is.
+export struct PartPlace {
+    id: int,             // a chapter from 0; -1 found automatically, -2 the first chapter, -3 the last, -4 by start and end
+    label: string,       // "Chapter “Opening”"
+    detail: string,      // "0:00 to 1:28"
+    picked: bool,
+}
+
+export global SkipParts {
+    // Only episodes have a season to set parts for.
+    in property <bool> available: false;
+    in property <string> summary: "";         // "2 of 4 found"
+    in property <string> scope: "";           // "Season 2"
+    in property <[SkipPart]> parts: [];
+    // The pages are showing: nothing is skipped meanwhile.
+    in-out property <bool> open: false;
+    callback refresh();
+
+    // The number the next part of the user's own gets; -1: there are enough.
+    in property <int> next-own: -1;
+
+    // The part whose page is open, and what its page shows.
+    in-out property <int> page: -1;
+    out property <bool> page-own: root.page >= 10;
+    in property <int> page-row: -1;           // its row among `parts`
+    in property <string> title: "";
+    in-out property <string> name: "";        // of one's own, "" for by where it is
+    in property <bool> added: false;          // one's own: it has a place, so it's there
+    in property <[PartPlace]> places: [];
+    in property <int> current: -1;            // the chapter playing now
+    in property <string> help: "";
+    in-out property <int> own-mode: -1;       // the show's own choice; -1 as in Settings
+    callback choose-place(int, int);          // part, place
+    callback choose-mode(int, int);           // part, mode
+    callback rename(int, string);             // part, name
+    callback remove(int);                     // part
+
+    // The part being marked, -1 for none. Seconds; -1: not set.
+    in-out property <int> marking: -1;
+    in property <string> mark-phrase: "";     // "the recap"
+    in-out property <float> mark-start: -1;
+    in-out property <float> mark-end: -1;
+    in-out property <int> mark-place: 0;      // in other episodes: 0 the same, 1 moves around
+    // How long the whole video is, also when only part of it is converted yet.
+    in property <float> length: 0;
+    in property <int> mark-side: -1;          // its place counts from the start -1, the end 1, or the nearer one 0
+    out property <bool> mark-from-end: root.mark-side > 0
+        || (root.mark-side == 0 && root.mark-start + root.mark-end > root.length);
+    callback mark(int);                       // part: start marking it
+    callback nudged(float);                   // show the picture there
+    callback save-mark();
+
+    // The part that may be somewhere else, -1 for none.
+    in-out property <int> asking: -1;
+    in property <string> ask-phrase: "";      // "the recap"
+    in property <string> ask-times: "";
+    callback moves-around(int);               // part
+
+    // The shortest part worth skipping, as `SHORTEST` in marks.rs.
+    out property <float> shortest: 3;
+    out property <bool> mark-valid: root.mark-start >= 0 && root.mark-end - root.mark-start >= root.shortest;
+}
+
+// "Start" or "End": its time, a second either way, and a button that takes
+// the spot playing now.
+component MarkEnd inherits Rectangle {
+    in property <string> label;
+    in property <string> take;       // "Start at"
+    in property <float> position;
+    in property <float> duration;
+    in-out property <float> value;
+    property <bool> known: root.value >= 0;
+    function nudge(by: float) {
+        root.value = Math.clamp(root.value + by, 0, Math.max(root.duration, 0));
+        SkipParts.nudged(root.value);
+    }
+    height: 56px;
+    border-radius: Theme.radius-control;
+    background: Theme.fill-1;
+    HorizontalLayout {
+        padding-left: Theme.sp-3;
+        padding-right: Theme.sp-2;
+        spacing: Theme.sp-1;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            accessible-role: text;
+            accessible-label: root.label + ": " + words.text;
+            Text {
+                text: root.label;
+                color: Theme.text-secondary;
+                font-size: Theme.size-small;
+            }
+            words := Text {
+                text: root.known ? Format.time(root.value) : "Not set";
+                color: root.known ? Theme.text : Theme.text-secondary;
+                font-size: Theme.size-headline;
+                font-weight: 600;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                size: 36px;
+                icon: "minus";
+                label: root.label + " 1 second earlier";
+                enabled: root.known && root.value > 0;
+                clicked => { root.nudge(-1); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                size: 36px;
+                icon: "plus";
+                label: root.label + " 1 second later";
+                enabled: root.known && root.value < root.duration;
+                clicked => { root.nudge(1); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                // Wide enough for any time in this video, so it doesn't grow
+                // and shrink while it plays.
+                min-width: root.duration >= 3600 ? 136px : 116px;
+                compact: true;
+                text: root.take + " " + Format.time(root.position);
+                clicked => { root.value = root.position; }
+            }
+        }
+    }
+}
+
+// Marks where a part starts and ends while the video plays on behind it.
+export component MarkPanel inherits Rectangle {
+    in property <bool> open;
+    in property <float> position;
+    in property <float> duration;
+    // The width and height there is for it.
+    in property <length> space;
+    in property <length> room;
+    property <bool> stacked: root.width < 640px;
+    property <bool> they: SkipParts.mark-phrase == "the credits";
+    property <string> length: Format.time(SkipParts.mark-end - SkipParts.mark-start);
+
+    width: Math.min(720px, root.space);
+    height: Math.min(col.preferred-height, root.room);
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: "Mark " + SkipParts.mark-phrase;
+
+    // Clicks and the wheel stop here.
+    TouchArea {
+        scroll-event(e) => { accept }
+    }
+    fl := Flickable {
+        width: root.width;
+        height: root.height;
+        content-width: self.width;
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            width: fl.width;
+            height: self.preferred-height;
+            padding: Theme.sp-4;
+            spacing: Theme.sp-3;
+            HorizontalLayout {
+                spacing: Theme.sp-3;
+                Text {
+                    text: "Mark " + SkipParts.mark-phrase;
+                    color: Theme.text;
+                    font-size: Theme.size-headline;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: "Play or seek to the spot, then set it.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+            ends := Rectangle {
+                height: root.stacked ? 2 * from.height + Theme.sp-2 : from.height;
+                from := MarkEnd {
+                    x: 0;
+                    y: 0;
+                    width: root.stacked ? parent.width : (parent.width - Theme.sp-3) / 2;
+                    label: "Start";
+                    take: "Start at";
+                    position: root.position;
+                    duration: root.duration;
+                    value <=> SkipParts.mark-start;
+                }
+                MarkEnd {
+                    x: parent.width - self.width;
+                    y: parent.height - self.height;
+                    width: from.width;
+                    label: "End";
+                    take: "End at";
+                    position: root.position;
+                    duration: root.duration;
+                    value <=> SkipParts.mark-end;
+                }
+            }
+            // In a narrow window the choice goes under its words.
+            places := Rectangle {
+                height: root.stacked ? lead.height + Theme.sp-2 + place.height : place.height;
+                lead := Text {
+                    x: 0;
+                    y: root.stacked ? 0px : (parent.height - self.height) / 2;
+                    text: root.they ? "In other episodes they" : "In other episodes it";
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    font-weight: 500;
+                }
+                place := Segments {
+                    label: "In other episodes";
+                    x: root.stacked ? 0px : lead.width + Theme.sp-3;
+                    y: parent.height - self.height;
+                    lead: 148px;
+                    pitch: 116px;
+                    options: root.they
+                        ? [{ label: "are in the same place", value: 0 }, { label: "move around", value: 1 }]
+                        : [{ label: "is in the same place", value: 0 }, { label: "moves around", value: 1 }];
+                    value <=> SkipParts.mark-place;
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp-2;
+                Text {
+                    text: !SkipParts.mark-valid
+                        ? (SkipParts.mark-start >= 0 && SkipParts.mark-end >= 0
+                            ? "The end has to be at least " + SkipParts.shortest + " seconds after the start." : "Set both to save.")
+                        : SkipParts.mark-place == 1 ? "A button jumps " + root.length + " ahead. You press it when " + SkipParts.mark-phrase + (root.they ? " start." : " starts.")
+                        : SkipParts.mark-from-end ? "Counted from the end, so longer and shorter episodes fit too."
+                        : "Skips " + Format.time(SkipParts.mark-start) + " to " + Format.time(SkipParts.mark-end) + " in every episode of " + SkipParts.scope + ".";
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    // Two lines fit: another choice must not move the buttons.
+                    min-height: 36px;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Cancel";
+                        compact: true;
+                        clicked => { SkipParts.marking = -1; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Save";
+                        kind: "primary";
+                        compact: true;
+                        enabled: SkipParts.mark-valid;
+                        clicked => { SkipParts.save-mark(); }
+                    }
+                }
+            }
+        }
+    }
+    // More than fits in a low window.
+    MoreBelow {
+        x: 1px;
+        width: root.width - 2px;
+        y: root.height - self.height - 1px;
+        shown: fl.content-height + fl.content-y > fl.height + 4px;
+    }
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: Theme.sp-1;
+        height: fl.height - 2 * Theme.sp-1;
+        viewport-height: fl.height;
+        content-height: fl.content-height;
+        content-y <=> fl.content-y;
+    }
+}
+
+// "Is the recap somewhere else?", after going back from its automatic skip.
+export component WhereCard inherits Rectangle {
+    in property <bool> open;
+    // Waits: a menu is over it.
+    in property <bool> held;
+    // Something was picked, so the controls stay a moment.
+    callback used();
+    // Read through the fade-out, when `asking` is already none.
+    property <int> live: SkipParts.asking;
+    property <int> part: -1;
+    changed live => { if root.live >= 0 { root.part = root.live; } }
+
+    width: 356px;
+    height: col.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: title.text;
+
+    // Not answering is an answer: it isn't in the way for long.
+    Timer {
+        interval: 12s;
+        running: root.open && !root.held && !pointer.has-hover && !again.has-focus && !moves.has-focus && !close.has-focus;
+        triggered => { SkipParts.asking = -1; }
+    }
+    // Around the buttons, so resting on one of those counts too.
+    pointer := TouchArea {
+        col := VerticalLayout {
+            padding: Theme.sp-4;
+            spacing: Theme.sp-1;
+            HorizontalLayout {
+                spacing: Theme.sp-2;
+                title := Text {
+                    text: (SkipParts.ask-phrase == "the credits" ? "Are " : "Is ") + SkipParts.ask-phrase + " somewhere else?";
+                        accessible-role: none;
+                    color: Theme.text;
+                    font-size: Theme.size-headline;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                close := IconButton {
+                    size: 32px;
+                    icon: "close";
+                    icon-size: 16px;
+                    label: "Close";
+                    tooltip: false;
+                    clicked => { SkipParts.asking = -1; root.used(); }
+                }
+            }
+            Text {
+                text: "You marked it at " + SkipParts.ask-times + ".";
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                wrap: word-wrap;
+            }
+            Rectangle { height: Theme.sp-2; }
+            HorizontalLayout {
+                spacing: Theme.sp-2;
+                alignment: start;
+                again := Button {
+                    text: "Mark it again";
+                    compact: true;
+                    clicked => { SkipParts.mark(root.part); root.used(); }
+                }
+                moves := Button {
+                    text: "It moves around";
+                    compact: true;
+                    clicked => { SkipParts.moves-around(root.part); root.used(); }
+                }
+            }
+        }
+    }
+}

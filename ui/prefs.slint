@@ -1,0 +1,250 @@
+// User preferences shown in Settings. Rust (src/prefs.rs) loads them at
+// startup, saves them when `changed()` fires and applies them to mpv.
+// Choice values are stored as the real value (seconds, percent, mpv
+// numbers) or as an index where a comment says so.
+
+// Where a new version of Kuragari stands: only its download page, one that
+// Kuragari can put in its own place, and what becomes of that.
+export enum UpdateStep { page, offer, fetching, failed, installed }
+
+// One Jellyfin library in "What gets updated", and the services it is
+// tracked on.
+export struct TrackedLibrary {
+    id: string,
+    name: string,
+    simkl: bool,
+    anilist: bool,
+    mal: bool,
+}
+
+// One Jellyfin library and the languages it plays in. A source is 0 same as
+// everywhere, 1 the file's default, 2 the languages in codes / label.
+export struct LibraryLanguages {
+    id: string,
+    name: string,
+    summary: string,       // "Japanese audio · English subtitles"
+    audio-source: int,
+    audio-codes: string,
+    audio-label: string,   // the codes in words
+    sub-source: int,
+    sub-codes: string,
+    sub-label: string,
+    sub-mode: int,         // like Prefs.sub-mode, -1 same as everywhere
+}
+
+// One row of a ReorderList: Home's rows (src/home_rows.rs) and
+// Discover's (src/discover_choices.rs).
+export struct ReorderRow {
+    key: string,
+    title: string,
+    source: string,      // "AniList", "Simkl" or "Seerr", if that is where it comes from
+    pos: int,
+    shown: bool,
+}
+
+export global Prefs {
+    // ----- Playback -----
+    in-out property <bool> autoplay-next: true;
+    in-out property <int> up-next-countdown: 5;    // seconds, 0 = straight away
+    in-out property <bool> up-next-only-while-playing: false; // no countdown once the episode is over
+    in-out property <int> skip-intro: 1;           // 0 off, 1 show a button, 2 skip automatically
+    in-out property <int> skip-recap: 1;           // 0 off, 1 show a button, 2 skip automatically
+    in-out property <int> skip-credits: 1;         // 0 off, 1 show a button, 2 skip automatically
+    in-out property <int> skip-preview: 1;         // 0 off, 1 show a button, 2 skip automatically
+    in-out property <int> skip-delay: 0;           // seconds before an automatic skip, 0 = straight away
+    in-out property <bool> skip-joined: true;      // parts straight after each other in one skip
+    in-out property <int> hide-skip-after: 5;      // seconds until an unused skip button leaves, 0 = it stays
+    in-out property <bool> skip-by-chapters: true; // chapter names, where the server marked nothing
+    in-out property <int> rewind-on-resume: 0;     // seconds
+    in-out property <int> skip-small: 10;          // seconds: arrow keys, skip buttons
+    in-out property <int> skip-large: 30;          // seconds: Shift+arrows, J / L
+    in-out property <bool> show-chapters: true;    // chapter marks on the seek bar
+    in-out property <bool> keep-speed: false;      // keep the playback speed between videos
+    in-out property <bool> click-toggles-pause: true;
+    in-out property <bool> start-fullscreen: false;
+    in-out property <bool> exit-fullscreen-on-close: true;
+    in-out property <int> max-volume: 130;         // percent
+    in-out property <int> max-bitrate: 0;          // Mbit/s, 0 = original quality
+
+    // ----- Video -----
+    in-out property <bool> hwdec: true;
+    in-out property <bool> deinterlace: false;
+    in-out property <bool> ambient-light: false;   // the picture's colours in the black bars
+    in-out property <int> buffer: 0;               // index: 0 normal, 1 large, 2 extra large
+
+    // ----- Audio -----
+    in-out property <string> audio-lang: "";       // mpv alang, e.g. "jpn,eng"
+    in-out property <int> audio-channels: 0;       // index: 0 original, 1 up to 5.1, 2 stereo
+    in-out property <bool> downmix-normalize: false;
+    in-out property <bool> loudnorm: false;
+    in-out property <bool> passthrough: false;
+
+    // ----- Subtitles -----
+    in-out property <string> sub-lang: "en,eng";   // mpv slang
+    in-out property <int> sub-mode: 0;             // 0 always, 1 only for other-language audio, 2 off
+    in-out property <bool> remember-tracks: true;  // per show / movie
+    in-out property <string> sub-font: "";
+    in-out property <int> sub-size: 55;            // mpv sub-font-size (at 720p)
+    in-out property <int> sub-color: 0;            // index into the palette in src/prefs.rs
+    in-out property <int> sub-border-size: 3;
+    in-out property <int> sub-border-color: 0;     // index
+    in-out property <int> sub-background: 0;       // index: 0 none, 1 translucent box, 2 solid box
+    in-out property <int> sub-position: 100;       // mpv sub-pos, 100 = bottom
+    in-out property <bool> sub-bold: false;
+    in-out property <bool> sub-italic: false;
+    in-out property <int> sub-ass-override: 0;     // index: 0 keep, 1 scale, 2 force mine, 3 strip
+    in-out property <bool> sub-use-margins: false;
+
+    // ----- Appearance -----
+    in-out property <int> accent: 0;               // index into the Theme palette
+    in-out property <bool> black-background: false;
+    in-out property <int> card-size: 1;            // 0 small, 1 medium, 2 large
+    in-out property <bool> show-watched: true;
+    in-out property <bool> show-unwatched-count: true;
+    in-out property <bool> hide-spoilers: false;
+    in-out property <bool> show-hero: true;
+    // Home rows, in Settings: every row that can show now. `pos` is its
+    // place in the list; callbacks name rows by it.
+    in-out property <[ReorderRow]> home-row-choices: [];
+    in property <bool> home-rows-custom: false;    // reordered, or some turned off
+    callback home-rows-opened();                   // the list is about to show
+    callback home-row-show(int, bool);             // place, on
+    callback home-row-move(int, int);              // place, new place
+    callback home-rows-reset();
+    in-out property <bool> continue-click-plays: false;
+    in-out property <bool> episode-click-opens: false;
+    in-out property <bool> reduce-motion: false;
+
+    // ----- Tracking -----
+    in-out property <bool> simkl-enabled: true;
+    in-out property <bool> anilist-enabled: true;
+    in-out property <bool> mal-enabled: true;
+    // Which services have the user's anime, and whether one change is for all
+    // of them (AnimeOn).
+    in-out property <bool> anime-simkl: true;
+    in-out property <bool> anime-anilist: true;
+    in-out property <bool> anime-mal: true;
+    in-out property <bool> anime-together: true;
+    in-out property <bool> simkl-rewatches: false;
+    in-out property <bool> track-elsewhere: true;  // marked by hand, or watched in other Jellyfin apps
+    in-out property <int> watched-percent: 90;
+    in-out property <bool> watched-at-credits: true;    // where the server marks the credits
+    in-out property <int> rating-scale: 10;        // Rate sheet: 10 (1 to 10) or 100 (1 to 100)
+    in-out property <bool> ask-rating: true;       // offer a rating after a movie or season
+    in property <[TrackedLibrary]> tracked-libraries: [];
+    callback toggle-simkl-library(string);         // library id
+    callback toggle-anilist-library(string);       // library id
+    callback toggle-mal-library(string);           // library id
+
+    // The rows of My list's Discover, as home-row-choices.
+    in-out property <[ReorderRow]> discover-row-choices: [];
+    in property <bool> discover-rows-custom: false; // reordered, or some turned off
+    callback discover-rows-opened();
+    callback discover-row-show(int, bool);
+    callback discover-row-move(int, int);
+    callback discover-rows-reset();
+    // The sections of Search's results. They have no switch.
+    in-out property <[ReorderRow]> search-section-choices: [];
+    in property <bool> search-sections-custom: false; // in another order than usual
+    in-out property <bool> search-split: true;       // AniList and Simkl have a section each
+    in property <bool> search-can-split: false;      // both are there
+    callback search-sections-opened();
+    callback search-section-move(int, int);
+    callback search-sections-reset();
+
+    // ----- Seerr: where its titles show (while connected) -----
+    in-out property <bool> seerr-in-library: true; // missing films and seasons on title pages
+    in-out property <bool> seerr-in-search: true;  // Request results in Search
+
+    // ----- Seerr requests -----
+    in-out property <int> request-seasons: 0;      // ticked at first: 0 all, 1 first missing, 2 newest, 3 none
+    in-out property <bool> request-ask-quality: true;  // movies: choose the quality before each request
+
+    // ----- Downloads -----
+    in-out property <string> download-dir: "";          // empty = download-dir-default
+    in property <string> download-dir-default: "";
+    in property <string> download-dir-error: "";       // why the last folder typed was refused
+    in-out property <int> download-quality: 0;          // Mbit/s of a transcode, 0 = original file
+    in-out property <int> download-limit: 0;            // GB for all downloads together, 0 = no limit
+    in-out property <int> download-concurrency: 2;      // downloads at the same time
+    in-out property <bool> download-subtitles: true;    // also save external subtitle files
+    in-out property <bool> download-not-on-cellular: false; // hold downloads on cellular and metered connections
+    in property <bool> cellular-unknown: false;         // on, but the system doesn't say what the connection is
+    // Watched downloads: 0 keep, 1 delete right away, 2 delete after
+    // delete-watched-days, 3 keep the last keep-watched of each show.
+    in-out property <int> delete-watched: 0;
+    in-out property <int> delete-watched-days: 7;
+    in-out property <int> keep-watched: 2;
+    in-out property <bool> delete-when-rated: false;   // Completed and rated on AniList / Simkl: delete
+    in-out property <bool> stop-sync-on-delete: true;  // deleting a whole show turns off its auto-download
+    in-out property <bool> auto-newer: false;          // a newer file on the server replaces the download by itself
+    // Auto-download the Watching lists of AniList and Simkl: the next few of each show, up
+    // to a total of unwatched episodes.
+    in-out property <bool> auto-watching: false;
+    in-out property <bool> auto-watching-simkl: false;
+    in-out property <bool> auto-watching-mal: false;
+    in-out property <int> auto-watching-per-show: 3;
+    in-out property <int> auto-watching-total: 20;
+    in-out property <bool> auto-watching-next-season: true;  // go on when a season runs out
+    in-out property <bool> prefer-downloads: true;      // play the downloaded copy when there is one
+
+    // ----- Notifications (the system's, while Kuragari is open) -----
+    in-out property <bool> notify-episodes: true;       // new episodes of shows you've started
+    in-out property <bool> notify-requests: true;       // your Seerr requests that arrived
+    in-out property <bool> notify-downloads: true;      // finished downloads
+    in-out property <bool> notify-versions: true;       // new versions of Kuragari
+    // Short messages in the window that only confirm something, by what they are about.
+    in-out property <bool> say-sync: true;
+    in-out property <bool> say-lists: true;
+    in-out property <bool> say-requests: true;
+    in-out property <bool> say-downloads: true;
+
+    // ----- Advanced -----
+    in-out property <string> mpv-options: "";      // one option=value per line
+    in property <string> mpv-options-note: "";     // lines Apply skipped, and why
+    // The language lists read back in words: "English, then Japanese".
+    in property <string> audio-lang-label: "";
+    in property <string> sub-lang-label: "";
+    // A language chip was clicked: adds or removes it (0 subtitles, 1 audio).
+    callback lang-toggle(int, string);
+    // Languages per library (library id, then 0 subtitles or 1 audio).
+    in property <[LibraryLanguages]> library-languages: [];
+    callback library-lang-toggle(string, int, string);   // a chip's code
+    callback library-lang-source(string, int, int);      // 0 same as everywhere, 1 the file's default
+    callback library-lang-codes(string, int, string);    // "Edit as codes"
+    callback library-sub-mode(string, int);              // -1 same as everywhere
+    in-out property <bool> debug-logging: false;
+    in property <string> version: "";
+    in property <string> new-version: "";              // a newer one that is out, "" for none
+
+    // ----- Updating Kuragari (src/updates.rs) -----
+    in property <bool> packaged: false;                // a package manager updates this copy
+    in property <UpdateStep> update-step: UpdateStep.page;
+    in property <string> update-note: "";              // how far it is, or why it failed
+    public pure function update-title() -> string {
+        return "Kuragari " + self.new-version + (self.update-step == UpdateStep.installed ? " is installed" : " is out");
+    }
+    callback update();
+    callback cancel-update();
+    callback restart();
+    callback open-release();
+    in property <string> data-dir: "";
+
+    // Saves everything and applies it. Settings calls it after each change.
+    callback changed();
+    callback apply-mpv-options();
+    callback reset();
+
+    // ----- Backup (src/prefs/transfer.rs) -----
+    in property <bool> file-window-open;           // the system's, for either of the two
+    in property <int> import-changes;              // settings the picked file changes: waits for a yes
+    in property <string> import-note;              // what the file changes, or what is wrong with it
+    in property <bool> import-failed;
+    callback export-settings();
+    callback pick-import();
+    callback import-settings();
+    callback cancel-import();
+
+    callback clear-image-cache();
+    callback open-log-folder();
+}

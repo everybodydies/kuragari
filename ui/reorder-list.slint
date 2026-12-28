@@ -1,0 +1,285 @@
+// A list the user puts in order, and switches on and off: Home's rows and
+// Discover's, and without switches the sections of Search, all in
+// Settings > Home and Discover. Each row is dragged by its handle or moved
+// with its arrows. A row turned off keeps its place in the list.
+
+import { Theme } from "theme.slint";
+import { FocusRing, FocusTrack, Icon, IconButton } from "components.slint";
+import { ReorderRow } from "prefs.slint";
+import { Switch } from "settings-widgets.slint";
+
+export component ReorderList inherits Rectangle {
+    // What it lists ("Home rows"), for screen readers.
+    in property <string> label;
+    in property <[ReorderRow]> rows;
+    // The names say enough without the source, which then goes in the
+    // smallest windows so the names fit.
+    in property <bool> names-suffice: false;
+    // Off: the rows only have an order.
+    in property <bool> switches: true;
+    callback show(int, bool);     // place, on
+    callback moved(int, int);     // place, new place
+    property <length> row-h: 48px;
+    property <int> count: root.rows.length;
+    height: root.count * root.row-h;
+    // The smallest windows: tighter arrows, so "Recently Added" fits a line.
+    property <length> arrow: root.width < 400px ? 24px : 32px;
+
+    // ----- Dragging -----
+    // The row at `from` follows the pointer; the rows between it and where
+    // it would land (`to`) make room.
+    property <bool> dragging: false;
+    property <int> from: 0;
+    property <length> drag-y: 0px;
+    property <int> to: Math.clamp(Math.round(root.drag-y / root.row-h), 0, root.count - 1);
+    pure function slot(pos: int) -> int {
+        return !root.dragging || pos == root.from ? pos
+            : pos > root.from && pos <= root.to ? pos - 1
+            : pos < root.from && pos >= root.to ? pos + 1
+            : pos;
+    }
+
+    // ----- Keyboard -----
+    // The list is one Tab stop: Up and Down pick a row, Space or Enter turns
+    // it on or off, and Alt (or Ctrl) with Up and Down moves it.
+    out property <bool> has-focus: keys.has-focus;
+    property <int> cursor: 0;
+    property <string> cursor-label;
+    function track() {
+        FocusTrack.y = root.absolute-position.y + root.cursor * root.row-h;
+        FocusTrack.height = root.row-h;
+        FocusTrack.moves += 1;
+    }
+    function go(pos: int) {
+        root.cursor = Math.clamp(pos, 0, root.count - 1);
+        root.track();
+    }
+    function move(pos: int, dir: int) {
+        if pos + dir >= 0 && pos + dir < root.count {
+            root.moved(pos, pos + dir);
+            // The keyboard ring stays with the row it moves.
+            if keys.has-focus { root.go(pos + dir); }
+        }
+    }
+    public function take-focus() { keys.focus(); }
+    // Another row to list (AniList or Seerr connected): let go of the drag.
+    changed count => {
+        root.dragging = false;
+        root.cursor = Math.clamp(root.cursor, 0, Math.max(0, root.count - 1));
+    }
+    // Asks the row under the ring to flip its switch.
+    property <int> flip: 0;
+    keys := FocusScope {
+        x: 0;
+        y: 0;
+        width: 0px;
+        height: 0px;
+        enabled: root.count > 0;
+        focus-on-click: false;
+        accessible-role: list;
+        accessible-label: root.label;
+        accessible-description: root.cursor-label;
+        focus-gained => { root.go(root.cursor); }
+        key-pressed(event) => {
+            if event.modifiers.meta || event.modifiers.shift {
+                return reject;
+            }
+            if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                let dir = event.text == Key.UpArrow ? -1 : 1;
+                if event.modifiers.alt || event.modifiers.control {
+                    root.move(root.cursor, dir);
+                } else {
+                    root.go(root.cursor + dir);
+                }
+                return accept;
+            }
+            if event.modifiers.alt || event.modifiers.control {
+                return reject;
+            }
+            if event.text == Key.Home || event.text == Key.End {
+                root.go(event.text == Key.Home ? 0 : root.count - 1);
+                return accept;
+            }
+            if event.text == " " || event.text == Key.Return {
+                if !event.repeat && root.switches { root.flip += 1; }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    // Lines between the places, which stay put while rows move.
+    for i in Math.max(0, root.count - 1): Rectangle {
+        x: 20px;
+        y: (i + 1) * root.row-h;
+        width: root.width - 40px;
+        height: 1px;
+        background: Theme.hairline;
+    }
+
+    for r in root.rows: row := Rectangle {
+        property <bool> dragged: root.dragging && r.pos == root.from;
+        property <bool> ringed: keys.has-focus && r.pos == root.cursor;
+        property <string> spoken: r.title + (r.source != "" ? " from " + r.source : "") + ", " + (r.pos + 1) + " of " + root.count + (!root.switches ? "" : r.shown ? ", on" : ", off");
+        // What a screen reader says for the picked row.
+        property <string> picked: self.ringed ? self.spoken : "";
+        changed picked => { if self.picked != "" { root.cursor-label = self.picked; } }
+        function flip() { root.show(r.pos, !r.shown); }
+        property <int> flips: root.flip;
+        changed flips => { if self.ringed { self.flip(); } }
+
+        z: self.dragged ? 2 : 0;
+        x: 0;
+        y: self.dragged ? root.drag-y : root.slot(r.pos) * root.row-h;
+        width: root.width;
+        height: root.row-h;
+        animate y { duration: row.dragged ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        // Lifted while it is dragged.
+        Rectangle {
+            x: 4px;
+            y: 2px;
+            width: parent.width - 8px;
+            height: parent.height - 4px;
+            border-radius: Theme.radius-small;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: Theme.shadow-float;
+            opacity: row.dragged ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Theme.fast; easing: ease-out; }
+        }
+        // The whole row flips the switch, as in the other settings.
+        if root.switches: TouchArea {
+            mouse-cursor: pointer;
+            clicked => { row.flip(); }
+        }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 20px;
+            spacing: 8px;
+            Rectangle {
+                width: 24px;
+                Icon {
+                    name: "grip";
+                    size: 18px;
+                    weight: 3px;
+                    color: row.dragged || (grip.has-hover && grip.hover-pos == r.pos) ? Theme.text : Theme.text-secondary;
+                }
+            }
+            Text {
+                horizontal-stretch: 0;
+                text: r.title;
+                color: r.shown ? Theme.text : Theme.text-secondary;
+                font-size: Theme.size-body;
+                font-weight: 500;
+                vertical-alignment: center;
+                // Two lines: the library's name comes last, and two of them
+                // may only differ at the end.
+                wrap: word-wrap;
+                max-lines: 2;
+                overflow: elide;
+                animate color { duration: Theme.fast; easing: ease-out; }
+            }
+            // "Trending" alone doesn't say it's Seerr's.
+            Text {
+                horizontal-stretch: 1;
+                text: root.names-suffice && root.width < 400px ? "" : r.source;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 0;
+                width: 2 * root.arrow;
+                // A press on an arrow that can't go further stays here
+                // instead of reaching the row, which would flip its switch.
+                TouchArea { }
+                HorizontalLayout {
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: "chevron-up";
+                            size: root.arrow;
+                            icon-size: 16px;
+                            icon-color: Theme.text-secondary;
+                            label: "Move up";
+                            accessible-description: r.title;
+                            enabled: r.pos > 0;
+                            tab-stop: false;
+                            // Its tooltip would cover the row above while you click.
+                            tooltip: false;
+                            clicked => { root.move(r.pos, -1); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: "chevron-down";
+                            size: root.arrow;
+                            icon-size: 16px;
+                            icon-color: Theme.text-secondary;
+                            label: "Move down";
+                            accessible-description: r.title;
+                            enabled: r.pos < root.count - 1;
+                            tab-stop: false;
+                            // Its tooltip would cover the row above while you click.
+                            tooltip: false;
+                            clicked => { root.move(r.pos, 1); }
+                        }
+                    }
+                }
+            }
+            if root.switches: VerticalLayout {
+                alignment: center;
+                Switch {
+                    label: r.title;
+                    tab-stop: false;
+                    checked <=> r.shown;
+                    toggled(v) => { root.show(r.pos, v); }
+                }
+            }
+        }
+        if row.ringed: Rectangle {
+            x: 4px;
+            y: 2px;
+            width: parent.width - 8px;
+            height: parent.height - 4px;
+            FocusRing { w: parent.width; h: parent.height; radius: Theme.radius-small; gap: 0px; }
+        }
+    }
+
+    // The handles, as one area that stays put: the pointer's place in it
+    // says where the dragged row is.
+    grip := TouchArea {
+        property <int> hover-pos: Math.floor(self.mouse-y / root.row-h);
+        z: 3;
+        x: 4px;
+        width: 40px;
+        height: root.height;
+        mouse-cursor: self.pressed ? grabbing : grab;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.count > 0 {
+                root.from = Math.clamp(Math.floor(self.mouse-y / root.row-h), 0, root.count - 1);
+                root.drag-y = root.from * root.row-h;
+                root.dragging = true;
+            } else if e.kind == PointerEventKind.up && root.dragging {
+                let to = root.to;
+                root.dragging = false;
+                if to != root.from {
+                    root.moved(root.from, to);
+                }
+            } else if e.kind == PointerEventKind.cancel {
+                root.dragging = false;
+            }
+        }
+        moved => {
+            if root.dragging {
+                root.drag-y = Math.clamp(root.from * root.row-h + self.mouse-y - self.pressed-y, 0px, (root.count - 1) * root.row-h);
+            }
+        }
+    }
+}

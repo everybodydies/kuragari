@@ -1,0 +1,66 @@
+// A search field for a screen's top bar: the search icon, the text, and at
+// its end a spinner while the answer is on its way or a button that clears
+// it (they share a spot, as in Search). Browse's search over AniList uses
+// it; it knows nothing of AniList, so another service's screen can too.
+
+import { Theme } from "theme.slint";
+import { IconButton, Spinner, TextField } from "components.slint";
+
+export component SearchField inherits Rectangle {
+    in-out property <string> text <=> field.text;
+    in property <string> placeholder;
+    in property <string> label: root.placeholder;
+    in property <bool> busy: false;
+    // The button at the end stays when the field is empty, and closes it: for
+    // a field that covers something while it is open.
+    in property <bool> closable: false;
+    callback close();
+    out property <bool> has-focus: field.has-focus;
+    callback edited(string);
+    // Enter or Down: on to the results.
+    callback leave();
+
+    public function focus-at-end() { field.focus-at-end(); }
+    public function clear() {
+        field.text = "";
+        root.edited("");
+    }
+
+    height: field.height;
+    field := TextField {
+        width: root.width;
+        icon: "search";
+        placeholder: root.placeholder;
+        label: root.label;
+        trailing-space: root.busy || root.closable || self.text != "" ? 24px : 0px;
+        edited(t) => { root.edited(t); }
+        accepted => { root.leave(); }
+        take-arrows: true;
+        arrow-pressed(down) => { if down { root.leave(); } }
+    }
+    if root.busy: Rectangle {
+        x: root.width - self.width - 5px;
+        width: 28px;
+        accessible-role: AccessibleRole.text;
+        accessible-label: "Searching";
+        Spinner { size: 16px; tint: Theme.text-secondary; }
+    }
+    if !root.busy && (root.closable || field.text != ""): IconButton {
+        x: root.width - self.width - 5px;
+        y: (root.height - self.height) / 2;
+        size: 28px;
+        icon-size: 14px;
+        icon: "close";
+        icon-color: Theme.text-secondary;
+        label: field.text != "" ? "Clear search" : "Close search";
+        tooltip: false;
+        clicked => {
+            if field.text != "" {
+                root.clear();
+                field.focus-at-end();
+            } else {
+                root.close();
+            }
+        }
+    }
+}

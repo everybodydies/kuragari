@@ -1,0 +1,1292 @@
+// Details: full-bleed backdrop, poster, title, meta, overview and actions.
+// Series also get season chips and an episode list.
+
+import { Theme } from "theme.slint";
+import { AppState, Screen, Season } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { Arrive } from "arrive.slint";
+import { FadeIn, SettingsSearch, SettingsSections } from "settings-widgets.slint";
+import { CardMenu } from "card-menu.slint";
+import { ArtPlaceholder, Button, CardRow, Chip, ErrorState, Icon, IconButton, LongFade, TitleLink, ProgressBar, ScrollIndicator, SectionTitle, SmoothScroll, Skeleton, SpoilerImage } from "components.slint";
+import { TipSide } from "tooltip.slint";
+import { DownloadPress, EpisodeGrid, EpisodeWords } from "details-episodes.slint";
+import { DownloadedNote, DownloadedTools, SeasonChips, SeasonName, ShowSettings, SideSwitch } from "details-downloads.slint";
+import { DownloadMenu, SelectionBar, SelectRoom } from "download-menu.slint";
+import { AverageScore, PillRoom, QualityBadge, TrackerPill, FixMatchPill, AiringPill } from "details-pills.slint";
+import { CastRow, FactsGrid, Overview } from "details-facts.slint";
+import { PlayButton, VersionButton, RestartButton, RewatchButton, RateButton, ToolActions, AnimeActions, ConfirmTools } from "details-actions.slint";
+
+component MissingButton inherits Button {
+    kind: "ghost";
+    compact: true;
+    icon: "plus";
+    text: AppState.missing-seasons-label;
+    clicked => { AppState.request-missing-seasons(); }
+}
+
+export component DetailsScreen inherits Rectangle {
+    public function scroll-page(dir: float) { flick.page(dir); }
+    public function scroll-end(bottom: bool) { flick.to-end(bottom); }
+    // Keys of the page (when no control takes them first): P or Space plays,
+    // R rates, M fixes the tracker match, E edits its AniList entry, W marks
+    // watched (Shift+W does nothing on a series), F adds to favourites, D
+    // downloads, V picks the version.
+    public function handle-key(text: string, shift: bool, repeat: bool) -> bool {
+        // The page is on its way out: its keys would act on what was there.
+        if AppState.details-leaving {
+            return text != Key.Escape;
+        }
+        if !root.ready {
+            return false;
+        }
+        // Select mode: Esc leaves its confirm, then the mode.
+        if AppState.downloads-selecting {
+            if text == Key.Escape {
+                if !bar.cancel() { AppState.downloads-select(false); }
+                return true;
+            }
+            if text == Key.Delete || text == Key.Backspace {
+                bar.ask-delete();
+                return true;
+            }
+        }
+        // The question goes first, then the page.
+        if text == Key.Escape && root.confirm {
+            root.confirm = false;
+            root.refocus();
+            return true;
+        }
+        // Held down, a switch is still one press.
+        if repeat && (text == "w" || text == "W" || text == "f" || text == "F" || text == "d" || text == "D") {
+            return true;
+        }
+        // A title the library lacks: nothing here to play or mark.
+        if root.is-absent {
+            if (text == "r" || text == "R") && AppState.anime.request == "missing" {
+                AppState.request-card(AppState.anime.id);
+                return true;
+            }
+            if text == "e" || text == "E" {
+                root.entry-by-key = true;
+                AppState.entry-edit(root.is-anime ? AppState.anime.id : "", AppState.details.title);
+                return true;
+            }
+            return false;
+        }
+        if (text == "p" || text == "P" || text == " ") && AppState.details.can-play {
+            AppState.play(AppState.details-saved ? AppState.download-show-play-id : AppState.details.id, true);
+            return true;
+        }
+        if (text == "r" || text == "R") && AppState.rate-available {
+            root.rate-by-key = true;
+            AppState.rate-open();
+            return true;
+        }
+        // E: its entry on AniList, or else on Simkl (Rust knows which, "" asks for it).
+        if text == "e" || text == "E" {
+            root.entry-by-key = true;
+            AppState.entry-edit("", AppState.details.title);
+            return true;
+        }
+        if (text == "m" || text == "M") && AppState.match-available {
+            root.match-by-key = true;
+            AppState.match-open();
+            return true;
+        }
+        if text == "w" || text == "W" {
+            // Shift+W is an episode card's key; with none focused it must not
+            // mark the whole show.
+            if root.is-series && shift {
+                return false;
+            }
+            if root.is-series {
+                if AppState.mark-options.length > 0 && !root.confirm { root.mark-request += 1; }
+            } else if AppState.details.progress > 0 && !AppState.details.played {
+                root.ask(true);
+            } else {
+                AppState.toggle-played(AppState.details.id);
+            }
+            return true;
+        }
+        if (text == "f" || text == "F") && (AppState.details.kind == "series" || AppState.details.kind == "movie") && !AppState.offline {
+            AppState.set-favourite(AppState.details.id, !AppState.details.favourite);
+            return true;
+        }
+        if (text == "d" || text == "D") && !root.is-series && AppState.details.can-download {
+            DownloadPress.press(AppState.details.id, AppState.details.download-state, AppState.details.download-newer);
+            return true;
+        }
+        if (text == "d" || text == "D") && root.is-series && AppState.season-downloads.length > 0 && !root.confirm {
+            root.download-request += 1;
+            return true;
+        }
+        if (text == "v" || text == "V") && AppState.versions.length > 0 {
+            root.version-request += 1;
+            return true;
+        }
+        // N: to the episode the page was opened at, or the next one to
+        // watch (keyboard focus on its card).
+        if (text == "n" || text == "N") && root.is-series && (root.local || (AppState.episodes.length > 0 && !AppState.episodes-loading)) {
+            root.focus-next += 1;
+            return true;
+        }
+        // [ and ] go to the episode before or after this one.
+        if (text == "[" || text == "]") && root.is-episode {
+            let to = text == "]" ? AppState.details.after : AppState.details.before;
+            if to != "" && !repeat { AppState.open-neighbour(to); }
+            return true;
+        }
+        // [ and ] step through the seasons.
+        let seasons = root.shown-seasons.length;
+        if (text == "[" || text == "]") && root.is-series && seasons > 1 {
+            let was = root.local ? AppState.download-show-season : AppState.selected-season;
+            let i = Math.clamp(was + (text == "]" ? 1 : -1), 0, seasons - 1);
+            if i != was { root.pick-season(i); }
+            return true;
+        }
+        false
+    }
+    in property <length> edge: 48px;
+
+    property <bool> narrow: root.width < 900px;
+    property <bool> short: root.height < 960px;
+    property <bool> show-poster: root.width >= 760px;
+    property <length> backdrop-h: Math.clamp(root.height * 0.55, 340px, 480px);
+    // An episode's own page has its still, not a poster.
+    property <bool> wide-art: AppState.details.wide || (AppState.details-loading && AppState.details.kind == "episode");
+    property <length> poster-w: root.wide-art ? (root.narrow ? 240px : 360px) : root.narrow ? 160px : 230px;
+    property <length> poster-h: root.wide-art ? root.poster-w * 9 / 16 : root.poster-w * 1.5;
+    // The banner's left shade reaches further while the pointer is over the header.
+    property <float> shade: head-hover.has-hover ? 0.7 : 0.5;
+    animate shade { duration: Theme.fade(500ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    // Where the info column's text ends, as a share of the width.
+    property <float> shade-col: root.width > 0 ? Math.clamp((root.edge + (root.show-poster ? root.poster-w + 32px : 0px) + Math.min(root.info-w, 760px)) / root.width, 0.3, 0.9) : 0.6;
+    // An anime the library lacks (src/lists/page.rs), from AniList.
+    property <bool> is-anime: AppState.details.kind == "anime";
+    // That, or any other title it lacks (src/titles.rs).
+    property <bool> is-absent: root.is-anime || AppState.details.kind == "title";
+    property <bool> is-series: AppState.details.kind == "series" || AppState.seasons.length > 0;
+    // Some of it is downloaded: the page can list just that (its Downloaded
+    // side, details-downloads.slint).
+    property <bool> sides: root.is-series && AppState.download-show != "";
+    property <bool> local: root.sides && AppState.details-local;
+    // Without the server, and nothing of its own from before, there is only
+    // one side.
+    property <bool> can-switch: root.sides && !(AppState.offline && AppState.seasons.length == 0);
+    // No room for the switch beside the heading.
+    property <bool> slim: root.width < 640px;
+    // The seasons of the side on show.
+    property <[Season]> shown-seasons: root.local ? AppState.download-show-seasons : AppState.seasons;
+    property <int> shown-season: root.local ? AppState.download-show-season : AppState.selected-season;
+    // Neither side has more than one: a switch of sides must not take the
+    // row of chips away.
+    property <bool> one-season: root.shown-seasons.length == 1 && !(root.can-switch && Math.max(AppState.seasons.length, AppState.download-show-seasons.length) > 1);
+    property <bool> can-request: !root.local && AppState.missing-seasons-label != "";
+    // The heading's line has room for the request beside the seasons.
+    property <bool> request-beside: !root.narrow && !(root.can-switch && root.width < 1200px);
+    // The side was changed on this visit: its cards come in at once.
+    property <bool> flipped: false;
+    changed local => { if root.arrived { root.flipped = true; } }
+    property <duration> cards-lead: root.flipped ? 0ms : 200ms;
+    function pick-season(i: int) {
+        if root.local {
+            AppState.download-show-season = i;
+            AppState.select-download-show-season(i);
+        } else {
+            AppState.selected-season = i;
+            AppState.select-season(i);
+        }
+    }
+    // Leaving the page ends select mode.
+    property <bool> here: AppState.screen == Screen.details;
+    changed here => { if !root.here && AppState.downloads-selecting { AppState.downloads-select(false); } }
+    // Ctrl+A: every downloaded episode of the season, or none once all are.
+    public function select-all() -> bool {
+        if !root.local || AppState.download-show-episodes.length == 0 {
+            return false;
+        }
+        AppState.downloads-select-all();
+        return true;
+    }
+    // Mark watched asks first, in place of the tools.
+    property <bool> confirm: false;
+    // Bumped by D: presses the series' download button.
+    property <int> download-request: 0;
+    // Bumped by V: opens the versions.
+    property <int> version-request: 0;
+    // Bumped by W: presses a series' Mark watched button.
+    property <int> mark-request: 0;
+    // Asked from the keyboard: the confirm takes focus.
+    property <bool> confirm-grab: false;
+    property <int> focus-next: 0;
+    function ask(by-key: bool) {
+        root.confirm-grab = by-key;
+        root.confirm = true;
+        // The tools (which may have had focus) are gone: keep the page keys.
+        if !by-key { root.refocus(); }
+    }
+    // After the confirm closes, focus goes back to the page's keys.
+    callback refocus();
+    // The Rate sheet closed: focus goes back to the Rate button, when it
+    // was opened from the keyboard (R, or Enter on the focused button).
+    property <int> rate-refocus: 0;
+    property <bool> rate-by-key: false;
+    public function focus-rate() {
+        if root.rate-by-key { root.rate-refocus += 1; }
+    }
+    // The same for Fix match (M, or Enter on its pill).
+    property <int> match-refocus: 0;
+    property <bool> match-by-key: false;
+    public function focus-match() {
+        if root.match-by-key { root.match-refocus += 1; }
+    }
+    // And for the list editor (E, or Enter on AniList's pill).
+    property <int> entry-refocus: 0;
+    property <bool> entry-by-key: false;
+    public function focus-entry() {
+        if root.entry-by-key {
+            // A card's menu opens the editor too, and doesn't come back here.
+            root.entry-by-key = false;
+            root.entry-refocus += 1;
+        }
+    }
+    // Width of the info column beside the poster.
+    property <length> info-w: root.width - 2 * root.edge - (root.show-poster ? root.poster-w + 32px : 0px);
+    // "Ends at" goes on the time-left line once a movie is started.
+    property <bool> ends-here: AppState.ends-at != "" && !(AppState.details.progress > 0 && AppState.details.progress-label != "");
+    // Tracker pills share the badge row when the info column has room.
+    // Two trackers and Fix match need more of it.
+    property <bool> many-pills: PillRoom.count(AppState.tracker-lines) > 1 && AppState.match-available;
+    // So do your scores in them.
+    property <length> scores-w: PillRoom.scores(AppState.tracker-lines);
+    property <bool> trackers-inline: root.info-w >= (root.many-pills ? 880px : 760px) + root.scores-w;
+    // Narrower, they get one row under the badges, then a line each.
+    property <bool> pills-one-row: root.info-w >= (root.many-pills ? 700px : 640px) + root.scores-w;
+    property <bool> fix-beside: AppState.tracker-lines.length > 0 && root.info-w >= 400px + (root.scores-w > 0px ? PillRoom.score : 0px);
+    // The next episode's airing pill joins the tracker pills when there is
+    // room for all of them on one line; otherwise it gets a line of its own.
+    property <bool> airing-on: AppState.airing.episode > 0;
+    // With both trackers showing it always takes its own line: six chips in
+    // one row read as noise.
+    property <bool> airing-inline: root.airing-on && PillRoom.count(AppState.tracker-lines) < 2 && root.info-w >= (root.trackers-inline ? 900px : 640px) + root.scores-w;
+    property <bool> has-pills: AppState.tracker-lines.length > 0 || AppState.match-available || root.airing-inline;
+
+    // The actions wrap group by group: Play, Version, From start, Rate, then the
+    // tools, each on the row before when it still fits.
+    property <length> gap: 10px;
+    property <length> w-a: AppState.details.can-play ? m-play.preferred-width : 0px;
+    property <length> w-v: AppState.versions.length > 0 ? m-version.width : 0px;
+    // From start and Rewatch share a place: one is for a started title, the
+    // other for a finished one.
+    property <bool> can-rewatch: AppState.rewatch-options.length > 0 && !AppState.details.can-restart;
+    property <length> w-b: AppState.details.can-restart ? m-restart.preferred-width : root.can-rewatch ? m-rewatch.width : 0px;
+    property <length> w-c: AppState.rate-available ? m-rate.preferred-width : 0px;
+    // The tools are named buttons when they fit beside the others on one row.
+    property <length> tools-room: root.info-w - root.end-c - (root.end-c > 0 ? root.gap : 0px);
+    property <bool> trailer-named: m-tools-named.preferred-width <= root.tools-room;
+    // The trailer gives up its name first, so the others can keep theirs.
+    property <bool> tools-labelled: root.trailer-named || m-tools-named-but.preferred-width <= root.tools-room;
+    property <length> w-d: root.confirm ? m-confirm.preferred-width : root.trailer-named ? m-tools-named.preferred-width : root.tools-labelled ? m-tools-named-but.preferred-width : root.tools-tightest ? m-tools-tightest.preferred-width : root.tools-tight ? m-tools-tight.preferred-width : m-tools.preferred-width;
+    property <bool> tools-tight: !root.tools-labelled && m-tools.preferred-width > root.info-w;
+    property <bool> tools-tightest: root.tools-tight && m-tools-tight.preferred-width > root.info-w;
+    property <int> row-v: root.w-v > 0 && root.w-a > 0 && root.w-a + root.gap + root.w-v > root.info-w ? 1 : 0;
+    property <length> end-v: root.w-v == 0 ? root.w-a : root.row-v == 0 ? root.w-a + (root.w-a > 0 ? root.gap : 0px) + root.w-v : root.w-v;
+    property <int> row-b: root.w-b > 0 && root.end-v > 0 && root.end-v + root.gap + root.w-b > root.info-w ? root.row-v + 1 : root.row-v;
+    property <length> end-b: root.w-b == 0 ? root.end-v : root.row-b == root.row-v ? root.end-v + (root.end-v > 0 ? root.gap : 0px) + root.w-b : root.w-b;
+    property <int> row-c: root.w-c == 0 ? root.row-b : root.end-b > 0 && root.end-b + root.gap + root.w-c > root.info-w ? root.row-b + 1 : root.row-b;
+    property <length> end-c: root.w-c == 0 ? root.end-b : root.row-c == root.row-b ? root.end-b + (root.end-b > 0 ? root.gap : 0px) + root.w-c : root.w-c;
+    property <int> row-d: root.end-c > 0 && root.end-c + root.gap + root.w-d > root.info-w ? root.row-c + 1 : root.row-c;
+
+    // Back to the top when an item opens.
+    function start-over() {
+        root.confirm = false;
+        root.flipped = false;
+        flick.content-y = 0;
+    }
+    property <string> current-id: AppState.details.id;
+    changed current-id => { root.start-over(); }
+    // The title the page still holds was opened again: it's all here, so
+    // the arrival below plays at once, without the placeholders.
+    property <int> opened: AppState.details-opened;
+    changed opened => {
+        root.start-over();
+        // The control that had the keys can be gone (the next episode takes
+        // this one's place on the same screen).
+        if AppState.screen == Screen.details { root.refocus(); }
+        if !root.loading {
+            root.from-skeleton = false;
+            root.arrived = false;
+        }
+    }
+
+    // Opened at an episode: once the page has arrived and the episodes are
+    // in, it scrolls to that one, and stays on it while late rows (trackers,
+    // Seerr) push the grid down. Any scroll of your own ends that.
+    property <string> target: AppState.episode-target;
+    property <bool> follow: false;
+    property <bool> seeking: false;
+    changed target => {
+        root.seeking = false;
+        root.follow = root.target != "" && flick.content-y > -8px;
+    }
+    Timer {
+        interval: 3s;
+        running: root.follow && root.seeking;
+        triggered => { root.follow = false; }
+    }
+    // Puts a card in the middle of the window, unless it shows in full with
+    // the page at its top.
+    function seek(top: length, height: length) {
+        let y = top + height + 24px <= flick.height ? 0px
+            : -Math.clamp(top - (flick.height - height) / 2, 0px, flick.range);
+        if Math.abs((y - flick.content-y) / 1px) > 1 { flick.content-y = y; }
+    }
+
+    // Arrival: once the page has loaded, the banner settles from 105 % as
+    // it fades up, and the title, the facts under it, the actions and the
+    // description follow 40 ms apart, rising 8 px. The poster comes with the
+    // page or flies in (app.slint). Reduce motion keeps only the fades.
+    property <bool> ready: !AppState.details-loading && AppState.details-error == "";
+    property <bool> arrived: false;
+    // The page came in over its placeholders, so its start state has been
+    // drawn (see the Timer below).
+    property <bool> from-skeleton: false;
+    property <bool> loading: AppState.details-loading;
+    changed loading => {
+        if root.loading { root.from-skeleton = true; }
+    }
+    changed ready => {
+        if !root.ready {
+            root.arrived = false;
+            if !root.loading { root.from-skeleton = false; }
+        }
+    }
+    Timer {
+        // Without placeholders before it, the page's start state has to be
+        // drawn once first or nothing eases from it: the frame that fades
+        // the page in comes two frames after the click (67 ms at 30 Hz).
+        interval: root.from-skeleton ? 1ms : 80ms;
+        running: root.ready && !root.arrived;
+        triggered => { root.arrived = true; }
+    }
+    property <bool> is-episode: AppState.details.kind == "episode";
+    property <bool> has-cast: AppState.cast.length > 0 || AppState.directors != "" || AppState.writers != "";
+    property <bool> has-extras: root.has-cast || AppState.extra-videos.length > 0 || AppState.collection.length > 0 || AppState.similar.length > 0 || AppState.facts.length > 0 || AppState.friends.length > 0
+        || (root.is-anime && AppState.anime.streams.length > 0);
+    // The backdrop is in: fades up when its image arrives.
+    property <bool> backdrop-in: AppState.details.has-backdrop && root.arrived;
+
+    background: Theme.bg;
+    // On its way out (AppState.details-leaving) it counts as at the top
+    // already: that is where the next title starts, and where its artwork
+    // flies to.
+    out property <bool> scrolled: !AppState.details-leaving && flick.content-y < -8px;
+    // In a short window the poster reaches further up into the banner, so
+    // less of it is bare.
+    property <length> head-top: Math.max(Theme.top-bar-height + 16px,
+        Math.min(root.short ? 120px : 1000px,
+            root.backdrop-h - (root.show-poster ? root.poster-h * (root.wide-art ? 1 : root.short ? 0.95 : 0.85) : 220px)));
+    // Where the poster comes to rest in the window (the poster handoff in
+    // app.slint flies a card's artwork here); width 0 when it isn't shown.
+    // Uses the scroll target, not the glide, so a page that is gliding
+    // back to the top already reports its resting place.
+    out property <length> poster-slot-x: root.absolute-position.x + root.edge;
+    out property <length> poster-slot-y: root.absolute-position.y + root.head-top + (AppState.details-leaving ? 0px : flick.content-y);
+    // The card's artwork is on its way.
+    in property <bool> poster-flying;
+    out property <length> poster-slot-w: root.show-poster && !root.wide-art && AppState.details-error == "" ? root.poster-w : 0px;
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.details;
+        // Opened again while scrolled down: at the top before it shows.
+        glide-time: !root.arrived ? 0ms : root.follow && root.seeking ? Theme.ms(640ms) : Theme.scroll;
+        flicked => { root.follow = false; }
+        width: root.width;
+        height: root.height;
+        // Another title opened from this one: this page fades out first, as
+        // when the screen changes.
+        opacity: AppState.details-leaving ? 0 : 1;
+        animate opacity { duration: Theme.fade(AppState.details-leaving ? Theme.fast : Theme.appear); easing: AppState.details-leaving ? ease-in : ease-out; }
+        content-height: Math.max(page.min-height, page.preferred-height);
+
+            // Backdrop fading into the background
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: root.width;
+                height: root.backdrop-h;
+                clip: true;
+                Rectangle {
+                    background: @linear-gradient(170deg, #202020 0%, Theme.bg 85%);
+                }
+                Rectangle {
+                    opacity: root.backdrop-in ? 1 : 0;
+                    transform-scale: root.backdrop-in || Prefs.reduce-motion ? 1 : 1.05;
+                    animate opacity { duration: root.backdrop-in ? Theme.fade(600ms) : 0ms; easing: ease-out; }
+                    animate transform-scale { duration: root.backdrop-in ? Theme.ms(1100ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: AppState.details.backdrop;
+                        image-fit: cover;
+                        vertical-alignment: top;
+                    }
+                }
+                Rectangle {
+                    // Dark under the whole info column (meta, pills, time
+                    // left) so text keeps its contrast over bright art,
+                    // then it falls off; the pointer pushes it further.
+                    background: @linear-gradient(90deg, Theme.bg 0%, Theme.bg.with-alpha(0.8) root.shade-col * 60%, Theme.bg.with-alpha(0.72) root.shade-col * 100%, Theme.bg.with-alpha(0.0) Math.min(1, root.shade-col + root.shade * 0.5) * 100%);
+                }
+                Rectangle {
+                    background: @linear-gradient(180deg, Theme.bg.with-alpha(0.4) 0%, Theme.bg.with-alpha(0.0) 22%, Theme.bg.with-alpha(0.0) 40%, Theme.bg.with-alpha(0.8) 75%, Theme.bg 100%);
+                }
+                head-hover := TouchArea { }
+            }
+
+            // The placeholders, laid out like the loaded column (title, meta
+            // line, badge row, time left, actions, three lines of
+            // description), so the title lands where its placeholder was.
+            // Under the page and out of its layout: they fade out while the
+            // page comes up over them.
+            head-blocks := VerticalLayout {
+                x: root.edge + (root.show-poster ? root.poster-w + 32px : 0px);
+                y: root.head-top + Math.max(0px, (root.show-poster ? root.poster-h : 0px) - self.height);
+                width: root.info-w;
+                height: self.preferred-height;
+                opacity: root.loading ? 1 : 0;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: root.loading ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
+                Rectangle { height: 50px; Skeleton { x: 0; width: Math.min(420px, parent.width); height: 40px; radius: 8px; } }
+                Rectangle { height: 12px; }
+                Rectangle { height: 22px; Skeleton { x: 0; width: Math.min(300px, parent.width); height: 12px; radius: 6px; } }
+                Rectangle {
+                    height: 32px;
+                    Skeleton { x: 0; y: 10px; width: 44px; height: 22px; radius: 4px; }
+                    Skeleton { x: 50px; y: 10px; width: 64px; height: 22px; radius: 4px; }
+                    Skeleton { x: 124px; y: 10px; width: 120px; height: 22px; radius: 11px; }
+                }
+                Rectangle {
+                    height: 34px;
+                    Skeleton { x: 0; y: 20px; width: 160px; height: 4px; radius: 2px; }
+                    Skeleton { x: 172px; y: 18px; width: 150px; height: 10px; radius: 5px; }
+                }
+                Rectangle { height: 24px; }
+                Rectangle {
+                    height: 40px;
+                    Skeleton { x: 0; width: 170px; height: 40px; radius: Theme.radius-control; }
+                    Skeleton { x: 180px; width: 130px; height: 40px; radius: Theme.radius-control; }
+                    Skeleton { x: 320px; width: 100px; height: 40px; radius: Theme.radius-control; }
+                }
+                Rectangle { height: 24px; }
+                Rectangle { height: 24px; Skeleton { x: 0; width: Math.min(600px, parent.width); height: 12px; radius: 6px; } }
+                Rectangle { height: 24px; Skeleton { x: 0; width: Math.min(560px, parent.width); height: 12px; radius: 6px; } }
+                Rectangle { height: 24px; Skeleton { x: 0; width: Math.min(380px, parent.width); height: 12px; radius: 6px; } }
+            }
+            // A series' season chips and a row of episodes.
+            Rectangle {
+                x: root.edge;
+                y: head-blocks.y + head-blocks.height + 40px;
+                width: root.width - 2 * root.edge;
+                height: series-blocks.preferred-height;
+                opacity: root.loading && AppState.details.kind == "series" ? 1 : 0;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: root.loading ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
+                series-blocks := VerticalLayout {
+                    spacing: 16px;
+                    Rectangle {
+                        height: root.narrow ? 84px : 34px;
+                        clip: true;
+                        Skeleton { x: 0; y: 2px; width: 130px; height: 30px; radius: 8px; }
+                        // Narrow, the chips are below the heading.
+                        for i in 4: Skeleton { x: (root.narrow ? 0px : 150px) + i * 104px; y: root.narrow ? 51px : 1px; width: 92px; height: 32px; radius: Theme.radius-control; }
+                    }
+                    EpisodeGrid { loading: true; episodes: []; }
+                }
+            }
+
+            page := VerticalLayout {
+                y: 0;
+                width: root.width;
+                height: Math.max(self.min-height, self.preferred-height);
+                padding-left: root.edge;
+                padding-right: root.edge;
+                padding-top: root.head-top;
+                // Room to scroll the end clear of the selection bar.
+                padding-bottom: SelectRoom.end;
+                spacing: 40px;
+
+                // Couldn't load: say why, with Try again and Back.
+                if AppState.details-error != "": Arrive {
+                    full-height: Math.max(320px, root.height * 0.5);
+                    ErrorState {
+                        title: "Couldn't load this title";
+                        message: AppState.details-error;
+                        // Signing in again is done there.
+                        action: AppState.details-error-fix != "" ? "Settings" : "";
+                        action-icon: "settings";
+                        action-leads: true;
+                        act => {
+                            SettingsSearch.open(AppState.details-error-fix == "Seerr" ? SettingsSections.requests : SettingsSections.tracking, AppState.details-error-fix);
+                        }
+                        retry => { AppState.details-retry(); }
+                    }
+                }
+
+                // Head: poster + info
+                if AppState.details-error == "": HorizontalLayout {
+                    spacing: 32px;
+                    alignment: stretch;
+
+                    if root.show-poster: Rectangle {
+                        width: root.poster-w;
+                        min-height: root.poster-h;
+                        Rectangle {
+                            // Its place stays empty while the card's artwork
+                            // flies here, then it takes over at once, also
+                            // when a scroll cuts the flight short. Going
+                            // back meanwhile, it stays away while the page
+                            // fades out.
+                            y: 0;
+                            opacity: root.poster-flying && !AppState.details-leaving ? 0 : 1;
+                            animate opacity { duration: root.poster-flying || AppState.screen == Screen.details ? 0ms : Theme.fade(300ms); easing: ease-in; }
+                            width: parent.width;
+                            height: root.poster-h;
+                            border-radius: Theme.radius-card;
+                            clip: true;
+                            background: Theme.surface;
+                            drop-shadow-blur: 32px;
+                            drop-shadow-offset-y: 12px;
+                            drop-shadow-color: #000000a0;
+                            if !AppState.details-loading: ArtPlaceholder {
+                                kind: AppState.details.kind;
+                                icon-size: 48px;
+                            }
+                            // The artwork fades in over the placeholder when it arrives.
+                            if !AppState.details-loading: SpoilerImage {
+                                source: AppState.details.poster;
+                                blurred: AppState.details.poster-blurred;
+                                spoiler: root.spoiler-free && AppState.details.poster-blurred.width > 0;
+                                opacity: AppState.details.has-poster ? 1 : 0;
+                                animate opacity { duration: Theme.fade(Theme.arrive); easing: ease-out; }
+                            }
+                            // The placeholder pulse fades off the artwork.
+                            Skeleton {
+                                opacity: AppState.details-loading ? 1 : 0;
+                                animate opacity { duration: AppState.details-loading ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
+                                visible: self.opacity > 0.01;
+                            }
+                            Rectangle {
+                                border-radius: Theme.radius-card;
+                                border-width: 1px;
+                                border-color: #ffffff14;
+                            }
+                        }
+                    }
+
+                    // While it loads: as tall as its placeholders (below).
+                    if AppState.details-loading: Rectangle {
+                        horizontal-stretch: 1;
+                        min-height: head-blocks.preferred-height;
+                    }
+
+                    if !AppState.details-loading: info := Rectangle {
+                        horizontal-stretch: 1;
+                        min-height: col.min-height;
+                        preferred-height: col.preferred-height;
+                        min-width: col.min-width;
+                      col := VerticalLayout {
+                        // The column rises 8 px as its parts fade in one after another.
+                        y: root.arrived ? 0px : Theme.travel(8px);
+                        animate y { duration: root.arrived ? Theme.ms(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(60ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                        width: parent.width;
+                        height: parent.height;
+                        alignment: end;
+                        spacing: 0px;
+
+                        // Title (and the series / episode line above it).
+                        Rectangle {
+                            opacity: root.arrived ? 1 : 0;
+                            animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(80ms) : 0ms; easing: ease-out; }
+                            VerticalLayout {
+                                if AppState.details.subtitle != "": VerticalLayout {
+                                    padding-bottom: 2px;
+                                    if !root.is-episode: Text {
+                                        text: AppState.details.subtitle;
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.size-headline;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    // Its show, and the episodes beside it.
+                                    if root.is-episode: HorizontalLayout {
+                                        spacing: Theme.sp-3;
+                                        alignment: start;
+                                        TitleLink {
+                                            text: AppState.details.subtitle;
+                                            label: "Open " + AppState.details.subtitle;
+                                            font-size: Theme.size-headline;
+                                            ink: Theme.text-secondary;
+                                            limit: root.info-w - 88px;
+                                            clicked => { AppState.card-action("series", AppState.details.id, "episode"); }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 4px;
+                                            for to[i] in [AppState.details.before, AppState.details.after]: VerticalLayout {
+                                                alignment: center;
+                                                // On the name's line, which sits this much lower.
+                                                padding-top: Theme.sp-1;
+                                                IconButton {
+                                                    icon: i == 0 ? "chevron-left" : "chevron-right";
+                                                    label: i == 0 ? "Previous episode" : "Next episode";
+                                                    tip-keys: [i == 0 ? "[" : "]"];
+                                                    size: 32px;
+                                                    icon-size: 18px;
+                                                    icon-color: self.enabled ? Theme.text-secondary : Theme.text-tertiary;
+                                                    enabled: to != "";
+                                                    clicked => { AppState.open-neighbour(to); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: root.title-text;
+                                    color: Theme.text;
+                                    font-family: Theme.font-display;
+                                    // A long title steps down a size and gets more lines,
+                                    // so the end ("Season 2") still shows.
+                                    property <bool> long: self.text.character-count > 60;
+                                    font-size: root.narrow ? (self.long ? 28px : 34px) : (self.long ? 34px : Theme.size-display);
+                                    font-weight: 700;
+                                    letter-spacing: -0.6px;
+                                    wrap: word-wrap;
+                                    max-lines: 5;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Rectangle { height: 12px; }
+                        // What it is and where you stand: meta, quality, trackers, progress.
+                        Rectangle {
+                            opacity: root.arrived ? 1 : 0;
+                            animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(120ms) : 0ms; easing: ease-out; }
+                            // Rows come and go (Watched, time left): the block eases to
+                            // its new height, so the title above glides.
+                            height: meta-col.preferred-height;
+                            animate height { duration: root.arrived ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                            // Only while it moves: a pill's tooltip reaches past the block.
+                            clip: self.height != meta-col.preferred-height;
+                          meta-col := VerticalLayout {
+                            y: parent.height - self.height;
+                            height: self.preferred-height;
+                            if AppState.details.meta != "" || AppState.details.played || AppState.rewatch-label != "": HorizontalLayout {
+                                spacing: 12px;
+                                alignment: start;
+                                if AppState.details.played || AppState.rewatch-label != "": FadeIn {
+                                  hug: true;
+                                  Rectangle {
+                                    width: watched-label.preferred-width + 30px;
+                                    height: 22px;
+                                    border-radius: 11px;
+                                    background: Theme.accent-soft;
+                                    HorizontalLayout {
+                                        padding-left: 6px;
+                                        padding-right: 9px;
+                                        spacing: 4px;
+                                        Rectangle {
+                                            width: 14px;
+                                            Icon {
+                                                name: AppState.rewatch-label != "" ? "repeat" : "check";
+                                                size: 14px;
+                                                weight: AppState.rewatch-label != "" ? 1.9px : 2.6px;
+                                                color: Theme.accent;
+                                            }
+                                        }
+                                        watched-label := Text {
+                                            text: AppState.rewatch-label != "" ? AppState.rewatch-label : "Watched";
+                                            color: Theme.accent;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                  }
+                                }
+                                // Too long, the genres are cut first.
+                                HorizontalLayout {
+                                    Text {
+                                        text: AppState.details.meta;
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.size-caption;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        min-width: Math.min(self.preferred-width, root.info-w * 0.6);
+                                    }
+                                    for a in AppState.averages: AverageScore { average: a; }
+                                    if AppState.details.genres != "": Text {
+                                        text: (AppState.details.meta != "" ? " · " : "") + AppState.details.genres;
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.size-caption;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                            // File quality, and when a movie started now would end.
+                            // Not started: "Ends at" sits here; once started it joins the
+                            // time left below. Wide enough, the tracker pills join too.
+                            if AppState.quality-badges.length > 0 || root.ends-here || (root.trackers-inline && root.has-pills): HorizontalLayout {
+                                padding-top: 10px;
+                                height: 32px;
+                                spacing: 6px;
+                                alignment: start;
+                                for b in AppState.quality-badges: QualityBadge {
+                                    text: b;
+                                }
+                                if root.trackers-inline && root.has-pills && AppState.quality-badges.length > 0: Rectangle { width: 10px; }
+                                if root.trackers-inline: HorizontalLayout {
+                                    spacing: 6px;
+                                    for i in PillRoom.count(AppState.tracker-lines): TrackerPill { line: PillRoom.line(AppState.tracker-lines, i); all: PillRoom.all(AppState.tracker-lines); has-key: self.line.service == "AniList" || (self.line.service == "MyAnimeList" && !AppState.anilist.connected) || AppState.tracker-lines.length < 2; refocus: root.entry-refocus; opened(by-key) => { root.entry-by-key = by-key; } }
+                                    if AppState.match-available: FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } }
+                                    if root.airing-inline: AiringPill { airing: AppState.airing; }
+                                }
+                                if root.ends-here: Text {
+                                    height: 22px;
+                                    text: "Ends at " + AppState.ends-at;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.size-caption;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            // Wide, but no room beside the tracker pills: right under them.
+                            if root.trackers-inline && root.airing-on && !root.airing-inline: HorizontalLayout {
+                                padding-top: 8px;
+                                alignment: start;
+                                AiringPill { airing: AppState.airing; }
+                            }
+                            // Movie: bar and time left. Series: the episode Play starts.
+                            if (AppState.details.progress > 0 || (root.is-series && !AppState.details.played)) && AppState.details.progress-label != "": HorizontalLayout {
+                                padding-top: 14px;
+                                spacing: 12px;
+                                alignment: start;
+                                if AppState.details.progress > 0: Rectangle {
+                                    width: 160px;
+                                    ProgressBar {
+                                        width: parent.width;
+                                        y: (parent.height - self.height) / 2;
+                                        value: AppState.details.progress;
+                                    }
+                                }
+                                Text {
+                                    text: root.is-series && AppState.details.progress <= 0
+                                        ? "Up next · " + root.progress-text
+                                        : root.progress-text
+                                            + (AppState.ends-at != "" && !root.ends-here ? " · ends at " + AppState.ends-at : "");
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.size-caption;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            // The tracker pills, for the services you connected.
+                            if !root.trackers-inline && root.has-pills && root.pills-one-row: HorizontalLayout {
+                                padding-top: 14px;
+                                spacing: 8px;
+                                alignment: start;
+                                for i in PillRoom.count(AppState.tracker-lines): TrackerPill { line: PillRoom.line(AppState.tracker-lines, i); all: PillRoom.all(AppState.tracker-lines); has-key: self.line.service == "AniList" || (self.line.service == "MyAnimeList" && !AppState.anilist.connected) || AppState.tracker-lines.length < 2; refocus: root.entry-refocus; opened(by-key) => { root.entry-by-key = by-key; } }
+                                if AppState.match-available: FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } }
+                                if root.airing-inline: AiringPill { airing: AppState.airing; }
+                            }
+                            // Narrow: one pill a line, so none is cut. Fix match sits by the
+                            // last tracker when there is room.
+                            if !root.trackers-inline && root.has-pills && !root.pills-one-row: VerticalLayout {
+                                padding-top: 14px;
+                                spacing: 8px;
+                                for i in PillRoom.count(AppState.tracker-lines): HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 8px;
+                                    TrackerPill { line: PillRoom.line(AppState.tracker-lines, i); all: PillRoom.all(AppState.tracker-lines); has-key: self.line.service == "AniList" || (self.line.service == "MyAnimeList" && !AppState.anilist.connected) || AppState.tracker-lines.length < 2; refocus: root.entry-refocus; opened(by-key) => { root.entry-by-key = by-key; } }
+                                    if AppState.match-available && root.fix-beside && i == PillRoom.count(AppState.tracker-lines) - 1: FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } }
+                                }
+                                if AppState.match-available && !root.fix-beside: HorizontalLayout { alignment: start; FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } } }
+                                if root.airing-inline: HorizontalLayout { alignment: start; AiringPill { airing: AppState.airing; } }
+                            }
+                            if !root.trackers-inline && root.airing-on && !root.airing-inline: HorizontalLayout {
+                                padding-top: 10px;
+                                alignment: start;
+                                AiringPill { airing: AppState.airing; }
+                            }
+                          }
+                        }
+                        Rectangle { height: 24px; }
+                        // The actions, wrapping group by group (see row-b and on).
+                        Rectangle {
+                            opacity: root.arrived ? 1 : 0;
+                            animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(160ms) : 0ms; easing: ease-out; }
+                            VerticalLayout {
+                                spacing: 10px;
+                                if root.is-absent: HorizontalLayout {
+                                    alignment: start;
+                                    AnimeActions { room: root.info-w; }
+                                }
+                                for r in root.is-absent ? 0 : root.row-d + 1: HorizontalLayout {
+                                    // Wrapped, the last row's tips open away from the buttons above.
+                                    property <TipSide> tip-side: r > 0 && r == root.row-d ? TipSide.below : TipSide.auto;
+                                    alignment: start;
+                                    spacing: root.gap;
+                                    if r == 0 && AppState.details.can-play: PlayButton { }
+                                    if r == root.row-v && AppState.versions.length > 0: VersionButton { tip-side: parent.tip-side; press-request: root.version-request; room: root.info-w; }
+                                    if r == root.row-b && AppState.details.can-restart: RestartButton { tip-side: parent.tip-side; }
+                                    if r == root.row-b && root.can-rewatch: RewatchButton { tip-side: parent.tip-side; }
+                                    if r == root.row-c && AppState.rate-available: RateButton { tip-side: parent.tip-side; refocus: root.rate-refocus; opened(by-key) => { root.rate-by-key = by-key; } }
+                                    // Back from a confirm, the tools fade in again.
+                                    if r == root.row-d && !root.confirm: FadeIn {
+                                        hug: true;
+                                        ToolActions {
+                                            tip-side: r > 0 ? TipSide.below : TipSide.auto;
+                                            is-series: root.is-series;
+                                            labelled: root.tools-labelled;
+                                            trailer-named: root.trailer-named;
+                                            tight: root.tools-tight;
+                                            tightest: root.tools-tightest;
+                                            download-request: root.download-request;
+                                            mark-request: root.mark-request;
+                                            ask => { root.ask(false); }
+                                        }
+                                    }
+                                    if r == root.row-d && root.confirm: ConfirmTools {
+                                        grab: root.confirm-grab;
+                                        done => {
+                                            root.confirm = false;
+                                            root.refocus();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Reached from the other service's page: this isn't quite the same entry.
+                        if root.is-absent && AppState.anime.note != "": VerticalLayout {
+                            padding-top: Theme.sp-3;
+                            Text {
+                                text: AppState.anime.note;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                wrap: word-wrap;
+                                opacity: root.arrived ? 1 : 0;
+                                animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(Theme.appear) : 0ms; easing: ease-out; }
+                            }
+                        }
+                        if root.overview-text != "": Overview {
+                            text: root.overview-text;
+                            avail: root.info-w;
+                            // Collapsed on every opening, the same title's too.
+                            key: AppState.details.id + "#" + AppState.details-opened;
+                            opacity: root.arrived ? 1 : 0;
+                            animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(200ms) : 0ms; easing: ease-out; }
+                        }
+                        // The genres, on AniList's and Simkl's pages: each opens Browse on it.
+                        if root.is-absent && AppState.anime.genres.length > 0: Rectangle {
+                            opacity: root.arrived ? 1 : 0;
+                            animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(240ms) : 0ms; easing: ease-out; }
+                            VerticalLayout {
+                                padding-top: 20px;
+                                FlexboxLayout {
+                                    spacing: 8px;
+                                    for g in AppState.anime.genres: Chip {
+                                        text: g;
+                                        clicked => { AppState.open-browse(AppState.anime.service, AppState.anime.genre-key + g); }
+                                    }
+                                }
+                            }
+                        }
+                      }
+                    }
+                }
+
+                // Seasons and episodes
+                if root.is-series && root.ready: episodes-box := LongFade {
+                    min-height: episodes-col.min-height;
+                    preferred-height: episodes-col.preferred-height;
+                    level: root.arrived ? 1 : 0;
+                    animate level { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(200ms) : 0ms; easing: ease-out; }
+                  episodes-col := VerticalLayout {
+                    spacing: 16px;
+
+                    // The seasons follow the heading on every show, with downloads
+                    // or without; what else there is stands at the right.
+                    HorizontalLayout {
+                        spacing: 16px;
+                        min-height: 34px;
+                        Text {
+                            text: root.sides && !root.can-switch ? "Downloaded episodes" : "Episodes";
+                            color: Theme.text;
+                            font-family: Theme.font-display;
+                            font-size: Theme.size-title;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        if root.one-season: SeasonName { season: root.shown-seasons[0]; }
+                        if !root.one-season && !root.narrow: SeasonChips {
+                            seasons: root.shown-seasons;
+                            selected: root.shown-season;
+                            picked(i) => { root.pick-season(i); }
+                        }
+                        if !root.one-season && root.narrow: Rectangle { horizontal-stretch: 1; }
+                        // Seerr: seasons neither in the library nor requested yet.
+                        // Without room, it gets a line of its own under them.
+                        if root.can-request && root.request-beside: MissingButton { }
+                        // With downloads: which of the two the page lists.
+                        if root.can-switch && !root.slim: SideSwitch { local: root.local; }
+                    }
+                    if !root.one-season && root.shown-seasons.length > 0 && root.narrow: SeasonChips {
+                        seasons: root.shown-seasons;
+                        selected: root.shown-season;
+                        picked(i) => { root.pick-season(i); }
+                    }
+                    if root.can-switch && root.slim: HorizontalLayout { alignment: start; SideSwitch { local: root.local; } }
+                    if root.local: HorizontalLayout {
+                        spacing: 16px;
+                        DownloadedNote { horizontal-stretch: 1; }
+                        if !root.narrow: DownloadedTools {
+                            roomy: true;
+                            return-focus => { root.refocus(); }
+                        }
+                    }
+                    if root.local && root.narrow: HorizontalLayout {
+                        alignment: start;
+                        DownloadedTools {
+                            return-focus => { root.refocus(); }
+                        }
+                    }
+                    if root.can-request && !root.request-beside: HorizontalLayout {
+                        alignment: start;
+                        MissingButton { }
+                    }
+
+                    // One grid for both sides, so that its height eases from
+                    // one to the other and what is below doesn't jump.
+                    if root.local || AppState.episodes-error == "": grid := EpisodeGrid {
+                        local: root.local;
+                        loading: !root.local && AppState.episodes-loading;
+                        episodes: root.local ? AppState.download-show-episodes : AppState.episodes;
+                        live: root.arrived;
+                        lead: root.cards-lead;
+                        focus-next: root.focus-next;
+                        menu-requested(ep, x, y, key) => {
+                            if root.local {
+                                download-menu.open("episode", ep.id, ep.number + " · " + EpisodeWords.title(ep), x, y, key);
+                            } else {
+                                card-menu.open-episode(ep, x, y, key);
+                            }
+                        }
+                        // Marked once the page is on its way there.
+                        mark: root.local || (root.follow && !root.seeking) ? -1 : AppState.episode-mark;
+                        property <bool> to-seek: !root.local && root.follow && AppState.episode-mark >= 0;
+                        property <length> spot: episodes-box.y + self.y + self.mark-top;
+                        property <length> range: flick.range;
+                        changed spot => { if self.to-seek && root.seeking { root.seek(self.spot, self.mark-height); } }
+                        changed range => { if self.to-seek && root.seeking { root.seek(self.spot, self.mark-height); } }
+                        // The head arrives first, so it's clear which show this is.
+                        Timer {
+                            interval: Prefs.reduce-motion ? 1ms : 450ms;
+                            running: grid.to-seek && !root.seeking && root.arrived;
+                            triggered => {
+                                root.seeking = true;
+                                root.seek(grid.spot, grid.mark-height);
+                            }
+                        }
+                    }
+                    // The season didn't load: say why, in place of the grid.
+                    if !root.local && AppState.episodes-error != "": FadeIn { HorizontalLayout {
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 14px;
+                        Rectangle {
+                            width: 20px;
+                            Icon { name: "alert"; size: 20px; color: Theme.danger; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: "Couldn't load " + (AppState.selected-season < AppState.seasons.length ? AppState.seasons[AppState.selected-season].name : "the episodes") + ".";
+                                color: Theme.text;
+                                font-size: Theme.size-body;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: AppState.episodes-error;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                wrap: word-wrap;
+                            }
+                        }
+                        Button {
+                            kind: "secondary";
+                            icon: "reload";
+                            text: "Try again";
+                            clicked => { AppState.select-season(AppState.selected-season); }
+                        }
+                    } }
+                  }
+                }
+
+                if root.local && root.ready: ShowSettings {
+                    room: root.width - 2 * root.edge;
+                    opacity: root.arrived ? 1 : 0;
+                }
+
+                // The sections under the head arrive after it (240 ms behind,
+                // fading in and rising 8 px), so the cast never shows before
+                // the title. Not under an error. Sections that load later fade
+                // in on their own.
+                if root.ready && root.has-extras: Rectangle {
+                    // The sections set their own y, so the page doesn't count
+                    // their height by itself.
+                    min-height: sections.min-height;
+                    preferred-height: sections.preferred-height;
+                    opacity: root.arrived ? 1 : 0;
+                    animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(240ms) : 0ms; easing: ease-out; }
+                  sections := VerticalLayout {
+                    y: root.arrived ? 0px : Theme.travel(8px);
+                    animate y { duration: root.arrived ? Theme.ms(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(240ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    spacing: 40px;
+                    // Where an anime streams, for one that can't be requested
+                    // or is wanted now. Each opens in the browser.
+                    if root.is-anime && AppState.anime.streams.length > 0: FadeIn { duration: Theme.move; VerticalLayout {
+                        spacing: 16px;
+                        SectionTitle { text: "Where to watch"; }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            for l in AppState.anime.streams: Button {
+                                compact: true;
+                                icon: "external";
+                                text: l.name;
+                                clicked => { AppState.open-url(l.url); }
+                            }
+                        }
+                    } }
+                    // Cast & crew: who made it, then the faces.
+                    if root.has-cast: FadeIn { duration: Theme.move; VerticalLayout {
+                        spacing: 16px;
+                        SectionTitle { text: root.is-anime ? "Characters & voices" : "Cast & crew"; }
+                        if AppState.directors != "" || AppState.writers != "": Text {
+                            text: (AppState.directors != "" ? "Directed by " + AppState.directors : "")
+                                + (AppState.directors != "" && AppState.writers != "" ? "  ·  " : "")
+                                + (AppState.writers != "" ? "Written by " + AppState.writers : "");
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-body;
+                            wrap: word-wrap;
+                        }
+                        if AppState.cast.length > 0: Rectangle {
+                            height: cast-row.height;
+                            cast-row := CastRow {
+                                x: -root.edge;
+                                width: root.width;
+                                edge: root.edge;
+                            }
+                        }
+                    } }
+
+                    // Who you follow on AniList, with their score and episodes.
+                    // Under the cast, which is there first: it doesn't move it.
+                    if AppState.friends.length > 0: FadeIn { duration: Theme.move; VerticalLayout {
+                        spacing: Theme.sp-4;
+                        HorizontalLayout {
+                            spacing: Theme.sp-3;
+                            alignment: start;
+                            SectionTitle { text: "People you follow"; min-width: self.preferred-width; vertical-alignment: center; }
+                            Text {
+                                text: AppState.friends-note;
+                                // In a narrow window it gives way to the heading.
+                                overflow: elide;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle {
+                            height: friends-row.height;
+                            friends-row := CastRow {
+                                x: -root.edge;
+                                width: root.width;
+                                edge: root.edge;
+                                who: "the people you follow";
+                                cast: AppState.friends;
+                            }
+                        }
+                    } }
+
+                    // Deleted scenes, interviews and the like. A click plays one.
+                    if AppState.extra-videos.length > 0: FadeIn { duration: Theme.move; Rectangle {
+                        height: extras-row.height;
+                        extras-row := CardRow {
+                            x: -root.edge;
+                            width: root.width;
+                            edge: root.edge;
+                            wide: true;
+                            tab-stops: true;
+                            arrow-steps: true;
+                            card-menu: true;
+                            menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                            title: "Extras";
+                            cards: AppState.extra-videos;
+                        }
+                    } }
+
+                    // The rest of the collection, missing films included.
+                    if AppState.collection.length > 0: FadeIn { duration: Theme.move; VerticalLayout {
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 14px;
+                            alignment: start;
+                            SectionTitle {
+                                text: AppState.collection-name != "" ? AppState.collection-name : "In the collection";
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: AppState.collection-note;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle {
+                            height: collection-row.height;
+                            collection-row := CardRow {
+                                x: -root.edge;
+                                width: root.width;
+                                edge: root.edge;
+                                show-title: false;
+                                wide: false;
+                                tab-stops: true;
+                                arrow-steps: true;
+                                full-titles: true;
+                                dim-absent: !root.is-absent;
+                                absent-opens: true;
+                                r-requests: root.is-absent;
+                                card-menu: true;
+                                menu-requested(c, x, y, key) => { card-menu.open(c, false, true, x, y, key); }
+                                title: AppState.collection-name;
+                                cards: AppState.collection;
+                            }
+                        }
+                    } }
+
+                    if AppState.similar.length > 0: FadeIn { duration: Theme.move; Rectangle {
+                        height: similar-row.height;
+                        similar-row := CardRow {
+                            x: -root.edge;
+                            width: root.width;
+                            edge: root.edge;
+                            wide: false;
+                            tab-stops: true;
+                            arrow-steps: true;
+                            full-titles: true;
+                            dim-absent: !root.is-absent;
+                            absent-opens: true;
+                            r-requests: root.is-absent;
+                            card-menu: true;
+                            menu-requested(c, x, y, key) => { card-menu.open(c, false, true, x, y, key); }
+                            title: "More like this";
+                            cards: AppState.similar;
+                        }
+                    } }
+
+                    if AppState.facts.length > 0: FadeIn { duration: Theme.move; VerticalLayout {
+                        spacing: 16px;
+                        SectionTitle { text: "Details"; }
+                        Rectangle {
+                            height: facts-grid.height;
+                            facts-grid := FactsGrid {
+                                x: 0;
+                                width: Math.min(parent.width, 1080px);
+                                facts: AppState.facts;
+                            }
+                        }
+                    } }
+                  }
+                }
+            }
+        
+    }
+
+    // "Hide spoilers" on an episode's own page: as on its card.
+    property <bool> spoiler-free: Prefs.hide-spoilers && AppState.details.kind == "episode" && !AppState.details.played && AppState.details.progress <= 0;
+    property <string> overview-text: root.spoiler-free ? "" : AppState.details.overview;
+    property <string> title-text: root.spoiler-free ? AppState.details.safe-title : AppState.details.title;
+    property <string> progress-text: Prefs.hide-spoilers ? AppState.details.safe-progress-label : AppState.details.progress-label;
+
+    // Hidden copies of the action groups, measured to know where to wrap.
+    m-play := PlayButton { visible: false; enabled: false; x: 0; y: 0; }
+    m-version := VersionButton { visible: false; x: 0; y: 0; }
+    m-restart := RestartButton { visible: false; enabled: false; x: 0; y: 0; }
+    m-rewatch := RewatchButton { visible: false; x: 0; y: 0; }
+    m-rate := RateButton { visible: false; enabled: false; x: 0; y: 0; }
+    m-tools := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: false; }
+    m-tools-tight := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: false; tight: true; }
+    m-tools-tightest := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: false; tight: true; tightest: true; }
+    m-tools-named := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: true; trailer-named: true; }
+    m-tools-named-but := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: true; }
+    m-confirm := ConfirmTools { visible: false; x: 0; y: 0; }
+
+    // Once the title has scrolled away: a solid top bar naming the page,
+    // so the back button no longer floats over the artwork.
+    property <bool> past-head: flick.content-y < -(root.backdrop-h * 0.5);
+    Rectangle {
+        y: 0;
+        height: Theme.top-bar-height + 8px;
+        opacity: root.past-head && root.ready ? 1 : 0;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        background: Theme.bg.with-alpha(0.94);
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.hairline; }
+        // The title hands off from the head: it rises 4 px as the bar fades in.
+        Text {
+            x: root.edge + 56px;
+            y: root.past-head ? 16px : 20px;
+            animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            height: 40px;
+            width: root.width - self.x - root.edge;
+            text: root.title-text;
+            color: Theme.text;
+            font-size: Theme.size-headline;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // An episode's menu (right-click, Menu key, Shift+F10).
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
+    // The same for a downloaded one, and what is picked in select mode.
+    bar := SelectionBar {
+        width: root.width;
+        height: root.height;
+        edge: root.edge;
+        return-focus => { root.refocus(); }
+    }
+    download-menu := DownloadMenu {
+        x: 0;
+        y: 0;
+        area-width: root.width;
+        area-height: root.height;
+        return-focus => { root.refocus(); }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: Theme.top-bar-height;
+        height: root.height - Theme.top-bar-height - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Kuragari",
+  "identifier": "io.github.everybodydies.kuragari.source",
+  "subtitle": "A native Jellyfin client for iPhone.",
+  "iconURL": "https://raw.githubusercontent.com/everybodydies/kuragari/main/ios/Kuragari/Assets.xcassets/AppIcon.appiconset/icon.png",
+  "website": "https://github.com/everybodydies/kuragari",
+  "tintColor": "#C7C2FF",
+  "apps": [
+    {
+      "name": "Kuragari",
+      "bundleIdentifier": "io.github.everybodydies.kuragari",
+      "developerName": "everybodydies",
+      "subtitle": "A native Jellyfin client for iPhone.",
+      "localizedDescription": "Plays your Jellyfin library, made for people who watch a lot of anime. With downloads, Seerr requests, and Simkl, AniList and MyAnimeList tracking.\n\nNeeds a Jellyfin server you can sign in to. Free software under the GNU GPL, version 3 or later.\n\nBy installing Kuragari you agree to its privacy policy: https://github.com/everybodydies/kuragari/blob/main/docs/PRIVACY.md",
+      "iconURL": "https://raw.githubusercontent.com/everybodydies/kuragari/main/ios/Kuragari/Assets.xcassets/AppIcon.appiconset/icon.png",
+      "tintColor": "#C7C2FF",
+      "category": "entertainment",
+      "versions": [],
+      "appPermissions": {}
+    }
+  ],
+  "news": []
+}

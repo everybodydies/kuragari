@@ -1,0 +1,18 @@
+[package]
+name = "netcost"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+description = "Tells whether the computer is online over cellular or another metered connection"
+license = "GPL-3.0-or-later"
+publish = false
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["Networking_Connectivity"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+
+# Already in the tree for the keyring; pure Rust, no libdbus needed.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
+zbus = "5"

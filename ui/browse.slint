@@ -1,0 +1,633 @@
+// Browse: AniList's or Simkl's catalogue, opened from the lists' Search
+// button, Discover's links and "See all", and from a genre on a title's
+// page. The sticky glass bar (as in the lists) holds the title, the search
+// field over all of the service and, on AniList, This season ‹ › to step
+// through the seasons, then the four seasons (Simkl: Movies, Shows, Anime)
+// and the shared Filter & sort menu. Under it one poster grid that reads on as it is
+// scrolled: a title the library has plays, the rest open on their own page.
+
+import { Theme } from "theme.slint";
+import { KeyLayout } from "key-cap.slint";
+import { AppState, Screen } from "state.slint";
+import { SettingsSearch, SettingsSections } from "settings-widgets.slint";
+import { Button, Chip, EmptyState, ErrorState, IconButton, LoadingMore, LongFade, PosterGrid, ScrollIndicator, SkeletonGrid, SmoothScroll } from "components.slint";
+import { FilterMenu } from "filter-menu.slint";
+import { FilterTags, TagRoom } from "filter-tags.slint";
+import { KeyHint } from "key-hint.slint";
+import { RingMoves } from "ring.slint";
+import { Arrive, Placeholders } from "arrive.slint";
+import { CardMenu } from "card-menu.slint";
+import { SearchField } from "search-field.slint";
+
+// A chip in a row that scrolls: it asks to be shown when it is picked.
+component StripChip inherits Chip {
+    in property <bool> follow: true;
+    // The room of the row.
+    in property <length> room;
+    callback show(x: length);
+    property <bool> kept: root.follow && root.selected;
+    changed kept => { if root.kept { root.show(root.x); } }
+    changed room => { if root.kept { root.show(root.x); } }
+    // Nothing has changed yet when the page is first laid out.
+    Timer {
+        interval: 1ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            if root.kept { root.show(root.x); }
+        }
+    }
+}
+
+export component BrowseScreen inherits Rectangle {
+    in property <length> edge: 48px;
+    // The right padding, without the rail in it (as in Library).
+    in property <length> end-edge: edge;
+
+    background: Theme.bg;
+    property <string> service: AppState.browse-service;
+    // AniList goes by season; Simkl has movies, shows and anime.
+    property <bool> seasonal: root.service == "AniList";
+    property <[string]> season-names: root.seasonal ? [root.narrow ? "All" : "Any season", "Winter", "Spring", "Summer", "Fall"] : [];
+    // From AniList's anime the way to movies and shows is Simkl's.
+    property <bool> kinds-show: !root.seasonal || AppState.simkl.connected;
+    // What [ and ] step through: no season to step from, they stay on the kinds.
+    property <bool> steps-kinds: root.kinds-show && !(root.seasonal && AppState.browse-dated);
+    // What a search looks for.
+    property <string> kind: AppState.browse-kind == 2 ? "anime" : AppState.browse-kind == 1 ? "shows" : "movies";
+    property <string> search-label: root.seasonal ? "Search AniList" : "Search " + root.kind + " on Simkl";
+    property <bool> connected: root.seasonal ? AppState.anime-list : AppState.simkl.connected;
+    property <bool> narrow: root.width - Theme.rail-width < 760px;
+    property <length> min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+    property <int> count: AppState.browse-items.length;
+    property <bool> first-load: AppState.browse-loading && root.count == 0;
+    property <bool> failed: AppState.browse-error != "" && root.count == 0;
+    property <bool> empty: !AppState.browse-loading && !root.failed && root.count == 0;
+    property <length> bar-h: 124px + (root.tagged && !root.tags-beside ? TagRoom.line : 0px);
+    animate bar-h { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    // The filters that are on: beside the seasons, or on their own line.
+    property <bool> tagged: AppState.browse-filter-tokens.length > 0;
+    property <length> tags-x: chip-box.chips-w + 16px;
+    property <bool> tags-beside: fm.x - 12px - root.tags-x >= TagRoom.least;
+    function take-off(group: int, choice: int) {
+        root.leave-field();
+        root.restart();
+        AppState.filter-toggled("browse", group, choice);
+        root.maybe-load-more();
+    }
+
+    // Another season, filter, order or search: the grid starts over at its top.
+    function restart() {
+        flick.content-y = 0;
+        root.kb = false;
+        root.cursor = 0;
+        root.short-wave = true;
+    }
+    property <int> opened: AppState.browse-opened;
+    changed opened => {
+        root.restart();
+        root.short-wave = false;
+    }
+    function pick-kind(i: int) {
+        root.restart();
+        // Another kind is searched for the same text: the field stays open.
+        if !root.searching { root.done-typing(); }
+        AppState.browse-pick-kind(i);
+        root.maybe-load-more();
+    }
+    function pick-season(i: int) {
+        root.restart();
+        root.done-typing();
+        AppState.browse-pick-season(i);
+        root.maybe-load-more();
+    }
+    function step(by: int) {
+        if root.steps-kinds {
+            if AppState.browse-kind + by >= 0 && AppState.browse-kind + by <= 2 {
+                root.pick-kind(AppState.browse-kind + by);
+            }
+        } else if by < 0 ? AppState.browse-can-earlier : AppState.browse-can-later {
+            root.restart();
+            root.done-typing();
+            AppState.browse-step(by);
+            root.maybe-load-more();
+        }
+    }
+    function this-season() {
+        if root.seasonal && !AppState.browse-now {
+            root.restart();
+            root.done-typing();
+            AppState.browse-this-season();
+            root.maybe-load-more();
+        }
+    }
+    property <bool> short-wave: false;
+
+    // ----- Search -----
+    property <bool> searching: AppState.browse-query != "";
+    // Too narrow for the title and the field side by side: the field is a
+    // button until it is used, then it takes the head row.
+    property <bool> field-folds: root.width - Theme.rail-width < 820px;
+    property <bool> field-open: false;
+    property <bool> field-covers: root.field-folds && (root.field-open || AppState.browse-text != "");
+    out property <bool> field-focused: field.has-focus;
+    // Losing the focus doesn't fold it: it also goes with the window's, and
+    // hidden it couldn't come back to the field.
+    changed field-focused => { if root.field-focused { root.field-open = true; } }
+    property <bool> here: AppState.screen == Screen.browse;
+    changed here => { if !root.here { root.field-open = false; } }
+    // The window's key handler takes over (it calls handle-key).
+    callback leave-field();
+    public function focus-field() {
+        root.field-open = true;
+        root.kb = false;
+        field.focus-at-end();
+    }
+    // On to something else: the keys are the page's again.
+    function done-typing() {
+        root.field-open = false;
+        if field.has-focus { root.leave-field(); }
+    }
+    function enter-results() {
+        if root.count > 0 && !AppState.browse-refreshing {
+            root.kb = true;
+            root.cursor = 0;
+            root.reveal();
+            root.done-typing();
+        }
+    }
+
+    function maybe-load-more() {
+        if AppState.browse-has-more && !AppState.browse-loading && !AppState.browse-refreshing && AppState.browse-error == ""
+            && -flick.content-y + flick.height > flick.content-height - 900px {
+            AppState.browse-load-more();
+        }
+    }
+    // Also when the first page doesn't fill the window, and after a change
+    // that led back to what is shown: that dropped a page on its way.
+    property <length> content-h: flick.content-height;
+    changed content-h => { root.maybe-load-more(); }
+
+    // ----- Keyboard -----
+    // As on the lists: arrows walk the ring, Enter opens, Space or P plays,
+    // R requests, Esc hides the ring. [ and ] step the season (Simkl: the
+    // kind), T goes to this season, F opens the menu. In the search field, Down or Enter moves
+    // onto the posters and Esc clears it, then leaves it; Up from the first
+    // row of a search goes back to it.
+    property <bool> kb: false;
+    // The keys the hint names go with the ring.
+    changed kb => { if !root.kb { hint.hide(); } }
+    property <int> cursor: 0;
+    property <int> menu-pulse: 0;
+    property <int> cols: 1;
+    property <length> card-h: 0px;
+    function reveal() {
+        flick.reveal(root.bar-h + 24px + Math.floor(root.cursor / root.cols) * (root.card-h + 28px), root.card-h);
+        root.maybe-load-more();
+    }
+    public function scroll-page(dir: float) {
+        flick.page(dir);
+        if root.kb && root.count > 0 {
+            root.cursor = RingMoves.page({ grid: 0, index: root.cursor }, dir, RingMoves.rows(flick.height, root.card-h),
+                [{ count: root.count, cols: root.cols }]).index;
+            root.reveal();
+        }
+        root.maybe-load-more();
+    }
+    public function scroll-end(bottom: bool) {
+        flick.to-end(bottom);
+        if root.kb && root.count > 0 {
+            root.cursor = bottom ? root.count - 1 : 0;
+        }
+        root.maybe-load-more();
+    }
+    public function handle-key(text: string) -> bool {
+        // What the field leaves over isn't meant for the grid.
+        if field.has-focus && text != Key.Escape {
+            return false;
+        }
+        if text == "f" || text == "F" {
+            fm.open();
+            return true;
+        }
+        if text == "[" || text == "]" {
+            root.step(text == "]" ? 1 : -1);
+            return true;
+        }
+        if text == "t" || text == "T" {
+            root.this-season();
+            return true;
+        }
+        if text == Key.Escape && !root.kb && (field.has-focus || root.field-covers || AppState.browse-text != "") {
+            if AppState.browse-text != "" { field.clear(); } else { root.done-typing(); }
+            return true;
+        }
+        let n = root.count;
+        if n == 0 {
+            return false;
+        }
+        let arrow = RingMoves.is-arrow(text);
+        // The dimmed titles are the season before: no keys for them either.
+        if AppState.browse-refreshing && (arrow || text == Key.Return || text == Key.Menu || text == " "
+            || text == "r" || text == "R" || text == "p" || text == "P" || text == "e" || text == "E") {
+            return true;
+        }
+        if arrow && !root.kb {
+            root.kb = true;
+            root.cursor = Math.clamp(root.cursor, 0, n - 1);
+            root.reveal();
+            hint.show();
+            return true;
+        }
+        if !root.kb {
+            return false;
+        }
+        if text == Key.Escape {
+            root.kb = false;
+            return true;
+        }
+        if arrow {
+            let next = RingMoves.step({ grid: 0, index: root.cursor }, text, [{ count: n, cols: root.cols }]);
+            if next.grid >= 0 {
+                root.cursor = next.index;
+            } else if root.searching {
+                root.focus-field();
+                return true;
+            }
+            root.reveal();
+            return true;
+        }
+        let c = AppState.browse-items[Math.clamp(root.cursor, 0, n - 1)];
+        let missing = c.kind == "request";
+        if text == Key.Return {
+            if missing { AppState.lists-open(c.id); } else { AppState.open-item(c.id, c.kind); }
+            return true;
+        }
+        if text == "r" || text == "R" {
+            if c.status == "missing" { AppState.request-card(c.id); }
+            return true;
+        }
+        if text == " " || text == "p" || text == "P" {
+            if !missing { AppState.play(c.id, true); }
+            return true;
+        }
+        if text == "e" || text == "E" {
+            AppState.entry-edit(c.list-id, c.title);
+            return true;
+        }
+        if text == Key.Menu {
+            root.menu-pulse += 1;
+            return true;
+        }
+        return false;
+    }
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.browse;
+        top-inset: root.bar-h;
+        width: root.width;
+        height: root.height;
+        flicked => { root.maybe-load-more(); }
+        content-height: col.preferred-height;
+
+        Placeholders {
+            x: root.edge;
+            y: col.padding-top;
+            width: root.width - root.edge - root.end-edge;
+            loading: root.first-load;
+            SkeletonGrid { count: 18; min-card: root.min-card; }
+        }
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-top: root.bar-h + 24px;
+            padding-bottom: 48px;
+            spacing: 32px;
+
+            // While another season or filter loads the old posters stay, dimmed.
+            if root.count > 0: LongFade {
+                height: grid.height;
+                // All of them make way for others: Rust turns loading off a
+                // beat before it swaps them, and they fade out first.
+                property <bool> leaving: AppState.browse-refreshing && !AppState.browse-loading;
+                level: self.leaving ? 0 : AppState.browse-refreshing ? 0.45 : 1;
+                animate level {
+                    duration: Theme.fade(self.leaving ? Theme.leave : AppState.browse-refreshing ? Theme.fast : Theme.appear);
+                    easing: self.leaving ? ease-in : ease-out;
+                }
+                grid := PosterGrid {
+                    y: 0;
+                    items: AppState.browse-items;
+                    enter: true;
+                    glide-ring: true;
+                    short-wave: root.short-wave;
+                    full-titles: true;
+                    play-key: "Space";
+                    absent-opens: true;
+                    // Most titles here are missing: dimmed, the page would be dark.
+                    dim-absent: false;
+                    request-button: false;
+                    card-menu: true;
+                    menu-pulse: root.menu-pulse;
+                    menu-requested(c, x, y, key) => {
+                        card-menu.open(c, false, true, x, y, key);
+                    }
+                    min-card: root.min-card;
+                    focus-index: root.kb ? root.cursor : -1;
+                    init => { root.cols = self.cols; root.card-h = self.card-height; }
+                    changed cols => { root.cols = self.cols; }
+                    changed card-height => { root.card-h = self.card-height; }
+                }
+                // The dimmed titles aren't this season's: they take no clicks.
+                if AppState.browse-refreshing: TouchArea { }
+            }
+
+            // The next page: its room is kept while there is one.
+            if root.count > 0 && AppState.browse-error == "" && AppState.browse-has-more: LoadingMore {
+                showing: AppState.browse-loading && !AppState.browse-refreshing;
+            }
+
+            if AppState.browse-error != "": Arrive {
+                grow: root.count > 0;
+                full-height: root.count > 0 ? 180px : 360px;
+                ErrorState {
+                    quiet: root.count > 0;
+                    title: root.count > 0 ? "Couldn't load more" : root.searching ? "Couldn't search " + root.service : "Couldn't load " + AppState.browse-title;
+                    message: AppState.browse-error;
+                    action: root.connected ? "" : "Settings";
+                    action-icon: "settings";
+                    act => { SettingsSearch.open(SettingsSections.tracking, root.service); }
+                    retry => { AppState.browse-retry(); }
+                }
+            }
+
+            if root.empty: Arrive {
+                full-height: 360px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 20px;
+                    EmptyState {
+                        icon: AppState.browse-filter-active > 0 ? "filter" : root.searching ? "search" : root.seasonal ? "calendar" : "compass";
+                        title: AppState.browse-filter-active > 0 || (root.searching && AppState.browse-dated) ? "Nothing here matches"
+                            : root.searching ? "No " + root.kind + " found" : root.seasonal ? "Nothing announced yet" : "Nothing here yet";
+                        message: root.searching
+                            ? (AppState.browse-filter-active > 0 || AppState.browse-dated
+                                ? "No match for “" + AppState.browse-query + "”"
+                                    + (AppState.browse-filter-active == 0 ? "" : root.seasonal ? " with " + AppState.browse-summary : " that isn't on your lists")
+                                    + (AppState.browse-dated ? " in " + AppState.browse-title : "") + "."
+                                : root.seasonal
+                                ? "AniList has no match for “" + AppState.browse-query + "”. Check the spelling, or try its English or Japanese title" + (root.kinds-show ? ", or another type above." : ".")
+                                : "Simkl has no match for “" + AppState.browse-query + "” in " + root.kind + ". Check the spelling, or pick another type above.")
+                            : AppState.browse-filter-active > 0
+                            ? "No match for " + AppState.browse-summary + " in " + AppState.browse-title + ". Take a filter off, or clear them all."
+                            : root.service + " has no " + (root.seasonal ? "anime for " + AppState.browse-title : root.kind + " here") + " so far.";
+                    }
+                    if AppState.browse-filter-active > 0 || (root.searching && AppState.browse-dated): HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        if root.searching && AppState.browse-dated: Button {
+                            text: "Search all years";
+                            clicked => { root.restart(); AppState.browse-all-years(); }
+                        }
+                        if AppState.browse-filter-active > 0: Button {
+                            text: "Clear filters";
+                            clicked => { root.restart(); AppState.filter-reset("browse"); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: root.bar-h + 4px;
+        height: root.height - self.y - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+        scrolled => { root.maybe-load-more(); }
+    }
+
+    // Sticky glass bar.
+    Rectangle {
+        y: 0;
+        height: root.bar-h;
+        background: Theme.glass;
+        backdrop-blur: 24px;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.hairline;
+        }
+        TouchArea { clicked => { root.done-typing(); } }
+
+        VerticalLayout {
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-bottom: 12px;
+            spacing: 8px;
+            alignment: start;
+            HorizontalLayout {
+                height: 72px;
+                spacing: 12px;
+                visible: !root.field-covers;
+                // Room for the floating back button.
+                padding-left: AppState.can-go-back ? 56px : 0px;
+                Text {
+                    text: AppState.browse-title;
+                    color: Theme.text;
+                    font-family: Theme.font-display;
+                    font-size: root.narrow ? 20px : Theme.size-title;
+                    font-weight: 700;
+                    letter-spacing: -0.3px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                Text {
+                    text: root.narrow || AppState.browse-title-names-service ? "" : "From " + root.service;
+                    color: Theme.text-secondary;
+                    font-size: root.narrow ? Theme.size-caption : Theme.size-headline;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                }
+                // The search field, drawn over this room, or what opens it.
+                Rectangle {
+                    width: root.field-folds ? 32px : 280px;
+                    if root.field-folds: IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: "search";
+                        size: 32px;
+                        label: root.search-label;
+                        tip-keys: ["Ctrl", "F"];
+                        clicked => { root.focus-field(); }
+                    }
+                }
+                // Step through the seasons (or years).
+                stepper := HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    visible: root.seasonal;
+                    width: root.seasonal ? self.preferred-width : 0px;
+                    // The way back, only while another season shows. Before
+                    // the arrows, so they stay where they are.
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            // Whole, also in the smallest window.
+                            text: root.width - Theme.rail-width < 460px ? "Now" : "This season";
+                            tip: AppState.browse-now ? "" : "This season";
+                            tip-keys: ["T"];
+                            compact: true;
+                            visible: self.opacity > 0.01;
+                            opacity: AppState.browse-now ? 0 : 1;
+                            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                            enabled: !AppState.browse-now;
+                            clicked => { root.this-season(); }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        IconButton {
+                            icon: "chevron-left";
+                            size: 32px;
+                            label: AppState.browse-season > 0 ? "Previous season" : "Previous year";
+                            tip-keys: ["["];
+                            enabled: AppState.browse-can-earlier;
+                            clicked => { root.step(-1); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: "chevron-right";
+                            size: 32px;
+                            label: AppState.browse-season > 0 ? "Next season" : "Next year";
+                            tip-keys: ["]"];
+                            enabled: AppState.browse-can-later;
+                            clicked => { root.step(1); }
+                        }
+                    }
+                }
+            }
+
+            // The kinds and the seasons, then the menu. Narrow, "Any season" shortens and
+            // the row scrolls beside the menu.
+            chip-box := Rectangle {
+                height: 32px;
+                property <length> room: self.width - fm.width - 12px;
+                property <length> chips-w: Math.min(chip-row.preferred-width, self.room);
+                function show(x: length) {
+                    chips.content-x = -Math.clamp(x - 56px, 0px, Math.max(0px, chip-row.preferred-width - chips.width));
+                }
+                chips := Flickable {
+                    x: 0;
+                    width: chip-box.chips-w;
+                    height: 32px;
+                    content-width: chip-row.preferred-width;
+                    interactive: chip-row.preferred-width > chip-box.room;
+                    chip-row := HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        // The same chips when a pick goes to the other service:
+                        // new ones would lose the keyboard.
+                        if root.kinds-show: HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            for name[i] in ["Movies", "Shows", "Anime"]: StripChip {
+                                text: name;
+                                selected: AppState.browse-kind == i;
+                                // The season is the one to keep in view.
+                                follow: !root.seasonal;
+                                room: chips.width;
+                                show(x) => { chip-box.show(x); }
+                                clicked => { if AppState.browse-kind != i { root.pick-kind(i); } }
+                            }
+                        }
+                        if root.seasonal && root.kinds-show: Rectangle {
+                            width: 9px;
+                            Rectangle { width: 1px; height: 20px; background: Theme.hairline; }
+                        }
+                        for name[i] in root.season-names: StripChip {
+                            text: name;
+                            selected: AppState.browse-season == i;
+                            follow: true;
+                            room: chips.width;
+                            show(x) => { chip-box.show(x); }
+                            clicked => { if AppState.browse-season != i { root.pick-season(i); } }
+                        }
+                    }
+                }
+                if chips.content-x < -1px: Rectangle {
+                    x: 0;
+                    width: 48px;
+                    background: @linear-gradient(270deg, Theme.bg.with-alpha(0) 0%, Theme.bg 100%);
+                }
+                // More chips off to the right.
+                if chip-row.preferred-width + chips.content-x > chips.width + 1px: Rectangle {
+                    x: chips.width - self.width;
+                    width: 48px;
+                    background: @linear-gradient(90deg, Theme.bg.with-alpha(0) 0%, Theme.bg 100%);
+                }
+                fm := FilterMenu {
+                    x: chip-box.width - self.width;
+                    label: AppState.browse-filter-label;
+                    active: AppState.browse-filter-tokens.length;
+                    groups: AppState.browse-filters;
+                    // A search spins in its own field.
+                    busy: AppState.browse-refreshing && !root.searching;
+                    panel-width: Math.min(380px, root.width - root.edge - root.end-edge);
+                    max-panel-height: root.height - root.bar-h - 24px;
+                    toggled(g, c) => { root.restart(); AppState.filter-toggled("browse", g, c); root.maybe-load-more(); }
+                    direction-picked(g, d) => { root.restart(); AppState.filter-direction("browse", g, d); root.maybe-load-more(); }
+                    reset => { root.restart(); AppState.filter-reset("browse"); root.maybe-load-more(); }
+                }
+                if root.tagged && root.tags-beside: FilterTags {
+                    x: root.tags-x;
+                    y: 4px;
+                    width: fm.x - 12px - self.x;
+                    tokens: AppState.browse-filter-tokens;
+                    removed(g, c) => { root.take-off(g, c); }
+                    more => { root.leave-field(); fm.open(); }
+                }
+            }
+            if root.tagged && !root.tags-beside: FilterTags {
+                tokens: AppState.browse-filter-tokens;
+                removed(g, c) => { root.take-off(g, c); }
+                more => { root.leave-field(); fm.open(); }
+            }
+        }
+    }
+
+    // Beside the bar's layout, so it keeps its text and focus when the
+    // window gets narrow while you type.
+    field := SearchField {
+        property <length> start: root.edge + (AppState.can-go-back ? 56px : 0px);
+        x: root.field-folds ? self.start : root.width - root.end-edge - (root.seasonal ? stepper.width + 12px : 0px) - self.width;
+        y: (72px - self.height) / 2;
+        width: root.field-folds ? root.width - root.end-edge - self.start : 280px;
+        visible: !root.field-folds || root.field-covers;
+        placeholder: root.search-label;
+        text <=> AppState.browse-text;
+        // Not for the next page: that has its own line under the posters.
+        busy: root.searching && AppState.browse-loading && (root.count == 0 || AppState.browse-refreshing);
+        closable: root.field-folds;
+        close => { root.done-typing(); }
+        edited(t) => {
+            root.restart();
+            AppState.browse-search(t);
+            root.maybe-load-more();
+        }
+        leave => { root.enter-results(); }
+    }
+
+    hint := KeyHint {
+        text: "Enter opens · Space plays · R requests · E edits · " + KeyLayout.bracket-left + " " + KeyLayout.bracket-right + " changes " + (root.steps-kinds ? "type" : "season") + " · F filters · Esc hides";
+    }
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
+}

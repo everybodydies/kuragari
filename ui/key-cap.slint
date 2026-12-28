@@ -1,0 +1,55 @@
+// A key drawn as a cap, in the shortcut sheets and in tooltips, and what the
+// keyboard's layout and size, and macOS, change about the shortcuts.
+
+import { Theme } from "theme.slint";
+
+// Kept up to date by src/keys.rs.
+export global KeyLayout {
+    // What the keys where a US keyboard has [ ] and / are labelled: Ü + and -
+    // on QWERTZ.
+    in property <string> bracket-left: "[";
+    in property <string> bracket-right: "]";
+    in property <string> slash: "/";
+    // The key being pressed is in the place of one of those and types
+    // something else: "[", "]" or "/", "" for any other key.
+    in property <string> placed;
+
+    // On macOS, Slint takes ⌘ for Ctrl.
+    out property <string> ctrl: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
+
+    // The key to write for a shortcut.
+    public pure function cap(key: string) -> string {
+        return key == "Ctrl" ? self.ctrl : key == "[" ? self.bracket-left : key == "]" ? self.bracket-right : key == "/" ? self.slash : key;
+    }
+    // The shortcut a press stands for, from the text of its event. Not for
+    // screens where the characters themselves count.
+    public pure function read(text: string) -> string {
+        return self.placed != "" ? self.placed : text;
+    }
+    // Opens the actions menu of the focused card: the Menu key, Shift+F10, or
+    // Shift+Enter for keyboards without either.
+    public pure function is-menu(event: KeyEvent) -> bool {
+        return event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)
+            || (event.text == Key.Return && event.modifiers.shift && !event.repeat
+                && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta);
+    }
+}
+
+export component KeyCap inherits Rectangle {
+    in property <string> key;
+    // For a line of small text (a tooltip).
+    in property <bool> small: false;
+    width: Math.max(self.height, cap-text.preferred-width + (root.small ? 10px : 14px));
+    height: root.small ? 18px : 22px;
+    border-radius: root.small ? 4px : 5px;
+    background: Theme.fill-2;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    cap-text := Text {
+        text: KeyLayout.cap(root.key);
+        color: Theme.text;
+        font-size: root.small ? 11px : Theme.size-small;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+}

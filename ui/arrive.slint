@@ -1,0 +1,97 @@
+// How things take their place on every page: a state block (Arrive), a row
+// of cards (Arrival), and the placeholders they replace (Placeholders).
+
+import { Theme } from "theme.slint";
+
+// A state block (error, empty, no match) that fades in, and rises `rise`,
+// when it appears instead of popping.
+export component Arrive inherits Rectangle {
+    in property <length> rise: 8px;
+    // With `grow`, the block's slot opens from 0 to `full-height`
+    // instead of pushing what's below down in one frame; the content fades
+    // in a beat later.
+    in property <bool> grow: false;
+    in property <length> full-height: 0px;
+    // With `grow`: the slot closes again, before it is taken out.
+    in property <bool> gone: false;
+    property <bool> settled: false;
+    height: !root.grow ? root.full-height : root.settled && !root.gone ? root.full-height : 0px;
+    animate height { duration: root.grow ? Theme.ms(Theme.move) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    clip: root.grow;
+    Timer {
+        interval: 1ms;
+        running: !root.settled;
+        triggered => { root.settled = true; }
+    }
+    opacity: root.settled && !root.gone ? 1 : 0;
+    animate opacity { duration: Theme.fade(root.gone ? Theme.leave : Theme.appear); delay: root.grow && !root.gone ? Theme.ms(60ms) : 0ms; easing: root.gone ? ease-in : ease-out; }
+    Rectangle {
+        height: root.grow ? root.full-height : parent.height;
+        y: root.settled ? 0px : Theme.travel(root.rise);
+        animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        @children
+    }
+}
+
+// A row of cards arriving on Home or Discover: it fades in and rises 12 px into place, `order`
+// rows (40 ms each, at most 160 ms) behind the first. Only rows created
+// while `enter` is set arrive this way (the first load, and rows that turn
+// up later); a reload swaps rows in place without it.
+// A row that turns up after the page is already showing (`page-up`, such
+// as Airing this week) also opens its room first, so the rows below ease
+// down instead of jumping, then fades in 80 ms later.
+export component Arrival inherits Rectangle {
+    in property <int> order: 0;
+    // The row's own height (the Arrival animates its height from 0 to it).
+    in property <length> content-h;
+    in property <bool> page-up: false;
+    in property <bool> enter;
+    // It is going: it fades, and the rows below close up over it.
+    in property <bool> leaving: false;
+    property <bool> settled: true;
+    property <bool> late: false;
+    property <duration> lag: Theme.ms(Math.min(root.order, 4) * 40ms) + (root.late ? Theme.ms(80ms) : 0ms);
+    init => {
+        root.settled = !root.enter;
+        root.late = root.enter && root.page-up;
+    }
+    // Settles on the next tick, so the change animates.
+    Timer {
+        interval: 1ms;
+        running: !root.settled;
+        triggered => { root.settled = true; }
+    }
+    height: root.leaving || (root.late && !root.settled) ? 0px : root.content-h;
+    clip: root.late || root.leaving;
+    animate height { duration: Theme.ms(root.late || root.leaving ? Theme.move : 0ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    opacity: root.settled && !root.leaving ? 1 : 0;
+    animate opacity {
+        duration: Theme.fade(root.leaving ? Theme.leave : Theme.arrive);
+        delay: root.leaving ? 0ms : root.lag;
+        easing: root.leaving ? ease-in : ease-out;
+    }
+    Rectangle {
+        y: root.settled ? 0px : Theme.travel(12px);
+        animate y { duration: Theme.ms(Theme.arrive); delay: root.lag; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        @children
+    }
+}
+
+// A page's loading placeholders. They show while `loading`, then fade out
+// under what arrives instead of vanishing, so the page never drops to an
+// empty frame between the two. Put them before the content, so it draws over
+// them. They take their height only while loading: what arrives starts in
+// their place.
+export component Placeholders inherits Rectangle {
+    in property <bool> loading;
+    height: root.loading ? inner.preferred-height : 0px;
+    opacity: root.loading ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    visible: self.opacity > 0.01;
+    inner := VerticalLayout {
+        y: 0;
+        width: root.width;
+        height: self.preferred-height;
+        @children
+    }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "animemap"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+description = "Maps Jellyfin TVDB/TMDB/IMDb ids and episode numbers to AniList ids, using the community anime-lists"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip", "http2", "system-proxy"] }
+tokio = { version = "1", features = ["fs", "rt", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+quick-xml = "0.42"
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
+tempfile = "3"

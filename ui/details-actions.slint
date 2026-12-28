@@ -1,0 +1,569 @@
+// The buttons on a details page: play, rate, mark, download and the rest.
+
+import { Theme } from "theme.slint";
+import { Anime, AppState, SeasonDownload } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { ConfirmButtons, DownloadQuality, MenuButton, SkipsButton, SyncButton } from "settings-widgets.slint";
+import { RateWords } from "rate-sheet.slint";
+import { Button, Icon, IconButton } from "components.slint";
+import { FadeIn } from "settings-widgets.slint";
+import { TipSide } from "tooltip.slint";
+import { DownloadPress } from "details-episodes.slint";
+
+// The head's actions, in four groups that wrap onto new rows as the info
+// column narrows (never cutting a label): Play / Resume, From start or
+// Rewatch, Rate,
+// then the tools (download, auto-download, watched): named buttons when they
+// fit on the row, else icon buttons whose tooltips name them and their key.
+export component PlayButton inherits Button {
+    kind: "primary";
+    icon: "play";
+    text: AppState.details.play-label != "" ? AppState.details.play-label : "Play";
+    tip: root.text;
+    tip-keys: ["P"];
+    tip-detail: AppState.details.kind == "series" && AppState.episode-mark < 0 ? "Press N to see the episode" : "";
+    clicked => { AppState.play(AppState.details-saved ? AppState.download-show-play-id : AppState.details.id, true); }
+}
+
+export component RestartButton inherits Button {
+    kind: "secondary";
+    icon: "restart";
+    text: "From start";
+    tip: "Plays from the beginning, whatever is left";
+    clicked => { AppState.play(AppState.details.id, false); }
+}
+
+// Which file plays and downloads, for a title with more than one.
+export component VersionButton inherits MenuButton {
+    // Bumped by the page's V key: as a click.
+    in property <int> press-request: 0;
+    changed press-request => { root.press(); }
+    // How wide the menu may be.
+    in property <length> room: 420px;
+    menu-width: Math.min(420px, root.room);
+    stacked: AppState.versions-stacked;
+    options: AppState.versions;
+    value: AppState.version;
+    enabled: !AppState.offline;
+    icon: "layers";
+    text: AppState.version-text;
+    tip: AppState.version-for != "" ? "For " + AppState.version-for : AppState.version-text;
+    tip-keys: ["V"];
+    heading: AppState.version-heading;
+    picked(i) => { if i != AppState.version { AppState.pick-version(i); } }
+}
+
+// Watches a finished title again. A series starts over at once, or opens a
+// menu like Download's when there are seasons to choose from; the toast
+// that follows offers Undo. A film just plays from the start.
+export component RewatchButton inherits MenuButton {
+    property <bool> film: AppState.details.kind == "movie";
+    direct: AppState.rewatch-options.length <= 1;
+    options: AppState.rewatch-options;
+    actions: true;
+    enabled: !AppState.offline;
+    icon: "repeat";
+    text: "Rewatch";
+    // Simkl counts it too, on accounts that keep rewatches.
+    property <bool> on-simkl: AppState.simkl.connected && Prefs.simkl-rewatches;
+    property <string> counting: AppState.service-names(AppState.anilist.connected, AppState.mal.connected, root.on-simkl);
+    tip: root.film ? (root.on-simkl ? "Plays from the start and counts as a rewatch" : "Plays from the start and counts on " + root.counting)
+        : root.direct ? "Marks every episode unwatched to start over" : "Choose seasons";
+    heading: "Pick what to start over. Its episodes become unwatched"
+        + (root.counting == "" ? "." : ", and " + root.counting
+            + ((AppState.anime-list && root.on-simkl) || (AppState.anilist.connected && AppState.mal.connected) ? " count" : " counts") + " a rewatch as you go.");
+    pressed => { AppState.rewatch(0); }
+    picked(i) => { AppState.rewatch(i); }
+}
+
+// Your score on the tracking services; opens the Rate sheet. A new score pops the filled
+// star in from 60 % (a toast says it's on its way).
+export component RateButton inherits Button {
+    // Just the score beside the star, in the narrowest windows.
+    in property <bool> brief: false;
+    // The score it shows, 0 = none.
+    in property <int> score: AppState.rate-current;
+    // Bumped when the Rate sheet closes: focus comes back here.
+    in property <int> refocus: 0;
+    changed refocus => { self.focus-key(); }
+    kind: "secondary";
+    icon: root.score > 0 ? "star-filled" : "star";
+    text: root.score > 0
+        ? (root.brief ? "" : "Rated ") + RateWords.shown(root.score, Prefs.rating-scale == 100)
+        : "Rate";
+    tip: root.score > 0 ? "Change your score" : "Rate";
+    tip-keys: ["R"];
+    icon-scale: root.popped || Prefs.reduce-motion ? 1 : 0.6;
+    property <bool> popped: true;
+    changed score => {
+        if root.score > 0 { root.popped = false; }
+    }
+    Timer {
+        interval: 1ms;
+        running: !root.popped;
+        triggered => { root.popped = true; }
+    }
+    callback opened(bool);
+    clicked => {
+        root.opened(root.key-focused);
+        AppState.rate-open();
+    }
+}
+
+// Downloads a series. One season: it starts at once, and the tooltip says
+// how much ("12 episodes"). More: it
+// opens a menu like Auto-download's, with every season and how many
+// episodes each would add. The toast that follows offers Undo.
+component SeasonDownloadButton inherits MenuButton {
+    // Bumped by the page's D key: as a click.
+    in property <int> press-request: 0;
+    changed press-request => { root.press(); }
+    property <SeasonDownload> whole: AppState.season-download;
+    property <bool> one: AppState.season-download-count <= 1;
+    // Offline there is nothing to add: a press shows what is there.
+    direct: root.one || AppState.offline;
+    options: AppState.season-downloads;
+    actions: true;
+    // Its press only shows them, and they are what the page lists already.
+    property <bool> shown: AppState.details-local && root.direct && (AppState.offline || root.whole.left == 0);
+    enabled: (!AppState.offline || root.whole.started) && !root.shown;
+    icon: root.whole.left == 0 && root.whole.state == "done" ? "downloaded"
+        : root.whole.left == 0 && root.whole.state == "failed" ? "alert" : "download";
+    text: root.one && root.whole.left > 0 ? "Download"
+        : root.whole.active > 0 ? "Downloading " + root.whole.active + (root.whole.active == 1 ? " episode" : " episodes")
+        : root.whole.left == 0 && root.whole.state == "done" ? "Downloaded"
+        : root.whole.left == 0 && root.whole.state == "no-space" ? "Waiting for space"
+        : root.whole.left == 0 && root.whole.state == "paused" ? "Download paused"
+        : root.whole.left == 0 && root.whole.state == "failed" ? "Download failed"
+        : "Download";
+    tip: !root.direct ? "Choose seasons"
+        : root.whole.left == 0 || AppState.offline ? "Show the downloaded episodes" : root.whole.note;
+    tip-keys: ["D"];
+    heading: "Pick what to download. Episodes you already have are skipped.";
+    more-label: "Quality";
+    more-heading: "For new downloads of this show. Episodes you already have stay as they are.";
+    more-options: DownloadQuality.show-options;
+    more-value: AppState.details-quality;
+    more-text: DownloadQuality.name(AppState.details-quality);
+    more-picked(v) => { AppState.set-show-quality(AppState.details.id, AppState.details.title, v); }
+    // A double-click only starts it: the second press doesn't leave the page.
+    property <bool> just-started: false;
+    Timer {
+        interval: 600ms;
+        running: root.just-started;
+        triggered => { root.just-started = false; }
+    }
+    pressed => {
+        if root.whole.left > 0 && !AppState.offline {
+            root.just-started = true;
+            AppState.download-season(0);
+        } else if !root.just-started {
+            AppState.show-downloaded(true);
+        }
+    }
+    picked(i) => {
+        if i >= 0 { AppState.download-season(i); } else { AppState.show-downloaded(true); }
+    }
+}
+
+// Marks a series watched: its one season at once, or a menu of seasons. Once
+// all are watched, unwatched. The toast that follows offers Undo.
+component MarkButton inherits MenuButton {
+    // Bumped by the page's W key: as a click.
+    in property <int> press-request: 0;
+    changed press-request => { root.press(); }
+    direct: AppState.mark-options.length <= 1;
+    options: AppState.mark-options;
+    actions: true;
+    icon: "check-circle";
+    active: AppState.mark-unwatches;
+    text: AppState.mark-unwatches ? "Mark unwatched" : "Mark watched";
+    tip: !root.direct ? "Choose seasons"
+        : AppState.mark-options.length > 0 && AppState.mark-options[0].detail != "" ? AppState.mark-options[0].detail : root.text;
+    tip-keys: ["W"];
+    heading: AppState.mark-unwatches ? "Pick what to mark unwatched."
+        : "Pick what to mark watched. To mark everything up to an episode, right-click it.";
+    // A double-click, or W held down, marks once: the next press would take
+    // it back.
+    property <bool> just-marked: false;
+    guard := Timer {
+        interval: 600ms;
+        running: root.just-marked;
+        triggered => { root.just-marked = false; }
+    }
+    pressed => {
+        if root.just-marked {
+            guard.restart();
+        } else {
+            root.just-marked = true;
+            AppState.mark-season(0);
+        }
+    }
+    picked(i) => { AppState.mark-season(i); }
+}
+
+// The heart: in Jellyfin's favourites or not. Always an icon, also among
+// named buttons, as everyone knows it. It fills with a pop from 60 %.
+component FavouriteButton inherits IconButton {
+    property <bool> on: AppState.details.favourite;
+    property <bool> popped: true;
+    outlined: true;
+    enabled: !AppState.offline && !AppState.details-saved;
+    icon: root.on ? "heart-filled" : "heart";
+    icon-color: root.on ? Theme.accent : Theme.text;
+    active: root.on;
+    label: root.on ? "Remove from favourites" : "Add to favourites";
+    tip-keys: ["F"];
+    icon-scale: root.popped || Prefs.reduce-motion ? 1 : 0.6;
+    changed on => {
+        if root.on { root.popped = false; }
+    }
+    Timer {
+        interval: 1ms;
+        running: !root.popped;
+        triggered => { root.popped = true; }
+    }
+    clicked => { AppState.set-favourite(AppState.details.id, !AppState.details.favourite); }
+}
+
+// Download (movie) or the seasons to download (series), auto-download for a
+// series, watched, the trailer, the heart, and a series' intro choice. Named buttons when the column
+// has room (`labelled`),
+// else outlined icon buttons whose tooltips name them and their key; a
+// series' two download buttons keep their names while they fit. Marking a
+// started movie watched asks first.
+export component ToolActions inherits HorizontalLayout {
+    in property <bool> is-series;
+    in property <bool> labelled;
+    // The trailer's button has its name too.
+    in property <bool> trailer-named;
+    // Even a series' Download is an icon, in the narrowest windows.
+    in property <bool> tight;
+    // And Auto-download too, when even that is too wide.
+    in property <bool> tightest;
+    in property <TipSide> tip-side: auto;
+    in property <int> download-request: 0;
+    in property <int> mark-request: 0;
+    // Marking watched asks first (DetailsScreen.confirm).
+    callback ask();
+    spacing: 10px;
+    alignment: start;
+    property <string> dl: AppState.details.download-state;
+    property <bool> dl-running: root.dl == "downloading" || root.dl == "queued" || root.dl == "no-space" || root.dl == "paused";
+    // The server has another file now: the button is for that one.
+    property <bool> dl-again: DownloadPress.again(root.dl, AppState.details.download-newer);
+    property <string> dl-icon: root.dl-again ? "reload" : root.dl == "done" ? "downloaded" : root.dl == "failed" ? "alert" : "download";
+    property <string> dl-text: root.dl-again ? "Download again"
+        : root.dl == "done" ? "Downloaded"
+        : root.dl == "downloading" ? "Downloading " + Math.round(AppState.details.download-progress * 100) + "%"
+        : root.dl == "queued" ? "Waiting to download"
+        : root.dl == "no-space" ? "Waiting for space"
+        : root.dl == "paused" ? "Download paused"
+        : root.dl == "failed" ? "Download failed"
+        : "Download";
+    property <string> played-text: AppState.details.played ? "Mark unwatched" : "Mark watched";
+    property <string> trailer-tip: AppState.trailer == "file" ? "Play the trailer" : "Watch the trailer in your browser";
+    function download() {
+        DownloadPress.press(AppState.details.id, root.dl, AppState.details.download-newer);
+    }
+    function played() {
+        if AppState.details.progress > 0 && !AppState.details.played {
+            root.ask();
+        } else {
+            AppState.toggle-played(AppState.details.id);
+        }
+    }
+    if !root.is-series && AppState.details.can-download && root.labelled: Button {
+        tip-side: root.tip-side;
+        kind: "secondary";
+        icon: root.dl-icon;
+        text: root.dl-text;
+        tip: root.dl-again ? AppState.details.download-newer : root.dl == "" ? "Download" : "Show in Downloads";
+        tip-keys: ["D"];
+        tip-detail: root.dl-again ? "Replaces yours" : "";
+        clicked => { root.download(); }
+    }
+    if !root.is-series && AppState.details.can-download && !root.labelled: IconButton {
+        tip-side: root.tip-side;
+        outlined: true;
+        icon: root.dl-icon;
+        icon-color: root.dl-again ? Theme.text : root.dl == "done" ? Theme.accent : root.dl == "failed" ? Theme.danger : Theme.text;
+        label: root.dl-text;
+        tip-keys: ["D"];
+        tip-detail: root.dl-again ? AppState.details.download-newer + ". Replaces yours" : root.dl == "" ? "" : "Show in Downloads";
+        clicked => { root.download(); }
+        // Progress along the bottom edge while it runs.
+        if root.dl-running: Rectangle {
+            x: 10px;
+            y: parent.height - 7px;
+            width: parent.width - 20px;
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.track;
+            Rectangle {
+                x: 0;
+                width: parent.width * Math.clamp(AppState.details.download-progress, 0, 1);
+                animate width { duration: Theme.ms(Theme.move); easing: ease-out; }
+                border-radius: 1px;
+                background: Theme.accent;
+            }
+        }
+    }
+    if root.is-series && AppState.season-downloads.length > 0: SeasonDownloadButton {
+        tip-side: root.tip-side;
+        press-request: root.download-request;
+        icon-only: root.tight;
+    }
+    if AppState.details.kind == "series": SyncButton {
+        tip-side: root.tip-side;
+        key: AppState.details.id;
+        title: AppState.details.title;
+        value: AppState.details-sync;
+        on-list: AppState.details-on-list;
+        cleanup: AppState.details-cleanup;
+        in-downloads: AppState.details-local && AppState.download-show != "";
+        // A show with one season has no Download menu to hold it.
+        with-quality: AppState.season-download-count <= 1;
+        quality: AppState.details-quality;
+        icon-only: root.tightest;
+    }
+    if root.is-series && AppState.mark-options.length > 0: MarkButton {
+        tip-side: root.tip-side;
+        press-request: root.mark-request;
+        icon-only: !root.labelled;
+    }
+    if !root.is-series && root.labelled: Button {
+        tip-side: root.tip-side;
+        kind: "secondary";
+        icon: "check-circle";
+        text: root.played-text;
+        tip: root.played-text;
+        tip-keys: ["W"];
+        clicked => { root.played(); }
+    }
+    if !root.is-series && !root.labelled: IconButton {
+        tip-side: root.tip-side;
+        outlined: true;
+        icon: "check-circle";
+        icon-color: AppState.details.played ? Theme.accent : Theme.text;
+        active: AppState.details.played;
+        label: root.played-text;
+        tip-keys: ["W"];
+        clicked => { root.played(); }
+    }
+    if AppState.trailer != "" && root.trailer-named: Button {
+        tip-side: root.tip-side;
+        kind: "secondary";
+        icon: "film";
+        text: "Trailer";
+        tip: root.trailer-tip;
+        enabled: !AppState.offline;
+        clicked => { AppState.play-trailer(); }
+    }
+    if AppState.trailer != "" && !root.trailer-named: IconButton {
+        tip-side: root.tip-side;
+        outlined: true;
+        icon: "film";
+        label: root.trailer-tip;
+        enabled: !AppState.offline;
+        clicked => { AppState.play-trailer(); }
+    }
+    if AppState.details.kind == "series" || AppState.details.kind == "movie": FavouriteButton { tip-side: root.tip-side; }
+    if AppState.details.kind == "series": SkipsButton {
+        tip-side: root.tip-side;
+        key: AppState.details.id;
+        skips: AppState.details-skips;
+        extra: AppState.details-marks;
+    }
+}
+
+// The head's actions for an anime the library lacks: Request, Add to
+// Planning, its trailer and its pages on AniList, Simkl and Seerr. Add to Planning and
+// the trailer lose their names when the column is too narrow for them, then the pages
+// become one menu. The
+// list editor isn't here: the AniList pill above opens it, as on every page.
+export component AnimeActions inherits Rectangle {
+    in property <length> room;
+    property <Anime> a: AppState.anime;
+    property <bool> named: all.preferred-width <= root.room;
+    property <string> plan-text: root.a.service == "Simkl" ? "Add to Plan to watch" : "Add to Planning";
+    // Its room is kept while Simkl is asked, so the others don't change.
+    property <bool> other-room: root.a.other != "" || ((root.a.service == "AniList" || root.a.service == "MyAnimeList") && AppState.simkl.connected);
+    property <string> other: root.a.other != "" ? root.a.other : "Simkl";
+    // A page of Seerr's own has that link already.
+    property <bool> on-seerr: AppState.seerr-enabled && root.a.service != "Seerr";
+    property <bool> finding: AppState.seerr-opening != "" && AppState.seerr-opening == root.a.id;
+    property <bool> many-sites: root.on-seerr || root.a.other != "";
+    // As icons they would look the same, so they keep their names longest and
+    // then become one menu.
+    property <bool> sites-named: root.named || some.preferred-width <= root.room;
+    width: row.preferred-width;
+    height: 40px;
+    row := HorizontalLayout {
+        height: 40px;
+        spacing: 10px;
+        alignment: start;
+        if root.a.library-id != "": Button {
+            kind: "primary";
+            // No play mark: it opens the title's page and starts nothing.
+            text: "Open in library";
+            clicked => { AppState.open-item(root.a.library-id, root.a.library-kind); }
+        }
+        if root.a.request == "missing" || root.a.request == "requesting": Button {
+            kind: "primary";
+            icon: "plus";
+            text: root.a.request == "requesting" ? "Requesting" : "Request";
+            busy: root.a.request == "requesting";
+            clicked => { AppState.request-card(root.a.id); }
+        }
+        // Sent: it says so, and there is nothing more to press.
+        if root.a.request == "requested": Rectangle {
+            width: sent.preferred-width;
+            border-radius: Theme.radius-control;
+            background: Theme.accent-soft;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "Requested";
+            sent := HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 18px;
+                spacing: 8px;
+                Rectangle { width: 18px; Icon { name: "check"; size: 18px; weight: 2.4px; color: Theme.accent; } }
+                Text { text: "Requested"; color: Theme.accent; font-size: 15px; font-weight: 500; vertical-alignment: center; }
+            }
+        }
+        if root.a.plan != "" && root.named: Button {
+            icon: "bookmark";
+            text: root.plan-text;
+            busy: root.a.plan == "adding";
+            clicked => { AppState.lists-plan(root.a.id); }
+        }
+        if root.a.plan != "" && !root.named: IconButton {
+            outlined: true;
+            icon: "bookmark";
+            label: root.plan-text;
+            enabled: root.a.plan == "add";
+            clicked => { AppState.lists-plan(root.a.id); }
+        }
+        if root.a.trailer != "" && root.named: Button {
+            icon: "film";
+            text: "Trailer";
+            clicked => { AppState.open-url(root.a.trailer); }
+        }
+        if root.a.trailer != "" && !root.named: IconButton {
+            outlined: true;
+            icon: "film";
+            label: "Trailer";
+            clicked => { AppState.open-url(root.a.trailer); }
+        }
+        if root.sites-named: Button {
+            icon: "external";
+            text: root.a.service;
+            clicked => { AppState.open-url(root.a.url); }
+        }
+        if !root.sites-named && !root.many-sites: IconButton {
+            outlined: true;
+            icon: "external";
+            label: "Open on " + root.a.service;
+            clicked => { AppState.open-url(root.a.url); }
+        }
+        if !root.sites-named && root.many-sites: MenuButton {
+            icon-only: true;
+            icon: "external";
+            text: "Open its page on a website";
+            actions: true;
+            enabled: !root.finding;
+            options: root.on-seerr && root.a.other != "" ? [{ label: root.a.service, value: 0 }, { label: "Seerr", value: 1 }, { label: root.a.other, value: 2 }]
+                : root.on-seerr ? [{ label: root.a.service, value: 0 }, { label: "Seerr", value: 1 }]
+                : [{ label: root.a.service, value: 0 }, { label: root.a.other, value: 2 }];
+            note: root.a.other-note;
+            picked(i) => {
+                if i == 1 {
+                    AppState.open-on-seerr(root.a.id);
+                } else {
+                    AppState.open-url(i == 2 ? root.a.other-url : root.a.url);
+                }
+            }
+        }
+        if root.on-seerr && root.sites-named: Button {
+            icon: "external";
+            text: "Seerr";
+            busy: root.finding;
+            clicked => { AppState.open-on-seerr(root.a.id); }
+        }
+        // Last: it can come a moment after the others.
+        if root.a.other != "" && root.sites-named: FadeIn {
+            hug: true;
+            Button {
+                icon: "external";
+                text: root.a.other;
+                tip: root.a.other-note;
+                clicked => { AppState.open-url(root.a.other-url); }
+            }
+        }
+    }
+    // Hidden copies, measured to know which names fit.
+    all := HorizontalLayout {
+        visible: false;
+        spacing: 10px;
+        if root.a.library-id != "" || root.a.request != "absent": Button { enabled: false; icon: root.a.library-id != "" ? "" : "plus"; text: root.a.library-id != "" ? "Open in library" : "Requesting"; }
+        if root.a.plan != "": Button { enabled: false; icon: "bookmark"; text: root.plan-text; }
+        if root.a.trailer != "": Button { enabled: false; icon: "film"; text: "Trailer"; }
+        if root.other-room: Button { enabled: false; icon: "external"; text: root.other; }
+        Button { enabled: false; icon: "external"; text: root.a.service; }
+        if root.on-seerr: Button { enabled: false; icon: "external"; text: "Seerr"; }
+    }
+    some := HorizontalLayout {
+        visible: false;
+        spacing: 10px;
+        if root.a.library-id != "" || root.a.request != "absent": Button { enabled: false; icon: root.a.library-id != "" ? "" : "plus"; text: root.a.library-id != "" ? "Open in library" : "Requesting"; }
+        if root.a.plan != "": Rectangle { width: 50px; }
+        if root.a.trailer != "": Rectangle { width: 50px; }
+        if root.other-room: Button { enabled: false; icon: "external"; text: root.other; }
+        Button { enabled: false; icon: "external"; text: root.a.service; }
+        if root.on-seerr: Button { enabled: false; icon: "external"; text: "Seerr"; }
+    }
+}
+
+// In place of the tools while the page asks first: before marking a started
+// movie watched (that drops its resume point). Fades in, no movement.
+export component ConfirmTools inherits Rectangle {
+    // Opened from the keyboard: the confirm takes focus.
+    in property <bool> grab: false;
+    callback done();
+    property <bool> shown: false;
+    init => {
+        if root.grab { yes.focus-key(); }
+    }
+    Timer {
+        interval: 16ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    min-width: row.preferred-width;
+    height: 40px;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    // The shared inline confirm: [Cancel][action], clicks ignored for the
+    // first 400 ms. Marking watched drops progress, so it reads as danger.
+    row := HorizontalLayout {
+        height: root.height;
+        spacing: 10px;
+        alignment: start;
+        yes := ConfirmButtons {
+            compact: false;
+            icon: "check-circle";
+            text: "Mark watched";
+            confirmed => {
+                AppState.toggle-played(AppState.details.id);
+                root.done();
+            }
+            cancelled => { root.done(); }
+        }
+        Text {
+            text: "This forgets where you stopped.";
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+        }
+    }
+}

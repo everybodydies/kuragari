@@ -1,0 +1,182 @@
+// What every pop-up menu is made of: the panel, how it opens and closes, and
+// its rows. Used by the card actions and Downloads menus (right-click), the
+// choice lists of Settings and the sheets, the menus behind buttons
+// (Download, Auto-download, Rewatch), Sort and filter, and the date picker.
+//
+// A PopupWindow can't be shared as a component with contents of its own, so
+// each menu keeps its own and puts a MenuPanel in it:
+//
+//     property <bool> closing: false;
+//     popup := PopupWindow {
+//         close-policy: no-auto-close;
+//         forward-focus: keys;
+//         width: Viewport.width;
+//         height: Viewport.height;
+//         MenuPanel {
+//             closing <=> root.closing;
+//             closed => { popup.close(); }
+//             ...
+//
+// Set `closing` to close it, for whatever reason (Esc, a pick): it fades out
+// over `Theme.sheet-out`, then `closed` closes the popup, which hands the
+// keyboard back. A click outside sets it here. The popup covers the window
+// because one that closes itself on a click outside is gone at once.
+//
+// What a pick does to a screen (open a page or a sheet) waits for `closed`:
+// done earlier, the popup would take the keyboard back from it.
+
+import { Theme } from "theme.slint";
+import { FocusRing, Icon, Viewport } from "components.slint";
+
+export component MenuPanel inherits Rectangle {
+    // Where its top left goes, in window coordinates; it is moved to stay
+    // 8 px inside the window.
+    in property <length> panel-x;
+    in property <length> panel-y;
+    in property <length> panel-width;
+    // What its contents need; it gets no more than the window has.
+    in property <length> panel-height;
+    out property <length> fits: Math.min(root.panel-height, Viewport.height - 16px);
+    in property <string> label;
+    in-out property <bool> closing;
+    callback closed();
+
+    accessible-role: none;
+    Timer {
+        interval: Theme.sheet-out;
+        running: root.closing;
+        triggered => {
+            root.closing = false;
+            root.closed();
+        }
+    }
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { root.closing = true; }
+        }
+    }
+    panel := Rectangle {
+        property <bool> shown: false;
+        init => { self.shown = true; }
+        x: Math.max(8px, Math.min(root.panel-x, root.width - self.width - 8px));
+        y: Math.max(8px, Math.min(root.panel-y, root.height - self.height - 8px)) + (self.shown ? 0px : Theme.menu-rise);
+        width: root.panel-width;
+        height: root.fits;
+        // In: fades and rises (with Reduce motion it only fades). Out: fades.
+        opacity: self.shown && !root.closing ? 1 : 0;
+        animate opacity { duration: root.closing ? Theme.sheet-out : Theme.fade(Theme.menu-in); easing: root.closing ? ease-in : cubic-bezier(0.22, 1, 0.36, 1); }
+        animate y { duration: self.shown ? Theme.ms(Theme.menu-in) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        border-radius: Theme.radius-panel;
+        background: Theme.glass-strong;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow-float;
+        clip: true;
+        accessible-role: list;
+        accessible-label: root.label;
+
+        // Clicks between the rows stay here.
+        TouchArea { }
+        @children
+        // While it fades out nothing in it can be picked.
+        if root.closing: TouchArea { }
+    }
+}
+
+// A row: an action with its icon, a choice with its tick, or the way to
+// another list (`leads`).
+export component MenuRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <string> detail;    // quiet, on the right
+    in property <string> does: "";  // what a press does, at the end: "Remove"
+    in property <bool> stacked;     // the detail goes under the text, for long ones
+    in property <bool> choice;      // keeps room for a tick
+    in property <bool> checked;
+    in property <bool> leads;
+    in property <bool> enabled: true;
+    in property <bool> lit;
+    in property <bool> ringed;      // reached with the keyboard
+    in property <bool> danger;      // the last step of a delete
+    in property <bool> title;       // Back, named after the list it is over
+    callback picked();
+    callback hovered();
+    height: root.stacked ? 54px : 36px;
+    border-radius: Theme.radius-control;
+    background: root.danger ? (touch.pressed ? Theme.danger.with-alpha(0.28) : root.lit ? Theme.danger.with-alpha(0.2) : Theme.danger-fill)
+        : !root.enabled ? (root.ringed ? Theme.fill-1 : transparent)
+        : Theme.row-fill(touch.pressed, root.lit);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: (root.does != "" ? root.does + " " : "") + (root.detail != "" ? root.text + ", " + root.detail : root.text);
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.choice && !root.leads;
+    accessible-checked: root.checked;
+    accessible-action-default => { if root.enabled { root.picked(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 10px;
+        if root.icon != "" || root.choice: Rectangle {
+            width: 16px;
+            horizontal-stretch: 0;
+            if root.icon != "": Icon {
+                name: root.icon;
+                size: 16px;
+                weight: 2px;
+                color: root.danger ? Theme.danger : root.lit ? Theme.text : Theme.text-secondary;
+            }
+            if root.icon == "" && root.checked: Icon { name: "check"; size: 16px; color: Theme.accent; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: root.stacked ? center : stretch;
+            spacing: 2px;
+            Text {
+                text: root.text;
+                color: root.danger ? Theme.danger : root.enabled ? Theme.text : Theme.text-secondary;
+                font-size: Theme.size-body;
+                font-weight: root.title ? 600 : 500;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.stacked && root.detail != "": Text {
+                text: root.detail;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                overflow: elide;
+            }
+        }
+        if !root.stacked && root.detail != "": Text {
+            horizontal-stretch: 0;
+            text: root.detail;
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+        }
+        if root.does != "": Text {
+            horizontal-stretch: 0;
+            text: root.does;
+            color: root.lit ? Theme.text : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        if root.leads: Rectangle {
+            width: 16px;
+            horizontal-stretch: 0;
+            Icon { name: "chevron-right"; size: 16px; color: Theme.text-secondary; }
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        changed has-hover => { if self.has-hover { root.hovered(); } }
+        clicked => { root.picked(); }
+    }
+    // Inside the row: the panel's 4 px edge has no room for the usual 3 px
+    // outside.
+    if root.ringed: FocusRing { w: root.width; h: root.height; gap: 0px; }
+}

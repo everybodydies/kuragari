@@ -1,0 +1,227 @@
+// Settings: the Appearance page, and the Home and Discover page.
+
+import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
+import { FocusRing, KeyFocus, PressArea, Pressable } from "components.slint";
+import { Prefs } from "prefs.slint";
+import { ChoiceRow, FadeIn, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSearch, SettingsSections, TextLink, ToggleRow } from "settings-widgets.slint";
+import { SearchResultsOrder } from "settings-search-results.slint";
+import { ReorderList } from "reorder-list.slint";
+
+// The accent colours as swatches. One Tab stop: Left and Right pick.
+component AccentRow inherits SettingRow {
+    // Same order as Theme.accent.
+    property <[string]> names: ["Lavender", "Blue", "Teal", "Green", "Amber", "Rose"];
+    function pick(i: int) {
+        Prefs.accent = i;
+        Prefs.changed();
+    }
+    title: "Accent colour";
+    description: root.names[Prefs.accent];
+    control-width: 6 * 28px + 5 * 10px;
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        for c[i] in Theme.accent-palette: Pressable {
+            pressed: sw-touch.pressed;
+            width: 28px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            // Always there, so the picked ring fades over.
+            border-width: 2px;
+            border-color: Prefs.accent == i ? Theme.text : Theme.text.with-alpha(0);
+            accessible-role: radio-button;
+            accessible-checkable: true;
+            accessible-label: root.names[i];
+            accessible-checked: Prefs.accent == i;
+            accessible-action-default => { root.pick(i); }
+            Rectangle {
+                width: Prefs.accent == i ? 20px : sw-touch.has-hover ? 26px : 24px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: c;
+                animate width { duration: Theme.fast; easing: ease-out; }
+            }
+            sw-touch := PressArea {
+                w: parent.width;
+                h: parent.height;
+                scale: parent.transform-scale;
+                clicked => { root.pick(i); }
+            }
+            if swatch-keys.has-focus && Prefs.accent == i: FocusRing { w: parent.width; h: parent.height; radius: parent.border-radius; }
+        }
+    }
+    swatch-keys := KeyFocus {
+        target-height: root.height;
+        other-key(key) => {
+            if key != Key.LeftArrow && key != Key.RightArrow { return false; }
+            let to = Prefs.accent + (key == Key.LeftArrow ? -1 : 1);
+            if to >= 0 && to < root.names.length { root.pick(to); }
+            return true;
+        }
+    }
+}
+
+export component AppearancePage inherits SettingsPage {
+    SettingsGroup {
+        title: "Look";
+        AccentRow { }
+        RowDivider { }
+        ToggleRow {
+            title: "Black background";
+            description: "Pure black, for OLED screens.";
+            checked <=> Prefs.black-background;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Card size";
+            description: "How big posters are on Home and in the library. Smaller fits more on a row.";
+            options: [{ label: "Small", value: 0 }, { label: "Medium", value: 1 }, { label: "Large", value: 2 }];
+            value <=> Prefs.card-size;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Reduce motion";
+            description: "Keeps short fades; turns off slides, zooms and pulses.";
+            checked <=> Prefs.reduce-motion;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Cards and episodes";
+        ToggleRow {
+            title: "Show watched checkmarks";
+            checked <=> Prefs.show-watched;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Show unwatched episode counts";
+            checked <=> Prefs.show-unwatched-count;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Hide spoilers";
+            description: "Blurs the picture and hides the title and summary of episodes you haven't started.";
+            checked <=> Prefs.hide-spoilers;
+            toggled => { Prefs.changed(); }
+        }
+    }
+}
+
+export component HomePage inherits SettingsPage {
+    property <bool> connected: AppState.tracked;
+    init => { Prefs.discover-rows-opened(); }
+
+    SettingsGroup {
+        ToggleRow {
+            title: "Show the banner on Home";
+            description: "The rotating Continue Watching header.";
+            checked <=> Prefs.show-hero;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Clicking a Continue Watching card";
+            options: [{ label: "Opens details", value: 0 }, { label: "Plays", value: 1 }];
+            value: Prefs.continue-click-plays ? 1 : 0;
+            picked(v) => { Prefs.continue-click-plays = v == 1; Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Home rows";
+        note: home-rows.has-focus ? "Up and Down pick a row, Space turns it on or off, Alt with Up or Down moves it."
+            : "Drag a row by its handle to move it, or turn it off. Empty rows don't show.";
+        init => { Prefs.home-rows-opened(); }
+        home-rows := ReorderList {
+            label: "Home rows";
+            rows: Prefs.home-row-choices;
+            show(pos, on) => { Prefs.home-row-show(pos, on); }
+            moved(from, to) => { Prefs.home-row-move(from, to); }
+        }
+        // Rows that need a connection, and the way back to the usual list.
+        if !AppState.tracked: VerticalLayout {
+            RowDivider { }
+            SettingRow {
+                title: "Airing this week";
+                description: "Shows you watch or plan to, with a new episode soon.";
+                link: "Connect a tracking service";
+                link-clicked => { SettingsSearch.open(SettingsSections.tracking, "AniList"); }
+            }
+        }
+        if !AppState.seerr-enabled: VerticalLayout {
+            RowDivider { }
+            SettingRow {
+                title: "Trending, Popular and Coming Soon";
+                description: "Titles you can request through Seerr.";
+                link: "Connect Seerr";
+                link-clicked => { SettingsSearch.open(SettingsSections.requests, "Seerr"); }
+            }
+        }
+    }
+
+    if Prefs.home-rows-custom: FadeIn {
+        HorizontalLayout {
+            alignment: start;
+            reset := TextLink {
+                text: "Reset Home rows";
+                clicked => {
+                    // The link goes once used: keyboard focus moves to the
+                    // list, so it isn't lost with it.
+                    if reset.has-focus { home-rows.take-focus(); }
+                    Prefs.home-rows-reset();
+                }
+            }
+        }
+    }
+
+    // None while AniList alone is connected and anime is set to be on Simkl.
+    if root.connected && Prefs.discover-row-choices.length > 0: VerticalLayout {
+        spacing: Theme.sp-3;
+        SettingsGroup {
+            title: "Discover rows";
+            note: discover-rows.has-focus ? "Up and Down pick a row, Space turns it on or off, Alt with Up or Down moves it."
+                : "These are in Lists, under Discover. Drag a row by its handle to move it, or turn it off to hide it.";
+            discover-rows := ReorderList {
+                label: "Discover rows";
+                names-suffice: true;
+                rows: Prefs.discover-row-choices;
+                show(pos, on) => { Prefs.discover-row-show(pos, on); }
+                moved(from, to) => { Prefs.discover-row-move(from, to); }
+            }
+        }
+        if Prefs.discover-rows-custom: FadeIn {
+            HorizontalLayout {
+                alignment: start;
+                reset-discover := TextLink {
+                    text: "Reset Discover rows";
+                    clicked => {
+                        // The link goes once used: keyboard focus moves to
+                        // the rows, so it isn't lost with it.
+                        if reset-discover.has-focus { discover-rows.take-focus(); }
+                        Prefs.discover-rows-reset();
+                    }
+                }
+            }
+        }
+    }
+
+    // Discover needs a service: until then, the way to connect one.
+    if !root.connected: SettingsGroup {
+        title: "Discover rows";
+        SettingRow {
+            title: "No rows yet";
+            description: "Discover, in Lists, has movies, shows and anime from AniList and Simkl.";
+            link: "Connect a tracking service";
+            link-clicked => { SettingsSearch.open(SettingsSections.tracking, "AniList"); }
+        }
+    }
+
+    SearchResultsOrder { }
+}

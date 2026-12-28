@@ -1,0 +1,439 @@
+// The Downloads screen's menu and its bar for several downloads at once.
+//
+// DownloadMenu: right-click a card or an episode, or press the Menu
+// key or Shift+F10 on the card with the arrow ring. It looks and answers
+// like the card actions menu (card-menu.slint); its rows come from Rust when
+// it opens (src/downloads/actions.rs). A row that deletes swaps the list for
+// its confirm: what goes, in red, and Cancel. The list shrinks away from the
+// pointer, and the red row ignores clicks for its first 400 ms, so a
+// double-click never confirms.
+//
+// SelectionBar: what is picked in select mode and what to do with it, at
+// the foot of the window while the cards scroll.
+
+import { Theme } from "theme.slint";
+import { AppState, DownloadAction, Screen } from "state.slint";
+import { Button, Chip, IconButton, Viewport } from "components.slint";
+import { MenuPanel, MenuRow } from "menu.slint";
+import { ConfirmButtons } from "settings-widgets.slint";
+
+export component DownloadMenu inherits Rectangle {
+    width: 0px;
+    height: 0px;
+    // The screen's size (see CardMenu).
+    in property <length> area-width;
+    in property <length> area-height;
+    property <length> panel-width: 288px;
+
+    property <string> scope;
+    property <string> id;
+    property <string> title;
+    property <[DownloadAction]> rows;
+    property <length> at-x;
+    property <length> at-y;
+    // The ring's row, or -1 for none (opened by the pointer).
+    property <int> cur: -1;
+    property <bool> by-key;
+    property <bool> closing: false;
+    // The picked row, done once the menu has closed.
+    property <int> picked: -1;
+    // The row that asks before it acts, or -1 while the list shows. Then
+    // row 0 confirms and row 1 cancels.
+    property <int> asking: -1;
+    property <bool> ready: false;
+    property <int> count: root.asking >= 0 ? 2 : root.rows.length;
+
+    // Opens the menu for `id` with its top left at (x, y) in window
+    // coordinates. Nothing to offer, nothing opens.
+    public function open(scope: string, id: string, title: string, x: length, y: length, key: bool) {
+        root.rows = AppState.download-actions(scope, id);
+        if root.rows.length == 0 {
+            return;
+        }
+        root.scope = scope;
+        root.id = id;
+        root.title = title;
+        let px = x - root.absolute-position.x;
+        let py = y - root.absolute-position.y;
+        // Header, rows, the line, padding and the popup's shadow room.
+        let h = 30px + root.rows.length * 36px + 9px + 8px + 8px;
+        root.at-x = px + root.panel-width > root.area-width - 12px ? Math.max(12px, px - root.panel-width) : px;
+        root.at-y = py + h > root.area-height - 12px ? Math.max(12px, py - h) : py;
+        root.by-key = key;
+        root.cur = key ? 0 : -1;
+        root.asking = -1;
+        root.closing = false;
+        root.picked = -1;
+        popup.show();
+    }
+
+    callback return-focus();
+
+    function pick(i: int) {
+        if root.closing {
+            return;
+        }
+        if root.asking >= 0 {
+            if i == 0 && !root.ready {
+                return;
+            }
+            if i == 0 { root.picked = root.asking; }
+            root.closing = true;
+        } else if root.rows[i].confirm != "" {
+            root.ready = false;
+            root.asking = i;
+            // From the keyboard, Cancel is the row Enter would press.
+            root.cur = root.by-key ? 1 : -1;
+        } else {
+            root.picked = i;
+            root.closing = true;
+        }
+    }
+    // Focus is back where it was by now, for actions that move to another
+    // screen.
+    function act(i: int) {
+        // Its card or row, which may have the keyboard, goes with it.
+        if root.asking >= 0 { root.return-focus(); }
+        AppState.download-act(root.rows[i].action, root.scope, root.id);
+    }
+
+    // As ConfirmButtons.
+    Timer {
+        interval: 400ms;
+        running: root.asking >= 0 && !root.ready;
+        triggered => { root.ready = true; }
+    }
+
+    property <bool> menu-open: popup.is-open;
+    changed menu-open => { AppState.menu-open = self.menu-open; }
+    popup := PopupWindow {
+        close-policy: no-auto-close;
+        forward-focus: keys;
+        width: Viewport.width;
+        height: Viewport.height;
+
+        MenuPanel {
+            panel-x: root.absolute-position.x + root.at-x;
+            panel-y: root.absolute-position.y + root.at-y;
+            panel-width: root.panel-width;
+            panel-height: body.preferred-height;
+            closing <=> root.closing;
+            closed => {
+                popup.close();
+                if root.picked >= 0 { root.act(root.picked); }
+            }
+            label: "Actions for " + root.title;
+
+            keys := FocusScope {
+                focus-on-click: false;
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    // The menu keys again close it, like a toggle.
+                    if event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab
+                        || event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                        root.closing = true;
+                        return accept;
+                    }
+                    if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                        root.by-key = true;
+                        root.cur = root.cur < 0 ? (event.text == Key.DownArrow ? 0 : root.count - 1)
+                            : Math.mod(root.cur + (event.text == Key.DownArrow ? 1 : root.count - 1), root.count);
+                        return accept;
+                    }
+                    if event.text == Key.Home || event.text == Key.End {
+                        root.by-key = true;
+                        root.cur = event.text == Key.Home ? 0 : root.count - 1;
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && root.cur >= 0 {
+                        // Held down, it's still one press.
+                        if !event.repeat { root.pick(root.cur); }
+                        return accept;
+                    }
+                    // Nothing else reaches the screen while it's open.
+                    accept
+                }
+            }
+
+            body := VerticalLayout {
+                padding: 4px;
+                HorizontalLayout {
+                    height: 30px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: root.title;
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                if root.asking < 0: VerticalLayout {
+                    for r[i] in root.rows: VerticalLayout {
+                        if r.rule: Rectangle {
+                            height: 9px;
+                            Rectangle { height: 1px; background: Theme.hairline; }
+                        }
+                        MenuRow {
+                            icon: r.icon;
+                            text: r.text;
+                            lit: root.cur == i;
+                            ringed: root.by-key && root.cur == i;
+                            hovered => { root.cur = i; }
+                            picked => { root.pick(i); }
+                        }
+                    }
+                }
+                if root.asking >= 0: VerticalLayout {
+                    MenuRow {
+                        icon: "trash";
+                        text: root.rows[root.asking].confirm;
+                        danger: true;
+                        lit: root.cur == 0;
+                        ringed: root.by-key && root.cur == 0;
+                        hovered => { root.cur = 0; }
+                        picked => { root.pick(0); }
+                    }
+                    MenuRow {
+                        icon: "close";
+                        text: "Cancel";
+                        lit: root.cur == 1;
+                        ringed: root.by-key && root.cur == 1;
+                        hovered => { root.cur = 1; }
+                        picked => { root.pick(1); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SelectionBar inherits Rectangle {
+    // The screen's side padding, so the bar lines up with the cards.
+    in property <length> edge;
+    property <bool> showing: AppState.downloads-selecting;
+    property <bool> asking: false;
+    // The confirm was opened with a key, so it takes the keyboard.
+    property <bool> by-key: false;
+    property <int> picked: AppState.downloads-selected;
+    property <length> room: root.width - 2 * root.edge;
+    // Icons alone where the words don't fit. Episodes can also be marked.
+    property <bool> brief: root.room < (AppState.screen == Screen.details ? 760px : 640px);
+    // Beside the confirm there is no room for the count.
+    property <bool> tight: root.room < 520px;
+    // The confirm went away with the keyboard on it.
+    callback return-focus();
+
+    // What the confirm says must be what goes: any change asks again.
+    changed picked => { root.cancel(); }
+    changed showing => { root.cancel(); }
+
+    function ask(key: bool) {
+        root.by-key = key;
+        root.asking = true;
+    }
+    // Esc: closes the confirm. False when there was none.
+    public function cancel() -> bool {
+        if !root.asking {
+            return false;
+        }
+        root.asking = false;
+        if root.by-key { root.return-focus(); }
+        return true;
+    }
+    // The Delete key.
+    public function ask-delete() {
+        if root.picked > 0 && !root.asking { root.ask(true); }
+    }
+
+    bar := Rectangle {
+        width: Math.min(root.room, 760px);
+        height: 52px;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 32px + (root.showing ? 0px : Theme.travel(12px));
+        opacity: root.showing ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.fade(root.showing ? Theme.appear : Theme.leave); easing: root.showing ? ease-out : ease-in; }
+        animate y { duration: Theme.ms(root.showing ? Theme.move : Theme.leave); easing: root.showing ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
+        border-radius: Theme.radius-panel;
+        background: Theme.glass-strong;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow-float;
+
+        // The cards under it take no clicks; while it leaves they do again.
+        TouchArea { enabled: root.showing; }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 8px;
+            spacing: 4px;
+            if root.asking && root.tight: Rectangle { horizontal-stretch: 1; }
+            if !(root.asking && root.tight): Text {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: AppState.downloads-selected-text;
+                color: root.picked > 0 ? Theme.text : Theme.text-secondary;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: text;
+                accessible-live-region: polite;
+                accessible-label: self.text;
+            }
+            if root.asking: VerticalLayout {
+                alignment: center;
+                confirm := ConfirmButtons {
+                    text: root.tight ? AppState.downloads-selected-delete-brief : AppState.downloads-selected-delete;
+                    init => { if root.by-key { self.focus-key(); } }
+                    cancelled => { root.cancel(); }
+                    confirmed => {
+                        root.cancel();
+                        AppState.downloads-select-act("delete");
+                    }
+                }
+            }
+            if !root.asking: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 4px;
+                    if !root.brief: Button {
+                        text: AppState.downloads-selected-all ? "Select none" : "Select all";
+                        kind: "ghost";
+                        compact: true;
+                        enabled: root.showing;
+                        clicked => { AppState.downloads-select-all(); }
+                    }
+                    if root.brief: IconButton {
+                        icon: AppState.downloads-selected-all ? "minus" : "check-circle";
+                        icon-size: 18px;
+                        size: 32px;
+                        label: AppState.downloads-selected-all ? "Select none" : "Select all";
+                        tip-keys: ["Ctrl", "A"];
+                        enabled: root.showing;
+                        clicked => { AppState.downloads-select-all(); }
+                    }
+                    if AppState.downloads-selected-pausable && !AppState.offline && !root.brief: Button {
+                        text: "Pause";
+                        icon: "pause";
+                        kind: "ghost";
+                        compact: true;
+                        enabled: root.showing;
+                        clicked => {
+                            // It goes away once it has worked.
+                            if self.key-focused { root.return-focus(); }
+                            AppState.downloads-select-act("pause");
+                        }
+                    }
+                    if AppState.downloads-selected-pausable && !AppState.offline && root.brief: IconButton {
+                        icon: "pause";
+                        icon-size: 16px;
+                        size: 32px;
+                        label: "Pause";
+                        enabled: root.showing;
+                        clicked => {
+                            // It goes away once it has worked.
+                            if self.has-focus { root.return-focus(); }
+                            AppState.downloads-select-act("pause");
+                        }
+                    }
+                    if AppState.downloads-selected-resumable && !AppState.offline && !root.brief: Button {
+                        text: "Resume";
+                        icon: "download";
+                        kind: "ghost";
+                        compact: true;
+                        enabled: root.showing;
+                        clicked => {
+                            // It goes away once it has worked.
+                            if self.key-focused { root.return-focus(); }
+                            AppState.downloads-select-act("resume");
+                        }
+                    }
+                    if AppState.downloads-selected-resumable && !AppState.offline && root.brief: IconButton {
+                        icon: "download";
+                        icon-size: 18px;
+                        size: 32px;
+                        label: "Resume";
+                        enabled: root.showing;
+                        clicked => {
+                            // It goes away once it has worked.
+                            if self.has-focus { root.return-focus(); }
+                            AppState.downloads-select-act("resume");
+                        }
+                    }
+                    if AppState.downloads-selected-mark != "" && !root.brief: Button {
+                        text: "Mark " + AppState.downloads-selected-mark;
+                        icon: "check";
+                        kind: "ghost";
+                        compact: true;
+                        enabled: root.showing && root.picked > 0;
+                        clicked => {
+                            // The bar goes with it.
+                            if self.key-focused { root.return-focus(); }
+                            AppState.downloads-select-act(AppState.downloads-selected-mark);
+                        }
+                    }
+                    if AppState.downloads-selected-mark != "" && root.brief: IconButton {
+                        icon: "check";
+                        icon-size: 18px;
+                        size: 32px;
+                        label: "Mark " + AppState.downloads-selected-mark;
+                        enabled: root.showing && root.picked > 0;
+                        clicked => {
+                            if self.has-focus { root.return-focus(); }
+                            AppState.downloads-select-act(AppState.downloads-selected-mark);
+                        }
+                    }
+                    if !root.brief: delete := Button {
+                        text: "Delete";
+                        icon: "trash";
+                        kind: "ghost";
+                        compact: true;
+                        enabled: root.showing && root.picked > 0;
+                        clicked => { root.ask(self.key-focused); }
+                    }
+                    if root.brief: IconButton {
+                        icon: "trash";
+                        icon-size: 18px;
+                        size: 32px;
+                        label: "Delete";
+                        tip-keys: ["Delete"];
+                        enabled: root.showing && root.picked > 0;
+                        clicked => { root.ask(self.has-focus); }
+                    }
+                    IconButton {
+                        icon: "close";
+                        icon-size: 16px;
+                        size: 32px;
+                        label: "Done";
+                        tip-keys: ["Esc"];
+                        enabled: root.showing;
+                        clicked => { AppState.downloads-select(false); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// What a page leaves under its last row.
+export global SelectRoom {
+    out property <length> end: AppState.downloads-selecting ? 112px : 64px;
+}
+
+// Starts and ends select mode.
+export component SelectChip inherits Chip {
+    in property <bool> roomy;
+    in-out property <bool> chip-focused;
+    text: "Select";
+    icon: root.roomy ? "check-circle" : "";
+    selected: AppState.downloads-selecting;
+    changed key-focused => { root.chip-focused = self.key-focused; }
+    clicked => { AppState.downloads-select(!AppState.downloads-selecting); }
+}

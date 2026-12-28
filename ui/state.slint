@@ -1,0 +1,1519 @@
+// App state shared between Rust and every screen.
+// Rust sets the `in` properties and handles the callbacks.
+// This file is the contract between the UI and the Rust glue: add to it,
+// but don't rename or remove things without updating src/.
+
+// Signing in to Jellyfin with a code: not in use, asking for one, waiting for
+// it to be approved, approved, expired, or asking for another after that.
+export enum QuickConnectStage { none, asking, waiting, approved, expired, renewing }
+export enum Screen { signin, home, library, details, search, settings, downloads, calendar, player, lists, browse, person }
+
+// A poster / thumbnail card in a row or grid.
+export struct Card {
+    id: string,
+    kind: string,        // "movie" | "series" | "season" | "episode" | "folder" | "collection" | "extra" | "other"
+    title: string,
+    subtitle: string,    // year, "S1 · E3", "3 unwatched", ...
+    image: image,        // poster (2:3) or thumbnail (16:9) depending on the row
+    has-image: bool,
+    // Episodes only: what "Hide spoilers" shows until it's started (see
+    // Spoilers in components.slint). image-blurred is empty when `image`
+    // isn't the episode's own picture.
+    safe-title: string,
+    safe-subtitle: string,
+    image-blurred: image,
+    progress: float,     // 0..1, 0 = not started
+    played: bool,
+    unplayed-count: int, // series / season badge, 0 = hide
+    favourite: bool,     // for the card actions menu; cards don't show it
+    // Collection rows on details: "" (normal), "current" (the open title),
+    // and for kind "request" (a film Seerr knows but the library lacks):
+    // "missing" | "partial" | "requesting" | "requested" | "on-its-way" |
+    // "in-library" | "absent" (no Seerr). Home reloads (src/reflow.rs)
+    // mark cards "leaving" and "arriving" (CardRow fades them).
+    status: string,
+    // Library grid only: the card was on screen before a sort or filter
+    // change, so it stays put instead of fading in with the new ones
+    // (PosterGrid). False everywhere else.
+    kept: bool,
+    // AniList Discover: "add" offers Add to Planning, "adding" while it
+    // saves, "" for no button; list-id is its entry, for the list editor
+    // ("al:<AniList id>", "sk:tv:<Simkl id>").
+    list-add: string,
+    list-id: string,
+    // What a tracking service's users give the title on average, for the
+    // score bubble on posters: "84" on AniList, "8.4" on Simkl. "" shows none.
+    score: string,
+    // The user's own score there, beside it in the accent. "" when not rated.
+    own-score: string,
+    // Both are out of 100 (AniList's), not 10.
+    of-hundred: bool,
+    // It stands for the last episode of a season (Airing this week, the
+    // Calendar): "Finale" over the poster.
+    finale: bool,
+    // A downloaded movie on offline Home: what was watched of it still has to
+    // sync, which an icon before the subtitle says.
+    unsynced: bool,
+}
+
+export struct HomeRow {
+    // Which row it is ("continue", "latest:<library id>", "seerr:popular";
+    // src/home_rows.rs). Empty outside Home.
+    key: string,
+    title: string,
+    wide: bool,          // true: 16:9 thumbnails (Continue Watching / Next Up), false: 2:3 posters
+    cards: [Card],
+    // How Home draws it (home-view only): `big` is the first row of stills,
+    // `lead` 1 puts the "From Seerr" line above it, 2 a hairline as well.
+    big: bool,
+    lead: int,
+    seerr: bool,         // one of Seerr's rows
+    library: string,     // the library it is of (Recently Added): See all opens it
+    leaving: bool,       // on its way out (home-view only)
+}
+
+export struct Library {
+    id: string,
+    name: string,
+    kind: string,        // collection type: "movies", "tvshows", "boxsets", ...
+}
+
+export struct Hero {
+    id: string,
+    kind: string,
+    title: string,
+    meta: string,        // "S2 · E5 · 24 min left"
+    safe-meta: string,   // `meta` under "Hide spoilers": no name on an episode not started
+    overview: string,
+    backdrop: image,
+    backdrop-blurred: image, // set when `backdrop` is a not started episode's own picture
+    has-backdrop: bool,
+    poster: image,       // series / movie poster (2:3)
+    has-poster: bool,
+    progress: float,
+}
+
+export struct Details {
+    id: string,
+    kind: string,        // "movie" | "series" | "episode" | ...
+    title: string,
+    safe-title: string,  // an episode's `title` under "Hide spoilers": "Episode 5"
+    subtitle: string,    // series name for an episode, tagline otherwise
+    meta: string,        // "2019 · 2 h 12 min · PG-13 · ★ 7.8"
+    genres: string,      // "Drama, Thriller", after `meta`
+    overview: string,
+    poster: image,
+    poster-blurred: image, // an episode's own still, for "Hide spoilers"; empty otherwise
+    has-poster: bool,
+    backdrop: image,
+    has-backdrop: bool,
+    played: bool,
+    favourite: bool,
+    progress: float,
+    // Under the progress bar: "1 h 20 min left" (movie, episode) or
+    // "S2 · E5 · Title · 31 min left" (series: the episode Play starts).
+    progress-label: string,
+    safe-progress-label: string, // under "Hide spoilers": no name on an episode not started
+    play-label: string,  // "Play", "Resume 12:34", "Play S1 · E1"
+    can-play: bool,
+    can-restart: bool,   // true when there is a resume point
+    can-download: bool,  // movie or episode (series: "Download season" instead)
+    download-state: string,   // "" | "queued" | "no-space" | "downloading" | "paused" | "done" | "failed"
+    download-progress: float, // 0..1
+    // "Newer file on the server · 3.1 GB": another file is there now than the
+    // one downloaded.
+    download-newer: string,
+    // An episode's page: `poster` is its own wide still, and the episodes
+    // beside it (their ids).
+    wide: bool,
+    before: string,
+    after: string,
+}
+
+// One face in the details page's cast row.
+export struct CastMember {
+    id: string,          // Jellyfin's person id; "" = has no page
+    name: string,
+    role: string,        // character, or "Guest star"
+    initials: string,    // shown when there is no headshot
+    image: image,
+    has-image: bool,
+    // Someone you follow on AniList, in the same row of faces:
+    score: string,       // what they gave the title, out of 100 ("85"), "" for none
+    url: string,         // their profile, which the face opens in the browser
+}
+
+// Whose page is open (ui/person.slint).
+export struct PersonInfo {
+    id: string,
+    name: string,
+    meta: string,        // "Born 14 Mar 1979 (47) · Lisbon, Portugal"
+    overview: string,
+    initials: string,
+    image: image,
+    has-image: bool,
+}
+
+// One label and value in the details page's Details panel.
+export struct Fact {
+    label: string,       // "Studio", "Video", "Next episode"
+    value: string,       // "Legendary Pictures", "4K · HEVC · Dolby Vision"
+    safe-value: string,  // `value` under "Hide spoilers" (the next episode goes unnamed)
+    full: string,        // all of it, for a tooltip, where `value` leaves some out
+}
+
+// The next episode of an airing anime, from AniList, on its details page.
+// episode 0 = nothing scheduled (hidden).
+export struct Airing {
+    episode: int,
+    when: string,        // "in 40 min", "in 5 h", "tomorrow", "in 3 days"
+    at: string,          // "18:30", "Sat 18:30", "3 Jan 18:30"
+    soon: bool,          // airs within a day
+}
+
+// Where the title stands on a tracker, under the details head.
+export struct TrackerLine {
+    service: string,     // "Simkl" | "AniList"
+    state: string,       // "watching" | "completed" | "planned" | "paused" | "dropped" | "none"
+    label: string,       // "Completed", "Watching · 5 of 12", "Not on your list"
+    id: string,          // AniList: "al:<id>", which the list editor opens; "" otherwise
+    url: string,         // Simkl: the title's page there, "" when not known
+    scope: string,       // the season AniList's line is about ("Season 2"), "" if none
+    score: string,       // the user's own there, "" for none: "85" on AniList, "8.5" on Simkl
+}
+
+// What everyone gives a title on a service, as it writes it.
+export struct ServiceScore {
+    service: string,     // "Simkl" | "AniList"
+    score: string,       // "84" on AniList, "8.4" on Simkl
+}
+
+// A day; a part that isn't known is 0.
+export struct DateParts {
+    year: int,
+    month: int,          // 1 to 12
+    day: int,
+}
+
+// Services that say something else of a title than the open entry, and
+// whether it is on a list on all of them.
+export struct Differing {
+    names: string,
+    listed: bool,
+}
+
+// The list editor's fields as the service has them (ui/entry-sheet.slint).
+// Simkl has no Rewatching, repeat or started.
+export struct EntryForm {
+    status: int,         // 0 Watching, 1 Planning, 2 Completed, 3 Rewatching, 4 Paused, 5 Dropped; -1 none
+    score: int,          // 0 to 100, 0 = none
+    progress: string,
+    repeat: string,
+    started: string,     // "2026-10-03", "2026-10", "2026" or ""
+    finished: string,
+    notes: string,
+}
+
+// A list the editor offers: `EntryForm.status` and its name there.
+export struct EntryChoice {
+    status: int,
+    name: string,
+}
+
+// Where an anime streams: "Crunchyroll" and its page.
+export struct AnimeLink {
+    name: string,
+    url: string,
+}
+
+// What the details page adds for a title the library lacks: an anime from
+// AniList (Details.kind "anime"; src/lists/page.rs), or anything else from
+// Simkl or Seerr (kind "title"; src/titles.rs). `id` "" on every other page.
+export struct Anime {
+    id: string,              // "al:<AniList id>", or as src/titles.rs names it
+    service: string,         // whose page it is: "AniList" | "Simkl" | "Seerr"
+    request: string,         // "missing" | "requesting" | "requested" | "absent" (Seerr off) | "in-library"
+    plan: string,            // Add to Planning (Simkl: Plan to watch): "add" | "adding" | "" (on a list)
+    other: string,           // the other service that has it: "AniList" | "Simkl" | ""
+    other-url: string,       // its page there
+    other-note: string,      // said on that link: it isn't quite the same entry
+    note: string,            // how the page was found, when it is of a part of the title opened
+    trailer: string,         // its web page, "" for none
+    url: string,             // its page on that service
+    library-id: string,      // set once the library has it
+    library-kind: string,
+    genres: [string],        // each opens Browse at `genre-key` + its name
+    genre-key: string,
+    streams: [AnimeLink],
+}
+
+// A row of the Discover tab; `more` opens it in Browse ("" for none).
+export struct DiscoverRow {
+    title: string,
+    more: string,
+    service: string,     // whose Browse that is: "AniList" | "Simkl"
+    cards: [Card],
+}
+
+// A link over those rows: "Winter 2027" and what it opens in Browse.
+export struct DiscoverLink {
+    text: string,
+    key: string,
+    service: string,     // whose Browse: "AniList" | "Simkl"
+}
+
+// One tracker a rating goes to, in the Rate sheet.
+export struct RateTarget {
+    service: string,     // "Simkl" | "AniList"
+    scope: string,       // "Whole show", "Season 2 · Frieren 2nd Season", "" for a film
+    current: int,        // 1 to 10, 0 = not rated
+    waiting: bool,       // `current` is queued and not sent yet
+    selected: bool,      // the rating goes here
+}
+
+// A title found on Simkl or AniList, in the Fix match sheet.
+export struct MatchTitle {
+    title: string,
+    note: string,        // "TV · 2024 · 12 episodes"
+    image: image,
+    has-image: bool,
+}
+
+export struct Season {
+    id: string,
+    name: string,
+    played: bool,        // every episode watched
+    unplayed: int,       // episodes left to watch
+}
+
+// Where the downloads of a series (or its only season) stand.
+export struct SeasonDownload {
+    note: string,        // what a press gets: "12 episodes", "4 more episodes"
+    left: int,           // episodes not in downloads yet
+    active: int,         // episodes waiting or downloading, in any season
+    started: bool,       // any episode is in downloads, in any season
+    state: string,       // once nothing is left: "downloading", "no-space", "paused", "failed" or "done"
+}
+
+// What a show skips: -1 as in Settings, 0 off, 1 a skip button, 2 automatically.
+export struct ShowSkips {
+    intro: int,
+    recap: int,
+    credits: int,
+    preview: int,
+}
+
+// A part to skip that was set in the player, for the show's page.
+export struct MarkRow {
+    season: int,         // as Rust stores it, to remove it
+    part: int,           // 0 intro, 1 recap, 2 credits, 3 preview
+    title: string,       // "Recap, Season 2"
+    detail: string,      // "Chapter “Prologue”"
+}
+
+// One choice in a menu or a settings list.
+export struct Opt {
+    label: string,
+    value: int,
+    detail: string,      // MenuButton: quiet text on the right ("12 episodes")
+    disabled: bool,      // MenuButton: shown, but can't be picked
+}
+
+export struct Episode {
+    id: string,
+    number: string,      // "E3"
+    title: string,
+    safe-title: string,  // stands in for `title` under "Hide spoilers": "Episode 3"
+    overview: string,
+    runtime: string,     // "42 min"
+    thumb: image,
+    thumb-blurred: image, // stands in for `thumb` under "Hide spoilers"
+    has-thumb: bool,
+    progress: float,
+    played: bool,
+    behind: bool,        // one before it (or of an earlier season) isn't watched
+    download-state: string, // "" | "queued" | "no-space" | "downloading" | "paused" | "done" | "failed"
+    download-progress: float, // 0..1
+    // On a downloaded show's page:
+    download-status: string, // "1.2 GB of 3.4 GB · 4 MB/s · 5 min left", why it failed; once done ""
+    download-size: string,   // "1.4 GB", once done
+    download-unsynced: bool, // once done: what was watched of it still has to sync
+    download-newer: string,  // "Newer file on the server · 3.1 GB"
+    selected: bool,      // picked in select mode
+    foreign: bool,       // downloaded by another account: not marked here
+}
+
+// One download, for Home without the server.
+export struct DownloadRow {
+    id: string,
+    title: string,
+    subtitle: string,    // "S1 · E3", year
+    group: string,       // show name or "Movies"
+    group-key: string,   // the show's card key (see DownloadGroup.id); the item id for a movie
+    state: string,       // "queued" | "no-space" | "downloading" | "paused" | "done" | "failed"
+    watched: float,      // how much has been watched 0..1
+    played: bool,
+    image: image,
+    image-blurred: image, // an episode's, for "Hide spoilers"
+    has-image: bool,
+}
+
+// A show whose next unwatched episodes stay downloaded (Settings list).
+export struct SyncedShow {
+    key: string,         // series id
+    title: string,
+    count: int,          // unwatched episodes kept downloaded, 0 = left out of the Watching list's
+    quality: int,        // its own download quality in Mbit/s, 0 original, -1 as in Settings
+    cleanup: string,     // "Watched: keep the last 2 watched (this show)", or why checking failed
+    failed: bool,        // the last check for new episodes failed
+    on-list: bool,       // on a Watching list, while that auto-downloads
+}
+
+// A card on the Downloads Shows / Movies tabs.
+export struct DownloadGroup {
+    id: string,          // series id (or name) for a show, item id for a movie
+    kind: string,        // "series" | "movie"
+    title: string,
+    // "6 episodes · 8.4 GB", "2 of 5 episodes", "2020 · 4.2 GB"; a movie
+    // that isn't finished: "1.2 GB of 3.4 GB · 4 MB/s · 5 min left", or why
+    // it failed.
+    subtitle: string,
+    // The server has other files now than the ones downloaded: "2 newer
+    // files", for a movie "Newer file · 3.1 GB".
+    newer: string,
+    poster: image,
+    has-poster: bool,
+    played: bool,        // everything in it watched
+    unsynced: bool,      // what was watched of a movie still has to sync
+    active: bool,        // something still queued, downloading or paused
+    failed: bool,
+    // What the card's pill shows: "downloading", "paused", "queued",
+    // "no-space" (waiting for space under the limit),
+    // "failed" or "" (all downloaded).
+    state: string,
+    progress: float,     // download progress of the whole group, 0..1
+    watched: float,      // a movie's watch progress, 0..1
+    unwatched: int,      // downloaded episodes not watched yet
+    selected: bool,      // picked in select mode
+}
+
+// A row of the menu on the Downloads screen (src/downloads/actions.rs).
+export struct DownloadAction {
+    action: string,      // what download-act does
+    icon: string,
+    text: string,
+    confirm: string,     // the danger row that asks first ("Delete 6 episodes (8.1 GB)"), "" = acts at once
+    rule: bool,          // a line above it
+}
+
+// One status tab on the AniList lists screen.
+export struct ListTab {
+    name: string,        // "Watching", "Planning", ...
+    count: int,
+}
+
+// A choice in a filter-and-sort menu (filter-menu.slint).
+export struct FilterChoice {
+    label: string,
+    selected: bool,
+}
+
+// A filter that is on, as a removable token beside a list ("Drama"):
+// clicking it toggles that choice off again.
+export struct FilterToken {
+    label: string,
+    group: int,
+    choice: int,
+}
+
+// A group of choices in a filter-and-sort menu; src/filters.rs builds them.
+export struct FilterGroup {
+    title: string,           // "Sort by", "Genre"
+    kind: string,            // "sort" | "single" | "multi"
+    choices: [FilterChoice],
+    columns: int,            // chips per row
+    limit: int,              // choices shown before "Show all", 0 = every one
+    directions: [string],    // sort groups: ["A to Z", "Z to A"]
+    direction: int,          // 0 ascending, 1 descending
+    note: string,            // beside the title: "2 selected"
+}
+
+// What AniList or Simkl, or both, have for a search (src/lists/search.rs).
+export struct FindSection {
+    place: string,      // the services it asks, "" for none
+    items: [Card],
+    loading: bool,      // a service is still to answer
+    refreshing: bool,   // the titles are of the search before
+    more: bool,
+    error: string,      // no service answered
+    note: string,       // one of them didn't
+}
+
+export struct SeerrResult {
+    tmdb-id: int,
+    media-type: string,  // "movie" | "tv"
+    title: string,
+    year: string,
+    overview: string,
+    poster: image,
+    has-poster: bool,
+    status: string,      // "none" | "pending" | "processing" | "partial" | "available"
+    status-label: string,// "Requested", "In library", ...
+}
+
+// A request in the Requests tab of Downloads (src/request_list.rs).
+export struct RequestRow {
+    id: int,                 // Seerr's number for it
+    title: string,           // "" while it is looked up
+    kind: string,            // "movie" | "series"
+    meta: string,            // "2024 · Seasons 1 to 3 · Requested 3 days ago · by Mia"
+    poster: image,
+    has-poster: bool,
+    status: string,          // "waiting" | "approved" | "downloading" | "partial" | "available" | "declined" | "failed" | "gone"
+    status-text: string,     // "Partly in library · 1 of 3 seasons"
+    progress: float,         // of its download; -1 while there is none
+    can-answer: bool,        // approve or decline
+    can-retry: bool,
+    can-delete: bool,
+    delete-note: string,     // the question before deleting, with what stays
+    busy: bool,              // being changed
+}
+
+export struct Track {
+    id: int,             // mpv track id; -1 = off (subtitles only)
+    label: string,       // "English · AC3 5.1"
+    forced: bool,        // gets the "Forced" badge
+    selected: bool,
+}
+
+// A chapter of the playing file, from mpv's chapter-list.
+export struct Chapter {
+    time: float,         // start, seconds
+    title: string,       // may be empty
+}
+
+// Status of one tracker / service in Settings.
+export struct ServiceStatus {
+    connected: bool,
+    busy: bool,
+    label: string,       // "Signed in as mia", "Not connected", error text
+}
+
+// One row of the Seerr season picker.
+export struct SeerrSeason {
+    number: int,
+    name: string,        // "Season 1"
+    detail: string,      // "10 episodes · 2011"
+    status-label: string,// "In library", "Partly in library", "On its way", "Requested", or "" when requestable
+    requestable: bool,
+    selected: bool,
+}
+
+
+// One thing on the Calendar: an episode airing, an episode in the
+// library, or a Seerr request on its release date.
+export struct CalendarEntry {
+    key: string,         // what calendar-open gets back
+    time: string,        // "18:30"; "" for a date without a time
+    title: string,       // show or film
+    detail: string,      // "Ep 8", "S2 · E5 · Low Water", "Movie", "Season 3"
+    safe-detail: string, // under "Hide spoilers": no name on an episode not started
+    status: string,      // "airing" | "available" | "requested"
+    status-label: string,// "18:30", "Aired", "In library", "Requested"
+    air-label: string,   // the poster's lower left: "18:30", "In 40 min", "Aired", "" when nothing is known
+    source: string,      // "AniList" | "Jellyfin" | "Seerr" (joined with " · " when merged)
+    kind: string,        // "anime" | "show" | "movie"
+    soon: bool,          // airs within a day
+    finale: bool,        // the season's last episode
+    image: image,        // poster (2:3)
+    has-image: bool,
+    // Its card, for Play and the actions menu: the library's episode or
+    // film ("episode" | "movie"), else its show ("series"), else kind
+    // "request" for a title the library lacks.
+    card-id: string,
+    card-kind: string,
+    list-id: string,     // "al:<AniList id>" for an anime the library lacks
+    played: bool,
+    progress: float,
+    favourite: bool,
+}
+
+// A day on the Calendar, with its entries in the menu's order. Its place in
+// the week comes from Rust (src/calendar/timeline.rs), as the week's does.
+export struct CalendarDay {
+    id: int,             // the day's number; names it to calendar-open-day and the focus ring
+    y: length,           // in its week
+    height: length,
+    number: string,      // "21"
+    weekday: string,     // "Mon"
+    label: string,       // "Monday 21 December"
+    month: string,       // "Jan" on the first of a month, else ""
+    today: bool,
+    past: bool,
+    entries: [CalendarEntry],
+}
+
+// A week on the Calendar's endless scroll: a run of day bands, or one row of
+// the month grid.
+export struct CalendarWeek {
+    start: int,          // its Monday's number
+    y: length,           // on the scrolled line; may be negative
+    height: length,
+    dates: string,       // "21 to 27 Dec 2026"
+    past: bool,          // all of it is over
+    count: int,          // entries shown
+    days: [CalendarDay], // seven, from Monday
+}
+
+// What stands before the first or after the last loaded week.
+export struct CalendarEdge {
+    state: string,       // "loading" | "failed" | "end"
+    y: length,
+    height: length,
+    title: string,
+    text: string,
+}
+
+// Sizes Rust needs to give every week its place.
+export struct CalendarFit {
+    per-row: int,        // posters side by side
+    card-h: length,      // one's height with its text
+    gap: length,
+    narrow: bool,        // the date above its posters
+    row-h: length,       // a row of the month grid
+    inset: length,       // the bar over the content
+    view-h: length,
+}
+
+// A toast in the stack.
+export struct ToastRow {
+    number: int,
+    message: string,
+    error: bool,
+    // A neutral notice ("You left the group"): no success check.
+    info: bool,
+    // The button at its end ("Try again", "Settings"), "" for none.
+    action: string,
+    // The button is Undo: a bar along the foot shows how much of the offer is
+    // left (1 to 0).
+    undo: bool,
+    left: float,
+    // How many are in front of it.
+    depth: int,
+    leaving: bool,
+}
+
+export global AppState {
+    // ----- Navigation -----
+    in-out property <Screen> screen: Screen.signin;
+    in property <bool> can-go-back: false;
+    callback back();
+    callback forward();                             // to the page last left with back, if any
+    // A popup menu (card actions, filters, a settings choice) is open: the
+    // mouse's back button closes it instead of leaving the page.
+    in-out property <bool> menu-open: false;
+    callback go-home();
+    callback go-search();
+    callback go-settings();
+    callback go-downloads();
+    callback go-calendar();
+
+    // The toasts at the bottom of the window (src/toast_rows.rs): the one
+    // drawn last, with depth 0, is in front.
+    in property <[ToastRow]> toasts;
+    // How many there are, without those on their way out.
+    in property <int> toasts-count: 0;
+    // Ctrl+Z presses Undo on the front one.
+    in property <bool> toast-undo: false;
+    callback toast-pressed(int);
+    callback toast-dismissed(int);
+    callback toast-undo-pressed();
+    // The pointer or the keyboard is on them: Rust stops their time.
+    in-out property <bool> toasts-held: false;
+    // How far they reach up from their place, 0 without any.
+    in-out property <length> toasts-height: 0px;
+
+    // ----- Sign-in -----
+    in-out property <string> server-url: "";
+    // Where the signed-in account is, to show: without the login that
+    // server-url can carry.
+    in property <string> server-address: "";
+    in-out property <string> username: "";
+    in-out property <string> password: "";
+    in property <bool> signin-busy: false;
+    // in-out so the screen can clear it once you edit a field.
+    in-out property <string> signin-error: "";
+    // Which field the error is about: "url", "user", "password", "" or
+    // "quick-connect" (turned off on the server).
+    in property <string> signin-error-field: "";
+    // Counts failed attempts, so the same error shown twice still reads as new.
+    in property <int> signin-attempts: 0;
+    callback sign-in(string, string, string);   // url, username, password
+    // Stops waiting for the attempt in flight; the fields unlock.
+    callback signin-cancel();
+    // Signs in with a code instead; signin-busy is on as for a password.
+    callback quick-connect-start(string);       // url
+    in property <QuickConnectStage> quick-connect: QuickConnectStage.none;
+    // Stays when the stage goes back to none, for the screen to fade out.
+    in property <string> quick-connect-code: "";
+    in property <int> quick-connect-seconds-left: 0;
+
+    // ----- Home -----
+    in property <string> user-name: "";
+    in property <string> server-name: "";
+    in property <bool> home-loading: false;
+    // Why Home couldn't load ("the server can't be reached"); empty when it did.
+    in property <string> home-error: "";
+    // Reloading while Home already shows rows (F5, coming back to Home).
+    in property <bool> home-refreshing: false;
+    // A reload failed while Home had rows: they stay, and Home says so
+    // ("Showing what was loaded at 21:04"). Empty when the last load worked.
+    in property <string> home-stale: "";
+    in property <string> home-stale-title: "";
+    // Rows created while this is true fade in and rise as they arrive (the
+    // first load, and rows that turn up later, like Airing this week). False
+    // for a reload that only replaces rows already on screen.
+    // Home clears it shortly after it is set, so a stale "true" from one
+    // load never plays the entrance on rows another load only swapped.
+    in-out property <bool> home-enter: true;
+    in property <bool> has-hero: false;
+    in property <Hero> hero;
+    // Up to five Continue Watching items the home header rotates through.
+    in property <[Hero]> heroes;
+    in property <color> hero-tint: transparent;     // accent taken from the hero artwork
+    in property <[HomeRow]> home-rows: [];
+    // What Home draws: home-rows and discover-rows without the ones turned
+    // off in Settings, in the user's order (src/home_rows.rs).
+    in property <[HomeRow]> home-view: [];
+    in-out property <int> home-view-changes: 0;    // counts changes of which rows, or their order
+    // Rows that load on their own, after Home: still on their way.
+    in property <bool> discover-loading: false;
+    in property <bool> discover-missing: false;   // Seerr's rows couldn't be loaded, and none show
+    in property <bool> airing-loading: false;
+    in property <bool> home-some-hidden: false;    // at least one row is turned off
+    // Placeholders for the first rows: stills across, or 0 for posters.
+    in property <[int]> home-skeleton: [3, 4];
+    // Seerr's Trending, Popular and Coming Soon rows, under home-rows.
+    // Empty while Seerr is off. Request cards have kind "request".
+    in property <[HomeRow]> discover-rows: [];
+    in property <[Library]> libraries: [];
+    callback open-library(string);              // library id
+    in property <int> library-openings: 0; // counts up when a library opens, not when Back shows it again
+    in property <string> current-library-id: ""; // highlights the open library in the top bar
+    callback refresh-home();
+    callback retry-discover();
+
+    // ----- Library grid -----
+    in property <string> library-title: "";
+    in property <[Card]> library-items: [];
+    in property <bool> library-loading: false;
+    in property <bool> library-has-more: false;
+    // The library's sort-and-filter menu (FilterMenu), saved per library.
+    in property <[FilterGroup]> library-filters: [];
+    in property <string> library-filter-label: "Title";
+    in property <int> library-filter-active: 0;
+    // Picks that are on (one per token), for the button's badge; active
+    // above counts groups, which the no-match copy needs.
+    in property <int> library-filter-picks: 0;
+    in property <string> library-filter-summary: ""; // "Unwatched · Drama, Comedy"
+    // The same picks one by one, so each can be taken off from the bar.
+    in property <[FilterToken]> library-filter-tokens: [];
+    // How many of a bar's filter tags fit in so many px, with room for the
+    // "+N" when not all do.
+    pure callback tags-fit([FilterToken], float) -> int;
+    // The pick made last that is still on, for "Remove 1990s" when nothing
+    // matches (label "" for none).
+    in property <FilterToken> library-last-pick;
+    // How many there are: "312", or "48 of 312" while filters are on ("" =
+    // not known yet). The line after the last row: "312 movies".
+    in property <string> library-count: "";
+    in property <string> library-end-note: "";
+    // A sort or filter change is loading: the old posters stay, dimmed,
+    // until the new ones arrive.
+    in property <bool> library-refreshing: false;
+    in property <bool> library-shows-only: false; // nothing in it plays by itself
+    // The last change couldn't load: the grid still shows the results from
+    // before it, and library-error says why.
+    in property <string> library-stale-title: "Couldn't apply that change";
+    in property <bool> library-stale: false;
+    callback library-load-more();
+    // A letter was pressed over the grid: goes to the first title with it.
+    // False when the key isn't one, or the library isn't sorted by title.
+    callback library-letter(string, bool) -> bool;   // key, held
+    // End was pressed with more to load: goes to the last title.
+    callback library-to-end();
+    callback library-letter-cancel();                // or on the way to the end
+    in property <bool> library-by-title: true;
+    in property <bool> library-jumping: false;       // on the way to a letter or the end
+    // The place in library-items to land on, or their length for the very end;
+    // the screen sets it back to -1.
+    in-out property <int> library-jump-to: -1;
+    // The first and last card on screen, whenever a row comes or goes.
+    callback library-view(int, int);
+    // Why the library couldn't load ("" = it did), and a retry.
+    in property <string> library-error: "";
+    callback library-retry();
+    callback library-refresh();                // F5: again, keeping what is shown
+    // A filter-and-sort menu's picks; screen is "library", "search",
+    // "downloads", "calendar", "lists" or "browse".
+    callback filter-toggled(string, int, int);   // screen, group, choice
+    callback filter-direction(string, int, int); // screen, group, 0 ascending / 1 descending
+    callback filter-reset(string);               // screen
+
+    // ----- Details -----
+    in property <bool> details-loading: false;
+    // Another title was opened from this one: the page fades out before it
+    // makes way.
+    in property <bool> details-leaving: false;
+    // Why the page couldn't load ("" while it loads or loaded): shown in
+    // place of the head with Try again (details-retry) and Back.
+    in property <string> details-error: "";
+    in property <string> details-error-fix: ""; // the service to connect again in Settings, if that is what it takes
+    callback details-retry();
+    // Bumped each time a title is opened, even the one Details still holds
+    // (not on a reload), so the page's arrival plays every time.
+    in property <int> details-opened: 0;
+    in property <Details> details;
+    in property <color> details-tint: transparent;  // accent taken from the details artwork
+    in property <[Season]> seasons: [];
+    in-out property <int> selected-season: 0;
+    in property <[Episode]> episodes: [];
+    in property <bool> episodes-loading: false;
+    in property <bool> episodes-emptying: false; // the season before is fading out
+    // Why the selected season's episodes couldn't load, "" when fine; Try
+    // again re-runs select-season.
+    in property <string> episodes-error: "";
+    callback select-season(int);
+    // The episode the series was opened at ("" = none): the page scrolls to
+    // it once and marks its card. `episode-mark` is its place in `episodes`,
+    // -1 while they load or in another season.
+    in property <string> episode-target: "";
+    in property <int> episode-mark: -1;
+    // Opening and playing work for any card / episode / hero id. An
+    // "episode" opens its series at that episode; "episode-page" the episode
+    // on a page of its own.
+    callback open-item(string, string);         // id, kind
+    callback open-neighbour(string);            // the episode page's previous or next one, in its place
+    callback play(string, bool);                // id, resume (false = from the start)
+    callback toggle-played(string);             // id
+    // Adds a title to Jellyfin's favourites or takes it out (src/favourites.rs).
+    // Shows at once, and goes back if the server says no.
+    callback set-favourite(string, bool);       // id, on
+    // The Rewatch button: what can be started over ("All seasons", then each
+    // season; one row = nothing to choose; empty = no button), by row.
+    in property <[Opt]> rewatch-options: [];
+    callback rewatch(int);
+    // The Version button: the files of a film, or of the episode a series'
+    // Play button starts ("S1 · E3"), largest first; empty = no button.
+    in property <[Opt]> versions: [];
+    in property <int> version;                  // the row that plays
+    in property <string> version-text;          // "Version · 2160p"
+    in property <string> version-heading;
+    // Some version has a name too long to share a line with its details.
+    in property <bool> versions-stacked;
+    in property <string> version-for;           // "S1 · E3", "" for a film
+    callback pick-version(int);
+    // A series' Mark watched button: "All seasons" (with two or more), each
+    // season, Specials last, by row; one row = nothing to choose. Once all
+    // are watched it marks them unwatched.
+    in property <[Opt]> mark-options: [];
+    in property <bool> mark-unwatches: false;
+    callback mark-season(int);
+    callback mark-open-season();                // the season shown: watched, or unwatched when it is
+    callback mark-up-to(string);                // an episode's id: it and all before it, watched
+    // "Rewatching · 3 of 28", in place of Watched; empty = not rewatching.
+    in property <string> rewatch-label: "";
+    // The card actions menu (ui/card-menu.slint), for what Slint can't do
+    // itself: "watched", "unwatched", "favourite", "unfavourite", "unresume" (Remove from Continue
+    // Watching) and "series" (an episode's show). Optimistic: the cards
+    // change at once and change back if the server says no.
+    callback card-action(string, string, string); // action, id, kind
+    // Its Download row (src/downloads/queue.rs): "add", "show" for a film or
+    // episode that is in Downloads, or "".
+    callback card-download-state(string, string) -> string; // id, kind
+    callback card-download(string, string, string); // id, kind, title
+    callback card-show-download(string);            // id
+
+    // Extra sections, filled after the page itself loads; each hides
+    // while empty.
+    in property <[string]> quality-badges: [];  // "4K", "Dolby Vision", "Atmos", "5.1"
+    in property <string> ends-at: "";           // "22:41": when a movie played now ends (follows the clock)
+    in property <[ServiceScore]> averages: [];  // among the facts of a title in the library
+    in property <[TrackerLine]> tracker-lines: [];
+    // Both services say the same and have one editor: one pill for both.
+    pure callback pills-alike(TrackerLine, TrackerLine) -> bool;
+    in property <Airing> airing;                // next episode (AniList), episode 0 = none
+    in property <[CastMember]> cast: [];
+    // Who you follow on AniList that has this title on a list ("role" says
+    // where they are with it), and what of it: "Season 2 on AniList".
+    in property <[CastMember]> friends: [];
+    in property <string> friends-note: "";
+    in property <string> directors: "";         // "Denis Villeneuve"
+    in property <string> writers: "";           // "Jon Spaihts, Denis Villeneuve"
+    // Where the title's trailer is: "file" for one on the server, else its web
+    // page; "" for none.
+    in property <string> trailer: "";
+    callback play-trailer();
+    // The row "Extras": deleted scenes, interviews and the like (kind "extra").
+    in property <[Card]> extra-videos: [];
+    in property <string> collection-name: "";   // "Dune Collection"
+    in property <string> collection-note: "";   // "2 of 3 in your library"
+    in property <[Card]> collection: [];
+    in property <[Card]> similar: [];
+    in property <[Fact]> facts: [];
+    in property <Anime> anime;                  // an anime the library lacks (details.kind "anime")
+    // Seerr: "Request 2 missing seasons" on a series, "" to hide.
+    in property <string> missing-seasons-label: "";
+    callback request-missing-seasons();
+    // Opens its page on Seerr in the browser, or Seerr's search for its name.
+    callback open-on-seerr(string);             // `Anime.id`
+    in property <string> seerr-opening: "";     // the one Seerr is asked about, "" for none
+    // A "request" card in the collection row (its id is the TMDB id).
+    callback request-card(string);
+
+    // Downloads (Details buttons; the screen is below)
+    callback download(string);                  // movie / episode id
+    // A series' download button. The menu's rows: "All seasons" (with two or
+    // more), each season, Specials last, then "Show in Downloads" (value -1)
+    // once there is something there. Empty until the episodes are known.
+    in property <[Opt]> season-downloads: [];
+    in property <int> season-download-count: 0;     // rows that are seasons: 1 = nothing to choose
+    in property <SeasonDownload> season-download;   // the first row, i.e. the whole show
+    callback download-season(int);                  // a row's value: its episodes not in downloads yet
+
+
+    // ----- Calendar -----
+    in property <string> calendar-title: "";        // the week or month in view: "21 to 27 Dec 2026", "December 2026"
+    in property <bool> calendar-month: false;       // month grid; false = week
+    in property <bool> calendar-loading: false;     // opening or loading again (not the weeks at an edge)
+    in property <bool> calendar-current: true;      // today is in view (Today is then quiet)
+    in property <[CalendarWeek]> calendar-weeks: [];// the loaded weeks, in order
+    in property <CalendarEdge> calendar-before;
+    in property <CalendarEdge> calendar-after;
+    in property <length> calendar-top: 0px;         // where the scrolled content starts, on the weeks' line
+    in property <length> calendar-height: 0px;      // and how tall it is
+    in-out property <length> calendar-y: 0px;       // the scroll position, set from both sides
+    in-out property <bool> calendar-cut: false;     // the next calendar-y is a jump: fade in there instead of gliding
+    in property <int> calendar-travel: 0;           // which way a jump went (-1 back, 1 forward)
+    in property <bool> calendar-empty: false;       // nothing at all, now or in any other week
+    in property <bool> calendar-hiding: false;      // the filters hide something
+    // Why a source is missing: "Connect AniList and Seerr in Settings to see airing anime and your requests."
+    in property <string> calendar-note: "";
+    in property <string> calendar-note-service: "";   // the one it names first: "AniList" or "Seerr"
+    // A connected source that didn't answer: "Couldn't reach Seerr just now, so its titles are missing."
+    in property <string> calendar-failed: "";
+    in property <string> calendar-error: "";        // nothing could load at all
+    in property <[FilterGroup]> calendar-filters: [];
+    in property <string> calendar-filter-label: "Air time";
+    in property <int> calendar-filter-active: 0;
+    in property <[FilterToken]> calendar-filter-tokens;  // the filters that are on, for its bar
+    callback calendar-step(int);                    // -1 back a week or month, 0 today, 1 forward, 2 load again
+    in-out property <CalendarFit> calendar-sizes;   // set by the screen
+    callback calendar-fit();                        // calendar-sizes changed
+    callback calendar-scrolled();                   // calendar-y changed
+    callback calendar-retry(bool);                  // ask again for the weeks before (true) or after
+    callback calendar-set-month(bool);
+    callback calendar-open(string);                 // entry key
+    callback calendar-open-day(int);                // month view: show the week of this day (CalendarDay.id)
+    // Keyboard focus on an entry: the day's id and the entry's index, -1 for none.
+    in property <int> calendar-focus-day: -1;
+    in property <int> calendar-focus-entry: -1;
+    // "next", "previous", "up", "down", "left", "right", "open", "play" or
+    // "clear"; true when the key was used.
+    callback calendar-key(string) -> bool;
+    callback calendar-refresh();               // F5: again, keeping what is shown
+
+    // ----- Search -----
+    in-out property <string> search-text: "";
+    in property <bool> search-busy: false;
+    in property <bool> search-seerr-busy: false;   // Seerr hasn't answered yet
+    in property <[Card]> search-library: [];    // Jellyfin results, or downloads (search-offline)
+    in property <bool> seerr-enabled: false;
+    in property <[SeerrResult]> search-seerr: [];
+    // Said of them: they are for the show, not for what was typed.
+    in property <string> search-seerr-note: "";
+    // "1 title hidden because it's in your library", "" for none. Shown they
+    // come first in search-seerr.
+    in property <string> search-hidden-note: "";
+    in property <bool> search-hidden-shown: false;
+    callback search-show-hidden(bool);
+    in property <[Card]> search-own: [];        // on the user's AniList and Simkl lists, not in the library
+    // The sections of the results, top to bottom, also those that can't show:
+    // "library", "lists", "request", and "services" or "anilist" and "simkl"
+    // (kuragari_core::search_sections).
+    in property <[string]> search-sections: ["library", "lists", "request", "anilist", "simkl"];
+    // What AniList and Simkl have for it (src/lists/search.rs).
+    // Always two: AniList and Simkl, or both in the first and nothing in the second.
+    in property <[FindSection]> finds: [{}, {}];
+    callback find-load-more(int);               // which of the two
+    callback find-retry(int);
+    callback search(string);                    // called as the user types (Rust debounces)
+    // Why a source failed ("" = it didn't); results stay empty then.
+    in property <string> search-library-error: "";
+    in property <string> search-seerr-error: "";
+    // The server can't be reached: search-library lists matching downloads.
+    in property <bool> search-offline: false;
+    // The server went away: list matching downloads, without asking it.
+    callback search-went-offline();
+    callback search-retry();
+    // Where results come from (library or requests) and movie or show.
+    in property <[FilterGroup]> search-filters: [];
+    in property <int> search-filter-active: 0;
+    callback request(int, string);              // tmdb id, media type
+    // Searches you went on with (opened, played or requested something),
+    // newest first; shown while the field is empty.
+    in property <[string]> search-recent: [];
+    callback search-remember(string);
+    callback search-forget(string);
+
+    // ----- Player (video state lives on AppWindow, see app.slint) -----
+    in property <string> player-subtitle: "";   // "S1 · E3 · Episode title" under the title
+    in property <[Track]> audio-tracks: [];
+    in property <[Track]> subtitle-tracks: [];
+    // Subtitle files are still on their way.
+    in property <bool> subtitles-loading: false;
+    // The playing tracks in short: "Japanese · English subtitles".
+    in property <string> track-summary: "";
+    in property <[Chapter]> chapters: [];
+    in property <float> volume: 100;            // 0..130
+    // What unmuting goes back to: the last volume above 0 that was kept.
+    in-out property <float> volume-before-mute: 100;
+    callback set-audio(int);
+    callback set-subtitle(int);
+    callback set-volume(float);
+    callback stop-playback();                   // back button in the player
+    callback cycle-audio();                     // A key
+    callback cycle-subtitle();                  // S key
+    in property <float> speed: 1;
+    callback set-speed(float);
+    // 2× while Space or the mouse button is held (true), back to `speed`
+    // (false). `speed` itself doesn't change. False when 2× is refused.
+    callback hold-speed(bool) -> bool;
+    // What is under the mouse, or the pointer it wants, changed without the
+    // mouse moving (src/mouse.rs).
+    callback refresh-pointer();
+    // While that runs: a move now isn't the mouse moving.
+    in property <bool> pointer-refreshing: false;
+    // Intro / credits skip button: "Skip intro", "Skip credits" or "" (hidden).
+    in property <string> skip-label: "";
+    in property <int> skip-seconds: 0;   // until it skips by itself, 0 = it doesn't
+    callback skip-segment();
+    // The label says what was just skipped automatically ("Skipped intro")
+    // and the button goes back to before it.
+    in property <bool> skip-done: false;
+    // It jumps as far ahead as a part that moves around is long. Where that
+    // starts isn't known, so it only shows with the controls.
+    in property <bool> skip-ahead: false;
+    // Nobody pressed it for as long as Settings say: it only shows with the
+    // controls from now on.
+    in property <bool> skip-old: false;
+    in-out property <bool> skip-pointed: false;  // pointer or focus on that button: it stays
+    // Calls off the countdown to an automatic skip, or goes back after one.
+    callback skip-cancel();
+    // The part skipped before the one counting down ("the recap"), "" for none.
+    in property <string> skip-back: "";
+    // Goes back to that one instead.
+    callback skip-go-back();
+    // Next episode: button and N key; also "Play now" on the up-next card.
+    in property <bool> has-next: false;
+    callback play-next();
+    // Previous episode: button and P key.
+    in property <bool> has-previous: false;
+    // Not known yet: its button keeps the place.
+    in property <bool> previous-pending: false;
+    callback play-previous();
+    // Up-next card over the end of an episode: title shown while counting down.
+    in property <string> up-next-title: "";
+    in property <int> up-next-seconds: 0;       // 0 with a title: pausing stopped the countdown
+    in property <int> up-next-total: 0;         // length of the countdown, for its bar
+    in property <string> up-next-note: "";      // "Marked watched on AniList", once tracking confirms
+    in property <image> up-next-image;          // the next episode's still (16:9)
+    in property <bool> up-next-has-image: false;
+    // Up over the credits of the episode still playing: Esc / "Watch
+    // credits" dismisses the card and the credits play on.
+    in property <bool> up-next-at-credits: false;
+    // Up over the last seconds of the episode still playing: Esc / "Stop
+    // after this" dismisses the card, and nothing plays after the end.
+    in property <bool> up-next-ending: false;
+    callback up-next-cancel();
+    // The episode ended because its credits were skipped automatically:
+    // "Watch credits" (or preview) goes back to them. "" = it didn't.
+    in property <string> up-next-skipped: "";
+    callback up-next-watch-skipped();
+    // Moving to another episode: the video dips to dark until the next
+    // file has loaded, and the title line fades through it.
+    in property <bool> player-dip: false;
+
+    // Playback failed: shown in the player with Retry and Back.
+    in property <string> player-error: "";        // "Couldn't start playback"
+    in property <string> player-error-detail: ""; // the reason, in plain words
+    in property <float> player-retry-at: -1;      // where Try again resumes (s); -1: not said
+    callback player-retry();
+    // Why it failed, for which way out leads: "" (a break-off; Try again
+    // leads), "file" (the file can't be opened: Back leads, Open details
+    // and Try again follow), "local" or "signed-out" (Back leads).
+    in property <string> player-error-kind: "";
+    callback player-open-details();
+    // "Couldn't play this" for a server stream: offer the server's transcode.
+    in property <bool> player-can-transcode: false;
+    callback player-transcode();
+
+    // "Start a rewatch?", before the first episode of a finished show plays:
+    // what that does, "" while it isn't asked.
+    in property <string> rewatch-ask: "";
+    // All seasons or only this one; otherwise there is just one to start over.
+    in property <bool> rewatch-ask-seasons: false;
+    // -1 just plays it, 0 starts over, 1 only this season.
+    callback rewatch-answer(int);
+
+    // Short notice in the player's top HUD ("Subtitles: English"). Rust
+    // sets the text and bumps the counter so a repeat still shows.
+    in property <string> player-hud: "";
+    in property <int> player-hud-seq: 0;
+
+    // Trickplay thumbnail for the seek-bar hover. The UI asks for the
+    // frame at a time; Rust answers with the tile and the frame's rect in it.
+    in property <bool> trickplay-available: false;
+    in property <image> trickplay-tile;
+    in property <bool> trickplay-ready: false;  // there is a picture to show
+    in property <bool> trickplay-late: false;   // the one wanted is on its way, or can't be had
+    in property <int> trickplay-x: 0;           // source rect in the tile, pixels
+    in property <int> trickplay-y: 0;
+    in property <int> trickplay-w: 0;
+    in property <int> trickplay-h: 0;
+    callback trickplay-at(float);               // seconds under the pointer
+
+    // ----- Downloads screen -----
+    in property <[DownloadRow]> downloads: [];
+    in property <string> downloads-summary: "";  // "3 downloaded · 1 in progress · 12.4 GB on disk"
+    in property <int> downloads-active: 0;       // queued + downloading, for the rail badge
+    in property <bool> downloads-playable: false; // at least one is finished
+    in property <int> downloads-resumable: 0;    // paused + failed
+    // The space limit (Settings): downloads it holds back, the notice about
+    // them, and whether downloads already take more than it allows.
+    in property <int> downloads-no-space: 0;
+    in property <string> downloads-no-space-text: "";
+    // They wait for free space on the disk, and not under the space limit.
+    in property <bool> downloads-disk-full: false;
+    in property <bool> downloads-over-limit: false;
+    // "Don't download over cellular" is on and this is cellular: nothing
+    // downloads until the connection changes.
+    in property <bool> downloads-held: false;
+    // The server didn't answer the last time Home loaded.
+    in property <bool> offline: false;
+    // "Try again" while offline is running; Rust clears it when Home answers.
+    in-out property <bool> reconnecting: false;
+    // Home is showing what's downloaded because the server can't be reached.
+    in property <bool> home-offline: false;
+    // Shows and movies, as cards.
+    in property <[DownloadGroup]> download-shows: [];
+    in property <[DownloadGroup]> download-movies: [];
+    in-out property <int> downloads-tab: 0;      // 0 shows, 1 movies, 2 Seerr's requests
+    // ----- Requests tab (ui/requests.slint, src/request_list.rs) -----
+    in property <[RequestRow]> requests-list: [];
+    in property <int> requests-total: -1;        // on Seerr, not only those listed; -1 until known
+    in property <int> requests-waiting: 0;       // for this account's answer, 0 when it can't give one
+    in property <bool> requests-loading: false;  // with nothing to show yet
+    in property <string> requests-error: "";     // why the list isn't there, or is out of date
+    in property <bool> requests-more: false;     // Seerr has older ones
+    in property <bool> requests-more-failed: false;
+    in property <bool> requests-others: false;   // other people's come up too
+    in property <bool> requests-mine: false;     // only the account's own are listed
+    in property <int> requests-loads: 0;         // counts the loads that ended
+    in-out property <int> requests-ring: -1;     // the row with the arrow ring, -1 for none
+    callback requests-shown();                   // on screen: reads the list unless it is new
+    callback requests-refresh();
+    callback requests-load-more();
+    callback requests-only-mine(bool);
+    callback requests-open(int);
+    callback requests-act(int, string);          // "approve" | "decline" | "retry" | "delete"
+
+    // Sort and filter for the shows and movies.
+    in property <[FilterGroup]> downloads-filters: [];
+    in property <string> downloads-filter-label: "Date added";
+    in property <int> downloads-filter-active: 0;
+    in property <[FilterToken]> downloads-filter-tokens;  // the filters that are on, for its bar
+    // The downloads of the series on the details page, which has them on its
+    // Downloaded side (ui/details-downloads.slint).
+    in property <string> download-show: "";      // group key; "" = none of it is downloaded
+    in property <bool> details-local: false;     // the page is on that side
+    // The page is made of what is kept on this device: the server hasn't
+    // answered (yet).
+    in property <bool> details-saved: false;
+    callback show-downloaded(bool);              // to that side, or back to all episodes
+    in property <string> download-show-meta;     // "9 episodes from 2 seasons downloaded · 12 GB"
+    in property <string> download-show-newer;    // "2 newer files" on the server, in any season
+    in property <string> download-show-delete;   // "9 episodes (12 GB)", for Delete show
+    in property <string> download-show-play-id;  // what Play starts while the page is details-saved
+    in property <[Season]> download-show-seasons: [];
+    in-out property <int> download-show-season: 0;
+    in property <[Episode]> download-show-episodes: [];
+    callback open-download-show(string);
+    callback select-download-show-season(int);
+    callback delete-download-show(string, int);  // group key, season number (-1: the whole show)
+    // Sync and cleanup of the series on the details page.
+    // Unwatched episodes kept downloaded: 0 off, -1 as in Settings (the show
+    // is on a Watching list, which auto-downloads).
+    in property <int> details-sync: 0;
+    in property <bool> details-on-list: false;        // -1 can be picked
+    // The show's own download quality in Mbit/s: 0 original, -1 as in Settings.
+    in-out property <int> details-quality: -1;
+    callback set-show-quality(string, string, int);   // series id, title, quality
+    in property <int> download-show-cleanup-mode: -1; // -1 as in Settings, 0 keep, 1 right away, 2 after days, 3 keep last
+    in property <int> download-show-cleanup-days: 7;
+    in property <int> download-show-cleanup-keep: 2;
+    in property <string> download-show-cleanup-default: "";   // what Settings says, "Delete 1 week after watching"
+    // Auto-download of the Watching lists: "12 shows on your AniList list are …"
+    in property <string> watching-status: "";
+    in property <string> watching-status-simkl: "";
+    in property <string> watching-status-mal: "";
+    in property <string> watching-total: "";           // "18 of 20 unwatched episodes …"
+    // The series' own say over the "Skip ..." settings.
+    in property <ShowSkips> details-skips: { intro: -1, recap: -1, credits: -1, preview: -1 };
+    // Series id; 0 intros, 1 recaps, 2 credits, 3 previews, -1 all; the choice.
+    in property <[MarkRow]> details-marks: [];         // what was set for its seasons in the player
+    callback remove-mark(string, int, int);            // series id, season, part
+    callback set-show-skip(string, int, int);
+    in property <[SyncedShow]> synced-shows: [];
+    in-out property <int> settings-tab: 0;              // a number from SettingsSections
+    // A cleanup change that deletes downloads now, waiting for a yes:
+    // "settings", a series id (the show's page), or "" for none.
+    in property <string> cleanup-confirm-scope: "";
+    in property <string> cleanup-confirm-text: "";   // "This deletes 37 watched downloads (21 GB) now."
+    in property <int> cleanup-confirm-count: 0;
+    callback cleanup-confirm(bool);                    // true: delete; false: undo the change
+    // A show or season was finished with no tracker connected: delete its
+    // downloads? (ui/finished-card.slint)
+    in property <bool> finished-open: false;
+    in property <string> finished-title: "";         // "Finished with Meridian?"
+    in property <string> finished-text: "";          // "The 12 watched episodes take up 8.1 GB."
+    in property <int> finished-count: 0;
+    callback finished-answer(bool);                    // true: delete, false: keep
+    // What happens to watched episodes of the series on its details page,
+    // for the Sync menu: "Watched episodes are kept."
+    in property <string> details-cleanup: "";            // the Settings section shown
+    callback set-show-sync(string, string, int);        // series id, title, episodes (0 = off, -1 as in Settings)
+    callback set-show-cleanup(string, int, int, int);   // series id, mode (-1 as in Settings), days, keep
+    callback download-again(string);            // the newer file on the server, for the one there is
+    callback download-resume(string);           // also retries a failed one
+    callback downloads-pause-all();
+    callback downloads-resume-all();
+    callback open-downloads-folder();
+    // The menu of a card ("group": its key) or an episode on its show's
+    // page ("episode": a download id): its rows, and a pick.
+    callback download-actions(string, string) -> [DownloadAction];  // scope, id
+    callback download-act(string, string, string);                  // action, scope, id
+    // Select mode, on the tab or show page it was started on: how much is picked, what
+    // the bar says, and what can be done with it.
+    in property <bool> downloads-selecting: false;
+    in property <int> downloads-selected: 0;
+    in property <bool> downloads-selected-all: false;
+    in property <string> downloads-selected-text: "";    // "3 shows · 12.4 GB"
+    in property <string> downloads-selected-delete: "";  // "Delete 27 episodes (12.4 GB)"
+    in property <string> downloads-selected-delete-brief: "";  // "Delete 27 episodes"
+    in property <string> downloads-selected-mark: "";     // "watched", "unwatched", or "" where nothing is marked
+    in property <bool> downloads-selected-pausable: false;
+    in property <bool> downloads-selected-resumable: false;
+    callback downloads-select(bool);
+    callback downloads-select-toggle(string, bool);      // key or id; true: everything up to it (Shift)
+    callback downloads-select-all();                     // or none, once all are
+    callback downloads-select-act(string);               // "pause", "resume", "watched", "unwatched" or "delete"
+
+    // ----- Someone in a cast (ui/person.slint) -----
+    callback open-person(CastMember);
+    in property <PersonInfo> person;             // name and face at once, the rest once loaded
+    in property <int> person-opened: 0;          // bumped each time, so the page starts at its top
+    in property <bool> person-loading: false;
+    in property <string> person-error: "";       // why the page couldn't load
+    callback person-retry();
+    in property <[Card]> person-library: [];     // newest first
+    // What Seerr can request, best known first: kind "request", id
+    // "movie:550" or "tv:1399".
+    in property <[Card]> person-missing: [];
+    in property <bool> person-missing-capped: false;  // there are more
+    in property <bool> person-missing-loading: false;
+    in property <string> person-missing-note: "";     // why there are none
+    in property <bool> person-missing-failed: false;  // Seerr didn't answer: offer Try again
+    callback person-missing-retry();
+
+    // ----- AniList and Simkl lists (ui/lists.slint) -----
+    // My list: one screen for both.
+    callback go-lists();
+    in property <[ListTab]> list-tabs: [];       // statuses with their counts
+    in-out property <int> lists-tab: 0;          // index into list-tabs
+    // 0 everything, 1 in your library, 2 not in your library
+    in property <int> lists-filter: 0;           // set from the menu (src/lists.rs)
+    in property <[FilterGroup]> lists-filters: []; // the Filter & sort menu (src/lists.rs)
+    in property <string> lists-filter-label: "Last updated";
+    in property <[FilterToken]> lists-filter-tokens;  // the filters that are on, for its bar
+    // The Type filter, with Simkl: the one kind shown ("movies" | "shows" | "anime"), "" for all.
+    in property <string> lists-only: "";
+    in property <int> lists-total: 0;            // titles on the open list, filtered or not
+    callback lists-show-all();                   // turns the filters off; the order stays
+    in property <bool> lists-loading: false;
+    in property <string> lists-error: "";        // why the lists couldn't load
+    in property <string> lists-error-fix: "";    // the service to connect again in Settings, if that is what it takes
+    in property <string> lists-summary: "";      // "mia on AniList · 9 of 12 in your library"
+    in property <string> lists-note: "";         // a matching problem, "" when none
+    in property <[Card]> lists-have: [];         // the open list's titles in the library
+    in property <[Card]> lists-missing: [];      // kind "request": status "missing" | "requesting" | "requested" | "absent" (Seerr off)
+    callback lists-changed();                    // tab, filter or sort changed
+    callback lists-refresh();
+    // Discover: the last chip, after the status tabs.
+    in-out property <bool> lists-discovering: false;
+    in property <bool> lists-discover-loading: false;
+    in property <string> lists-discover-error: "";
+    in property <string> lists-discover-summary: ""; // "Fall 2026 season"
+    in property <string> lists-discover-note: "";    // why a row is missing, "" when none
+    in property <[DiscoverRow]> lists-discover: [];  // This season, Trending, For you, ...
+    in property <[DiscoverLink]> lists-discover-links: []; // the seasons around this one, Top rated, ...
+    in property <string> lists-discover-none: "";    // loaded, but no row shows: why
+    in property <string> lists-discover-for-you: ""; // in place of For you: why it is missing
+    callback lists-plan(string);                     // Add to Planning: the card's list-id
+    callback lists-open(string);                     // a title the library lacks ("al:<id>", "movie:<tmdb>", ...): opens its page
+
+    // ----- List editor (ui/entry-sheet.slint, src/lists/entry.rs) -----
+    in property <bool> entry-open: false;
+    in property <string> entry-service: "AniList";    // whose entry: "AniList" | "MyAnimeList" | "Simkl"
+    in property <[EntryChoice]> entry-choices: [];
+    in property <bool> entry-movie: false;       // no episodes to count (Simkl)
+    in property <string> entry-title: "";
+    in property <string> entry-url: "";             // its page on that service
+    in property <string> entry-facts: "";        // "TV · 24 episodes"
+    in property <int> entry-total: 0;            // episodes to watch, 0 = not known
+    in property <bool> entry-listed: false;      // it is on a list now
+    in property <bool> entry-loading: false;
+    in property <string> entry-load-error: "";
+    in property <bool> entry-busy: false;        // saving or removing
+    in property <string> entry-error: "";        // why that didn't work
+    in property <string> entry-note: "";         // the service is down, or a change still waits
+    in property <bool> entry-partial: false;     // dates, rewatches and notes couldn't be read
+    in property <bool> entry-waiting: false;     // the fields hold a change that wasn't sent yet
+    in property <EntryForm> entry-was;           // what the service has
+    in-out property <int> entry-status: -1;      // what is in the fields (see EntryForm)
+    in-out property <int> entry-score: 0;
+    in-out property <string> entry-progress: "";
+    in-out property <string> entry-repeat: "";
+    in-out property <string> entry-started: "";
+    in-out property <string> entry-finished: "";
+    in-out property <string> entry-notes: "";
+    // One editor for an anime on several services: the form is AniList's or
+    // MyAnimeList's, and this is of its other entries (src/lists/entry/both.rs).
+    in property <string> entry-services: "";        // all that are changed: "AniList, MyAnimeList and Simkl"
+    in property <string> entry-more-hint: "";       // beside the fields that not all of them have
+    in property <string> entry-removal: "";         // what is asked before it is taken off
+    in property <string> entry-beside-asking: "";   // those still being asked
+    in property <bool> entry-beside-goes-along: false;  // Remove takes it off one of them too
+    in property <bool> entry-beside-same: false;    // all of the form goes there, not only what is changed
+    in property <int> entry-beside-round: 0;        // up when what is known of them changes: the callbacks' first argument
+    // What they have, and what saving the form changes there; a line for each.
+    pure callback entry-beside-line(int, EntryForm) -> string;
+    pure callback entry-beside-differing(int) -> Differing;
+    callback entry-beside-switch();
+    pure callback entry-date-ok(string) -> bool;
+    callback entry-edit(string, string);         // "al:<id>", "mal:<id>" or "sk:tv:<id>", and its title: opens the editor
+    pure callback entry-service-of(string) -> string;  // whose entry a Card.list-id is
+    callback entry-pick-status(int);
+    callback entry-step(string, int);            // "progress" | "repeat", by
+    pure callback entry-date-parts(string) -> DateParts;  // what is typed, zeros if it isn't a date
+    callback entry-today() -> DateParts;
+    callback entry-save();
+    callback entry-remove();
+    callback entry-retry();
+    callback entry-close();
+
+    // ----- Browse (ui/browse.slint): AniList's or Simkl's whole catalogue -----
+    // Service, then where to start. AniList: "season:FALL:2026", "trending", "top", "movies",
+    // "genre:Drama", "all"; Simkl: "movies:trending", "shows:top", "anime:genre:isekai", "all".
+    // Without a service: the one with the kind (movies, shows or anime) picked last.
+    // The same show on the other service, from the page of a title you don't have.
+    callback open-browse(string, string);
+    in property <int> browse-opened: 0;          // bumped each time it is opened, so it starts at the top
+    in property <string> browse-title: "";       // "Fall 2026", "2026", "Top rated", "All anime"; "Trending shows on Simkl"
+    in property <bool> browse-title-names-service: false;
+    in property <string> browse-summary: "";     // the filters that are on: "Movie · Drama, Mystery"
+    in-out property <string> browse-text: "";    // the search field, as typed
+    in property <string> browse-query: "";       // what is searched for: the same, trimmed
+    in-out property <bool> browse-focus: false;  // Browse opens with its search field focused
+    in property <bool> browse-dated: false;      // a year (and maybe a season) is picked
+    in property <string> browse-service: "AniList"; // whose catalogue it is
+    in property <int> browse-kind: 0;            // 0 movies, 1 shows, 2 anime (always on AniList)
+    in property <int> browse-season: 0;          // AniList: 0 any season, then 1 Winter to 4 Fall
+    in property <bool> browse-can-earlier: false;
+    in property <bool> browse-can-later: false;
+    in property <bool> browse-now: false;        // it is this season (This season is then quiet)
+    in property <[FilterGroup]> browse-filters: [];
+    in property <string> browse-filter-label: "Popularity";
+    in property <int> browse-filter-active: 0;
+    in property <[FilterToken]> browse-filter-tokens;  // the filters that are on, for its bar
+    in property <[Card]> browse-items: [];
+    in property <bool> browse-loading: false;
+    in property <bool> browse-refreshing: false; // a change loads while the titles before it stay
+    in property <bool> browse-has-more: false;
+    in property <string> browse-error: "";       // with items: the next page didn't load
+    callback browse-pick-kind(int);              // may change browse-service
+    callback browse-pick-season(int);
+    callback browse-step(int);                   // -1 earlier, 1 later
+    callback browse-this-season();
+    callback browse-search(string);              // the field was edited; "" ends the search
+    callback browse-all-years();
+    callback browse-load-more();
+    callback browse-retry();
+
+    // ----- Settings -----
+    // Jellyfin account
+    callback sign-out();
+
+    // Simkl: user registers their own app and pastes the client id.
+    in-out property <string> simkl-client-id: "";
+    // Kuragari ships its own app for the service: Connect needs no client ID.
+    in property <bool> simkl-has-app: false;
+    in property <bool> anilist-has-app: false;
+    in property <ServiceStatus> simkl;
+    in property <bool> simkl-away: false;       // connected, but it can't be reached
+    in property <string> simkl-pin: "";         // non-empty while waiting for the user
+    in property <string> simkl-pin-url: "";     // e.g. https://simkl.com/pin
+    in property <string> simkl-pin-link: "";    // the same page with the code filled in
+    in property <bool> simkl-v1: false;         // signed in the old way, which Simkl is ending
+    in property <int> simkl-pin-seconds-left: 0;
+    callback simkl-connect(string);             // client id
+    callback simkl-cancel();
+    callback simkl-disconnect();
+    callback open-url(string);
+
+    // AniList: user registers their own app (redirect URL shown in the UI).
+    in-out property <string> anilist-client-id: "";
+    in property <string> anilist-redirect-url: "http://localhost:47621/anilist-callback";
+    in property <ServiceStatus> anilist;
+    in property <bool> anilist-away: false;
+    callback anilist-connect(string);           // client id: opens the system browser
+    callback anilist-cancel();                  // stop waiting for the browser
+    callback anilist-paste-token(string);       // fallback: token pasted by the user
+    callback anilist-disconnect();
+
+    // MyAnimeList: only with an app of the user's own.
+    in-out property <string> mal-client-id: "";
+    in property <string> mal-redirect-url: "http://localhost:47621/mal-callback";
+    in property <ServiceStatus> mal;
+    in property <bool> mal-away: false;
+    callback mal-connect(string);               // client id: opens the system browser
+    callback mal-cancel();                      // stop waiting for the browser
+    callback mal-disconnect();
+
+    // Whether any of the three is connected, and one that has only anime.
+    out property <bool> tracked: root.simkl.connected || root.anime-list;
+    out property <bool> anime-list: root.anilist.connected || root.mal.connected;
+    // "AniList, MyAnimeList and Simkl", of those that are on.
+    pure public function service-names(anilist: bool, mal: bool, simkl: bool) -> string {
+        return (anilist ? "AniList" : "") + (mal ? (anilist ? (simkl ? ", " : " and ") : "") + "MyAnimeList" : "")
+            + (simkl ? (anilist || mal ? " and " : "") + "Simkl" : "");
+    }
+
+    // Seerr
+    in-out property <string> seerr-url: "";
+    in-out property <string> seerr-api-key: "";
+    in property <ServiceStatus> seerr;
+    in property <bool> seerr-away: false;
+    callback seerr-connect(string, string);     // url, api key
+    callback seerr-disconnect();
+
+    // Tracker sync queue info, e.g. "2 updates waiting to sync"
+    in property <string> sync-status: "";
+    callback sync-now();                        // send waiting tracker updates now
+
+    // ----- Seerr request sheet -----
+    // Opened by Rust when the user requests a show, or a movie whose
+    // quality they choose (ui/request-sheet.slint).
+    in property <bool> seerr-sheet-movie: false;    // a movie: no seasons, only the quality
+    // The quality profiles, Seerr's default (0) first. One entry: nothing
+    // to pick, or not loaded. Empty: the row is hidden.
+    in property <[Opt]> seerr-sheet-qualities: [];
+    in-out property <int> seerr-sheet-quality: 0;   // profile id, 0 = Seerr's default
+    in property <bool> seerr-sheet-quality-kept: false;  // the note holds for any pick
+    in property <string> seerr-sheet-quality-note: "";  // "Usually HD-1080p.", or why there is no choice
+    in property <bool> seerr-sheet-open: false;
+    in property <bool> seerr-sheet-loading: false;  // fetching the seasons
+    in property <bool> seerr-sheet-busy: false;     // request running
+    in property <string> seerr-sheet-title: "";
+    in property <[SeerrSeason]> seerr-sheet-seasons: [];
+    in property <int> seerr-sheet-selected: 0;      // seasons ticked
+    in property <int> seerr-sheet-requestable: 0;   // seasons that can be ticked
+    in property <[int]> seerr-sheet-live: [];       // row indexes that can be ticked, for the arrow keys
+    in property <[int]> seerr-sheet-live-rank: [];  // per row: how many rows before it can be ticked
+    // Plain sentence for a failed load or request; shown in the sheet.
+    in property <string> seerr-sheet-error: "";
+    // What there is to say of the season of the title it was opened from.
+    in property <string> seerr-sheet-note: "";
+    in property <bool> seerr-sheet-load-failed: false; // the seasons didn't load: offer Try again
+    callback seerr-sheet-retry();                   // load the seasons again
+    in property <bool> seerr-sheet-can-search: false; // Seerr answered but couldn't list them: offer Search too
+    callback seerr-sheet-search();                  // look for the show by name in Search
+    callback seerr-sheet-toggle(int);               // season number
+    callback seerr-sheet-select-all(bool);          // true = tick all, false = none
+    callback seerr-sheet-submit();
+    callback seerr-sheet-close();
+
+    // ----- Rating (details and downloaded show pages, ui/rate-sheet.slint) -----
+    // Shown when a connected tracker knows the title (and, on a series,
+    // the selected season for AniList).
+    in property <bool> rate-available: false;
+    in property <int> rate-current: 0;              // the score shown on the button, 0 = none
+    in property <bool> rate-sheet-open: false;
+    in property <string> rate-sheet-title: "";
+    in property <[RateTarget]> rate-targets: [];
+    in-out property <int> rate-score: 0;            // picked in the sheet, 0 = none yet
+    // Why the last save or clear didn't go out, shown in the sheet ("" = fine).
+    in property <string> rate-error: "";
+    // A movie or season just finished and isn't rated everywhere yet: the
+    // offer card (ui/rate-offer.slint) shows once the player is closed.
+    in property <bool> rate-offer-ready: false;
+    in property <string> rate-offer-title: "";
+    in property <string> rate-offer-what: "";       // "You finished season 2"
+    in property <image> rate-offer-poster;
+    in property <bool> rate-offer-has-poster: false;
+    callback rate-offer-pick(int);                  // opens the sheet with this score (0 = none yet)
+    callback rate-offer-dismiss();
+    // A digit typed on the card on the 100-point scale: the sheet goes on
+    // from it, so "83" typed there is 83.
+    in-out property <string> rate-offer-typed: "";
+    callback rate-open();
+    callback rate-toggle(int);                      // index in rate-targets
+    callback rate-submit();                         // send rate-score
+    callback rate-clear();                          // remove the ratings
+    callback rate-close();
+
+    // ----- Fix match (details page, ui/match-sheet.slint) -----
+    in property <bool> match-available: false;      // a tracker is connected
+    in property <bool> match-sheet-open: false;
+    in property <string> match-sheet-title: "";
+    in property <[string]> match-services: [];      // "Simkl", "AniList": those connected
+    in property <int> match-service: 0;             // index in match-services
+    in property <string> match-scope: "";           // what the match covers, "" on a film
+    // What the title goes by now: "loading", "auto", "fixed" (set here),
+    // "skip" (not tracked), "none" (no match) or "error" (match-current says why).
+    in property <string> match-state: "loading";
+    in property <string> match-current: "";
+    in property <string> match-current-note: "";
+    in-out property <string> match-query: "";
+    in property <bool> match-searching: false;
+    in property <[MatchTitle]> match-results: [];
+    in property <string> match-message: "";         // in place of the results: none found, or why it failed
+    in property <bool> match-failed: false;         // match-message is an error
+    in property <int> match-picked: -1;             // index in match-results
+    // For an entry that covers one season: which of its episodes the
+    // season's first one is. "" for match-first hides the question.
+    in property <string> match-first: "";           // "Season 2, episode 1"
+    in-out property <string> match-start: "";
+    in property <string> match-short: "";           // the picked entry ends before the season does
+    in property <string> match-skip-tip: "";        // what "Don't track" covers
+    in property <string> match-error: "";           // why saving didn't work
+    callback match-open();
+    callback match-close();
+    callback match-set-service(int);
+    callback match-search(string);
+    callback match-pick(int);
+    callback match-save();
+    callback match-skip();                          // don't track it on this service
+    callback match-reset();                         // back to the automatic match
+    callback match-retry();                         // look the match and season up again
+}

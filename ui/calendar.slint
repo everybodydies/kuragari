@@ -1,0 +1,1236 @@
+// Calendar: what airs or arrives, from AniList (airing anime you follow),
+// Jellyfin (episodes of library shows) and Seerr (requests on their
+// release dates), in one endless scroll: later weeks below, earlier ones
+// above, loaded as they come near.
+//
+// Week: one band per day, the day's posters wrapping across it, so the
+// artwork leads as on Home. Month: a grid of days with one text line per
+// entry. A sticky glass bar (as in Library) holds the week or month in
+// view, Today and the arrows, Week / Month and the filter-and-sort menu.
+// Rust (src/calendar.rs) owns the weeks, their places, the merge and the
+// filters.
+
+import { Theme } from "theme.slint";
+import { KeyLayout } from "key-cap.slint";
+import { AppState, CalendarDay, CalendarEdge, CalendarEntry, CalendarFit, CalendarWeek, Card, Screen } from "state.slint";
+import { SettingsSearch, SettingsSections } from "settings-widgets.slint";
+import { Prefs } from "prefs.slint";
+import { Button, Chip, EmptyState, ErrorState, Handoff, Icon, IconButton, MediaCard, Pressable, ScrollIndicator, Skeleton, SmoothScroll, Spinner, OffscreenItem } from "components.slint";
+import { CardMenu } from "card-menu.slint";
+import { HoverTip } from "tooltip.slint";
+import { FilterMenu } from "filter-menu.slint";
+import { FilterTags, TagRoom } from "filter-tags.slint";
+import { KeyHint } from "key-hint.slint";
+import { Arrive, Placeholders } from "arrive.slint";
+
+// Where an entry stands, as one glyph: a filled dot for airing, a check
+// for in the library, an open ring for requested (a clock read as a
+// second grey dot at 11 px). Shared by both views.
+component StatusMark inherits Rectangle {
+    in property <string> status;
+    in property <bool> soon;
+    in property <length> size: 12px;
+    width: size;
+    height: size;
+    if root.status == "airing": Rectangle {
+        width: root.size * 0.55;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.soon ? Theme.accent : Theme.text-secondary;
+    }
+    if root.status == "available": Icon {
+        name: "check";
+        size: root.size;
+        weight: 2.6px;
+        color: Theme.success;
+    }
+    if root.status == "requested": Rectangle {
+        width: root.size * 0.8;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.8px;
+        border-color: Theme.text-secondary;
+    }
+}
+
+// What an entry is for the actions menu, as a poster and as a line.
+global EntryCards {
+    public pure function of(e: CalendarEntry) -> Card {
+        return {
+            id: e.card-id,
+            kind: e.card-kind,
+            title: e.title,
+            safe-title: e.title,
+            // A show or a title to request here is one episode too.
+            subtitle: Prefs.hide-spoilers ? e.safe-detail : e.detail,
+            safe-subtitle: e.safe-detail,
+            image: e.image,
+            has-image: e.has-image,
+            status: e.status == "available" ? "in-library" : e.status == "requested" ? "requested" : "",
+            played: e.played,
+            progress: e.progress,
+            favourite: e.favourite,
+            list-id: e.list-id,
+            finale: e.finale,
+        };
+    }
+}
+
+// A poster in a week band: the card every poster is, with when it airs over
+// its lower left. Days gone by are dimmed.
+component EntryCard inherits MediaCard {
+    in property <CalendarEntry> entry;
+    in property <bool> dim;
+    callback opened();
+    card: EntryCards.of(root.entry);
+    // Small cards (narrow windows) shorten the one long word.
+    note: root.width < 130px && root.entry.air-label == "New episode" ? "New ep" : root.entry.air-label;
+    note-strong: root.entry.soon;
+    spoken: (root.entry.air-label != "" ? root.entry.air-label + ", " : "") + "from " + root.entry.source;
+    dim-absent: false;
+    quiet-absent: true;
+    absent-opens: true;
+    // The band draws one ring for all its posters.
+    ring: false;
+    play-key: "Space";
+    menu: true;
+    dim-art: root.dim;
+    play => { AppState.play(root.entry.card-id, true); }
+    activated => {
+        Handoff.fly(root.card, root.absolute-position.x, root.absolute-position.y, root.width, root.art-height, root.art-zoom);
+        root.opened();
+    }
+}
+
+// The date beside (or, when narrow, above) a week band.
+component DayHead inherits Rectangle {
+    in property <CalendarDay> day;
+    in property <bool> inline;  // narrow: weekday and date on one line
+    // The first of a month carries its name.
+    property <string> date: root.day.number + (root.day.month != "" ? " " + root.day.month : "");
+    height: root.inline ? 32px : 64px;
+    if !root.inline: VerticalLayout {
+        alignment: start;
+        spacing: 2px;
+        Text {
+            text: root.day.today ? "Today · " + root.day.weekday : root.day.weekday;
+            color: root.day.today ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 600;
+        }
+        Text {
+            text: root.date;
+            color: root.day.today ? Theme.text : root.day.past ? Theme.text-secondary : Theme.text;
+            font-family: Theme.font-display;
+            font-size: 30px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+    }
+    if root.inline: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Text {
+            text: root.date;
+            color: root.day.past ? Theme.text-secondary : Theme.text;
+            font-family: Theme.font-display;
+            font-size: 22px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.day.today ? "Today · " + root.day.weekday : root.day.weekday;
+            color: root.day.today ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// The hairline over each day; today's is the accent.
+component DayLine inherits Rectangle {
+    in property <bool> today;
+    y: -16px;
+    height: 1px;
+    background: root.today ? Theme.accent.with-alpha(0.5) : Theme.row-border;
+}
+
+// One day of the week view: its head and its posters, wrapping.
+component DayBand inherits Rectangle {
+    in property <CalendarDay> day;
+    in property <bool> narrow;
+    in property <length> card-w: 128px;
+    in property <int> wave: 0;        // the band's place, for the entrance
+    in property <bool> filtered;      // the menu hides something
+    in property <int> focus-entry: -1; // the entry with keyboard focus, -1 none
+    // After a menu pick: the tighter wave (6 px, 16 ms a step, at most
+    // 96 ms) Library uses, so re-sorting doesn't replay the arrival.
+    // The week has been drawn before.
+    in property <bool> seen;
+    in property <bool> short-wave;
+    callback open(string);
+    in property <int> menu-pulse;
+    callback menu-requested(Card, length, length, bool);
+
+    property <length> head-w: root.narrow ? 0px : 96px;
+    property <length> gap: Theme.card-gap;
+    property <length> area-w: root.width - root.head-w;
+    property <int> per-row: Math.max(1, Math.floor((root.area-w + root.gap) / (root.card-w + root.gap)));
+    in property <length> card-h;
+    property <length> top: root.narrow ? 40px : 0px;
+
+    accessible-role: list;
+    accessible-label: root.day.label;
+
+    // Rust gives each day this place (Fit in src/calendar/timeline.rs).
+    y: root.day.y;
+    height: root.day.height;
+
+    DayLine { today: root.day.today; }
+    DayHead {
+        x: 0;
+        y: 0;
+        width: root.narrow ? root.width : root.head-w;
+        day: root.day;
+        inline: root.narrow;
+    }
+    if root.day.entries.length == 0: Text {
+        x: root.head-w;
+        y: root.top;
+        height: root.narrow ? 24px : 40px;
+        text: root.filtered ? "Nothing matches the filters" : root.day.past ? "Nothing aired" : "Nothing scheduled";
+        color: Theme.text-secondary;
+        font-size: Theme.size-caption;
+        vertical-alignment: center;
+    }
+    for e[i] in root.day.entries: cell := Rectangle {
+        x: root.head-w + Math.mod(i, root.per-row) * (root.card-w + root.gap);
+        y: root.top + Math.floor(i / root.per-row) * (root.card-h + root.gap);
+        width: root.card-w;
+        height: card.height;
+        // Arrive in a wave down the days and across the posters. Settles on
+        // the next tick, so the change animates (as in PosterGrid), and
+        // only the inner offset moves, so a reflow doesn't glide.
+        // Not again in a week that has been here (scrolled back to).
+        property <bool> shown: false;
+        init => { self.shown = root.seen && !root.short-wave; }
+        property <duration> delay: Theme.ms(root.short-wave ? Math.min(96ms, (root.wave + i) * 16ms) : Math.min(190ms, (root.wave + i) * 24ms));
+        Timer {
+            interval: 1ms;
+            running: !cell.shown;
+            triggered => { cell.shown = true; }
+        }
+        opacity: cell.shown ? 1 : 0;
+        animate opacity { duration: Theme.fade(root.short-wave ? Theme.appear : Theme.arrive); delay: cell.delay; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        card := EntryCard {
+            y: cell.shown ? 0px : Theme.travel(root.short-wave ? 6px : 12px);
+            animate y { duration: Theme.ms(root.short-wave ? Theme.move : Theme.arrive); delay: cell.delay; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            width: parent.width;
+            entry: e;
+            dim: root.day.past;
+            focused: i == root.focus-entry;
+            menu-pulse: root.menu-pulse;
+            menu-requested(x, y, key) => { root.menu-requested(self.card, x, y, key); }
+            opened => { root.open(e.key); }
+        }
+    }
+    // Keyboard focus: one accent ring per band that glides from poster to
+    // poster (as on Home and Library) and fades between days.
+    property <int> ring-at: Math.max(0, root.focus-entry);
+    changed focus-entry => {
+        if root.focus-entry >= 0 { root.ring-at = root.focus-entry; }
+    }
+    Rectangle {
+        x: root.head-w + Math.mod(root.ring-at, root.per-row) * (root.card-w + root.gap) - 4px;
+        y: root.top + Math.floor(root.ring-at / root.per-row) * (root.card-h + root.gap) - 4px;
+        width: root.card-w + 8px;
+        height: root.card-w * 1.5 + 8px;
+        animate x, y { duration: Theme.ms(Theme.appear); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        opacity: root.focus-entry >= 0 ? 1 : 0;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        visible: self.opacity > 0.01;
+        border-radius: Theme.radius-card + 4px;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+// A week of the endless scroll: its day bands, or one line with its dates
+// when it has nothing.
+component WeekBlock inherits Rectangle {
+    in property <CalendarWeek> week;
+    in property <bool> narrow;
+    in property <length> card-w;
+    in property <length> card-h;
+    in property <bool> seen;
+    in property <bool> short-wave;
+    in property <int> menu-pulse;
+    callback menu-requested(Card, length, length, bool);
+
+    if root.week.count == 0: Rectangle {
+        DayLine { }
+        HorizontalLayout {
+            spacing: Theme.sp-3;
+            alignment: start;
+            Text {
+                text: root.week.dates;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: AppState.calendar-filter-active > 0 ? "Nothing matches the filters" : root.week.past ? "Nothing aired" : "Nothing scheduled";
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                vertical-alignment: center;
+            }
+        }
+    }
+    for d[i] in root.week.days: Rectangle {
+        y: 0;
+        if root.week.count > 0: DayBand {
+            width: root.width;
+            day: d;
+            narrow: root.narrow;
+            card-w: root.card-w;
+            card-h: root.card-h;
+            wave: i;
+            short-wave: root.short-wave;
+            seen: root.seen;
+            filtered: AppState.calendar-filter-active > 0;
+            focus-entry: AppState.calendar-focus-day == d.id ? AppState.calendar-focus-entry : -1;
+            menu-pulse: root.menu-pulse;
+            menu-requested(c, x, y, key) => { root.menu-requested(c, x, y, key); }
+            open(key) => { AppState.calendar-open(key); }
+        }
+    }
+}
+
+// One line in a month cell.
+component MonthLine inherits Rectangle {
+    in property <CalendarEntry> entry;
+    out property <string> detail: Prefs.hide-spoilers ? root.entry.safe-detail : root.entry.detail;
+    in property <bool> focused;
+    callback clicked();
+    in property <int> menu-pulse;
+    changed menu-pulse => {
+        if root.focused { root.menu-requested(root.absolute-position.x + 12px, root.absolute-position.y + root.height, true); }
+    }
+    callback menu-requested(length, length, bool); // x, y, from the keyboard
+    accessible-role: button;
+    accessible-label: root.entry.title + ", " + root.detail + (root.entry.finale ? ", season finale" : "") + ", " + root.entry.status-label;
+    accessible-action-default => { root.clicked(); }
+    height: 22px;
+    border-radius: 5px;
+    background: Theme.row-fill(touch.pressed, touch.has-hover);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            StatusMark { status: root.entry.status; soon: root.entry.soon; size: 11px; }
+        }
+        // The time in its own column when there is one; otherwise the
+        // glyph alone carries the state (the same glyphs as the week's
+        // pills) and the label reads it out, so the title keeps the room.
+        // Tight cells drop the time too.
+        if root.entry.time != "" && root.width >= 150px: Text {
+            width: 36px;
+            text: root.entry.time;
+            color: root.entry.soon ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.size-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.entry.title;
+            color: Theme.text;
+            font-size: Theme.size-small;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.entry.finale: VerticalLayout {
+            alignment: center;
+            Icon { name: "flag"; size: 12px; color: Theme.text; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                root.menu-requested(self.absolute-position.x + self.mouse-x + 2px, self.absolute-position.y + self.mouse-y + 2px, false);
+            }
+        }
+    }
+    // The full title and the state in words (the glyph alone carries it
+    // here), beside the line so the ones above and below stay readable.
+    HoverTip {
+        text: root.entry.title;
+        detail: root.entry.status-label + (root.detail != "" ? " · " + root.detail : "") + (root.entry.finale ? " · Season finale" : "");
+        side: beside;
+        shown: touch.has-hover;
+        pressed: touch.pressed;
+    }
+}
+
+// A day in the month grid.
+component MonthCell inherits Rectangle {
+    in property <CalendarDay> day;
+    in property <bool> narrow;
+    in property <int> focus-entry: -1;
+    callback open(string);
+    callback open-day(int);
+    in property <int> menu-pulse;
+    callback menu-requested(Card, length, length, bool);
+    // A line that doesn't show, whose ring is the cell's border.
+    changed menu-pulse => {
+        if root.focus-entry >= 0 && (root.narrow || root.focus-entry >= root.fits) {
+            root.menu-requested(EntryCards.of(root.day.entries[root.focus-entry]), root.absolute-position.x + 12px, root.absolute-position.y + 32px, true);
+        }
+    }
+
+    // Lines that fit under the date; the rest become "+2 more".
+    property <int> room: Math.max(0, Math.floor((root.height - 40px) / 22px));
+    property <int> fits: root.day.entries.length <= root.room ? root.day.entries.length : Math.max(0, root.room - 1);
+
+    border-radius: Theme.radius-control;
+    background: root.day.today ? Theme.accent-soft.with-alpha(cell-touch.pressed ? 0.28 : cell-touch.has-hover ? 0.2 : 0.12) : Theme.row-fill(cell-touch.pressed, cell-touch.has-hover);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    border-width: 1px;
+    border-color: root.focus-entry >= 0 && (root.narrow || root.focus-entry >= root.fits) ? Theme.accent
+        : root.day.today ? Theme.accent.with-alpha(0.45) : Theme.row-border;
+    accessible-role: button;
+    accessible-label: root.day.label + (root.day.entries.length > 0 ? ", " + root.day.entries.length + " scheduled" : "");
+    accessible-action-default => { root.open-day(root.day.id); }
+
+    // The whole cell opens its week; the lines open their title.
+    cell-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open-day(root.day.id); }
+    }
+    Text {
+        x: 10px;
+        y: 8px;
+        // The first of a month names it, since the rows run on.
+        text: root.day.month != "" ? root.day.number + " " + root.day.month : root.day.number;
+        color: root.day.today ? Theme.accent : root.day.past && root.day.month == "" ? Theme.text-secondary : Theme.text;
+        font-size: Theme.size-body;
+        font-weight: root.day.today || root.day.month != "" ? 700 : 600;
+    }
+    // What a click on the cell does, shown while the pointer is on it.
+    if !root.narrow && root.width >= 120px: Text {
+        x: parent.width - self.width - 10px;
+        y: 9px;
+        text: "Show week";
+        color: Theme.text-secondary;
+        font-size: Theme.size-small;
+        font-weight: 500;
+        opacity: cell-touch.has-hover ? 1 : 0;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+    }
+    // Narrow: no room for titles, so a count.
+    if root.narrow && root.day.entries.length > 0: Rectangle {
+        x: 8px;
+        y: parent.height - self.height - 8px;
+        width: count-text.preferred-width + 12px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.fill-3;
+        count-text := Text {
+            text: root.day.entries.length;
+            color: Theme.text;
+            font-size: Theme.size-small;
+            font-weight: 600;
+        }
+    }
+    if !root.narrow: VerticalLayout {
+        x: 4px;
+        y: 32px;
+        width: parent.width - 8px;
+        height: parent.height - 36px;
+        alignment: start;
+        spacing: 0px;
+        for e[i] in root.day.entries: MonthLine {
+            visible: i < root.fits;
+            height: i < root.fits ? 22px : 0px;
+            entry: e;
+            // One that doesn't show leaves its ring and its menu to the cell.
+            focused: i == root.focus-entry && i < root.fits;
+            menu-pulse: root.menu-pulse;
+            menu-requested(x, y, key) => { root.menu-requested(EntryCards.of(e), x, y, key); }
+            clicked => { root.open(e.key); }
+        }
+        if root.day.entries.length > root.fits: HorizontalLayout {
+            padding-left: 4px;
+            height: 20px;
+            Text {
+                text: "+" + (root.day.entries.length - root.fits) + " more";
+                color: Theme.text-secondary;
+                font-size: Theme.size-small;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+    // Keyboard focus on a line: one ring per cell that glides from line to
+    // line and fades between days. A line past "+N more", or a
+    // narrow cell, lights the cell's border instead.
+    property <int> ring-at: Math.max(0, root.focus-entry);
+    changed focus-entry => {
+        if root.focus-entry >= 0 { root.ring-at = root.focus-entry; }
+    }
+    if !root.narrow: Rectangle {
+        x: 2px;
+        y: 30px + root.ring-at * 22px;
+        width: root.width - 4px;
+        height: 26px;
+        animate y { duration: Theme.ms(Theme.appear); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        opacity: root.focus-entry >= 0 && root.focus-entry < root.fits ? 1 : 0;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        visible: self.opacity > 0.01;
+        border-radius: 7px;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+// Week / Month: two chips joined into one switch.
+component ViewSwitch inherits Rectangle {
+    height: 32px;
+    width: row.preferred-width;
+    row := HorizontalLayout {
+        spacing: 4px;
+        Chip {
+            text: "Week";
+            tip: "Week";
+            tip-keys: ["W"];
+            selected: !AppState.calendar-month;
+            clicked => { AppState.calendar-set-month(false); }
+        }
+        Chip {
+            text: "Month";
+            tip: "Month";
+            tip-keys: ["M"];
+            selected: AppState.calendar-month;
+            clicked => { AppState.calendar-set-month(true); }
+        }
+    }
+}
+
+// A notice line in the bar: an icon, what happened, and the way out. It
+// fades in as the bar opens to make room for it.
+export component NoticeLine inherits Rectangle {
+    in property <string> icon;
+    in property <brush> icon-color: Theme.text-secondary;
+    in property <string> text;
+    in property <string> action;
+    // A second, quieter way out ("Not now"); "" for none.
+    in property <string> dismiss: "";
+    callback act();
+    callback dismissed();
+    height: 28px;
+    property <bool> shown: false;
+    Timer {
+        interval: 1ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.appear); delay: Theme.ms(60ms); easing: ease-out; }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Icon { name: root.icon; size: 16px; color: root.icon-color; }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: root.action;
+                kind: "ghost";
+                compact: true;
+                clicked => { root.act(); }
+            }
+        }
+        if root.dismiss != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: root.dismiss;
+                kind: "ghost";
+                compact: true;
+                clicked => { root.dismissed(); }
+            }
+        }
+    }
+}
+
+// A notice's room in the bar (the line and the 8 px under it). It opens
+// with the bar (out quint), and when the notice goes the line
+// fades out (ease-in) while its room closes, instead of vanishing
+// before the bar has shrunk. Stack slots in a layout with no spacing.
+export component NoticeSlot inherits Rectangle {
+    in property <bool> on;
+    in property <string> icon;
+    in property <brush> icon-color: Theme.text-secondary;
+    in property <string> text;
+    in property <string> action;
+    in property <string> dismiss: "";
+    callback act();
+    callback dismissed();
+    // The line stays mounted while it fades and its room closes; its text
+    // is held, since what it said is often gone by then.
+    property <bool> mounted: false;
+    property <string> held: "";
+    init => {
+        root.mounted = root.on;
+        root.held = root.text;
+    }
+    changed on => {
+        if root.on {
+            root.mounted = true;
+            root.held = root.text;
+        }
+    }
+    changed text => { if root.on { root.held = root.text; } }
+    Timer {
+        interval: Math.max(1ms, Theme.ms(Theme.move));
+        running: !root.on && root.mounted;
+        triggered => { root.mounted = false; }
+    }
+    height: root.on ? 36px : 0px;
+    animate height { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    clip: true;
+    if root.mounted: NoticeLine {
+        y: 0;
+        icon: root.icon;
+        icon-color: root.icon-color;
+        text: root.held;
+        action: root.action;
+        dismiss: root.dismiss;
+        opacity: root.on ? 1 : 0;
+        animate opacity { duration: Theme.fade(Theme.leave); easing: ease-in; }
+        act => { root.act(); }
+        dismissed => { root.dismissed(); }
+    }
+}
+
+// What stands past the loaded weeks: placeholders while more load, why they
+// didn't, or that this is all there is.
+component EdgeBlock inherits Rectangle {
+    in property <CalendarEdge> edge;
+    in property <bool> month;
+    in property <bool> narrow;
+    in property <length> card-w;
+    in property <length> cell-w;
+    in property <length> cell-gap;
+    in property <length> row-h;
+    callback retry();
+
+    y: root.edge.y;
+    height: root.edge.height;
+
+    if root.edge.state == "loading": Rectangle {
+        accessible-role: text;
+        accessible-label: "Loading more weeks";
+        // Laid out like DayBand, date and posters.
+        if !root.month && root.narrow: Skeleton { x: 0; y: 6px; width: 72px; height: 20px; }
+        if !root.month: HorizontalLayout {
+            y: root.narrow ? 40px : 0px;
+            height: root.card-w * 1.5;
+            spacing: Theme.card-gap;
+            alignment: start;
+            // A 96 px date column.
+            if !root.narrow: Rectangle {
+                width: 96px - Theme.card-gap;
+                Skeleton { x: 0; y: 0; width: 40px; height: 52px; }
+            }
+            for j in 4: Skeleton { width: root.card-w; }
+        }
+        for i in root.month ? 14 : 0: Skeleton {
+            x: Math.mod(i, 7) * (root.cell-w + root.cell-gap);
+            y: Math.floor(i / 7) * (root.row-h + root.cell-gap);
+            width: root.cell-w;
+            height: root.row-h;
+        }
+    }
+    if root.edge.state != "loading": Arrive {
+        full-height: root.height;
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            Text {
+                text: root.edge.title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            if root.edge.text != "": Text {
+                text: root.edge.text;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.edge.state == "failed": HorizontalLayout {
+                alignment: center;
+                padding-top: 6px;
+                Button {
+                    icon: "reload";
+                    text: "Try again";
+                    clicked => { root.retry(); }
+                }
+            }
+        }
+    }
+}
+
+export component CalendarScreen inherits Rectangle {
+    in property <length> edge: 48px;
+    // The right padding, without the rail in it (as in Library).
+    in property <length> end-edge: edge;
+
+    // The bar grows a line for each notice, so they stay in view.
+    property <bool> show-note: AppState.calendar-note != "";
+    property <bool> show-failed: AppState.calendar-failed != "" && !AppState.calendar-loading;
+    property <length> notices-h: (root.show-note ? 36px : 0px) + (root.show-failed ? 36px : 0px);
+    property <length> bar-h: (root.narrow ? 108px : 72px) + root.notices-h + (root.narrow || (root.notices-h == 0 && !root.tag-line) ? 0px : 10px)
+        + (!root.tag-line ? 0px : root.narrow ? TagRoom.line : TagRoom.line - 8px)
+        + (root.weekdays ? 28px : 0px);
+    // The month grid's Mon to Sun, at the bottom of the bar so they stay.
+    property <bool> weekdays: AppState.calendar-month && AppState.calendar-error == "" && !AppState.calendar-empty;
+    // The bar's drawn height eases to `bar-h` when a notice comes or goes,
+    // and the content follows it, instead of both jumping 36 px.
+    property <length> bar-shown-h: root.bar-h;
+    animate bar-shown-h { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    // Under 760 px of panel (the rail floats over the page's left).
+    property <bool> narrow: root.width - Theme.rail-width < 760px;
+    // Room for "Calendar" beside the period and the controls; below it the
+    // period takes the title's place so it never clips.
+    property <bool> titled: root.width >= 1040px;
+    // The filters that are on: beside the period, or on their own line.
+    property <bool> tagged: AppState.calendar-filter-tokens.length > 0;
+    property <bool> tags-beside: root.width >= 1180px;
+    property <bool> tag-line: root.tagged && !root.tags-beside;
+    // The tag that was taken off had the keyboard.
+    callback leave-bar();
+    function take-off(group: int, choice: int) {
+        root.leave-bar();
+        root.menu-wave = true;
+        AppState.filter-toggled("calendar", group, choice);
+    }
+    property <bool> first-load: AppState.calendar-loading && AppState.calendar-weeks.length == 0;
+    property <length> content-w: root.width - root.edge - root.end-edge;
+    // Week posters: a little smaller than Home's, so a busy day fits a row.
+    property <length> card-w: root.narrow ? 112px : Math.min(Theme.poster-width, 140px);
+    // Artwork, title and episode: MediaCard's height.
+    property <length> card-h: root.card-w * 1.5 + 54px;
+    property <length> cell-gap: 6px;
+    property <length> cell-w: (root.content-w - 6 * root.cell-gap) / 7;
+    // Month rows: five fill the window, never shorter than four lines.
+    property <length> row-h: Math.max(root.narrow ? 56px : 128px, (root.height - root.bar-h - 28px) / 5 - root.cell-gap);
+
+    // Rust places every week from these.
+    property <CalendarFit> fit: {
+        per-row: root.per-row,
+        card-h: root.card-h,
+        gap: Theme.card-gap,
+        narrow: root.narrow,
+        row-h: root.row-h,
+        inset: root.bar-h,
+        view-h: root.height,
+    };
+    changed fit => {
+        AppState.calendar-sizes = root.fit;
+        AppState.calendar-fit();
+    }
+    // Rust reads it when it starts listening.
+    init => { AppState.calendar-sizes = root.fit; }
+
+    public function scroll-page(dir: float) { flick.page(dir); }
+    public function scroll-end(bottom: bool) { flick.to-end(bottom); }
+
+    // ----- Keyboard -----
+    // Arrows move one focus ring over the entries as they sit on screen
+    // (the first press shows it, from today, or from the top of the view
+    // when today isn't in it): in the week Up and Down go a row, then to the
+    // next or previous day; in the month they walk a cell's lines and then a
+    // week. Enter opens, Space or P plays a library episode, Esc hides the
+    // ring. [ and ] go a week or month on, T comes back to today, W and M
+    // switch the view, F opens the menu.
+    property <length> head-w: root.narrow ? 0px : 96px;
+    property <int> per-row: Math.max(1, Math.floor((root.content-w - root.head-w + Theme.card-gap) / (root.card-w + Theme.card-gap)));
+    property <int> menu-ask: 0;
+    // The Menu key: the ringed poster or line asks for its actions menu.
+    property <int> menu-pulse: 0;
+    public function handle-key(text: string) -> bool {
+        if text == Key.UpArrow || text == Key.DownArrow || text == Key.LeftArrow || text == Key.RightArrow {
+            let dir = text == Key.UpArrow ? "up" : text == Key.DownArrow ? "down" : text == Key.LeftArrow ? "left" : "right";
+            let moved = AppState.calendar-key(dir);
+            // The first arrow press shows the ring, and the keys once.
+            if moved { hint.show(); }
+            return moved;
+        }
+        if text == Key.Menu {
+            root.menu-pulse += 1;
+            return AppState.calendar-focus-entry >= 0;
+        }
+        if text == Key.Return { return AppState.calendar-key("open"); }
+        if text == " " || text == "p" || text == "P" { return AppState.calendar-key("play"); }
+        if text == Key.Escape { hint.hide(); return AppState.calendar-key("clear"); }
+        if text == "[" || text == "]" {
+            AppState.calendar-step(text == "]" ? 1 : -1);
+            return true;
+        }
+        if text == "t" || text == "T" { AppState.calendar-step(0); return true; }
+        if text == "w" || text == "W" { AppState.calendar-set-month(false); return true; }
+        if text == "m" || text == "M" { AppState.calendar-set-month(true); return true; }
+        if text == "f" || text == "F" {
+            root.menu-ask += 1;
+            return true;
+        }
+        return false;
+    }
+
+    background: Theme.bg;
+
+    // Menu picks show other posters: they come back in the short wave.
+    property <bool> menu-wave: false;
+    // A jump lands on weeks that weren't built: they come with the page's own
+    // fade, not in a wave under it.
+    property <bool> landing: false;
+    property <bool> been-up: false;
+    property <bool> cut: AppState.calendar-cut;
+    changed cut => { if root.cut && root.been-up { root.landing = true; } }
+    Timer {
+        interval: Theme.arrive;
+        running: root.landing || (!root.been-up && root.weeks-seen > 0);
+        triggered => {
+            root.landing = false;
+            root.been-up = true;
+        }
+    }
+    property <int> weeks-seen: AppState.calendar-weeks.length;
+    changed weeks-seen => { root.menu-wave = false; }
+    property <bool> month: AppState.calendar-month;
+    changed month => {
+        root.menu-wave = false;
+    }
+
+    // Far jumps (a view change, Today from months away) don't glide past
+    // everything between: the content fades in where it lands, sliding 12 px
+    // from the side it came from.
+    property <length> landed-y;
+    property <float> landed-opacity;
+    Timer {
+        interval: 1ms;
+        running: AppState.calendar-cut;
+        triggered => {
+            // Read while still cut, or a jump between two frames would glide.
+            root.landed-y = flick.shown-y;
+            root.landed-opacity = flick.opacity;
+            AppState.calendar-cut = false;
+        }
+    }
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.calendar;
+        width: root.width;
+        height: root.height;
+        content-top: AppState.calendar-top;
+        content-height: AppState.calendar-height;
+        content-y <=> AppState.calendar-y;
+        changed content-y => { AppState.calendar-scrolled(); }
+        glide-time: AppState.calendar-cut ? 0ms : Theme.scroll;
+        visible: root.placed;
+        opacity: AppState.calendar-cut ? 0 : 1;
+        animate opacity { duration: AppState.calendar-cut ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
+        x: AppState.calendar-cut ? Theme.travel(AppState.calendar-travel * 12px) : 0px;
+        animate x { duration: AppState.calendar-cut ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        // What is drawn now, on the weeks' line, and a little around it:
+        // only those weeks are built.
+        property <length> built-from: -self.shown-y - 300px;
+        property <length> built-to: -self.shown-y + self.height + 300px;
+
+        Rectangle {
+            x: root.edge;
+            y: -flick.content-top;
+            width: root.content-w;
+            height: 0px;
+
+            if root.placed: EdgeBlock {
+                edge: AppState.calendar-before;
+                month: AppState.calendar-month;
+                narrow: root.narrow;
+                card-w: root.card-w;
+                cell-w: root.cell-w;
+                cell-gap: root.cell-gap;
+                row-h: root.row-h;
+                retry => { AppState.calendar-retry(true); }
+            }
+            for week in AppState.calendar-weeks: Rectangle {
+                property <bool> built: week.y < flick.built-to && week.y + week.height > flick.built-from;
+                y: week.y;
+                height: week.height;
+                // Its posters have arrived once.
+                property <bool> seen: false;
+                Timer {
+                    interval: 700ms;
+                    running: parent.built && !parent.seen;
+                    triggered => { parent.seen = true; }
+                }
+                if !self.built: OffscreenItem {
+                    label: week.dates + (week.count == 0 ? ", nothing scheduled" : ", " + week.count + " scheduled");
+                    activated => { AppState.calendar-open-day(week.start); }
+                }
+                if self.built && !AppState.calendar-month: WeekBlock {
+                    week: week;
+                    narrow: root.narrow;
+                    card-w: root.card-w;
+                    card-h: root.card-h;
+                    short-wave: root.menu-wave;
+                    seen: parent.seen || root.landing;
+                    menu-pulse: root.menu-pulse;
+                    menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                }
+                if self.built && AppState.calendar-month: Rectangle {
+                    for d[i] in week.days: MonthCell {
+                        x: i * (root.cell-w + root.cell-gap);
+                        y: 0;
+                        width: root.cell-w;
+                        height: week.height;
+                        day: d;
+                        narrow: root.narrow;
+                        focus-entry: AppState.calendar-focus-day == d.id ? AppState.calendar-focus-entry : -1;
+                        menu-pulse: root.menu-pulse;
+                        menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                        open(key) => { AppState.calendar-open(key); }
+                        open-day(n) => { AppState.calendar-open-day(n); }
+                    }
+                }
+            }
+            if root.placed: EdgeBlock {
+                edge: AppState.calendar-after;
+                month: AppState.calendar-month;
+                narrow: root.narrow;
+                card-w: root.card-w;
+                cell-w: root.cell-w;
+                cell-gap: root.cell-gap;
+                row-h: root.row-h;
+                retry => { AppState.calendar-retry(false); }
+            }
+        }
+    }
+    // Weeks to scroll through, rather than one block about all of them.
+    property <bool> placed: !root.first-load && AppState.calendar-error == "" && !AppState.calendar-empty && AppState.calendar-weeks.length > 0;
+
+    // Loading the first time: placeholder bands, or the month's cells at
+    // their real size.
+    Placeholders {
+        // Under the weeks, which come in over it.
+        z: -1;
+        loading: root.first-load;
+        x: root.edge;
+        y: root.bar-shown-h + 8px;
+        width: root.content-w;
+        Rectangle {
+            height: root.height - root.bar-shown-h - 8px;
+            clip: true;
+            if !AppState.calendar-month: VerticalLayout {
+                alignment: start;
+                spacing: 36px;
+                padding-top: 28px;
+                for i in 3: HorizontalLayout {
+                    spacing: Theme.card-gap;
+                    alignment: start;
+                    // Lined up with DayBand: a 96 px date column, the date at its left.
+                    if !root.narrow: Rectangle {
+                        width: 96px - Theme.card-gap;
+                        Skeleton { x: 0; y: 0; width: 40px; height: 52px; }
+                    }
+                    for j in 4: Skeleton { width: root.card-w; height: root.card-w * 1.5; }
+                }
+            }
+            for i in AppState.calendar-month ? 35 : 0: Skeleton {
+                x: Math.mod(i, 7) * (root.cell-w + root.cell-gap);
+                y: Math.floor(i / 7) * (root.row-h + root.cell-gap);
+                width: root.cell-w;
+                height: root.row-h;
+            }
+        }
+    }
+
+    // State blocks fade in and rise 8 px, as Library's do.
+    if AppState.calendar-error != "" && !AppState.calendar-loading: Arrive {
+        x: root.edge;
+        y: root.bar-shown-h + 20px;
+        width: root.content-w;
+        full-height: 360px;
+        ErrorState {
+            title: "Couldn't load the calendar";
+            message: AppState.calendar-error;
+            action: "Settings";
+            action-icon: "settings";
+            act => { SettingsSearch.open(SettingsSections.general, "Jellyfin"); }
+            retry => { AppState.calendar-step(2); }
+        }
+    }
+
+    // Nothing in any week: what would fill it, or the filters to clear.
+    if AppState.calendar-empty && AppState.calendar-error == "" && !root.first-load: Arrive {
+        x: root.edge;
+        y: root.bar-shown-h + 20px;
+        width: root.content-w;
+        full-height: 360px;
+        EmptyState {
+            width: Math.min(480px, parent.width);
+            x: (parent.width - self.width) / 2;
+            icon: AppState.calendar-hiding ? "filter" : "calendar";
+            title: AppState.calendar-hiding ? "Nothing here matches" : "Nothing on your calendar yet";
+            message: AppState.calendar-hiding ? "Your filters hide everything on your calendar."
+                : "Airing anime you follow on AniList, new episodes of your library's shows and your Seerr requests show up here.";
+            if AppState.calendar-hiding: HorizontalLayout {
+                alignment: center;
+                padding-top: 8px;
+                Button {
+                    text: "Clear filters";
+                    kind: "secondary";
+                    clicked => { AppState.filter-reset("calendar"); }
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: root.bar-shown-h + 4px;
+        height: root.height - self.y - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-top: flick.content-top;
+        content-y <=> flick.content-y;
+    }
+
+    property <length> menu-room: 0px;
+    property <length> back-w: AppState.can-go-back ? 44px + 8px : 0px;
+    animate back-w { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    // Sticky glass bar.
+    Rectangle {
+        y: 0;
+        height: root.bar-shown-h;
+        background: Theme.glass;
+        backdrop-blur: 24px;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.hairline;
+        }
+        TouchArea { }
+
+        if root.weekdays: Rectangle {
+            x: root.edge;
+            y: parent.height - 26px;
+            width: root.content-w;
+            height: 20px;
+            for name[i] in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]: Text {
+                x: i * (root.cell-w + root.cell-gap) + 10px;
+                text: name;
+                color: Theme.text-secondary;
+                font-size: Theme.size-small;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-top: root.narrow ? 12px : 0px;
+            padding-bottom: root.narrow ? 12px : root.notices-h > 0 || root.tag-line ? 10px : 0px;
+            spacing: 8px;
+            alignment: start;
+            HorizontalLayout {
+                height: root.narrow ? 40px : 72px;
+                spacing: 8px;
+                // Room for the floating back button; the title starts at the
+                // content edge otherwise.
+                padding-left: root.back-w;
+                // "Calendar", then the period; tighter windows keep the period.
+                if root.titled: Text {
+                    text: "Calendar";
+                    color: Theme.text;
+                    font-family: Theme.font-display;
+                    font-size: Theme.size-title;
+                    font-weight: 700;
+                    letter-spacing: -0.3px;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: AppState.calendar-title;
+                    color: root.titled ? Theme.text-secondary : Theme.text;
+                    font-family: root.titled ? Theme.font-text : Theme.font-display;
+                    font-size: root.titled ? Theme.size-headline : 20px;
+                    font-weight: root.titled ? 500 : 700;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: root.tagged && root.tags-beside ? 0 : 1;
+                    min-width: 80px;
+                    accessible-role: text;
+                }
+                if root.tagged && root.tags-beside: VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    padding-left: 8px;
+                    FilterTags {
+                        min-width: 0px;
+                        tokens: AppState.calendar-filter-tokens;
+                        removed(g, c) => { root.take-off(g, c); }
+                        more => { root.leave-bar(); root.menu-ask += 1; }
+                    }
+                }
+                if AppState.calendar-loading && !root.first-load: VerticalLayout {
+                    alignment: center;
+                    Spinner { size: 18px; tint: Theme.text-secondary; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Today";
+                        tip: "Today";
+                        tip-keys: ["T"];
+                        compact: true;
+                        kind: AppState.calendar-current ? "ghost" : "secondary";
+                        clicked => { AppState.calendar-step(0); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: "chevron-left";
+                        size: 32px;
+                        label: AppState.calendar-month ? "Previous month" : "Previous week";
+                        tip-keys: ["["];
+                        clicked => { AppState.calendar-step(-1); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: "chevron-right";
+                        size: 32px;
+                        label: AppState.calendar-month ? "Next month" : "Next week";
+                        tip-keys: ["]"];
+                        clicked => { AppState.calendar-step(1); }
+                    }
+                }
+                if !root.narrow: Rectangle { width: 8px; }
+                if !root.narrow: VerticalLayout {
+                    alignment: center;
+                    ViewSwitch { }
+                }
+                // The menu's slot keeps the widest the button has been, so a
+                // count badge or a longer label never pushes the arrows.
+                if !root.narrow: HorizontalLayout {
+                    alignment: end;
+                    min-width: root.menu-room;
+                    VerticalLayout {
+                    alignment: center;
+                    FilterMenu {
+                        property <int> ask: root.menu-ask;
+                        changed ask => { self.open(); }
+                        init => { root.menu-room = Math.max(root.menu-room, self.width); }
+                        changed width => { root.menu-room = Math.max(root.menu-room, self.width); }
+                        label: AppState.calendar-filter-label;
+                        active: AppState.calendar-filter-tokens.length;
+                        groups: AppState.calendar-filters;
+                        panel-width: 380px;
+                        max-panel-height: root.height - root.bar-h - 24px;
+                        toggled(g, c) => { root.menu-wave = true; AppState.filter-toggled("calendar", g, c); }
+                        direction-picked(g, d) => { root.menu-wave = true; AppState.filter-direction("calendar", g, d); }
+                        reset => { root.menu-wave = true; AppState.filter-reset("calendar"); }
+                    }
+                    }
+                }
+            }
+            if root.narrow: HorizontalLayout {
+                height: 36px;
+                spacing: 8px;
+                ViewSwitch { }
+                Rectangle { horizontal-stretch: 1; }
+                FilterMenu {
+                    property <int> ask: root.menu-ask;
+                    changed ask => { self.open(); }
+                    label: AppState.calendar-filter-label;
+                    active: AppState.calendar-filter-tokens.length;
+                    groups: AppState.calendar-filters;
+                    panel-width: Math.min(360px, root.width - 2 * root.edge);
+                    max-panel-height: root.height - root.bar-h - 24px;
+                    toggled(g, c) => { root.menu-wave = true; AppState.filter-toggled("calendar", g, c); }
+                    direction-picked(g, d) => { root.menu-wave = true; AppState.filter-direction("calendar", g, d); }
+                    reset => { root.menu-wave = true; AppState.filter-reset("calendar"); }
+                }
+            }
+            if root.tag-line: Rectangle {
+                // The tall row over it has room to spare.
+                height: root.narrow ? 24px : 16px;
+                FilterTags {
+                    y: parent.height - self.height;
+                    tokens: AppState.calendar-filter-tokens;
+                    removed(g, c) => { root.take-off(g, c); }
+                    more => { root.leave-bar(); root.menu-ask += 1; }
+                }
+            }
+            // Notices: their slots open and close with the bar.
+            VerticalLayout {
+                spacing: 0px;
+                NoticeSlot {
+                    on: root.show-note;
+                    icon: "info";
+                    text: AppState.calendar-note;
+                    action: "Settings";
+                    act => {
+                        SettingsSearch.open(AppState.calendar-note-service == "Seerr" ? SettingsSections.requests : SettingsSections.tracking, AppState.calendar-note-service);
+                    }
+                    // Not using Seerr or AniList is a choice: the line can go,
+                    // until what's missing changes.
+                    dismiss: "Not now";
+                    dismissed => { AppState.calendar-key("dismiss-note"); }
+                }
+                // A source that didn't answer: its titles are missing for now.
+                NoticeSlot {
+                    on: root.show-failed;
+                    icon: "alert";
+                    icon-color: Theme.danger;
+                    text: AppState.calendar-failed;
+                    action: "Try again";
+                    act => { AppState.calendar-step(2); }
+                }
+            }
+        }
+    }
+
+    // The entries' keys, once, on the first arrow press (Library's pill).
+    hint := KeyHint {
+        text: "Enter opens · Space plays · " + KeyLayout.bracket-left + " " + KeyLayout.bracket-right + " changes " + (AppState.calendar-month ? "month" : "week") + " · T today · F filters · Esc hides";
+    }
+
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; marks-shows: false; }
+}

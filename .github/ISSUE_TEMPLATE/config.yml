@@ -1,0 +1,6 @@
+# Ideas and questions can still go in as an empty issue.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/everybodydies/kuragari/security/advisories/new
+    about: Only the maintainer sees it. Please don't open a public issue.

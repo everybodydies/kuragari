@@ -1,0 +1,42 @@
+name: Report a bug
+description: Something in Kuragari doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Don't write it here, because everyone can read this. [Report it privately](https://github.com/everybodydies/kuragari/blob/main/docs/SECURITY.md) instead.
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - Linux
+        - iPhone
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Linux: in Settings > General, under Help and about. iPhone: in Settings > Help and About. Add your Linux distribution or iOS version."
+      placeholder: Kuragari 0.9.0, Fedora 43
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What do you do, what happens, and what did you expect? A screenshot helps too.
+      placeholder: |
+        1. Open ...
+        2. Press ...
+        3. It shows ..., but I expected ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "[Where to find it](https://github.com/everybodydies/kuragari/blob/main/docs/USER-GUIDE.md#report-a-problem). **Look through it before you post it:** it names titles, folders and your server's address, and everyone can read it here. Remove what you want to keep private, then drag the file in here."

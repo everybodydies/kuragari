@@ -1,0 +1,743 @@
+// Library: a poster grid that reflows with the window, with a sticky
+// glass bar holding the library's name and its sort-and-filter menu.
+
+import { Theme } from "theme.slint";
+import { AppState, Screen } from "state.slint";
+import { Button, EmptyState, ErrorState, Icon, LongFade, OfflineStripState, PosterGrid, ScrollIndicator, SmoothScroll, SkeletonGrid, Spinner } from "components.slint";
+import { FilterMenu } from "filter-menu.slint";
+import { KeyHint } from "key-hint.slint";
+import { RingMoves } from "ring.slint";
+import { Arrive } from "arrive.slint";
+import { CardMenu } from "card-menu.slint";
+import { FilterTags } from "filter-tags.slint";
+
+export component LibraryScreen inherits Rectangle {
+    // PageUp / PageDown and Home / End: while the arrow-key ring shows it
+    // moves with the page, so it never stays behind off screen.
+    public function scroll-page(dir: float) {
+        flick.page(dir);
+        if root.kb {
+            root.focus-index = RingMoves.page({ grid: 0, index: root.focus-index }, dir, RingMoves.rows(flick.height, root.grid-card-h),
+                [{ count: AppState.library-items.length, cols: root.grid-cols }]).index;
+            root.reveal-focus();
+            root.maybe-load-more();
+        }
+    }
+    public function scroll-end(bottom: bool) {
+        // The rest is loaded first.
+        if bottom && AppState.library-has-more {
+            AppState.library-to-end();
+            return;
+        }
+        flick.to-end(bottom);
+        if root.kb {
+            root.focus-index = bottom ? Math.max(0, AppState.library-items.length - 1) : 0;
+        }
+    }
+    in property <length> edge: 48px;
+    // Right-hand padding: the rail is only on the left.
+    in property <length> end-edge: edge;
+    // Down from the sort button: keys go back to the screen.
+    callback leave-bar();
+    // On screen, with no sheet or player over it.
+    in property <bool> in-front: true;
+    changed in-front => { if !root.in-front { root.stay(); } }
+
+    property <length> bar-y: 0px;
+    // Narrow windows keep the filters as a second line under the title.
+    property <bool> two-line: root.narrow && AppState.library-filter-tokens.length > 0;
+    property <length> bar-h: root.two-line ? 84px : 72px;
+    animate bar-h { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    // The same breakpoint as the page edge (Theme.edge): the panel width,
+    // not the window's.
+    property <bool> narrow: root.width - Theme.rail-width < 760px;
+    property <bool> first-load: AppState.library-loading && AppState.library-items.length == 0;
+    // The grid shows an error in its place: nothing to sort.
+    property <bool> blocked: AppState.library-error != "" && AppState.library-items.length == 0 && !AppState.library-loading;
+
+    property <bool> stale: AppState.library-stale && AppState.library-error != "";
+    property <bool> stale-leaving: false;
+    property <string> stale-why;
+    changed stale => {
+        if root.stale { root.stale-why = AppState.library-error; }
+        root.stale-leaving = !root.stale;
+    }
+    Timer {
+        interval: OfflineStripState.fold;
+        running: root.stale-leaving;
+        triggered => { root.stale-leaving = false; }
+    }
+
+    // A tag in the bar was clicked: it goes away, so the keys go back to the
+    // screen.
+    function take-off(group: int, choice: int) {
+        root.leave-bar();
+        AppState.filter-toggled("library", group, choice);
+        root.scroll-to-top();
+    }
+
+    public function scroll-to-top() {
+        flick.content-y = 0;
+        root.focus-index = Math.min(root.focus-index, 0);
+    }
+
+    // ----- Keyboard -----
+    // Arrow keys move a focus ring over the posters (the first press only
+    // shows it, where it was or on the first row in view), Enter opens, Space or P plays, Esc hides the ring. F opens
+    // the sort-and-filter menu; Tab, or Up from the first row, reaches its
+    // button, and Down comes back to the posters. While sorted by title, a
+    // letter goes to the first title with it (src/library/jump.rs); F is the
+    // menu's, so there Shift+F does.
+    property <bool> kb: false;
+    // The keys the hint names go with the ring.
+    changed kb => { if !root.kb { hint.hide(); } }
+    property <int> focus-index: 0;
+    public function handle-key(text: string, shift: bool, held: bool) -> bool {
+        let menu-key = (text == "f" || text == "F") && !(shift && AppState.library-by-title);
+        if menu-key && !root.blocked {
+            filter.open();
+            return true;
+        }
+        if !menu-key && AppState.library-items.length > 0 && !root.first-load && AppState.library-letter(text, held) {
+            return true;
+        }
+        if text == Key.Escape && root.jumping {
+            root.stay();
+            return true;
+        }
+        // ? is left to the window: it opens the full shortcuts sheet.
+        let n = AppState.library-items.length;
+        if filter.has-focus {
+            if text != Key.DownArrow {
+                return false;
+            }
+            root.leave-bar();
+            if n == 0 || root.first-load {
+                return true;
+            }
+            root.start-ring();
+            return true;
+        }
+        if n == 0 || root.first-load {
+            return false;
+        }
+        let arrow = RingMoves.is-arrow(text);
+        // From a filter token too: the keys come back to the posters, so
+        // Enter opens the ringed poster rather than removing the token.
+        if arrow {
+            root.leave-bar();
+        }
+        if arrow && !root.kb {
+            root.start-ring();
+            hint.show();
+            return true;
+        }
+        if !root.kb {
+            return false;
+        }
+        if text == Key.Escape {
+            root.kb = false;
+            // The ringed poster had focus: give it back to the screen.
+            root.leave-bar();
+            return true;
+        }
+        if arrow {
+            let next = RingMoves.step({ grid: 0, index: root.focus-index }, text, [{ count: n, cols: root.grid-cols }]);
+            if next.grid < 0 {
+                root.kb = false;
+                filter.focus-button();
+                return true;
+            }
+            root.focus-index = next.index;
+            root.reveal-focus();
+            root.maybe-load-more();
+            return true;
+        }
+        let c = AppState.library-items[Math.clamp(root.focus-index, 0, n - 1)];
+        if text == Key.Return {
+            AppState.open-item(c.id, c.kind);
+            return true;
+        }
+        if text == " " || text == "p" || text == "P" {
+            if c.kind == "movie" || c.kind == "episode" || c.kind == "other" {
+                AppState.play(c.id, true);
+            } else {
+                AppState.open-item(c.id, c.kind);
+            }
+            return true;
+        }
+        return false;
+    }
+    function start-ring() {
+        let row-h = root.grid-card-h + 28px;
+        // Fewer titles than when it was scrolled: it shows the end.
+        let y = Math.clamp(-flick.content-y, 0px, flick.range);
+        let first = Math.max(0, Math.ceil((y - 24px) / row-h));
+        let last = Math.floor((y + root.height - root.bar-y - root.bar-h - 24px - root.grid-card-h) / row-h);
+        let row = Math.floor(root.focus-index / root.grid-cols);
+        if row < first || row > Math.max(first, last) { root.focus-index = first * root.grid-cols; }
+        root.focus-index = Math.clamp(root.focus-index, 0, AppState.library-items.length - 1);
+        root.kb = true;
+        root.reveal-focus();
+    }
+    // ----- To a letter, or the end -----
+    property <int> jump-to: AppState.library-jump-to;
+    changed jump-to => {
+        if root.jump-to >= 0 {
+            if root.in-front { root.land(root.jump-to); }
+            AppState.library-jump-to = -1;
+        }
+    }
+    pure function row-top(i: int) -> length {
+        return Math.floor(i / root.grid-cols) * (root.grid-card-h + 28px);
+    }
+    function land(i: int) {
+        let end = i >= AppState.library-items.length;
+        let y = end ? -flick.range : Math.clamp(-root.row-top(i), -flick.range, 0px);
+        // As the Calendar's far jumps: past two and a half windows it doesn't
+        // glide by everything between, but fades in where it lands, sliding
+        // 12 px from the side it came from.
+        if Math.abs(y - flick.content-y) > 2.5 * root.height {
+            root.cut-side = y < flick.content-y ? 1 : -1;
+            root.landing = true;
+            root.cut = true;
+        }
+        flick.content-y = y;
+        if end {
+            // The ring only goes along if it shows, as End does elsewhere.
+            if root.kb { root.focus-index = i - 1; }
+            return;
+        }
+        // From the sort button or a filter token too, as the arrows.
+        root.leave-bar();
+        root.focus-index = i;
+        root.kb = true;
+        hint.show();
+        root.maybe-load-more();
+    }
+    property <bool> cut: false;
+    property <int> cut-side: 1;
+    // From the cut until the page has faded in.
+    property <bool> landing: false;
+    property <length> landed-y;
+    property <float> landed-opacity;
+    Timer {
+        interval: 1ms;
+        running: root.cut;
+        triggered => {
+            // Read while still cut, or a jump between two frames would glide.
+            root.landed-y = flick.shown-y;
+            root.landed-opacity = flick.opacity;
+            root.cut = false;
+        }
+    }
+    Timer {
+        interval: Theme.move;
+        running: root.landing;
+        triggered => { root.landing = false; }
+    }
+    // The way there takes a moment: the posters dim as for a new order. A
+    // server nearby never shows it.
+    property <bool> jumping: AppState.library-jumping;
+    property <bool> jump-waits: false;
+    property <bool> dimmed: AppState.library-refreshing || root.jump-waits;
+    changed jumping => { if !root.jumping { root.jump-waits = false; } }
+    Timer {
+        interval: Theme.appear;
+        running: root.jumping && !root.jump-waits;
+        triggered => { root.jump-waits = true; }
+    }
+    // Scrolled or gone on to something else meanwhile: the grid stays put.
+    function stay() {
+        if root.jumping { AppState.library-letter-cancel(); }
+    }
+
+    // Library to library (the rail, or a collection opened from the grid):
+    // the screen stays, so its content replays the page entrance itself,
+    // rising 20 px over 400 ms.
+    property <string> library-id: AppState.current-library-id;
+    // Not when it only shows again, as after Back.
+    property <int> openings: AppState.library-openings;
+    property <bool> switching: false;
+    // The library on screen has made its entrance.
+    property <bool> entered: true;
+    Timer {
+        interval: Theme.arrive;
+        running: !root.entered && !root.switching;
+        triggered => { root.entered = true; }
+    }
+    function drop-ring() {
+        // The ringed poster goes, and no key would work without its focus.
+        // On the way to another page that one takes it.
+        if root.kb && root.library-id != "" { root.leave-bar(); }
+        root.kb = false;
+    }
+    changed library-id => { root.drop-ring(); }
+    changed openings => {
+        root.drop-ring();
+        root.focus-index = 0;
+        if root.openings > 1 {
+            root.switching = true;
+            root.entered = false;
+            root.short-wave = false;
+            // The new library opens at its top, not at the old one's
+            // offset (the glide there runs under the fade-in).
+            flick.content-y = 0;
+        }
+    }
+    Timer {
+        interval: 1ms;
+        running: root.switching;
+        triggered => { root.switching = false; }
+    }
+    // A sort or filter change arrives as a short wave; the first page of a
+    // library, and pages added by scrolling, get the full one.
+    property <bool> short-wave: false;
+    property <bool> refreshing: AppState.library-refreshing;
+    changed refreshing => {
+        if root.refreshing { root.short-wave = true; }
+    }
+    property <bool> loading: AppState.library-loading;
+    changed loading => {
+        if root.loading && !AppState.library-refreshing { root.short-wave = false; }
+    }
+    property <int> grid-cols: 1;
+    property <length> grid-card-h: 0px;
+    function reveal-focus() {
+        flick.reveal(root.bar-y + root.bar-h + 24px + root.row-top(root.focus-index), root.grid-card-h);
+    }
+
+    function maybe-load-more() {
+        // Not while a change is still landing (refreshing): the next page
+        // belongs to the new set.
+        if AppState.library-has-more && !AppState.library-loading && !AppState.library-refreshing
+            && -flick.content-y + flick.height > flick.content-height - 900px {
+            AppState.library-load-more();
+        }
+    }
+
+    background: Theme.bg;
+
+    // Also ask for more when the first page doesn't fill the window.
+    property <length> content-h: flick.content-height;
+    changed content-h => { root.maybe-load-more(); }
+    out property <bool> scrolled: flick.content-y < -8px;
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.library;
+        top-inset: root.bar-y + root.bar-h;
+        glide-time: root.cut ? 0ms : Theme.scroll;
+        y: root.switching ? Theme.travel(20px) : root.cut ? Theme.travel(root.cut-side * 12px) : 0px;
+        // Dimmed here and not on the grid: fading takes a picture of the whole
+        // element first, and a grid of hundreds of titles is too tall for one,
+        // so it went black.
+        opacity: root.switching || root.cut ? 0 : root.dimmed ? 0.45 : 1;
+        animate y { duration: root.switching || root.cut ? 0ms : Theme.ms(root.entered ? Theme.move : Theme.arrive); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate opacity {
+            duration: root.switching || root.cut ? 0ms : Theme.fade(root.dimmed ? Theme.fast : root.entered ? Theme.appear : Theme.arrive);
+            easing: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        width: root.width;
+        height: root.height;
+        flicked => {
+            root.stay();
+            root.maybe-load-more();
+        }
+        content-height: col.preferred-height;
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-top: root.bar-y + root.bar-h + 24px;
+            padding-bottom: 48px;
+            spacing: 32px;
+
+            // A sort or filter change that couldn't load: the grid keeps
+            // the earlier results, and this says so above them.
+            // Kept while it folds away once that is over.
+            if root.stale || root.stale-leaving: Arrive {
+                grow: true;
+                gone: !root.stale;
+                full-height: strip.preferred-height;
+                rise: 6px;
+                // Home's "Couldn't refresh" look: amber, a lead and the
+                // reason under it, no wider than reads in one glance.
+                HorizontalLayout {
+                    alignment: start;
+                    strip := Rectangle {
+                        preferred-height: strip-row.preferred-height;
+                        max-width: 720px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius-card;
+                        background: Theme.warning.with-alpha(0.08);
+                        border-width: 1px;
+                        border-color: Theme.warning.with-alpha(0.3);
+                        strip-row := HorizontalLayout {
+                            padding: 12px;
+                            padding-left: 16px;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 20px;
+                                Icon { name: "alert"; size: 20px; color: Theme.warning; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: AppState.library-stale-title;
+                                    color: Theme.text;
+                                    font-size: Theme.size-body;
+                                    font-weight: 600;
+                                }
+                                Text {
+                                    text: "These are the earlier results. " + root.stale-why;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.size-caption;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    compact: true;
+                                    icon: "reload";
+                                    text: "Try again";
+                                    clicked => { AppState.library-retry(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // The placeholders fade out under the arriving cards, so the
+            // grid never drops to an empty frame between the two. While a
+            // sort or filter change loads, the old posters stay, dimmed
+            // (by flick).
+            if !root.first-load: handoff := LongFade {
+                height: grid.height;
+                // A change that matched nothing: Rust turns loading off a
+                // beat before it empties the grid, and the dimmed posters
+                // fade out (ease-in) so the no-match state doesn't
+                // arrive under a cut.
+                property <bool> emptying: AppState.library-refreshing && !AppState.library-loading;
+                level: handoff.emptying ? 0 : 1;
+                animate level {
+                    duration: Theme.fade(handoff.emptying ? Theme.leave : Theme.appear);
+                    easing: handoff.emptying ? ease-in : ease-out;
+                }
+                property <bool> handed-over: false;
+                Timer {
+                    interval: 1ms;
+                    running: !handoff.handed-over;
+                    triggered => { handoff.handed-over = true; }
+                }
+                // The placeholders are taller than a short page: clipped
+                // here, not on handoff, which would cut the focus ring.
+                if AppState.library-error == "": Rectangle {
+                    y: 0;
+                    height: grid.height;
+                    clip: true;
+                    opacity: handoff.handed-over ? 0 : 1;
+                    visible: self.opacity > 0.01;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    SkeletonGrid {
+                        y: 0;
+                        fill: root.height - root.bar-y - root.bar-h - 24px;
+                        min-card: grid.min-card;
+                    }
+                }
+                grid := PosterGrid {
+                    y: 0;
+                    items: AppState.library-items;
+                    view-changed(first, last) => { AppState.library-view(first, last); }
+                    enter: true;
+                    short-wave: root.short-wave;
+                    glide-ring: true;
+                    ring-glides: !root.landing;
+                    play-key: "Space";
+                    full-titles: true;
+                    // The ringed poster takes real focus, so a screen
+                    // reader follows the arrows, and Tab reaches the grid.
+                    roving-focus: true;
+                    card-focused(i) => {
+                        root.kb = true;
+                        root.focus-index = i;
+                        root.reveal-focus();
+                    }
+                    focus-index: root.kb ? root.focus-index : -1;
+                    init => { root.grid-cols = self.cols; root.grid-card-h = self.card-height; }
+                    changed cols => { root.grid-cols = self.cols; }
+                    changed card-height => { root.grid-card-h = self.card-height; }
+                    min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+                    // The ringed poster has focus, so it takes the Menu
+                    // key itself.
+                    card-menu: true;
+                    menu-requested(c, x, y, key) => {
+                        root.stay();
+                        card-menu.open(c, false, false, x, y, key);
+                    }
+                }
+            }
+            if root.first-load: Arrive {
+                rise: 0px;
+                height: sk.height;
+                sk := SkeletonGrid {
+                    fill: root.height - root.bar-y - root.bar-h - 24px;
+                    min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+                }
+            }
+            // Room for the next page is kept while there is one, so the
+            // spinner fades in without pushing anything.
+            if (AppState.library-has-more || AppState.library-loading) && !root.first-load && AppState.library-error == "": Rectangle {
+                height: 40px;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    opacity: AppState.library-loading && !AppState.library-refreshing ? 1 : 0;
+                    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    VerticalLayout {
+                        alignment: center;
+                        Spinner { size: 20px; tint: Theme.text-secondary; }
+                    }
+                    Text {
+                        text: "Loading more…";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            // The end of the list says so, with the count.
+            if !AppState.library-has-more && !AppState.library-loading && AppState.library-error == ""
+                && AppState.library-items.length > 0 && AppState.library-end-note != "": Arrive {
+                rise: 0px;
+                height: 20px;
+                Text {
+                    text: AppState.library-end-note;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            // Couldn't load: say why and offer to try again, instead of
+            // calling the library empty. Offline, point to the downloads.
+            if !AppState.library-loading && AppState.library-error != "" && !AppState.library-stale: Arrive {
+                // Under the grid ("Couldn't load more"), its slot opens
+                // rather than pushing the page in one frame.
+                grow: AppState.library-items.length > 0;
+                full-height: AppState.library-items.length == 0 ? 360px : 160px;
+                ErrorState {
+                    width: Math.min(460px, parent.width);
+                    x: (parent.width - self.width) / 2;
+                    offline: AppState.offline;
+                    quiet: AppState.library-items.length > 0;
+                    title: AppState.offline ? "You're offline"
+                        : AppState.library-items.length == 0 ? "Couldn't load " + AppState.library-title
+                        : "Couldn't load more";
+                    message: AppState.offline ? "This library needs your server." + (AppState.downloads-playable ? " Your downloads still play." : "") : AppState.library-error;
+                    action: AppState.offline && AppState.downloads-playable ? "Open downloads" : "";
+                    action-icon: "download";
+                    action-leads: true;
+                    stacked: root.width < 560px;
+                    act => { AppState.go-downloads(); }
+                    retry => { AppState.library-retry(); }
+                }
+            }
+            if !AppState.library-loading && AppState.library-error == "" && AppState.library-items.length == 0 && AppState.library-filter-active == 0: Arrive {
+                height: 360px;
+                EmptyState {
+                    icon: "folder";
+                    title: "This library is empty";
+                    message: "Add media to this library on your server to see it here.";
+                }
+            }
+            // Nothing matches: name the filters that clash, and offer to
+            // take back the last one as well as clearing them all.
+            if !AppState.library-loading && AppState.library-error == "" && AppState.library-items.length == 0 && AppState.library-filter-active > 0: nomatch := Arrive {
+                height: 360px;
+                // Filter groups on: picks inside one group are "any of these".
+                property <int> picks: AppState.library-filter-active;
+                property <string> last: AppState.library-last-pick.label;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 20px;
+                    EmptyState {
+                        icon: "filter";
+                        title: "Nothing here matches";
+                        message: AppState.library-filter-summary == "" ? "Try fewer filters, or clear them to see the whole library."
+                            : nomatch.picks <= 1 ? "No match for " + AppState.library-filter-summary + ". Try a different filter, or clear it."
+                            : "No match for " + AppState.library-filter-summary + " together. Take one off, or clear them all.";
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        if nomatch.picks > 1 && nomatch.last != "": Button {
+                            text: "Remove " + AppState.library-last-pick.label;
+                            kind: "secondary";
+                            clicked => {
+                                AppState.filter-toggled("library", AppState.library-last-pick.group, AppState.library-last-pick.choice);
+                                root.scroll-to-top();
+                            }
+                        }
+                        Button {
+                            text: "Clear filters";
+                            kind: nomatch.picks > 1 && nomatch.last != "" ? "ghost" : "secondary";
+                            clicked => {
+                                AppState.filter-reset("library");
+                                root.scroll-to-top();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: root.bar-y + root.bar-h + 4px;
+        height: root.height - self.y - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+        scrolled => {
+            root.stay();
+            root.maybe-load-more();
+        }
+    }
+
+    // Sticky glass bar below the top bar.
+    Rectangle {
+        y: root.bar-y;
+        height: root.bar-h;
+        background: Theme.glass;
+        backdrop-blur: 24px;
+
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.hairline;
+        }
+        TouchArea { }
+
+        VerticalLayout {
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-top: root.two-line ? 8px : 0px;
+            padding-bottom: root.two-line ? 10px : 0px;
+            spacing: 4px;
+            alignment: center;
+
+        HorizontalLayout {
+            height: 40px;
+            // Spacing is explicit, so the title lines up with the grid's
+            // edge when there is no back button.
+
+            // Room for the floating back button.
+            Rectangle {
+                width: AppState.can-go-back ? 52px : 0px;
+                animate width { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            }
+            // The name and count rise with the grid on a library switch.
+            heading := Rectangle {
+                horizontal-stretch: 0;
+                preferred-width: heading-row.preferred-width;
+                min-width: Math.min(80px, heading-row.preferred-width);
+                heading-row := HorizontalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    y: root.switching ? Theme.travel(20px) : 0px;
+                    animate y { duration: root.switching ? 0ms : Theme.ms(Theme.arrive); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    opacity: root.switching ? 0 : 1;
+                    animate opacity { duration: root.switching ? 0ms : Theme.fade(Theme.arrive); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    Text {
+                        text: AppState.library-title;
+                        color: Theme.text;
+                        font-family: Theme.font-display;
+                        font-size: root.narrow ? 20px : Theme.size-title;
+                        font-weight: 700;
+                        letter-spacing: -0.3px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                    }
+                    // How many there are ("312", "48 of 312").
+                    Rectangle { width: AppState.library-count != "" ? 10px : 0px; }
+                    Text {
+                        text: AppState.library-count;
+                        color: Theme.text-secondary;
+                        font-size: root.narrow ? Theme.size-caption : Theme.size-body;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                        opacity: AppState.library-refreshing ? 0.4 : 1;
+                        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                    }
+                }
+            }
+            Rectangle { width: 16px; }
+            token-area := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                if !root.narrow: FilterTags {
+                    width: parent.width;
+                    tokens: AppState.library-filter-tokens;
+                    removed(g, c) => { root.take-off(g, c); }
+                    more => { root.leave-bar(); filter.open(); }
+                }
+            }
+            Rectangle { width: 8px; }
+            VerticalLayout {
+                alignment: center;
+                filter := FilterMenu {
+                    label: AppState.library-filter-label;
+                    active: AppState.library-filter-picks;
+                    groups: AppState.library-filters;
+                    enabled: !root.blocked;
+                    tip-detail: "Press ? for all keys";
+                    busy: AppState.library-refreshing || root.jumping;
+                    opened => { root.stay(); }
+                    panel-width: root.narrow ? Math.min(360px, root.width - root.edge - root.end-edge) : 380px;
+                    max-panel-height: root.height - root.bar-y - root.bar-h - 24px;
+                    toggled(g, c) => {
+                        AppState.filter-toggled("library", g, c);
+                        root.scroll-to-top();
+                    }
+                    direction-picked(g, d) => {
+                        AppState.filter-direction("library", g, d);
+                        root.scroll-to-top();
+                    }
+                    reset => {
+                        AppState.filter-reset("library");
+                        root.scroll-to-top();
+                    }
+                }
+            }
+        }
+        // Narrow: the filters as a second line under the title.
+        if root.two-line: HorizontalLayout {
+            padding-left: AppState.can-go-back ? 52px : 0px;
+            FilterTags {
+                tokens: AppState.library-filter-tokens;
+                removed(g, c) => { root.take-off(g, c); }
+                more => { root.leave-bar(); filter.open(); }
+            }
+        }
+        }
+    }
+
+    // The grid's keys, once, on the first arrow press: a pill at the
+    // bottom, clear of the posters' badges.
+    hint := KeyHint {
+        // A show opens; it is its page that plays.
+        text: "Enter opens · " + (AppState.library-shows-only ? "" : "Space plays · ") + (AppState.library-by-title && root.width >= 560px ? "A to Z jumps · " : "") + "F sorts and filters · Esc hides · ? all keys";
+    }
+
+    // The card actions menu (right-click, Menu key, Shift+F10).
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
+}

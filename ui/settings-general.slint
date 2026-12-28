@@ -1,0 +1,461 @@
+// Settings: the General and Advanced pages.
+
+import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
+import { ScrollIndicator, Button, Icon } from "components.slint";
+import { Prefs, UpdateStep } from "prefs.slint";
+import { ConfirmButtons, GroupTitle, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSearch, SettingsSections, TextLink, ToggleRow } from "settings-widgets.slint";
+import { AccountCard } from "settings-accounts.slint";
+import { KeysSheet } from "shortcuts-sheet.slint";
+
+// Opens the keyboard shortcuts sheet, and takes focus back when it closes.
+component ShortcutsRow inherits SettingRow {
+    title: "Keyboard shortcuts";
+    description: "Every key in Kuragari, for the screen you're on first. Press ? anywhere outside a text field.";
+    control-width: btn.preferred-width;
+    row-clickable: true;
+    row-clicked => { root.show(); }
+    property <bool> opened: false;
+    property <bool> sheet-open: KeysSheet.open;
+    function show() {
+        root.opened = true;
+        KeysSheet.open = true;
+    }
+    // A tick later than the window's own focus hand-back, so this wins.
+    changed sheet-open => {
+        if !sheet-open && root.opened { refocus.running = true; }
+    }
+    refocus := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.opened = false;
+            btn.focus-key();
+        }
+    }
+    btn := Button {
+        compact: true;
+        text: "Show";
+        clicked => { root.show(); }
+    }
+}
+
+// Someone Kuragari owes a mention: what for, a link, and their white logo.
+component CreditRow inherits SettingRow {
+    in property <image> logo;
+    // Set so that all of them look equally big: some fill their box, some
+    // have air around them.
+    in property <length> logo-size: 28px;
+    in property <string> url;
+    findable: false;
+    control-width: 40px;
+    link-clicked => { AppState.open-url(root.url); }
+    Image {
+        width: root.logo-size;
+        height: root.logo-size;
+        image-fit: contain;
+        source: root.logo;
+    }
+}
+
+// A new version of Kuragari. Stays until it is installed; the notification
+// comes only once.
+component UpdateRow inherits SettingRow {
+    property <bool> fetching: Prefs.update-step == UpdateStep.fetching;
+    property <bool> installed: Prefs.update-step == UpdateStep.installed;
+    title: Prefs.update-title();
+    description: root.installed ? "It opens at the next start, or restart now."
+        : root.fetching ? "Downloading · " + Prefs.update-note
+        : root.warn ? "Couldn't update. " + Prefs.update-note
+        : Prefs.update-step == UpdateStep.offer ? "Your settings and sign-ins stay."
+        : "Its page on GitHub says what's new. Your settings and sign-ins stay when you replace the old version.";
+    warn: Prefs.update-step == UpdateStep.failed;
+    link: Prefs.update-step == UpdateStep.page ? "" : root.warn ? "Get it from GitHub" : "What's new";
+    link-clicked => { Prefs.open-release(); }
+    control-width: btn.preferred-width;
+    // One button through every step, so it keeps the keyboard's focus.
+    btn := Button {
+        kind: root.fetching ? "secondary" : "primary";
+        text: root.installed ? "Restart" : root.fetching ? "Cancel" : root.warn ? "Try again"
+            : Prefs.update-step == UpdateStep.offer ? "Update" : "Download";
+        icon: Prefs.update-step == UpdateStep.page ? "external" : "";
+        compact: true;
+        clicked => {
+            if root.installed {
+                Prefs.restart();
+            } else if root.fetching {
+                Prefs.cancel-update();
+            } else if Prefs.update-step == UpdateStep.page {
+                Prefs.open-release();
+            } else {
+                Prefs.update();
+            }
+        }
+    }
+}
+
+export component GeneralPage inherits SettingsPage {
+    // Turning the check off hides an offer, not an update that was begun.
+    property <bool> update-shows: Prefs.new-version != ""
+        && (Prefs.notify-versions || Prefs.update-step == UpdateStep.fetching || Prefs.update-step == UpdateStep.failed || Prefs.update-step == UpdateStep.installed);
+
+    VerticalLayout {
+        spacing: 10px; // own value: as between the other groups' names and cards
+        GroupTitle { text: "Jellyfin"; }
+        AccountCard { }
+    }
+
+    SettingsGroup {
+        title: "Notifications";
+        note: "Your system shows these while Kuragari is open. Click one to open what it's about.";
+        ToggleRow {
+            title: "New episodes";
+            description: "When your server gets an episode of a show you've started watching.";
+            checked <=> Prefs.notify-episodes;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Arrived requests";
+            enabled: AppState.seerr.connected;
+            description: "When something you requested on Seerr is on your server.";
+            link: AppState.seerr.connected ? "" : "Connect Seerr";
+            link-clicked => { SettingsSearch.open(SettingsSections.requests, "Seerr"); }
+            checked <=> Prefs.notify-requests;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Finished downloads";
+            description: "While you aren't using Kuragari: once per movie, and once per show when no more of its episodes are waiting.";
+            checked <=> Prefs.notify-downloads;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "New versions";
+            enabled: !Prefs.packaged;
+            description: Prefs.packaged ? "Your package manager updates this copy of Kuragari." : "When a new Kuragari is out. Asks GitHub once a day.";
+            checked <=> Prefs.notify-versions;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Messages in the app";
+        note: "Short messages when something went as it should. Errors, and messages with a button such as Undo, always show.";
+        ToggleRow {
+            title: "Sync messages";
+            description: "When what you watched reaches Jellyfin or a tracking service. Also the line on the Up next card.";
+            checked <=> Prefs.say-sync;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "List and rating messages";
+            description: "When you change your lists, a rating or a match.";
+            checked <=> Prefs.say-lists;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Request messages";
+            description: "When you approve, decline or delete a Seerr request.";
+            checked <=> Prefs.say-requests;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Download messages";
+            description: "When downloads start, or are deleted after watching.";
+            checked <=> Prefs.say-downloads;
+            toggled => { Prefs.changed(); }
+        }
+    }
+
+    SettingsGroup {
+        title: "Help and about";
+        if root.update-shows: UpdateRow { }
+        if root.update-shows: RowDivider { }
+        ShortcutsRow { }
+        RowDivider { }
+        SettingRow {
+            title: "Kuragari " + Prefs.version;
+            description: "A native Jellyfin client with Seerr requests and AniList, MyAnimeList and Simkl tracking. Free software under the GNU GPL, version 3 or later.";
+            control-width: 120px;
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: "GitHub";
+                    icon: "external";
+                    compact: true;
+                    clicked => { AppState.open-url("https://github.com/everybodydies/kuragari"); }
+                }
+            }
+        }
+        if Prefs.data-dir != "": RowDivider { }
+        if Prefs.data-dir != "": SettingRow {
+            title: "Data folder";
+            description: Prefs.data-dir;
+            control-width: 0px;
+        }
+    }
+
+    // Slint, TMDB and Simkl ask to be named where their work shows; TMDB also
+    // for its logo, unchanged, and this exact sentence.
+    SettingsGroup {
+        title: "Credits";
+        CreditRow {
+            title: "Slint";
+            description: "Draws everything you see in Kuragari, except the video.";
+            link: "slint.dev";
+            url: "https://slint.dev";
+            logo: @image-url("../assets/credits/slint.svg");
+            logo-size: 40px;
+        }
+        RowDivider { }
+        CreditRow {
+            title: "TMDB";
+            description: "Posters and details of titles from Seerr. This product uses the TMDB API but is not endorsed or certified by TMDB.";
+            link: "themoviedb.org";
+            url: "https://www.themoviedb.org";
+            logo: @image-url("../assets/credits/tmdb.svg");
+            logo-size: 34px;
+        }
+        RowDivider { }
+        CreditRow {
+            title: "Simkl";
+            description: "Movie, TV and anime data from Simkl.";
+            link: "simkl.com";
+            url: "https://simkl.com";
+            logo: @image-url("../assets/credits/simkl.svg");
+            logo-size: 26px;
+        }
+        RowDivider { }
+        CreditRow {
+            title: "mpv";
+            description: "Plays the video.";
+            link: "mpv.io";
+            url: "https://mpv.io";
+            logo: @image-url("../assets/credits/mpv.svg");
+        }
+        RowDivider { }
+        CreditRow {
+            title: "AniList and more";
+            description: "AniList has the anime data, and the lists of Fribb and Anime-Lists match your library to it.";
+            link: "All credits";
+            url: "https://github.com/everybodydies/kuragari#credits";
+            logo: @image-url("../assets/credits/anilist.svg");
+            logo-size: 30px;
+        }
+    }
+}
+
+export component AdvancedPage inherits SettingsPage {
+    property <bool> confirm-reset: false;
+
+    SettingsGroup {
+        title: "mpv options";
+        note: "One option=value per line; lines starting with # are skipped. Applied over the other settings on Apply and at every start.";
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Rectangle {
+                height: 140px;
+                border-radius: Theme.radius-control;
+                background: editor.has-focus ? Theme.surface-raised : Theme.fill-1;
+                border-width: 1px;
+                border-color: editor.has-focus ? #ffffff40 : Theme.hairline;
+                clip: true;
+                if editor.text == "": Text {
+                    x: 12px;
+                    y: 10px;
+                    text: "# for example\nprofile=high-quality\ndeband=yes";
+                    color: Theme.text-tertiary;
+                    font-family: "monospace";
+                    font-size: Theme.size-caption;
+                }
+                text-flick := Flickable {
+                    // A drag selects text.
+                    mouse-drag-pan-enabled: false;
+                    x: 12px;
+                    y: 10px;
+                    width: parent.width - 24px;
+                    height: parent.height - 20px;
+                    content-height: editor.height;
+                    editor := TextInput {
+                        width: text-flick.width;
+                        height: Math.max(text-flick.height, self.preferred-height);
+                        text <=> Prefs.mpv-options;
+                        single-line: false;
+                        wrap: word-wrap;
+                        color: Theme.text;
+                        font-family: "monospace";
+                        font-size: Theme.size-caption;
+                        selection-background-color: Theme.accent.with-alpha(0.4);
+                        selection-foreground-color: Theme.text;
+                        // The line with the cursor stays in view.
+                        cursor-position-changed(at) => {
+                            let line = 20px;
+                            if at.y + text-flick.content-y < 0px {
+                                text-flick.content-y = -at.y;
+                            } else if at.y + line + text-flick.content-y > text-flick.height {
+                                text-flick.content-y = text-flick.height - at.y - line;
+                            }
+                        }
+                    }
+                }
+                ScrollIndicator {
+                    x: parent.width - self.width;
+                    y: 4px;
+                    height: parent.height - 8px;
+                    viewport-height: text-flick.height;
+                    content-height: text-flick.content-height;
+                    content-y <=> text-flick.content-y;
+                }
+            }
+            // Apply sits right, where every other row keeps its action.
+            HorizontalLayout {
+                spacing: 12px;
+                TextLink {
+                    text: "mpv manual";
+                    base: Theme.accent;
+                    font-weight: 600;
+                    clicked => { AppState.open-url("https://mpv.io/manual/stable/#options"); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    kind: "primary";
+                    text: "Apply";
+                    compact: true;
+                    clicked => { Prefs.apply-mpv-options(); }
+                }
+            }
+            if Prefs.mpv-options-note != "": HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 16px;
+                    Icon { y: 1px; name: "alert"; size: 16px; color: Theme.danger; }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: Prefs.mpv-options-note;
+                    color: Theme.danger;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    SettingsGroup {
+        title: "Backup";
+        SettingRow {
+            title: "Export settings";
+            description: "Saves every setting, in all sections, to a file. Sign-ins, the download folder and the audio output aren't in it.";
+            control-width: 120px;
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: "Export…";
+                    compact: true;
+                    enabled: !Prefs.file-window-open;
+                    clicked => { Prefs.export-settings(); }
+                }
+            }
+        }
+        RowDivider { }
+        SettingRow {
+            title: "Import settings";
+            description: Prefs.import-note != "" ? Prefs.import-note
+                : "Replaces your settings with the ones in an exported file. Sign-ins, the download folder and the audio output stay.";
+            warn: Prefs.import-failed;
+            control-width: Prefs.import-changes > 0 ? 0px : 120px;
+            HorizontalLayout {
+                alignment: end;
+                if Prefs.import-changes == 0: Button {
+                    text: "Import…";
+                    compact: true;
+                    enabled: !Prefs.file-window-open;
+                    clicked => { Prefs.pick-import(); }
+                }
+            }
+        }
+        // Below the row: what the file changes can take the whole width.
+        if Prefs.import-changes > 0: HorizontalLayout {
+            alignment: end;
+            padding-right: 20px; // own value: in line with the row's own button
+            padding-bottom: Theme.sp-3;
+            ConfirmButtons {
+                text: "Replace " + Prefs.import-changes + (Prefs.import-changes == 1 ? " setting" : " settings");
+                icon: "";
+                cancelled => { Prefs.cancel-import(); }
+                confirmed => { Prefs.import-settings(); }
+            }
+        }
+    }
+
+    SettingsGroup {
+        title: "Maintenance";
+        SettingRow {
+            title: "Clear image cache";
+            description: "Posters and backdrops download again as you browse.";
+            control-width: 120px;
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: "Clear";
+                    compact: true;
+                    clicked => { Prefs.clear-image-cache(); }
+                }
+            }
+        }
+        RowDivider { }
+        SettingRow {
+            title: "Reset settings";
+            description: root.confirm-reset ? "Every setting, in all sections, goes back to its default. Sign-ins and the audio output stay." : "Puts every setting back to its default. Sign-ins and the audio output stay.";
+            control-width: root.confirm-reset ? 220px : 120px;
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                if root.confirm-reset: ConfirmButtons {
+                    text: "Reset now";
+                    icon: "";
+                    cancelled => { root.confirm-reset = false; }
+                    confirmed => {
+                        root.confirm-reset = false;
+                        Prefs.reset();
+                    }
+                }
+                if !root.confirm-reset: Button {
+                    text: "Reset";
+                    kind: "danger";
+                    compact: true;
+                    clicked => { root.confirm-reset = true; }
+                }
+            }
+        }
+        RowDivider { }
+        ToggleRow {
+            title: "Debug logging";
+            description: "More detail in the log, for finding out what causes a problem.";
+            checked <=> Prefs.debug-logging;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        SettingRow {
+            title: "Log";
+            description: "What went wrong, crashes too, to send with a bug report. It names titles and your server, but no sign-ins.";
+            control-width: 120px;
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: "Open folder";
+                    compact: true;
+                    clicked => { Prefs.open-log-folder(); }
+                }
+            }
+        }
+    }
+}

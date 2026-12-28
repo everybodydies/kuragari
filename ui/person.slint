@@ -1,0 +1,395 @@
+// Someone in a cast (opened from the faces on Details and on a downloaded
+// show's page): who they are, then every title the library has with them,
+// then the ones it lacks, which Seerr can request. Laid out like the AniList
+// lists: two poster grids under one another, one arrow-key ring over both.
+
+import { Theme } from "theme.slint";
+import { AppState, Screen } from "state.slint";
+import { Button, EmptyState, ErrorState, LateImage, PosterGrid, ScrollIndicator, SectionTitle, Skeleton, SkeletonGrid, SmoothScroll, Spinner, Format, SectionHead } from "components.slint";
+import { Overview } from "details-facts.slint";
+import { FadeIn } from "settings-widgets.slint";
+import { KeyHint } from "key-hint.slint";
+import { RingGrid, RingMoves, RingSpot } from "ring.slint";
+import { Arrive, Placeholders } from "arrive.slint";
+import { CardMenu } from "card-menu.slint";
+
+export component PersonScreen inherits Rectangle {
+    in property <length> edge: 48px;
+    // The right padding, without the rail in it (as in Library).
+    in property <length> end-edge: edge;
+
+    background: Theme.bg;
+    property <bool> narrow: root.width - Theme.rail-width < 760px;
+    property <length> min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+    property <length> photo: root.narrow ? 96px : 144px;
+    property <length> info-w: root.width - root.edge - root.end-edge - root.photo - 32px;
+    property <int> nh: AppState.person-library.length;
+    property <int> nm: AppState.person-missing.length;
+    property <bool> failed: AppState.person-error != "";
+    property <bool> ready: !AppState.person-loading && !root.failed;
+
+    // Another person, or the same one opened again: from the top.
+    property <string> who: AppState.person.id + "#" + AppState.person-opened;
+    changed who => {
+        root.kb = false;
+        root.at = { grid: 0, index: 0 };
+        flick.content-y = 0;
+    }
+
+    // ----- Keyboard -----
+    // As on the AniList lists: arrows walk one ring over both grids (the
+    // first press only shows it), Enter opens a title, Space or P plays
+    // one from the library, R requests a missing one (Enter never does),
+    // Esc hides the ring.
+    property <bool> kb: false;
+    // The keys the hint names go with the ring.
+    changed kb => { if !root.kb { hint.hide(); } }
+    property <RingSpot> at;      // grid 0 is the library's
+    property <[RingGrid]> grids: [{ count: root.nh, cols: root.hc }, { count: root.nm, cols: root.mc }];
+    property <int> menu-pulse: 0;
+    property <int> hc: 1;
+    property <int> mc: 1;
+    property <length> card-h: 0px;
+    property <int> total: root.nh + root.nm;
+    // A grid that gains or loses cards moves them under the ring, and a key
+    // would act on another title: hide it. What comes in the grid below
+    // leaves a ring in the library's alone.
+    changed nh => { root.hide-ring(); }
+    changed nm => { if root.at.grid == 1 { root.hide-ring(); } }
+    function hide-ring() {
+        root.kb = false;
+        root.at = { grid: 0, index: 0 };
+    }
+
+    public function scroll-page(dir: float) {
+        flick.page(dir);
+        if root.kb {
+            root.at = RingMoves.page(root.at, dir, RingMoves.rows(flick.height, root.card-h), root.grids);
+            root.reveal-focus();
+        }
+    }
+    public function scroll-end(bottom: bool) {
+        flick.to-end(bottom);
+        if root.kb { root.at = RingMoves.end(bottom, root.grids); }
+    }
+    public function handle-key(text: string) -> bool {
+        if root.total == 0 || !root.ready {
+            return false;
+        }
+        let arrow = RingMoves.is-arrow(text);
+        if !root.kb {
+            if arrow {
+                root.kb = true;
+                if root.at.index >= (root.at.grid == 0 ? root.nh : root.nm) { root.at = RingMoves.end(false, root.grids); }
+                root.reveal-focus();
+                hint.show();
+            }
+            return arrow;
+        }
+        if text == Key.Escape {
+            root.kb = false;
+            return true;
+        }
+        if arrow {
+            let next = RingMoves.step(root.at, text, root.grids);
+            if next.grid >= 0 { root.at = next; }
+            root.reveal-focus();
+            return true;
+        }
+        if text == Key.Menu {
+            root.menu-pulse += 1;
+            return true;
+        }
+        if root.at.grid == 0 {
+            let c = AppState.person-library[root.at.index];
+            if text == Key.Return {
+                AppState.open-item(c.id, c.kind);
+                return true;
+            }
+            if text == " " || text == "p" || text == "P" {
+                AppState.play(c.id, true);
+                return true;
+            }
+            return false;
+        }
+        let c = AppState.person-missing[root.at.index];
+        if text == Key.Return {
+            AppState.lists-open(c.id);
+            return true;
+        }
+        if text == "r" || text == "R" {
+            AppState.request-card(c.id);
+            return true;
+        }
+        return false;
+    }
+    function reveal-focus() {
+        let have = root.at.grid == 0;
+        let row = Math.floor(root.at.index / (have ? root.hc : root.mc));
+        flick.reveal((have ? have-box.y + have-grid.y : missing-box.y + missing-grid.y) + row * (root.card-h + 28px), root.card-h);
+    }
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.person;
+        top-inset: Theme.top-bar-height + 8px;
+        width: root.width;
+        height: root.height;
+        content-height: col.preferred-height;
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-top: Theme.top-bar-height + 24px;
+            padding-bottom: 64px;
+            spacing: 0px;
+
+            // Who: the face that was clicked, larger, with the name beside it.
+            HorizontalLayout {
+                spacing: 32px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: root.photo;
+                        height: root.photo;
+                        border-radius: root.photo / 2;
+                        clip: true;
+                        background: Theme.surface-raised;
+                        accessible-role: AccessibleRole.none;
+                        Text {
+                            text: AppState.person.initials;
+                            color: Theme.text-secondary;
+                            font-size: root.photo * 0.27;
+                            font-weight: 600;
+                        }
+                        LateImage {
+                            width: parent.width;
+                            height: parent.height;
+                            source: AppState.person.image;
+                            ready: AppState.person.has-image;
+                            vertical-alignment: top;
+                        }
+                        Rectangle {
+                            border-radius: root.photo / 2;
+                            border-width: 1px;
+                            border-color: #ffffff12;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: AppState.person.name;
+                        color: Theme.text;
+                        font-family: Theme.font-display;
+                        font-size: root.narrow ? 34px : Theme.size-display;
+                        font-weight: 700;
+                        letter-spacing: -0.6px;
+                        wrap: word-wrap;
+                        max-lines: 3;
+                        overflow: elide;
+                    }
+                    Placeholders {
+                        loading: AppState.person-loading;
+                        VerticalLayout {
+                            padding-top: 14px;
+                            spacing: 12px;
+                            for w in [260px, 560px, 480px]: HorizontalLayout {
+                                alignment: start;
+                                Skeleton { width: Math.min(w, root.info-w); height: 12px; radius: 6px; }
+                            }
+                        }
+                    }
+                    if AppState.person.meta != "": FadeIn {
+                        VerticalLayout {
+                            padding-top: 10px;
+                            Text {
+                                text: AppState.person.meta;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-body;
+                                font-weight: 500;
+                                wrap: word-wrap;
+                                max-lines: 2;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    if AppState.person.overview != "": FadeIn {
+                        VerticalLayout {
+                            Overview {
+                                text: AppState.person.overview;
+                                avail: root.info-w;
+                                key: root.who;
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 40px; }
+
+            Placeholders {
+                loading: AppState.person-loading;
+                VerticalLayout {
+                    spacing: 16px;
+                    HorizontalLayout {
+                        alignment: start;
+                        Skeleton { width: 200px; height: 28px; radius: 6px; }
+                    }
+                    SkeletonGrid {
+                        // One full row, however wide the window is.
+                        count: Math.max(1, Math.floor((self.width + self.gap) / (self.min-card + self.gap)));
+                        min-card: root.min-card;
+                    }
+                }
+            }
+
+            if root.failed: Arrive {
+                full-height: 320px;
+                ErrorState {
+                    title: "Couldn't load this page";
+                    message: AppState.person-error;
+                    retry => { AppState.person-retry(); }
+                }
+            }
+
+            if root.ready && root.nh == 0: Arrive {
+                full-height: 220px;
+                EmptyState {
+                    icon: "film";
+                    title: "Nothing in your library";
+                    message: "Your server doesn't list any titles with " + AppState.person.name + ".";
+                }
+            }
+
+            have-box := VerticalLayout {
+                visible: root.nh > 0;
+                height: root.nh > 0 ? self.preferred-height : 0px;
+                spacing: 16px;
+                if root.nh > 0: SectionHead {
+                    title: "In your library";
+                    note: Format.count(root.nh);
+                }
+                have-grid := PosterGrid {
+                    items: AppState.person-library;
+                    enter: true;
+                    glide-ring: true;
+                    play-key: "Space";
+                    full-titles: true;
+                    min-card: root.min-card;
+                    card-menu: true;
+                    menu-pulse: root.menu-pulse;
+                    menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                    focus-index: root.kb && root.at.grid == 0 ? root.at.index : -1;
+                    init => { root.hc = self.cols; root.card-h = self.card-height; }
+                    changed cols => { root.hc = self.cols; }
+                    changed card-height => { root.card-h = self.card-height; }
+                }
+            }
+
+            if root.ready && (root.nm > 0 || AppState.person-missing-loading || AppState.person-missing-note != ""): Rectangle { height: 40px; }
+
+            missing-box := VerticalLayout {
+                visible: root.nm > 0;
+                height: root.nm > 0 ? self.preferred-height : 0px;
+                spacing: 16px;
+                if root.nm > 0: FadeIn {
+                    SectionHead {
+                        title: "Not in your library";
+                        note: AppState.person-missing-capped ? "The " + root.nm + " best known" : Format.count(root.nm);
+                    }
+                }
+                missing-grid := PosterGrid {
+                    items: AppState.person-missing;
+                    enter: true;
+                    glide-ring: true;
+                    quiet-absent: true;
+                    absent-opens: true;
+                    full-titles: true;
+                    card-menu: true;
+                    menu-pulse: root.menu-pulse;
+                    menu-requested(c, x, y, key) => { card-menu.open(c, false, true, x, y, key); }
+                    min-card: root.min-card;
+                    focus-index: root.kb && root.at.grid == 1 ? root.at.index : -1;
+                    init => { root.mc = self.cols; }
+                    changed cols => { root.mc = self.cols; }
+                }
+            }
+
+            // Seerr is still looking, or why there is nothing to request.
+            if root.ready && AppState.person-missing-loading: FadeIn {
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    Rectangle { width: 14px; Spinner { size: 14px; } }
+                    Text {
+                        text: "Looking for more on Seerr…";
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-body;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if root.ready && AppState.person-missing-note != "": FadeIn {
+                VerticalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: AppState.person-missing-note;
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-body;
+                        wrap: word-wrap;
+                    }
+                    if AppState.person-missing-failed: HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            compact: true;
+                            icon: "reload";
+                            text: "Try again";
+                            clicked => { AppState.person-missing-retry(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Scrolled past the name: the same solid bar as Details, so the back
+    // button doesn't float over the posters.
+    property <bool> past-head: flick.content-y < -(root.photo * 0.7);
+    Rectangle {
+        y: 0;
+        height: Theme.top-bar-height + 8px;
+        opacity: root.past-head ? 1 : 0;
+        animate opacity { duration: Theme.fast; easing: ease-out; }
+        background: Theme.bg.with-alpha(0.94);
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.hairline; }
+        Text {
+            x: root.edge + 56px;
+            y: root.past-head ? 16px : 16px + Theme.travel(4px);
+            animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            height: 40px;
+            width: root.width - self.x - root.end-edge;
+            text: AppState.person.name;
+            color: Theme.text;
+            font-size: Theme.size-headline;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: Theme.top-bar-height;
+        height: root.height - Theme.top-bar-height - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+
+    hint := KeyHint {
+        text: "Enter opens · Space plays · R requests · Esc hides";
+    }
+
+    card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
+}

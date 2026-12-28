@@ -1,0 +1,349 @@
+// The parts of a details page about the title: overview, facts and cast.
+
+import { Theme } from "theme.slint";
+import { AppState, CastMember, Fact } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { HoverTip, TipSide } from "tooltip.slint";
+import { ControlText, FocusRing, KeyFocus, LateImage, Pressable, RailFade, RowArrow, ScoreBubble, ZoomClip } from "components.slint";
+
+// One face of the cast row: round headshot (initials without one), name,
+// and the part they play. Opens the page of that person: it zooms, presses
+// and takes Tab like a poster. Someone you follow on AniList has the score
+// they gave on the photo, and opens their profile there.
+component CastFace inherits Rectangle {
+    in property <CastMember> member;
+    in property <length> photo: 96px;
+    // Offline, or someone the server has no page for: just a face.
+    in property <bool> opens: true;
+    // Tab reached it, so the row can scroll it into view.
+    callback tab-focused();
+    property <bool> lit: root.opens && (touch.has-hover || fs.has-focus);
+    accessible-role: AccessibleRole.button;
+    accessible-enabled: root.opens;
+    accessible-label: root.member.name + (root.member.role != "" ? ", " + root.member.role : "")
+        + (root.member.score != "" ? ", score " + root.member.score + " out of 100" : "")
+        + (root.member.url != "" ? ". Open on AniList" : "");
+    accessible-action-default => { root.open(); }
+    function open() {
+        if !root.opens { return; }
+        if root.member.url != "" {
+            AppState.open-url(root.member.url);
+        } else {
+            AppState.open-person(root.member);
+        }
+    }
+    frame := Pressable {
+        x: (root.width - root.photo) / 2;
+        y: 4px;
+        width: root.photo;
+        height: root.photo;
+        border-radius: root.photo / 2;
+        clip: true;
+        background: Theme.surface-raised;
+        frame: true;
+        pressed: touch.pressed;
+        ZoomClip {
+            Rectangle {
+                transform-scale: root.lit && !Prefs.reduce-motion ? 1.05 : 1;
+                animate transform-scale { duration: Theme.ms(root.lit ? Theme.arrive : Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                Text {
+                    text: root.member.initials;
+                    color: root.lit ? Theme.text : Theme.text-secondary;
+                    font-size: 26px;
+                    font-weight: 600;
+                }
+                LateImage {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.member.image;
+                    ready: root.member.has-image;
+                    vertical-alignment: top;
+                }
+            }
+        }
+        Rectangle {
+            border-radius: root.photo / 2;
+            border-width: 1px;
+            border-color: root.lit ? #ffffff40 : #ffffff12;
+            animate border-color { duration: Theme.fast; easing: ease-out; }
+        }
+    }
+    // Over the edge of the photo, so it covers little of the face.
+    if root.member.score != "": ScoreBubble {
+        x: (root.width - self.width) / 2;
+        y: frame.y + root.photo - self.height + 4px;
+        score: root.member.score;
+    }
+    if fs.has-focus: Rectangle {
+        x: frame.x;
+        y: frame.y;
+        width: root.photo;
+        height: root.photo;
+        FocusRing { w: root.photo; h: root.photo; radius: root.photo / 2; gap: 4px; }
+    }
+    Text {
+        x: 0;
+        y: root.photo + 14px;
+        width: root.width;
+        text: root.member.name;
+        color: Theme.text;
+        font-size: Theme.size-caption;
+        font-weight: 600;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    Text {
+        x: 0;
+        y: root.photo + 33px;
+        width: root.width;
+        text: root.member.role;
+        color: Theme.text-secondary;
+        font-size: Theme.size-small;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        max-lines: 2;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        enabled: root.opens;
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+    }
+    fs := KeyFocus {
+        enabled: root.opens;
+        target-height: root.height;
+        activated => { root.open(); }
+        got-focus => { root.tab-focused(); }
+    }
+    if root.opens && root.member.url != "": HoverTip {
+        text: root.member.name + " on AniList";
+        // Above, it would cover the heading.
+        side: TipSide.below;
+        shown: touch.has-hover || fs.has-focus;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
+}
+
+// The cast, scrolling sideways like the poster rows, with paging arrows.
+export component CastRow inherits Rectangle {
+    in property <[CastMember]> cast: AppState.cast;
+    in property <length> edge: 48px;
+    // Who is in it, for the arrows.
+    in property <string> who: "the cast";
+    property <length> face-w: 112px;
+    property <length> gap: 12px;
+    property <length> photo: 96px;
+    // The first photo (not its wider slot) lines up with the page edge.
+    property <length> inset: (face-w - photo) / 2;
+    property <length> content-w: root.cast.length * (face-w + gap) - gap + 2 * (edge - inset);
+    property <bool> can-left: -flick.content-x > 1px;
+    property <bool> can-right: flick.content-x + content-w > flick.width + 1px;
+    height: photo + 68px;
+
+    // Scrolls the row so face i is clear of the paging arrows.
+    function show-face(i: int) {
+        let left = root.edge - root.inset + i * (root.face-w + root.gap);
+        let shown = -flick.content-x;
+        let target = left - root.edge < shown ? left - root.edge
+            : left + root.face-w + root.edge > shown + flick.width ? left + root.face-w + root.edge - flick.width
+            : shown;
+        if target != shown {
+            flick.scroll-to({ x: Math.clamp(target, 0, Math.max(0px, root.content-w - flick.width)), y: 0px },
+                Prefs.reduce-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
+        }
+    }
+
+    flick := Flickable {
+        width: root.width;
+        height: root.height;
+        content-width: root.content-w;
+        content-height: self.height;
+        for m[i] in root.cast: CastFace {
+            x: root.edge - root.inset + i * (root.face-w + root.gap);
+            y: 0;
+            width: root.face-w;
+            height: root.height;
+            photo: root.photo;
+            member: m;
+            opens: (m.id != "" || m.url != "") && !AppState.offline;
+            tab-focused => { root.show-face(i); }
+        }
+    }
+
+    function page(dir: int) {
+        flick.scroll-to({ x: Math.clamp(-flick.content-x + dir * (flick.width - 2 * root.edge) * 0.85, 0, Math.max(0px, root.content-w - flick.width)), y: 0px },
+            Prefs.reduce-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
+    }
+    RailFade { edge: root.edge - 4px; height: root.height; }
+    RowArrow {
+        live: root.can-left;
+        x: Theme.rail-width + 4px;
+        y: 4px + (root.photo - self.height) / 2;
+        icon: "chevron-left";
+        label: "Scroll " + root.who + " left";
+        clicked => { root.page(-1); }
+    }
+    RowArrow {
+        live: root.can-right;
+        x: root.width - Math.max(root.edge / 2, 24px) - self.width / 2;
+        y: 4px + (root.photo - self.height) / 2;
+        icon: "chevron-right";
+        label: "Scroll " + root.who + " right";
+        clicked => { root.page(1); }
+    }
+}
+
+// The Details panel: label over value, in as many columns as fit, each
+// cell under a hairline.
+export component FactsGrid inherits Rectangle {
+    in property <[Fact]> facts;
+    property <int> cols: self.width >= 900px ? 3 : self.width >= 520px ? 2 : 1;
+    property <length> gap: 32px;
+    property <length> row-h: 74px;
+    property <length> col-w: (self.width - (cols - 1) * gap) / cols;
+    height: Math.ceil(facts.length / cols) * row-h;
+    for f[i] in root.facts: Rectangle {
+        x: Math.mod(i, root.cols) * (root.col-w + root.gap);
+        y: Math.floor(i / root.cols) * root.row-h;
+        width: root.col-w;
+        height: root.row-h;
+        accessible-role: AccessibleRole.text;
+        accessible-label: f.label + ": " + (Prefs.hide-spoilers ? f.safe-value : f.value);
+        Rectangle { y: 0; height: 1px; background: Theme.row-border; }
+        Text {
+            x: 0;
+            y: 14px;
+            text: f.label;
+            color: Theme.text-secondary;
+            font-size: Theme.size-small;
+            font-weight: 500;
+        }
+        Text {
+            x: 0;
+            y: 33px;
+            width: parent.width;
+            text: Prefs.hide-spoilers ? f.safe-value : f.value;
+            color: Theme.text;
+            font-size: Theme.size-body;
+            line-height-factor: 1.35;
+            wrap: word-wrap;
+            max-lines: 2;
+            overflow: elide;
+        }
+        if f.full != "": tip-area := TouchArea {
+            HoverTip {
+                text: f.label;
+                detail: f.full;
+                shown: tip-area.has-hover;
+            }
+        }
+    }
+}
+
+// The description under a page's actions, cut to three lines with "More".
+// Sized inside a plain Rectangle: a max-width on a child would cap the whole
+// info column, action buttons included. Its height follows "More" / "Less"
+// smoothly. Collapsing, the box shrinks to its old height first and the text
+// takes its "…" only once it has (see clamped).
+export component Overview inherits Rectangle {
+    in property <string> text;
+    // Width of the column it sits in.
+    in property <length> avail;
+    // The title it describes: collapses again when that changes.
+    in property <string> key;
+    changed key => {
+        root.expanded = false;
+        root.clamped = true;
+    }
+    property <bool> expanded: false;
+    // Lags "expanded" on a collapse until the box has shrunk to `short-h`,
+    // its collapsed height.
+    property <bool> clamped: true;
+    property <length> short-h: 0px;
+    property <length> text-w: Math.min(620px, root.avail);
+    changed expanded => {
+        if root.expanded {
+            root.short-h = root.height;
+            root.clamped = false;
+        }
+    }
+    Timer {
+        interval: Prefs.reduce-motion ? 1ms : Theme.move;
+        running: !root.expanded && !root.clamped;
+        triggered => { root.clamped = true; }
+    }
+    height: !root.expanded && !root.clamped ? root.short-h : col.preferred-height;
+    animate height { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    clip: true;
+    col := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.text-w;
+        padding-top: 24px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: hover.has-hover ? Theme.text : Theme.text-secondary;
+            animate color { duration: Theme.fade(Theme.arrive); easing: ease-out; }
+            font-size: Theme.size-body;
+            line-height-factor: 1.5;
+            hover := TouchArea { }
+            wrap: word-wrap;
+            max-lines: root.clamped ? 3 : 0;
+            overflow: elide;
+        }
+        // "More" only when the text is longer than three lines.
+        if root.expanded || measure.preferred-height > measure3.preferred-height + 2px: HorizontalLayout {
+            alignment: start;
+            padding-top: 2px;
+            padding-bottom: 4px;
+            Rectangle {
+                width: more-text.preferred-width;
+                height: more-text.preferred-height;
+                accessible-role: button;
+                accessible-label: root.expanded ? "Show less of the description" : "Show the whole description";
+                accessible-action-default => { root.expanded = !root.expanded; }
+                more-text := ControlText {
+                    text: root.expanded ? "Less" : "More";
+                    color: more-touch.has-hover || more-fs.has-focus ? Theme.text : Theme.accent;
+                    font-size: Theme.size-body;
+                    font-weight: 600;
+                }
+                more-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.expanded = !root.expanded; }
+                }
+                more-fs := KeyFocus {
+                    target-height: parent.height;
+                    activated => { root.expanded = !root.expanded; }
+                }
+                if more-fs.has-focus: FocusRing { w: parent.width; h: parent.height; radius: 4px; }
+            }
+        }
+    }
+    // Hidden copies of the text, without a line cap and with it, to know if
+    // "More" is needed.
+    measure := Text {
+        visible: false;
+        x: 0;
+        y: 0;
+        width: root.text-w;
+        text: root.text;
+        font-size: Theme.size-body;
+        line-height-factor: 1.5;
+        wrap: word-wrap;
+    }
+    measure3 := Text {
+        visible: false;
+        x: 0;
+        y: 0;
+        width: root.text-w;
+        text: root.text;
+        font-size: Theme.size-body;
+        line-height-factor: 1.5;
+        wrap: word-wrap;
+        max-lines: 3;
+        overflow: elide;
+    }
+}

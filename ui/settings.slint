@@ -1,0 +1,507 @@
+// Settings: one section at a time, picked in the list on the left (a menu in
+// a small window). `SettingsSections` names them.
+
+import { Theme } from "theme.slint";
+import { AppState, Opt, Screen } from "state.slint";
+import { EmptyState, FocusRing, Icon, ScrollIndicator, SmoothScroll, TextField } from "components.slint";
+import { Arrive } from "arrive.slint";
+import { MenuButton, SettingHit, SettingsSearch, SettingsSection, SettingsSections } from "settings-widgets.slint";
+import { TrackingPage, RequestsPage } from "settings-accounts.slint";
+import { PlaybackPage, ControlsPage, AudioVideoPage } from "settings-playback.slint";
+import { LanguagesPage, SubtitleStylePage } from "settings-subtitles.slint";
+import { AppearancePage, HomePage } from "settings-appearance.slint";
+import { GeneralPage, AdvancedPage } from "settings-general.slint";
+import { DownloadsPage, AutoDownloadPage } from "settings-downloads.slint";
+
+// One settings search result: the setting, its description, and the
+// section it lives in. Enter or a click jumps there.
+component HitRow inherits Rectangle {
+    in property <SettingHit> hit;
+    in property <bool> selected;
+    callback clicked();
+    callback hovered();
+    accessible-role: button;
+    accessible-label: root.hit.title + ", in " + root.hit.section-name;
+    accessible-description: root.hit.description;
+    accessible-action-default => { root.clicked(); }
+    min-height: 56px;
+    border-radius: Theme.radius-small;
+    background: Theme.row-fill(touch.pressed, root.selected);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if self.has-hover { root.hovered(); } }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.hit.title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 500;
+                overflow: elide;
+            }
+            if root.hit.description != "": Text {
+                text: root.hit.description;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                overflow: elide;
+            }
+        }
+        Text {
+            horizontal-stretch: 0;
+            text: root.hit.section-name;
+            color: root.selected ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 16px;
+            Icon {
+                name: "chevron-right";
+                size: 16px;
+                color: root.selected ? Theme.accent : Theme.text-tertiary;
+            }
+        }
+    }
+}
+
+// One section in the Settings side list.
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    callback clicked();
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    height: 36px;
+    border-radius: Theme.radius-control;
+    // The selected fill is one shared pill in SettingsScreen that slides
+    // between items; this only shows hover.
+    background: root.selected ? transparent : Theme.row-fill(touch.pressed, touch.has-hover);
+    animate background { duration: Theme.fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Rectangle {
+            width: 18px;
+            Icon {
+                name: root.icon;
+                size: 18px;
+                color: root.selected ? Theme.accent : Theme.text-secondary;
+                // Lands with the sliding pill.
+                fade: Theme.fade(Theme.appear);
+            }
+        }
+        Text {
+            text: root.text;
+            animate color { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            color: root.selected ? Theme.accent : Theme.text;
+            font-size: Theme.size-body;
+            font-weight: root.selected ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingsScreen inherits Rectangle {
+    public function scroll-page(dir: float) { flick.page(dir); }
+    public function scroll-end(bottom: bool) { flick.to-end(bottom); }
+    // Ctrl+F or / in Settings: the search field, with what's in it selected.
+    public function focus-search() {
+        if !root.side { flick.content-y = 0; }
+        field.focus-select-all();
+    }
+    // Esc in the empty field, or a jump: keyboard focus back to the screen.
+    callback leave-search();
+
+    // Settings search: what's typed, its matches (Rust, settings_index.rs)
+    // and the keyboard pick among them.
+    property <string> query: SettingsSearch.query;
+    property <string> jump-title: SettingsSearch.jump-title;
+    changed jump-title => {
+        if root.jump-title != "" {
+            root.jump({ title: root.jump-title, section: SettingsSearch.jump-section });
+            SettingsSearch.jump-title = "";
+        }
+    }
+    property <bool> searching: root.query != "";
+    property <[SettingHit]> hits: SettingsSearch.find(root.query);
+    property <int> sel: 0;
+    changed query => { root.sel = 0; flick.content-y = 0; }
+    function jump(h: SettingHit) {
+        field.text = "";
+        root.leave-search();
+        root.pick-now(h.section);
+        flick.content-y = 0;
+        // The section's rows are built on this change: light the setting a
+        // couple of frames later, once they are laid out.
+        root.pending = h.title;
+        SettingsSearch.flash = "";
+        light.running = true;
+    }
+    property <string> pending;
+    light := Timer {
+        interval: 48ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            SettingsSearch.flash = root.pending;
+            unlight.running = true;
+        }
+    }
+    // The tint holds 0.4 s while the scroll lands, then fades (1.2 s).
+    unlight := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            SettingsSearch.flash = "";
+        }
+    }
+    // The lit setting said where it is: scroll it to a third of the way down.
+    property <int> flash-seq: SettingsSearch.flash-seq;
+    changed flash-seq => {
+        let top = SettingsSearch.flash-y - flick.absolute-position.y - flick.shown-y;
+        // Clear of the back button, and of the subtitle preview that stays there.
+        flick.content-y = -Math.clamp(top - Math.max(Math.max(Theme.top-bar-height, flick.top-inset) + 24px, (flick.height - SettingsSearch.flash-h) / 3), 0px, flick.range);
+    }
+    // Ctrl+PageDown / Ctrl+PageUp: the next or previous section.
+    public function step-section(dir: int) {
+        root.pick(Math.clamp(root.tab + dir, 0, root.sections.length - 1));
+    }
+    in property <length> edge: 48px;
+
+    background: Theme.bg;
+    out property <bool> scrolled: flick.content-y < -8px;
+    property <int> tab <=> AppState.settings-tab;
+    property <[SettingsSection]> sections: SettingsSections.all;
+    // Wide windows: a section list on the left that stays put while the
+    // settings scroll. Narrow: the sections in a menu under the search.
+    property <bool> side: root.width >= 1000px;
+    property <[Opt]> section-options: [
+        { label: root.sections[0].name, value: 0 },
+        { label: root.sections[1].name, value: 1 },
+        { label: root.sections[2].name, value: 2 },
+        { label: root.sections[3].name, value: 3 },
+        { label: root.sections[4].name, value: 4 },
+        { label: root.sections[5].name, value: 5 },
+        { label: root.sections[6].name, value: 6 },
+        { label: root.sections[7].name, value: 7 },
+        { label: root.sections[8].name, value: 8 },
+        { label: root.sections[9].name, value: 9 },
+        { label: root.sections[10].name, value: 10 },
+        { label: root.sections[11].name, value: 11 },
+        { label: root.sections[12].name, value: 12 },
+    ];
+    // A low window has no room to keep the subtitle preview in sight.
+    property <bool> pins-preview: root.height >= 500px;
+    property <length> nav-w: 216px;
+    property <length> content-x: root.side ? root.edge + root.nav-w + 40px : root.edge;
+    property <length> content-w: Math.min(760px, root.width - root.content-x - root.edge);
+    // Where a section is in the list: they sit in families, with a gap
+    // between two of them.
+    pure function nav-y(i: int) -> length {
+        return i * 38px + root.sections[i].gaps * 14px;
+    }
+
+    function pick(i: int) {
+        // A section picked while searching ends the search.
+        if root.searching {
+            field.text = "";
+            root.pick-now(i);
+        } else if i != root.tab {
+            // The list moves at once; the section shown fades out first.
+            if !root.leaving {
+                root.left = root.tab;
+                root.leaving = true;
+            }
+            root.tab = i;
+        }
+    }
+    // The section on the page: the one before, while it fades out.
+    property <bool> leaving: false;
+    property <int> left;
+    property <int> drawn: root.leaving ? root.left : root.tab;
+    Timer {
+        interval: Theme.fade(Theme.fast);
+        running: root.leaving;
+        triggered => {
+            root.leaving = false;
+            root.enter();
+        }
+    }
+    function pick-now(i: int) {
+        root.leaving = false;
+        if i == root.tab { return; }
+        root.tab = i;
+        root.enter();
+    }
+    function enter() {
+        flick.content-y = 0;
+        // The new section fades in and rises 8 px. Put it at the start
+        // without animating, then let it settle on the next frame.
+        root.entering = true;
+        settle.running = true;
+    }
+    property <bool> entering: false;
+    // One frame (16 ms) so the start state is drawn before it settles.
+    settle := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.entering = false;
+        }
+    }
+
+    // The side list is one Tab stop, like a tab bar: Up and Down (Home,
+    // End) move between sections while it has focus. First in Tab order.
+    nav-keys := FocusScope {
+        x: root.edge;
+        y: root.nav-top;
+        width: 0px;
+        height: 0px;
+        enabled: root.side;
+        focus-on-click: false;
+        accessible-role: tab-list;
+        accessible-label: "Settings sections";
+        accessible-description: root.sections[root.tab].name;
+        focus-gained => { nav.show-picked(); }
+        key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == Key.DownArrow {
+                root.step-section(1);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.step-section(-1);
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.pick(0);
+                return accept;
+            }
+            if event.text == Key.End {
+                root.pick(root.sections.length - 1);
+                return accept;
+            }
+            reject
+        }
+    }
+    property <length> nav-top: Theme.top-bar-height + 24px + 48px + 4px;
+
+    flick := SmoothScroll {
+        active: AppState.screen == Screen.settings;
+        // Past a group's name and note, to the next group's first setting.
+        reveal-margin: 160px;
+        // The subtitle preview stays there, over the settings.
+        top-inset: root.drawn == SettingsSections.subtitle-style && root.pins-preview && !root.searching ? Theme.top-bar-height + 150px : 0px;
+        width: root.width;
+        height: root.height;
+        content-height: col.preferred-height;
+
+        col := VerticalLayout {
+            x: root.content-x;
+            width: root.content-w;
+            padding-top: Theme.top-bar-height + 24px;
+            padding-bottom: 64px;
+            spacing: 16px;
+
+            title-text := Text {
+                text: root.searching && root.side ? "Search results" : root.side ? root.sections[root.drawn].name : "Settings";
+                // The section name fades in with its settings.
+                opacity: (root.entering || root.leaving) && root.side ? 0 : 1;
+                animate opacity { duration: root.leaving ? Theme.fade(Theme.fast) : root.entering ? 0ms : Theme.fade(Theme.appear); easing: root.leaving ? ease-in : ease-out; }
+                color: Theme.text;
+                font-family: Theme.font-display;
+                font-size: Theme.size-title;
+                font-weight: 700;
+                letter-spacing: -0.3px;
+            }
+            // Narrow: the search field sits under the title (wide: at the
+            // top of the section list).
+            if !root.side: Rectangle { height: field.height; }
+            if !root.side && !root.searching: HorizontalLayout {
+                alignment: start;
+                MenuButton {
+                    picker: true;
+                    width: search-keys.width;
+                    icon: root.sections[root.tab].icon;
+                    text: root.sections[root.tab].name;
+                    accessible-description: "Settings section";
+                    options: root.section-options;
+                    value: root.tab;
+                    picked(i) => { root.pick(i); }
+                }
+            }
+            Rectangle { height: 4px; }
+
+            if root.searching && root.hits.length > 0: Rectangle {
+                height: hit-list.preferred-height;
+                border-radius: Theme.radius-panel;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                hit-list := VerticalLayout {
+                    padding: 4px;
+                    spacing: 2px;
+                    for h[i] in root.hits: HitRow {
+                        hit: h;
+                        selected: root.sel == i;
+                        hovered => { root.sel = i; }
+                        clicked => { root.jump(h); }
+                    }
+                }
+            }
+            if root.searching && root.hits.length == 0: Arrive {
+                full-height: no-hits.preferred-height + 32px;
+                no-hits := EmptyState {
+                    y: 32px;
+                    height: self.preferred-height;
+                    icon: "search";
+                    title: "No settings match \u{201c}" + root.query + "\u{201d}";
+                    message: "Try one word, like subtitles, quality or download.";
+                }
+            }
+
+            if !root.searching: page := Rectangle {
+                height: body.preferred-height;
+                opacity: root.entering || root.leaving ? 0 : 1;
+                animate opacity { duration: root.leaving ? Theme.fade(Theme.fast) : root.entering ? 0ms : Theme.fade(Theme.appear); easing: root.leaving ? ease-in : ease-out; }
+                body := VerticalLayout {
+                    y: root.entering ? Theme.travel(8px) : 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    animate y { duration: root.entering ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    if root.drawn == SettingsSections.general: GeneralPage { }
+                    if root.drawn == SettingsSections.playback: PlaybackPage { }
+                    if root.drawn == SettingsSections.controls: ControlsPage { }
+                    if root.drawn == SettingsSections.languages: LanguagesPage { }
+                    if root.drawn == SettingsSections.subtitle-style: SubtitleStylePage {
+                        past: Theme.top-bar-height - flick.shown-y - page.y;
+                        pins: root.pins-preview;
+                    }
+                    if root.drawn == SettingsSections.audio-video: AudioVideoPage { }
+                    if root.drawn == SettingsSections.appearance: AppearancePage { }
+                    if root.drawn == SettingsSections.home: HomePage { }
+                    if root.drawn == SettingsSections.downloads: DownloadsPage { }
+                    if root.drawn == SettingsSections.auto-download: AutoDownloadPage { }
+                    if root.drawn == SettingsSections.tracking: TrackingPage { }
+                    if root.drawn == SettingsSections.requests: RequestsPage { }
+                    if root.drawn == SettingsSections.advanced: AdvancedPage { }
+                }
+            }
+        }
+    }
+
+    // The section list. In a low window it scrolls, and keeps the picked
+    // section in sight. 4 px wider all round, for the keyboard ring.
+    nav := SmoothScroll {
+        // The settings' keyboard focus is not for this one to follow.
+        active: false;
+        visible: root.side;
+        x: root.edge - Theme.sp-1;
+        y: root.nav-top - Theme.sp-1;
+        width: root.nav-w + 2 * Theme.sp-1;
+        height: root.height - self.y;
+        content-height: Theme.sp-1 + root.nav-y(root.sections.length - 1) + 36px + Theme.sp-5;
+        public function show-picked() {
+            self.reveal(Theme.sp-1 + root.nav-y(root.tab), 36px);
+        }
+        property <int> picked: root.tab;
+        changed picked => { self.show-picked(); }
+        changed height => { self.show-picked(); }
+        init => { self.show-picked(); }
+
+        // Selected-section pill: slides to the picked item, so the move from
+        // one section to the next reads as one motion.
+        Rectangle {
+            x: Theme.sp-1;
+            y: Theme.sp-1 + root.nav-y(root.tab);
+            width: root.nav-w;
+            height: 36px;
+            border-radius: Theme.radius-control;
+            background: Theme.accent-soft;
+            animate y { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+            // Search results come from every section: no section is picked.
+            opacity: root.searching ? 0 : 1;
+            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            // The keyboard ring rides on the pill.
+            if nav-keys.has-focus: FocusRing { w: parent.width; h: parent.height; }
+        }
+        for s[i] in root.sections: NavItem {
+            x: Theme.sp-1;
+            y: Theme.sp-1 + root.nav-y(i);
+            width: root.nav-w;
+            text: s.name;
+            icon: s.icon;
+            selected: root.tab == i && !root.searching;
+            clicked => { root.pick(i); }
+        }
+    }
+
+    // Settings search. Wide: at the top of the section list. Narrow: under
+    // the title, scrolling with the page. Up and Down move through the
+    // results, Enter jumps to the picked one, Esc clears, then leaves.
+    search-keys := FocusScope {
+        x: root.side ? root.edge : root.content-x;
+        y: root.side ? Theme.top-bar-height + 24px : flick.shown-y + Theme.top-bar-height + 24px + title-text.height + 16px;
+        width: root.side ? root.nav-w : Math.min(root.content-w, 420px);
+        height: field.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                if root.searching { field.text = ""; } else { root.leave-search(); }
+                return accept;
+            }
+            reject
+        }
+        field := TextField {
+            width: parent.width;
+            text <=> SettingsSearch.query;
+            icon: "search";
+            placeholder: "Search settings";
+            label: "Search settings";
+            description: root.searching ? (root.hits.length == 0 ? "No matches" : root.hits.length + (root.hits.length == 1 ? " match" : " matches")) : "";
+            take-arrows: root.searching && root.hits.length > 0;
+            arrow-pressed(down) => {
+                root.sel = Math.clamp(root.sel + (down ? 1 : -1), 0, root.hits.length - 1);
+            }
+            accepted => {
+                if root.searching && root.hits.length > 0 {
+                    root.jump(root.hits[Math.clamp(root.sel, 0, root.hits.length - 1)]);
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: Theme.top-bar-height;
+        height: root.height - Theme.top-bar-height - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+}
