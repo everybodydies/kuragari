@@ -7,6 +7,13 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    # Dependabot reads the root Cargo.toml twice, the second time as
+    # "../Cargo.toml", and then stops with "No Cargo.toml!". This leaves out the
+    # second one and matches no file of ours. GitHub ignores patterns with "..".
+    # Remove it once https://github.com/dependabot/dependabot-core/issues/17352
+    # is fixed.
+    exclude-paths:
+      - ".?/Cargo.toml"
     commit-message:
       prefix: "build"
     groups:
