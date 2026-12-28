@@ -14,6 +14,20 @@ updates:
     # is fixed.
     exclude-paths:
       - ".?/Cargo.toml"
+    # Slint still uses the versions before these, so the app would contain both.
+    # zbus 6 also has no blocking calls, which crates/netcost needs. Remove a line
+    # once Slint has moved on.
+    ignore:
+      - dependency-name: "zbus"
+        versions: [">=6"]
+      - dependency-name: "mpris-server" # 0.11 needs zbus 6
+        versions: [">=0.11"]
+      - dependency-name: "zbus-secret-service-keyring-store" # 2 needs zbus 6
+        versions: [">=2"]
+      - dependency-name: "x11rb"
+        versions: [">=0.14"]
+      - dependency-name: "windows"
+        versions: [">=0.63"]
     commit-message:
       prefix: "build"
     groups:
