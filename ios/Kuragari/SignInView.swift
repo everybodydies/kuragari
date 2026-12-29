@@ -154,10 +154,10 @@ struct SignInView: View {
     private var actions: some View {
         Section {
             VStack(spacing: 12) {
-                Button(action: signIn) { waiting(busy && !asksForCode, "Signing In…", "Sign In") }
+                Button(action: signIn) { WaitingLabel(title: "Sign In", meanwhile: "Signing In…", waits: busy && !asksForCode) }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(busy && asksForCode)
-                Button { quickConnect() } label: { waiting(busy && asksForCode, "Asking for a Code…", "Use Quick Connect") }
+                Button { quickConnect() } label: { WaitingLabel(title: "Use Quick Connect", meanwhile: "Asking for a Code…", waits: busy && asksForCode) }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(busy && !asksForCode)
                 if busy {
@@ -179,13 +179,6 @@ struct SignInView: View {
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func waiting(_ waits: Bool, _ meanwhile: String, _ label: String) -> some View {
-        HStack(spacing: 10) {
-            if waits { ProgressView() }
-            Text(waits ? meanwhile : label)
         }
     }
 

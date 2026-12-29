@@ -70,14 +70,9 @@ struct QuickCodeView: View {
         Section {
             VStack(spacing: 12) {
                 if expired {
-                    Button(action: renew) {
-                        HStack(spacing: 10) {
-                            if renews { ProgressView() }
-                            Text("Get a New Code")
-                        }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(renews)
+                    Button(action: renew) { WaitingLabel(title: "Get a New Code", waits: renews) }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(renews)
                 }
                 Button("Cancel", role: .cancel, action: cancel).buttonStyle(SecondaryButtonStyle())
             }

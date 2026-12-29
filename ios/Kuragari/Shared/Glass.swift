@@ -126,6 +126,25 @@ struct SecondaryButtonStyle: PrimitiveButtonStyle {
     }
 }
 
+/// A button's words, with a spinner before them while it works.
+struct WaitingLabel: View {
+    let title: String
+    /// Instead of the title, while it works.
+    var meanwhile: String?
+    let waits: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if waits {
+                // A large button makes its spinner large too, and even the small
+                // one is taller than small text: neither may make the button grow.
+                ProgressView().controlSize(.regular).tint(.white).frame(height: 0)
+            }
+            Text(waits ? meanwhile ?? title : title)
+        }
+    }
+}
+
 extension View {
     /// The system's round button around a symbol, for buttons and menus.
     /// `floats`: over a picture, where iOS 26 has glass.
