@@ -1131,8 +1131,11 @@ A request takes the place of its seasons in the list, from the first season on. 
 the name it says who asked ("3 episodes · requested by you"), and it has no
 check box. Several seasons of one request share a row ("Seasons 2 and 3") where
 it has buttons, as Seerr only answers a whole request. The buttons are those of the Requests tab,
-for the same accounts: Decline and Approve, Try again, Delete request. In
-words, not a bin, which would read as deleting the season. Approve is
+for the same accounts: Decline and Approve, Try again, Delete request. On
+the desktop they are words, as a bin would read as deleting the season. On the iPhone they
+are round icons (a tick, a cross, an arrow in a circle and a bin), so that they stay
+beside the words, which take more lines instead. The question after the bin says that it
+deletes the request and that the files stay. Approve is
 the brand button here: there is rarely more than one. Decline and
 Delete request ask in the row. Requests for 4K come last. Without a request that you may answer, the
 sheet has none of this. "Manage on Seerr" in the menu of a title in the

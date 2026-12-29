@@ -248,22 +248,9 @@ private struct RequestedRow: View {
     @State private var question: RequestChange?
 
     var body: some View {
-        // The buttons go under the words where they don't fit beside them.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                words.lineLimit(1)
-                Spacer(minLength: 8)
-                buttons
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                words.fixedSize(horizontal: false, vertical: true)
-                ViewThatFits(in: .horizontal) {
-                    buttons
-                    // Under each other with very large text.
-                    styled(VStack(alignment: .leading, spacing: 8) { answers })
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 16) {
+            words.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) { answers }.buttonBorderShape(.circle)
         }
         .opacity(busy ? 0.5 : 1)
         .allowsHitTesting(!busy)
@@ -285,26 +272,28 @@ private struct RequestedRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// As wide as their words, so these don't break where they stand beside the row's.
-    private var buttons: some View { styled(HStack(spacing: 8) { answers }).fixedSize() }
-
-    private func styled(_ buttons: some View) -> some View {
-        buttons.buttonBorderShape(.capsule).font(.subheadline.weight(.semibold))
-    }
-
     @ViewBuilder private var answers: some View {
         if request.canAnswer {
-            button("Decline") { question = .decline }.buttonStyle(.bordered).tint(.primary)
-            button("Approve") { change(.approve) }.buttonStyle(.borderedProminent).tint(Theme.brand)
+            button("Decline", "xmark") { question = .decline }.buttonStyle(.bordered).tint(.primary)
+            button("Approve", "checkmark") { change(.approve) }.buttonStyle(.borderedProminent).tint(Theme.brand)
         } else {
-            if request.canRetry { button("Try Again") { change(.retry) }.buttonStyle(.bordered).tint(.primary) }
-            if request.canDelete { button("Delete Request") { question = .delete }.buttonStyle(.bordered).tint(Theme.danger) }
+            if request.canRetry { button("Try Again", "arrow.clockwise") { change(.retry) }.buttonStyle(.bordered).tint(.primary) }
+            if request.canDelete { button("Delete Request", "trash") { question = .delete }.buttonStyle(.bordered).tint(Theme.danger) }
         }
     }
 
-    /// 44 points high with what the style adds.
-    private func button(_ word: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(word).frame(minHeight: 30) }
+    /// An icon, so that the words of the row have room beside it. VoiceOver reads the
+    /// word, and with large text holding the button shows it large.
+    private func button(_ word: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(word, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .font(.body.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                // 44 points with what the style adds.
+                .frame(minWidth: 30, minHeight: 30)
+        }
+        .accessibilityShowsLargeContentViewer { Label(word, systemImage: symbol) }
     }
 }
 

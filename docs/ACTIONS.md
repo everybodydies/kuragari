@@ -98,7 +98,8 @@ A button at the top pauses or resumes all downloads at once.
 | Delete Request | No: the row would get too full | Yes | Yes, left |
 
 A title's sheet has the same for its own requests, all as buttons: Delete Request
-too, as there is no picture or status line to share the row with. It opens with
+too, as there is no picture or status line to share the row with. On the iPhone they are
+icons. It opens with
 Request, and with Manage on Seerr in the "…" of a title in your library. A title's
 page from Seerr has that button too, when there is nothing left to request. The menu
 of a cover doesn't have Manage on Seerr: a cover doesn't know who asked for it.
