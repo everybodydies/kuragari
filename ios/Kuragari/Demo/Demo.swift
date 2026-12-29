@@ -12,6 +12,8 @@ import UIKit
 /// Not final: the tests change the few answers they are about.
 nonisolated class Demo: DemoDownloads, @unchecked Sendable {
     static var asked: Demo? {
+        // Xcode starts a preview without launch arguments.
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" { return Demo(.usual) }
         let arguments = ProcessInfo.processInfo.arguments
         guard let at = arguments.firstIndex(of: "-demo") else { return nil }
         let kind = arguments.indices.contains(at + 1) ? Kind(rawValue: arguments[at + 1]) : nil

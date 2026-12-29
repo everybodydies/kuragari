@@ -127,6 +127,38 @@ while it runs, so it is only for trying things out: a property or callback that
 the Rust code uses still needs a build when it is added, renamed or removed, and
 the final look is checked without it. Don't add the feature to `Cargo.toml`.
 
+### See one iPhone screen as a picture
+
+Xcode can turn one screen of the iPhone app into a picture, with the app's real
+controls and the demo's data. That is enough to compare two designs. For
+movement, swiping and scrolling use the simulator.
+
+The previews are in `ios/Kuragari/Demo/PagePreviews.swift`: "Page" opens a page as
+if its card had been tapped, without the tab bar, and "Tab" shows the app on one
+of its tabs, with the demo's question about a finished season over it.
+
+1. Run `scripts/ios-rust.sh`, again after each change in Rust.
+2. Change the screen, and point "Page" or "Tab" at it. For the hardest names and
+   numbers, change `.usual` for previews in `Demo.asked` to `.worst`. Neither
+   change to the demo is for a commit.
+3. Open the file in Xcode, which shows the previews beside it. The demo answers
+   after a moment, so wait until the page is filled.
+
+An agent does the third step with the tools of Xcode's MCP server (Xcode 27.3),
+also while Xcode is closed:
+
+1. `XcodeOpenWorkspace` with `ios/Kuragari.xcodeproj`. The first time, the owner
+   has to allow the agent and the folder in the menu bar. Each folder is asked
+   for, so keep one copy of the repository for previews, and use it for one design
+   at a time.
+2. `XcodeSwitchRunDestination` to a simulator that nothing else is using.
+3. `RenderPreview` with `Kuragari/Demo/PagePreviews.swift`, `displayMode`
+   `interactive` and `snapshotDelay` 4, or the picture is taken before the data is
+   there. `previewDefinitionIndexInFile` is 0 for "Page" and 1 for "Tab". The
+   first picture takes minutes, so give it a `timeout` of 400. Later ones took 30 to
+   70 seconds after a change, and 5 without one.
+4. `XcodeCloseWorkspace`, and undo what was only for the picture.
+
 ### The screens of ui-preview
 
 `ui-preview` screens: signin, home, library, details, details-series,

@@ -19,6 +19,7 @@ Read `docs/ARCHITECTURE.md` before changing Rust code, and `docs/PRODUCT.md` and
 |---|---|
 | Run the desktop app | `cargo run --release` (needs libmpv, see `docs/DEVELOPMENT.md`) |
 | Look at a screen with made-up data | `cargo run --bin ui-preview -- home` |
+| Get a picture of one iPhone screen with made-up data, on a Mac | "See one iPhone screen as a picture" in `docs/DEVELOPMENT.md` |
 | Test all Rust code | `cargo test --workspace` |
 | Build the Rust code for the iPhone app, on a Mac | `scripts/ios-rust.sh`, again after each change in Rust, then open `ios/Kuragari.xcodeproj` |
 | Test the iPhone app, on a Mac | `scripts/ios-test.sh` |
