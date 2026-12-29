@@ -97,21 +97,35 @@ struct ServerDeleteSheet: View {
     /// Counts the times the name was copied.
     @State private var copies = 0
     @State private var copied = false
+    /// Where the name to copy is on the screen, its first line if it wraps.
+    @State private var nameFrame = CGRect.zero
+
+    @FocusState private var typing: Bool
+    private static let nameField = "name"
 
     private var choice: ServerDelete? { choices.first { $0.id == picked } }
 
     var body: some View {
         NavigationStack {
-            Form {
-                if let choice {
-                    asks(choice)
-                } else if let problem = loading.problem {
-                    SheetFailure(message: problem) {
-                        loading.clear()
-                        tries += 1
+            ScrollViewReader { list in
+                Form {
+                    if let choice {
+                        asks(choice)
+                    } else if let problem = loading.problem {
+                        SheetFailure(message: problem) {
+                            loading.clear()
+                            tries += 1
+                        }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading")
                     }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading")
+                }
+                // Over the list, as its rows would cut it off.
+                .overlay { CopiedBubble(name: nameFrame, isShown: copied && choice?.toType.isEmpty == false) }
+                // The list makes room for the keyboard, but not for the button above it.
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    guard typing else { return }
+                    withAnimation(Theme.appear) { list.scrollTo(Self.nameField, anchor: .bottom) }
                 }
             }
             .navigationTitle("Delete from Server")
@@ -135,21 +149,26 @@ struct ServerDeleteSheet: View {
     @ViewBuilder private func asks(_ choice: ServerDelete) -> some View {
         if choices.count > 1 {
             Section {
-                ChoiceRow(name: "What to Delete", value: choice.label, picked: $picked) {
+                ChoiceRow(name: "What to Delete", value: choice.label, picked: $picked.animation(Theme.appear)) {
                     ForEach(choices, id: \.id) { Text($0.label).tag($0.id) }
                 }
             }
         }
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                // The tick has its room all the time, so that no word moves, and no line of its own.
-                (Text(question(choice)) + Text(choice.toType.isEmpty ? "" : "\u{A0}\(Image(systemName: "checkmark"))").foregroundStyle(copied ? Theme.accent : .clear))
+                question(choice)
                     .font(.headline)
                     .environment(\.openURL, OpenURLAction { _ in
                         copy(choice.toType)
                         return .handled
                     })
-                    .animation(Theme.appear, value: copied)
+                    .overlayPreferenceValue(Text.LayoutKey.self) { texts in
+                        GeometryReader { place in
+                            let frame = placeOfName(in: texts, place)
+                            Color.clear.onChange(of: frame, initial: true) { if let frame { nameFrame = frame } }
+                        }
+                        .allowsHitTesting(false)
+                    }
                     .accessibilityLabel(choice.question)
                     .accessibilityActions {
                         if !choice.toType.isEmpty { Button("Copy Name") { copy(choice.toType) } }
@@ -158,18 +177,14 @@ struct ServerDeleteSheet: View {
                 Text("You can undo this for 10 seconds, then the files are gone.").foregroundStyle(Theme.secondary)
             }
             .padding(.vertical, 4)
-            .contextMenu {
-                // Only copies it: pasting it stays a step of its own.
-                if !choice.toType.isEmpty {
-                    Button("Copy Name", systemImage: "doc.on.doc") { UIPasteboard.general.string = choice.toType }
-                }
-            }
         }
         if !choice.toType.isEmpty {
             Section {
                 TextField("Name", text: $typed, prompt: Text(choice.toType))
+                    .focused($typing)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
+                    .id(Self.nameField)
             } header: {
                 Text("Type its name to go on").textCase(nil)
             }
@@ -177,13 +192,25 @@ struct ServerDeleteSheet: View {
     }
 
     /// With the name to type as a link, which copies it.
-    private func question(_ choice: ServerDelete) -> AttributedString {
-        var words = AttributedString(choice.question)
-        if !choice.toType.isEmpty, let name = words.range(of: choice.toType) {
-            words[name].link = URL(string: "copy:name")
-            words[name].foregroundColor = Theme.accent
+    private func question(_ choice: ServerDelete) -> Text {
+        guard !choice.toType.isEmpty, let at = choice.question.range(of: choice.toType) else { return Text(verbatim: choice.question) }
+        var name = AttributedString(choice.toType)
+        name.link = URL(string: "copy:name")
+        name.foregroundColor = Theme.accent
+        return Text(verbatim: String(choice.question[..<at.lowerBound]))
+            + Text(name).customAttribute(NameToCopy())
+            + Text(verbatim: String(choice.question[at.upperBound...]))
+    }
+
+    private func placeOfName(in texts: [Text.LayoutKey.AnchoredLayout], _ place: GeometryProxy) -> CGRect? {
+        guard let text = texts.first else { return nil }
+        let origin = place[text.origin], page = place.frame(in: .global).origin
+        for line in text.layout {
+            let runs = line.filter { $0[NameToCopy.self] != nil }.map(\.typographicBounds.rect)
+            guard let first = runs.first else { continue }
+            return runs.dropFirst().reduce(first) { $0.union($1) }.offsetBy(dx: page.x + origin.x, dy: page.y + origin.y)
         }
-        return words
+        return nil
     }
 
     /// Only copies it: pasting it stays a step of its own.
@@ -213,5 +240,55 @@ struct ServerDeleteSheet: View {
             choices = found
             picked = found.first?.id ?? 0
         })
+    }
+}
+
+/// Marks the name in the question, to find where it is.
+private struct NameToCopy: TextAttribute {}
+
+/// "Copied" above the name, as the desktop's tooltip says it.
+private struct CopiedBubble: View {
+    /// On the screen.
+    let name: CGRect
+    let isShown: Bool
+
+    @State private var size = CGSize.zero
+
+    private static let arrow: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { page in
+            let frame = page.frame(in: .global)
+            let middle = name.midX - frame.minX
+            let room = size.width / 2 + 8
+            let bottom = name.minY - frame.minY - 2 - Self.arrow
+            if isShown {
+                ZStack {
+                    Rectangle()
+                        .frame(width: Self.arrow * 1.6, height: Self.arrow * 1.6)
+                        .rotationEffect(.degrees(45))
+                        .position(x: middle, y: bottom - 2)
+                    Text("Copied")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(in: .rect(cornerRadius: Theme.radius))
+                        .fixedSize()
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                        // Inside the page where the name is at its edge.
+                        .position(x: min(max(middle, room), max(room, frame.width - room)), y: bottom - size.height / 2)
+                }
+                .foregroundStyle(Color(uiColor: .systemGray3))
+                .backgroundStyle(Color(uiColor: .systemGray3))
+                .compositingGroup()
+                .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                .transition(.opacity)
+            }
+        }
+        .animation(Theme.appear, value: isShown)
+        .allowsHitTesting(false)
+        // It is announced.
+        .accessibilityHidden(true)
     }
 }

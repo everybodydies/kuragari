@@ -1163,8 +1163,8 @@ much, that they go for everyone, and whether Sonarr or Radarr lets go of it too.
 has the keyboard. A whole show's name has to be typed before the red button works;
 capitals and punctuation don't matter. That name is in the accent colour in the
 question, and a click or tap copies it, for pasting into the field. On the desktop its tooltip says
-"Click to copy", and "Copied" for 2 seconds after the click; on the iPhone a tick stands after the
-question that long. Then a toast offers Undo for 10 seconds, and
+"Click to copy", and "Copied" for 2 seconds after the click; on the iPhone a small bubble above
+the name says "Copied" that long, without a hint before the tap. Then a toast offers Undo for 10 seconds, and
 only after that is anything sent. The red button says what goes ("Delete 3 episodes").
 
 "Show missing titles in the library" (Settings > Seerr)
