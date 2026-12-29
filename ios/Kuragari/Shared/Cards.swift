@@ -20,6 +20,9 @@ struct Route: Hashable {
     var progress: Float?
     /// It's about what is downloaded of a show, which also shows offline.
     var downloaded = false
+    /// It was opened where the downloads are: what was kept of it shows until
+    /// the server has answered.
+    var showsKept = false
 
     struct Picture: Hashable {
         let address: String

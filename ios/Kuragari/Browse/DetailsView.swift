@@ -39,6 +39,9 @@ struct DetailsView: View {
     @State private var basedOn: BasedOn?
     /// The entry Simkl's is of: an anime has one for each season.
     @State private var simklRated: String?
+    /// The facts wait for the scores that go with them, but not for long. Once
+    /// they showed, they stay.
+    @State private var showsFacts = false
     /// The season that is about.
     @State private var trackedSeason: String?
     @State private var rating: Rating?
@@ -77,6 +80,9 @@ struct DetailsView: View {
     @State private var setsSkips = false
     /// What was kept of it with its downloads, until the server has answered.
     @State private var kept: DownloadedTitle?
+    /// The server has no word on it now: what is kept shows without places for
+    /// the rest.
+    @State private var isAlone = false
     /// What is downloaded of it, where the page is about that.
     @State private var local: DownloadedShow?
     /// There was something, until its last download was deleted.
@@ -162,7 +168,7 @@ struct DetailsView: View {
         .onChange(of: Stored(key: downloadsKey, changes: downloadsKey == nil && kept == nil ? 0 : app.downloads.changes), initial: true) {
             let (key, season) = (downloadsKey, kept?.season)
             // A film's says how far it is, too.
-            if details == nil, route.downloaded || kept != nil {
+            if details == nil, route.showsKept || kept != nil {
                 var new = isSeen ? nil : app.rust?.downloadedTitle(id: route.id)
                 // The episode it was opened for was watched here: on with the show.
                 if kept?.openedPlayed == false, new?.openedPlayed == true { (isSeen, new) = (true, nil) }
@@ -197,7 +203,12 @@ struct DetailsView: View {
         .sheet(item: $rating) { rating in
             RateSheet(title: details?.title ?? route.title, rating: rating, outOfHundred: app.tracking.state?.ratesOutOfHundred == true) { Task { await loadTracking() } }
         }
-        .task(id: Rated(standings: tracked?.standings, isCurrent: isCurrent, basedOn: details?.basedOn, reloads: app.changes)) { await loadAverages() }
+        .task(id: Rated(loaded: details?.id, standings: tracked?.standings, isCurrent: isCurrent, basedOn: details?.basedOn, reloads: app.changes)) { await loadAverages() }
+        .task(id: details == nil) {
+            guard details != nil, !showsFacts else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { showsFacts = true }
+        }
         .task(id: File(episode: details?.nextEpisode, reloads: app.changes)) { await loadQuality() }
         .task(id: Dates(show: show, seerr: app.seerr.connected, reloads: loads)) { await loadFacts() }
         .task(id: Airs(show: show, episode: details?.nextEpisode, tracks: app.tracking.state?.anilist.connected == true, reloads: loads)) { await loadAiring() }
@@ -298,6 +309,7 @@ struct DetailsView: View {
     }
 
     private struct Rated: Equatable {
+        var loaded: String?
         var standings: [Standing]?
         var isCurrent: Bool
         var basedOn: BasedOn?
@@ -371,8 +383,8 @@ struct DetailsView: View {
                     TitleLogo(title: details?.title ?? kept?.title ?? route.title, address: details == nil ? route.logo : details?.logoUrl)
                         .frame(minHeight: TitleLogo.room.height, alignment: .bottom)
                     // The episode that Play starts, or what is left of a film.
-                    // Without the server, the button names the episode.
-                    let label = details.map { app.look.hideSpoilers ? $0.safeProgressLabel : $0.progressLabel } ?? kept.map { $0.series ? "" : $0.progressLabel } ?? route.line
+                    let safe = app.look.hideSpoilers
+                    let label = details.map { safe ? $0.safeProgressLabel : $0.progressLabel } ?? kept.map { safe ? $0.safeProgressLabel : $0.progressLabel } ?? route.line
                     if !label.isEmpty {
                         Group {
                             if let left = details?.secondsLeft ?? (details == nil ? kept?.secondsLeft : nil) { EndTime(before: label, secondsLeft: left) } else { Text(label) }
@@ -380,77 +392,57 @@ struct DetailsView: View {
                         .font(.headline)
                         .foregroundStyle(.white)
                         .contentTransition(.opacity)
-                    } else if isLoading, route.keepsLine || (route.progress ?? 0) > 0 {
+                    } else if awaits, route.keepsLine || (route.progress ?? 0) > 0 || local != nil {
                         // Its place, so Play doesn't move when it comes.
                         Text(" ").font(.headline).accessibilityHidden(true)
                     }
-                    if let details, !details.meta.isEmpty {
+                    // One line for what was kept and for the server's word, or both
+                    // would show while the one takes the other's place.
+                    let meta = details?.meta ?? kept?.meta ?? ""
+                    if !meta.isEmpty {
                         VStack(spacing: 2) {
-                            let facts = details.genres.isEmpty || !details.meta.hasSuffix(details.genres) ? details.meta : String(details.meta.dropLast(details.genres.count))
+                            let genres = details?.genres ?? kept?.genres ?? ""
+                            let facts = genres.isEmpty || !meta.hasSuffix(genres) ? meta : String(meta.dropLast(genres.count))
                             let ends = facts.trimmingCharacters(in: CharacterSet(charactersIn: " ·"))
-                            FactsLine(facts: ends, averages: averages, isStale: !isCurrent, basedOn: basedOn)
+                            FactsLine(facts: ends, averages: averages, isStale: !isCurrent, basedOn: basedOn, waits: !showsFacts && (details?.kind == "movie" || details?.kind == "series"))
                                 // On a line of their own, the scores show as the
                                 // genres make room, not under them.
                                 .clipped()
-                            if facts != details.meta { Text(details.genres) }
+                            if facts != meta { Text(genres) }
                         }
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondary)
                         .transition(.opacity)
-                    } else if details == nil, let kept, !kept.meta.isEmpty {
-                        Text(kept.meta).font(.subheadline).foregroundStyle(Theme.secondary).transition(.opacity)
-                    } else if isLoading {
+                    } else if awaits {
                         // Its place, so the page doesn't move when it comes.
                         Text(" \n ").font(.subheadline).accessibilityHidden(true)
-                        // The quality's, which comes last.
-                        Text(" ").font(.subheadline).accessibilityHidden(true)
                     }
-                    if let details {
-                        let badges = details.badges.isEmpty ? quality : details.badges
-                        let ends = details.progressLabel.isEmpty ? details.secondsLeft : nil
-                        if !badges.isEmpty || ends != nil {
-                            QualityLine(badges: badges, secondsLeft: ends).transition(.opacity)
-                        } else if details.nextEpisode != nil, !settled.contains(.quality) {
-                            // Its place, so the page doesn't move when it comes.
-                            Text(" ").font(.subheadline).accessibilityHidden(true)
-                        }
-                    } else if let kept, !kept.badges.isEmpty || kept.progressLabel.isEmpty && kept.secondsLeft != nil {
-                        QualityLine(badges: kept.badges, secondsLeft: kept.progressLabel.isEmpty ? kept.secondsLeft : nil).transition(.opacity)
+                    let badges = details.map { $0.badges.isEmpty ? quality : $0.badges } ?? kept?.badges ?? []
+                    let ends = (details?.progressLabel ?? kept?.progressLabel ?? "").isEmpty ? (details == nil ? kept?.secondsLeft : details?.secondsLeft) : nil
+                    if !badges.isEmpty || ends != nil {
+                        QualityLine(badges: badges, secondsLeft: ends).transition(.opacity)
+                    } else if details.map({ $0.nextEpisode != nil && !settled.contains(.quality) }) ?? awaits {
+                        // The same for this, which comes last.
+                        Text(" ").font(.subheadline).accessibilityHidden(true)
                     }
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                if details != nil || isLoading {
-                    VStack(spacing: 18) {
-                        if details != nil, let problem {
-                            StaleStrip(message: problem) { await load() }.padding(.horizontal, -Theme.margin)
-                        }
-                        // All a collection has is in the "…".
-                        if details.map(holdsTitles) != true { actions(details) }
-                        if let details {
-                            let text = overview(details)
-                            if !text.isEmpty { Overview(text: text).transition(.opacity) }
-                        } else {
-                            Text(" ").font(.subheadline).lineSpacing(2).lineLimit(3, reservesSpace: true).accessibilityHidden(true)
-                        }
-                    }
-                } else if local != nil || kept != nil {
-                    // Without the server, what is on the iPhone still plays.
-                    if let problem {
+                VStack(spacing: 18) {
+                    if let problem, details != nil {
+                        StaleStrip(message: problem) { await load() }.padding(.horizontal, -Theme.margin)
+                    } else if let problem, !isLoading {
+                        // Without the server, what is on the iPhone still plays.
                         StaleStrip(title: "Only what's downloaded shows", message: problem) { await load() }.padding(.horizontal, -Theme.margin)
                     }
-                    if let kept, let episode = kept.opened {
-                        Button { app.play(episode) } label: { Label(kept.playLabel, systemImage: "play.fill") }
-                            .buttonStyle(PlayButtonStyle())
-                    } else if let local, let id = local.card.playId {
-                        Button { app.play(id) } label: { Label(local.card.playLabel, systemImage: "play.fill") }
-                            .buttonStyle(PlayButtonStyle())
-                    } else if let kept, !kept.series {
-                        Button { app.play(kept.key) } label: { PlayLabel(title: kept.playLabel, progress: kept.progress) }
-                            .buttonStyle(PlayButtonStyle())
-                            .frame(maxWidth: 320)
+                    // All a collection has is in the "…".
+                    if details.map(holdsTitles) != true { actions(details) }
+                    let text = details.map(overview) ?? kept?.overview ?? ""
+                    if !text.isEmpty {
+                        Overview(text: text).transition(.opacity)
+                    } else if awaits {
+                        Text(" ").font(.subheadline).lineSpacing(2).lineLimit(3, reservesSpace: true).accessibilityHidden(true)
                     }
-                    if let text = kept?.overview, !text.isEmpty { Overview(text: text).transition(.opacity) }
                 }
             }
             .padding(.horizontal, Theme.margin)
@@ -461,6 +453,9 @@ struct DetailsView: View {
 
     /// Only what the card knew is there, with places for the rest.
     private var isLoading: Bool { details == nil && local == nil && kept == nil }
+
+    /// What only the server knows has its place, so nothing moves when it comes.
+    private var awaits: Bool { isLoading || details == nil && !isAlone }
 
     /// Hide spoilers, for an episode that was opened and wasn't started.
     private func hides(_ details: Details) -> Bool {
@@ -511,22 +506,22 @@ struct DetailsView: View {
     /// Without `details`, Play works already if the card said it can.
     private func actions(_ details: Details?) -> some View {
         VStack(spacing: 14) {
-            if details?.canPlay ?? true {
-                let progress = details?.progress ?? route.progress ?? 0
+            let start = start(details)
+            // Not known yet if it can: only its place.
+            if start != nil || details == nil && awaits {
                 Button {
                     // The second of two taps on the tick, not one on Play.
                     if let movedAt, movedAt.duration(to: .now) < .seconds(0.6) { return }
-                    app.play(details.map { $0.opened?.id ?? $0.id } ?? route.id)
+                    if let start { app.play(start.id) }
                 } label: {
-                    PlayLabel(title: details.map(playLabel) ?? (progress > 0 ? "Resume" : "Play"), progress: progress).contentTransition(.opacity)
+                    PlayLabel(title: start?.label ?? "Play", progress: start?.progress ?? 0).contentTransition(.opacity)
                 }
                 .buttonStyle(PlayButtonStyle())
                 // Otherwise a new "Resume" stands where the button is going, half out of it.
                 .geometryGroup()
-                // Not known yet if it can: only its place.
-                .opacity(details == nil && route.progress == nil ? 0 : 1)
-                .allowsHitTesting(details != nil || route.progress != nil)
-                .accessibilityHidden(details == nil && route.progress == nil)
+                .opacity(start == nil ? 0 : 1)
+                .allowsHitTesting(start != nil)
+                .accessibilityHidden(start == nil)
             }
             if let details, !details.rewatchLabel.isEmpty {
                 Label(details.rewatchLabel, systemImage: "repeat")
@@ -534,16 +529,18 @@ struct DetailsView: View {
                     .contentTransition(.numericText())
                     .transition(.opacity)
             }
-            HStack(spacing: 10) {
-                if let details {
-                    tools(details).transition(.opacity)
-                } else {
-                    tool("", "checkmark", on: false) {}.hidden()
+            if details != nil || awaits {
+                HStack(spacing: 10) {
+                    if let details {
+                        tools(details).transition(.opacity)
+                    } else {
+                        tool("", "checkmark", on: false) {}.hidden()
+                    }
                 }
+                .symbolButtons()
+                // The same for a new star.
+                .geometryGroup()
             }
-            .symbolButtons()
-            // The same for a new star.
-            .geometryGroup()
             if let versions = details?.versions { VersionMenu(versions: versions, pick: pickVersion).transition(.opacity) }
             // A show's are said over its downloads.
             if let details, details.kind == "movie", let newer = app.downloads.page?.marks[details.id]?.newer, !newer.isEmpty {
@@ -556,9 +553,27 @@ struct DetailsView: View {
     }
 
     /// A show's episode is named over it already.
-    private func playLabel(_ details: Details) -> String {
-        guard details.kind == "series", !details.progressLabel.isEmpty else { return details.playLabel }
-        return details.playLabel.hasPrefix("Resume") ? "Resume" : "Play"
+    private func playLabel(_ label: String, series: Bool, line: String) -> String {
+        guard series, !line.isEmpty else { return label }
+        return label.hasPrefix("Resume") ? "Resume" : "Play"
+    }
+
+    /// What Play starts, says and how far that is, as far as it's known. What
+    /// is on the iPhone plays without the server.
+    private func start(_ details: Details?) -> (id: String, label: String, progress: Float)? {
+        if let details {
+            guard details.canPlay else { return nil }
+            return (details.opened?.id ?? details.id, playLabel(details.playLabel, series: details.kind == "series", line: details.progressLabel), details.progress)
+        }
+        if let kept, let id = kept.opened ?? (kept.series ? local?.card.playId : kept.key) {
+            return (id, playLabel(kept.playLabel, series: kept.series, line: kept.progressLabel), kept.progress)
+        }
+        if let local {
+            guard let id = local.card.playId else { return nil }
+            return (id, local.card.playLabel, 0)
+        }
+        guard kept == nil, let progress = route.progress else { return nil }
+        return (route.id, progress > 0 ? "Resume" : "Play", progress)
     }
 
     @ViewBuilder private func tools(_ details: Details) -> some View {
@@ -837,7 +852,7 @@ struct DetailsView: View {
         guard let rust = app.rust, let tracked else {
             if isCurrent || !app.tracking.connected {
                 loading[.averages]?.clear()
-                await show([])
+                await show([], isLast: details != nil && !app.tracking.connected)
             }
             return
         }
@@ -845,26 +860,34 @@ struct DetailsView: View {
         let entry = tracked.standings.first { $0.service == "Simkl" }?.entry ?? ""
         let there = tracked.standings.filter { !$0.average.isEmpty }.map { FactsLine.Average(service: $0.service, score: $0.average) }
         let onSimklNow = entry == simklRated ? averages : []
-        await show(there + onSimklNow.filter { $0.service == "Simkl" })
+        await show(there + onSimklNow.filter { $0.service == "Simkl" }, isLast: entry.isEmpty || entry == simklRated)
         guard !Task.isCancelled else { return }
         guard !entry.isEmpty else {
             loading[.averages]?.clear()
             return
         }
-        guard let onSimkl = await answer(.averages, { try await rust.simklAverage(entry: entry) }) else { return }
+        guard let onSimkl = await answer(.averages, { try await rust.simklAverage(entry: entry) }) else {
+            // Without it, the rest needn't wait any longer.
+            if !Task.isCancelled { showsFacts = true }
+            return
+        }
         simklRated = entry
-        await show(there + (onSimkl.map { [FactsLine.Average(service: "Simkl", score: $0)] } ?? []))
+        await show(there + (onSimkl.map { [FactsLine.Average(service: "Simkl", score: $0)] } ?? []), isLast: true)
     }
 
     /// What it was made from. AniList knows more of it than the server.
     private var madeFrom: BasedOn? { tracked?.standings.lazy.compactMap(\.basedOn).first ?? details?.basedOn }
 
-    private func show(_ new: [FactsLine.Average]) async {
+    /// `isLast`: no more of them are on their way.
+    private func show(_ new: [FactsLine.Average], isLast: Bool) async {
         let made = madeFrom
-        guard new != averages || made != basedOn else { return }
+        guard new != averages || made != basedOn || isLast && !showsFacts else { return }
         await topShows()
         guard !Task.isCancelled else { return }
-        withAnimation(Theme.move) { (averages, basedOn) = (new, made) }
+        withAnimation(Theme.move) {
+            (averages, basedOn) = (new, made)
+            if isLast { showsFacts = true }
+        }
     }
 
     private func loadQuality() async {
@@ -1001,6 +1024,7 @@ struct DetailsView: View {
 
     /// Shows at once what was asked for before the page opened.
     private func openWhole() {
+        if details == nil, app.rust?.serverIsAway() == true { isAlone = true }
         guard details == nil, !route.downloaded, let kept = app.ahead.page(route.id) else { return }
         aheadAt = app.changes
         season = kept.firstSeason
@@ -1013,8 +1037,11 @@ struct DetailsView: View {
         let asked = isSeen ? details?.id ?? kept?.key ?? route.id : route.id
         let key = app.ahead.key(asked)
         // An answer that it isn't there can take long.
-        if details == nil, kept == nil, rust.serverIsAway() {
-            withAnimation(Theme.appear) { kept = rust.downloadedTitle(id: route.id) }
+        if details == nil, rust.serverIsAway() {
+            withAnimation(Theme.appear) {
+                isAlone = true
+                if kept == nil { kept = rust.downloadedTitle(id: route.id) }
+            }
         }
         await loading.load(app, animation: Theme.move) { rust in
             var new: Details
@@ -1044,9 +1071,12 @@ struct DetailsView: View {
             aheadAt = nil
             details = new
             app.deletes.isBack(new.id)
+            // Its facts can be read already.
+            if kept?.meta.isEmpty == false { showsFacts = true }
             // What was downloaded only stood in for it.
             kept = nil
         } failed: { error in
+            isAlone = true
             if details == nil, kept == nil, error.isOffline { kept = rust.downloadedTitle(id: route.id) }
         }
     }

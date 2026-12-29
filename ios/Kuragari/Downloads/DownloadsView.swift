@@ -226,7 +226,7 @@ extension DownloadCard {
     var isComing: Bool { !["", "failed"].contains(state) }
 
     /// Its page, with what is downloaded of it first.
-    var route: Route { Route(id: key, source: "download \(key)", title: title, downloaded: series) }
+    var route: Route { Route(id: key, source: "download \(key)", title: title, downloaded: series, showsKept: true) }
 
     var spoken: String {
         var parts = [title, subtitle, unsynced ? Unsynced.words : "", newer]

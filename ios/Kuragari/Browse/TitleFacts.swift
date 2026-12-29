@@ -38,6 +38,8 @@ struct FactsLine: View {
     /// They are still about another season.
     let isStale: Bool
     var basedOn: BasedOn?
+    /// The averages may be there in a moment: the line shows with them.
+    var waits = false
 
     struct Average: Equatable {
         let service: String
@@ -48,19 +50,21 @@ struct FactsLine: View {
     @ScaledMetric(relativeTo: .subheadline) private var icon = 12.0
     /// Here, as another of the layouts below may fit while it is open.
     @State private var tellsSource = false
+    /// The scores as it opened: another line would close it.
+    @State private var told: [String]?
     /// The work's page, and the same while the popover is still closing.
     @State private var web: WebPage?
     @State private var next: WebPage?
 
     var body: some View {
-        // One line with and without them, or its words would show twice while
-        // they come.
         if !facts.isEmpty || hasMore {
             // They come later than the rest: rather a little smaller than on a
             // line of their own, which would move the page.
             ZStack {
                 // As high as the line was without them.
                 Text(" ").accessibilityHidden(true)
+                // In the middle, the words would slide aside for scores that
+                // come: another line takes the place of the one without them.
                 ViewThatFits(in: .horizontal) {
                     line
                     line.font(.footnote)
@@ -81,10 +85,24 @@ struct FactsLine: View {
                         }
                     }
                 }
+                .id(told ?? scores)
+                // Not while it can't be seen: the old one would show as it goes.
+                .transition(waits ? .identity : Self.swap)
             }
+            .animation(Theme.appear) { $0.opacity(waits ? 0 : 1) }
+            .onChange(of: tellsSource) { told = tellsSource ? scores : nil }
             .showsPage($web)
         }
     }
+
+    /// The old one is gone before the new one comes, or both could be read
+    /// through each other.
+    private static let swap = AnyTransition.asymmetric(
+        insertion: .opacity.animation(Theme.appear.delay(0.1)), removal: .opacity.animation(.easeOut(duration: 0.1))
+    )
+
+    /// Another of these, and the words stand elsewhere.
+    private var scores: [String] { averages.flatMap { [$0.service, $0.score] } + (isMade ? [basedOn?.icon ?? "", basedOn?.score ?? ""] : []) }
 
     /// An original story is only among the details.
     private var isMade: Bool { basedOn?.icon.isEmpty == false }

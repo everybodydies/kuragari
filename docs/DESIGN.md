@@ -2007,7 +2007,10 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   It grows out of the card that was tapped and shows its picture until
   the server has answered, and so does the page of a title from Seerr, AniList or Simkl. Home does so as the app starts, as it was last time.
   From Home's banner it opens whole on Wi-Fi, and the
-  banner's picture and logo stay: neither changes into another on the way. The bar's title fades in once the big one is gone.
+  banner's picture and logo stay: neither changes into another on the way.
+  From Downloads it opens with what was kept, in the layout it has with the
+  server: what only the server knows (quality, the buttons under Play) has its
+  place until then, and closes up when there is no server. The bar's title fades in once the big one is gone.
 - **Cards** have their words under the picture, in text: where a title stands and
   "Finale". On the picture are the watched tick, the progress and Play, and in
   Search, Lists and Discover a white row of books, top left in a darkened corner,
@@ -2134,7 +2137,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   average ("84") and Simkl's ("8.2"), each behind the service's icon in the grey
   of the text, never in its own colour. Without a match only the star is there.
   When the line is too long it gets a little smaller, then the averages take a
-  second line. They dim while they are still about another season. Last comes what
+  second line. The facts wait up to 0.8 s for them, so all of it fades in as one line,
+  and nothing slides. Scores that come later take the line's place with a short fade. They dim while they are still about another season. Last comes what
   it was made from: an icon for the kind of work with its score, or alone without
   one. They are the desktop's, as system symbols, with a closed book for the
   quill. A tap opens a small popover, where the desktop has its tooltip: "Based
@@ -2323,8 +2327,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   player text stops growing at the first accessibility size, or it would cover
   the picture.
 - **Home's banner**: a swipe goes one title on, and the picture moves at two
-  thirds of the finger's speed, as if it were further away. Logo and line fade
-  within half a page, so two titles never stand side by side. All its pictures
+  thirds of the finger's speed, as if it were further away. Logo, line
+  and buttons slide in with their page and don't fade. All its pictures
   are loaded before they are swiped to. After 8 s it goes on by itself, slower
   than a swipe (`Theme.turn`). A finger on it holds it, and so does anything
   over it, and the page while it is scrolled, pulled or loads again, or the

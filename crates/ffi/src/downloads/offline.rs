@@ -3,9 +3,9 @@
 
 use jellyfin::{Client, Item, ItemKind};
 use kuragari_core::cards::{self, CardData, episode_code, join};
-use kuragari_core::details::details_text;
+use kuragari_core::details::{details_text, genres_text};
 use kuragari_core::downloads::{
-    Account, Entry, Hit, State, find, go_on, group, group_key, in_order, missing_series, next_of, play_label, read_series, season_of,
+    Account, Entry, Hit, State, find, go_on, group, group_key, in_order, missing_series, next_of, read_series, season_of,
 };
 use kuragari_core::facts::remaining_secs;
 use kuragari_core::home;
@@ -33,6 +33,8 @@ pub struct DownloadedTitle {
     pub opened_played: bool,
     pub title: String,
     pub meta: String,
+    /// What `meta` ends with, which may stand on a line of its own.
+    pub genres: String,
     /// Empty for a show downloaded before its details were kept, until the
     /// server is there again.
     pub overview: String,
@@ -49,8 +51,10 @@ pub struct DownloadedTitle {
     pub play_label: String,
     /// How far a film was watched, 0 to 1.
     pub progress: f32,
-    /// "24 min left", or "".
+    /// "24 min left", or "". For a show, the episode that Play starts.
     pub progress_label: String,
+    /// Without the name of an episode that isn't started ("Hide spoilers").
+    pub safe_progress_label: String,
     pub seconds_left: Option<f64>,
 }
 
@@ -232,7 +236,14 @@ impl Desk {
             first.item_now()
         };
         let opened = asked.filter(|_| series);
-        let next = next_of(&own).filter(|_| series).map(Entry::item_now);
+        // By the marks that can be undone too, as the show's card has it: Play
+        // starts what the line over it names.
+        let marked = || self.to_show().unwrap_or_default().into_iter().filter(|e| group_key(&e.item) == key).collect::<Vec<_>>();
+        let next = match opened {
+            Some(e) => Some(e.item_now()),
+            None if series => next_of(&marked()).map(Entry::item_now),
+            None => None,
+        };
         let text = details_text(&item, next.as_ref());
         let (directors, writers) = crew(&item);
         // With the client their photos show if the iPhone still has them. Their
@@ -245,6 +256,7 @@ impl Desk {
             opened: opened.map(|e| e.id.clone()),
             opened_played: opened.is_some_and(|e| e.played),
             meta: text.meta,
+            genres: genres_text(&item),
             poster_url: own.iter().find_map(|e| self.poster(e)),
             backdrop_url: own.iter().find_map(|e| saved_art(e, "backdrop.jpg")),
             directors,
@@ -252,9 +264,10 @@ impl Desk {
             cast,
             facts: own_facts(&item),
             badges: if series { Vec::new() } else { badges(&item) },
-            play_label: opened.map_or(text.play_label, play_label),
+            play_label: text.play_label,
             progress: text.progress,
             progress_label: text.progress_label,
+            safe_progress_label: text.safe_progress_label,
             seconds_left: if series { None } else { remaining_secs(&item) },
             title: item.name,
             overview: item.overview.unwrap_or_default(),

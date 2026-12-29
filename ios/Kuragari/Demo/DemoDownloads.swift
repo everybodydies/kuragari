@@ -211,11 +211,11 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
             key: "\(film ? "m" : "s")\(number)", series: !film, season: id.hasPrefix("x") ? 2 : nil,
             opened: id.hasPrefix("x") ? id : nil, openedPlayed: false, title: names[number % names.count],
             meta: film ? "2023 · 1 h 52 min · ★ 7.9 · Drama" : "2019–2024 · 4 seasons · TV-14 · ★ 8.4 · Drama, Mystery",
-            overview: kind == .worst ? String(repeating: story + " ", count: 6) : story, posterUrl: nil, backdropUrl: "demo:\(number)",
+            genres: film ? "Drama" : "Drama, Mystery", overview: kind == .worst ? String(repeating: story + " ", count: 6) : story, posterUrl: nil, backdropUrl: "demo:\(number)",
             directors: "Ada Marsh", writers: "Ada Marsh, Tom Vale",
             cast: ["Elena Marsh", "Jun Ito", "Mia Holt"].map { Face(id: "", name: $0, role: "Captain Reyes", initials: String($0.prefix(1)), photoUrl: nil) },
-            facts: facts(film: film), badges: film ? badges : [], playLabel: "Resume", progress: film ? 0.62 : 0, progressLabel: film ? "42 min left" : "",
-            secondsLeft: film ? 2520 : nil
+            facts: facts(film: film), badges: film ? badges : [], playLabel: film ? "Resume" : "Resume S1 · E1", progress: film ? 0.62 : 0,
+            progressLabel: film ? "42 min left" : "S1 · E1 · \(names[0])", safeProgressLabel: film ? "42 min left" : "S1 · E1", secondsLeft: film ? 2520 : nil
         )
     }
 

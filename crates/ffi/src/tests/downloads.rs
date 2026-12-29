@@ -862,6 +862,11 @@ async fn pages_of_downloads_tell_of_them_without_the_server() {
     // Play starts that one, though another comes first.
     let show = t.app.downloaded_title("e2".into()).expect("downloaded");
     assert_eq!((show.opened.as_deref(), show.opened_played, show.play_label.as_str()), (Some("e2"), false, "Play S1 · E2"));
+    // It is what the line over Play names, and the genres can stand apart.
+    assert!(show.progress_label.starts_with("S1 · E2"), "{}", show.progress_label);
+    assert!(show.safe_progress_label.starts_with("S1 · E2"), "{}", show.safe_progress_label);
+    assert_eq!(show.genres, "Mystery");
+    assert!(show.meta.ends_with(&show.genres), "{}", show.meta);
     assert_eq!(t.app.downloaded_title("s".into()).expect("downloaded").opened, None);
     assert_eq!(show.overview, "Nobody throws stones.");
     // Its page was loaded since then.
@@ -1580,6 +1585,21 @@ async fn a_download_never_hears_of_a_mark_that_was_half_undone() {
     until("its time is up", || (!t.app.can_undo(again)).then_some(())).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!t.page().films[0].played);
+}
+
+/// The line over Play goes by the mark at once too, as what Play starts does.
+#[tokio::test]
+async fn a_downloaded_show_names_what_play_starts_while_a_mark_can_be_undone() {
+    let t = Test::new().await;
+    for id in ["e1", "e2"] {
+        t.have(id).await;
+    }
+    answer(&t.server, "POST", "/UserPlayedItems/e1", json!({ "Played": true })).await;
+    let line = || t.app.downloaded_title("s".into()).expect("downloaded").progress_label;
+    assert!(line().starts_with("S1 · E1"), "{}", line());
+    t.app.set_played("e1".into(), true, 60).await.expect("marked").undo.expect("an offer");
+    assert_eq!(t.app.downloaded_show("s".into()).expect("downloaded").card.play_id.as_deref(), Some("e2"));
+    assert!(line().starts_with("S1 · E2"), "{}", line());
 }
 
 /// They hear of the mark once it can't be undone any more, but show it at once.

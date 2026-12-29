@@ -814,12 +814,6 @@ private struct HeroPage: View {
                     .lineLimit(textSize.isAccessibilitySize ? 4 : 2)
             }
             .allowsHitTesting(false)
-            // Gone by the time the next one's words are close.
-            .visualEffect { words, place in
-                let page = place.bounds(of: .scrollView(axis: .horizontal))?.width ?? 0
-                let middle = place.frame(in: .scrollView(axis: .horizontal)).midX
-                return words.opacity(page > 0 ? 1 - min(abs(middle - page / 2) / page * 1.8, 1) : 1)
-            }
             HStack(spacing: 12) {
                 Button { app.play(hero.id) } label: { PlayLabel(title: playLabel, progress: hero.progress) }
                     .buttonStyle(PlayButtonStyle(fills: false))
