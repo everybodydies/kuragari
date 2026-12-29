@@ -25,6 +25,9 @@ struct LibraryView: View {
     @State private var total: UInt32?
     /// The pages open over it.
     @State private var path = NavigationPath()
+    /// The last page over it is closing. `path` still has it until the
+    /// end.
+    @State private var isComingBack = false
     /// On the way to a letter.
     @State private var going: Going?
     @State private var next: UInt32?
@@ -128,6 +131,8 @@ struct LibraryView: View {
                 }
             }
             .clearsFinishedCard()
+            .onAppear { isComingBack = !path.isEmpty }
+            .onDisappear { isComingBack = false }
             .background {
                 Color.clear
                     .onGeometryChange(for: WholeBar.self) { [holds = app.tracking.connected && TabBar.holdsSwitch] in
@@ -162,6 +167,8 @@ struct LibraryView: View {
         .environment(\.openPages, $path)
         .onChange(of: lift, initial: true) { app.toasts.lift = lift }
         .onChange(of: switches, initial: true) { app.parts.show = switches }
+        // Closed, or another one was tapped meanwhile.
+        .onChange(of: path.count) { isComingBack = false }
         .onChange(of: choice, initial: true) { app.parts.choice = choice }
         .onChange(of: app.parts.wished) {
             guard let part = app.parts.wished else { return }
@@ -202,7 +209,7 @@ struct LibraryView: View {
         .task(id: Asks(library: chosen?.id, loaded: cards != nil)) { await loadChoices() }
     }
 
-    private var switches: Bool { app.tab == .library && app.tracking.connected && path.isEmpty }
+    private var switches: Bool { app.tab == .library && app.tracking.connected && (path.isEmpty || isComingBack) }
 
     /// Messages stay clear of the switch while that is in sight.
     private var lift: CGFloat {

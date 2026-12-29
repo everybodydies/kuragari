@@ -19,7 +19,7 @@ struct MainView: View {
             Tab(value: .search, role: .search) { SearchView() }
         }
         .setsSearchApart()
-        .holdsSwitch(app.parts.show)
+        .holdsSwitch(app.parts.show, folds: app.tab == .library && app.tracking.connected)
         .environment(\.coveredByCard, covered)
         .tint(Theme.accent)
         .overlay(alignment: .bottom) { FinishedCard(covered: $covered) }
@@ -65,12 +65,13 @@ private extension View {
         if #available(iOS 26, *) { tabViewSearchActivation(.searchTabSelection) } else { self }
     }
 
-    /// Library's switch between its parts, in the tab bar. While it is there,
-    /// the tabs shrink on the way down a page, and both fit in one row.
-    @ViewBuilder func holdsSwitch(_ holds: Bool) -> some View {
+    /// Library's switch between its parts, in the tab bar. The tabs shrink on
+    /// the way down a page, and both fit in one row. `folds`: they do so on the
+    /// pages over it too, without the switch, or closing one would unfold them.
+    @ViewBuilder func holdsSwitch(_ holds: Bool, folds: Bool) -> some View {
         if #available(iOS 26.1, *) {
             tabViewBottomAccessory(isEnabled: holds) { SwitchInTabBar() }
-                .tabBarMinimizeBehavior(holds ? .onScrollDown : .never)
+                .tabBarMinimizeBehavior(folds ? .onScrollDown : .never)
         } else {
             self
         }

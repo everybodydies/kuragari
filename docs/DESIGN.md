@@ -2205,8 +2205,10 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   system's segmented control: Library, Lists, Discover. On the way down a page the tabs
   shrink to one button and all of it is one row, as in Apple Music; at the top they come
   back. In that row only the part that shows has its name, the others are a symbol: the books
-  of "In library", a list and a compass. Only Library does that, and before iOS 26.1 the control floats over the tab bar and
-  stays. The part that shows has a small arrow: a tap on it opens a menu of all libraries, or
+  of "In library", a list and a compass. On a title's page the control is gone, and the tabs still
+  shrink on the way down. As the page closes, the control is back from the start, and the
+  tabs stay as they are: a row stays a row. Only Library does that, and before iOS 26.1 the
+  control floats over the tab bar and stays. The part that shows has a small arrow: a tap on it opens a menu of all libraries, or
   of all lists with their counts, over the thumb. The control is only there with a tracking
   service connected; without it the library's name in the bar opens the menu. Each part keeps what it has loaded and its place, and when the server can't be
   reached, the lists are still there.
