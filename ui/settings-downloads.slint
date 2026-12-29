@@ -57,7 +57,7 @@ export component DownloadsPage inherits SettingsPage {
             title: "Quality";
             description: (Prefs.download-quality == 0
                 ? "The original file: best quality, and a paused download carries on where it stopped."
-                : "The server converts it to H.264 while downloading. Smaller, but it keeps one audio track, in your preferred language, and a paused download starts again.")
+                : "The server converts it to H.264 while downloading. That makes it smaller and keeps the subtitles inside it, but only your preferred audio languages, and a paused download starts again.")
                 + " A series can have its own, in the Download menu on its page.";
             options: DownloadQuality.options;
             custom: true;

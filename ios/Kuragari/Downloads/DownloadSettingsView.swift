@@ -64,7 +64,7 @@ struct DownloadSettingsView: View {
                     ForEach(Self.limits.with(settings.limitGb), id: \.self) { Text(Self.limit($0)).tag($0) }
                 }
             } footer: {
-                Text("Anything but the original file is converted by your server, which takes longer. \(whileAway)")
+                Text("Anything but the original file is converted by your server, which takes longer and keeps only your preferred audio languages. \(whileAway)")
             }
             Section {
                 Toggle("Download Subtitle Files", isOn: Binding(get: { settings.subtitleFiles }, set: { on in app.downloads.set { $0.subtitleFiles = on } })).id("Download Subtitle Files")
