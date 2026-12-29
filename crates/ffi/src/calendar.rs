@@ -75,6 +75,8 @@ pub struct CalendarDay {
     pub weekday: String,
     /// "Wednesday 23 December"
     pub label: String,
+    /// "December 2026", which a week can have two of.
+    pub month: String,
     pub today: bool,
     pub past: bool,
     pub entries: Vec<CalendarEntry>,
@@ -87,8 +89,6 @@ pub struct CalendarWeek {
     pub id: i32,
     /// "21 to 27 Dec 2026"
     pub title: String,
-    /// "December 2026"
-    pub month: String,
     pub days: Vec<CalendarDay>,
 }
 
@@ -250,6 +250,7 @@ fn weeks(entries: &[Entry], days: &Range<i32>, filters: &CalendarFilters, now: i
             number: date.strftime("%-d").to_string(),
             weekday: date.strftime("%a").to_string(),
             label: date.strftime("%A %-d %B").to_string(),
+            month: date.strftime("%B %Y").to_string(),
             today: id == today,
             past: id < today,
             entries: entries.iter().map(|e| entry(e, now)).collect(),
@@ -260,7 +261,7 @@ fn weeks(entries: &[Entry], days: &Range<i32>, filters: &CalendarFilters, now: i
         .chunks(7)
         .map(|days| {
             let id = days[0].id;
-            CalendarWeek { id, title: core::week_title(id), month: core::month_title(id), days: days.to_vec() }
+            CalendarWeek { id, title: core::week_title(id), days: days.to_vec() }
         })
         .collect();
     (weeks, shown)

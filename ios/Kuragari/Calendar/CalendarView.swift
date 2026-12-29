@@ -95,6 +95,12 @@ struct CalendarView: View {
         return page.weeks.last { $0.id <= day } ?? page.weeks.first
     }
 
+    /// Of the day the list is at: a week can be in two months.
+    private var month: String? {
+        let day = place ?? page?.today
+        return (week?.days.first { $0.id == day } ?? week?.days.first)?.month
+    }
+
     /// There is nothing in it, and won't be by scrolling either.
     private var isEmpty: Bool {
         guard let page else { return false }
@@ -150,7 +156,7 @@ struct CalendarView: View {
                 }
             }
             .background(Theme.background)
-            .navigationTitle(week?.month ?? "Calendar")
+            .navigationTitle(month ?? "Calendar")
             .toolbarTitleDisplayMode(.inlineLarge)
             .opensTitles(zoom: zoom)
             .opens($pick)

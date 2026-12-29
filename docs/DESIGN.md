@@ -2139,7 +2139,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   Recent searches are a list, where a swipe removes one.
 - **Calendar** is a tab, laid out like Apple's: a list of days, of which only those with something
   and today show. An empty week is one line. The week across the top jumps to a
-  day or, swiped, to another week, and follows the list; a dot says that a day
+  day or, swiped, to another week, and follows the list; the title is the month of the
+  day the list is at; a dot says that a day
   has something. A tick is what the library has, a dot what airs, a ring what
   was requested. A season's last episode has a flag and "Finale" beside that.
   Holding one offers what its cover does: for an anime the library lacks Request, Edit List

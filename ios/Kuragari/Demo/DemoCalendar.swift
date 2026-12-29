@@ -35,10 +35,10 @@ nonisolated class DemoCalendar: DemoTitles, @unchecked Sendable {
                 hiding = hiding || entries.count < all.count
                 return CalendarDay(
                     id: day, number: Self.format(day, "d"), weekday: Self.format(day, "EEE"), label: Self.format(day, "EEEE d MMMM"),
-                    today: day == Self.today, past: day < Self.today, entries: entries
+                    month: Self.format(day, "MMMM yyyy"), today: day == Self.today, past: day < Self.today, entries: entries
                 )
             }
-            return CalendarWeek(id: id, title: "\(Self.format(id, "d MMM")) to \(Self.format(id + 6, "d MMM yyyy"))", month: Self.format(id + 3, "MMMM yyyy"), days: days)
+            return CalendarWeek(id: id, title: "\(Self.format(id, "d MMM")) to \(Self.format(id + 6, "d MMM yyyy"))", days: days)
         }
         return CalendarPage(
             weeks: weeks, today: Self.today, hasEarlier: kind != .empty && calendarWeeks.lowerBound > -9, hasLater: kind != .empty && calendarWeeks.upperBound < 16,

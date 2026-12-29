@@ -231,3 +231,12 @@ fn a_title_the_library_lacks_opens_its_own_page() {
     let film = entry(&of(Open::Title("movie:5".into())), 0);
     assert_eq!((film.card.kind.as_str(), film.card.id.as_str()), ("request", "movie:5"));
 }
+
+#[test]
+fn a_week_in_two_months_names_each_days_own() {
+    let start = day_id(kuragari_core::dates::date(2026, 12, 28).unwrap());
+    let (weeks, _) = weeks(&[], &(start..start + 7), &CalendarFilters::default(), 0, start);
+    let months: Vec<_> = weeks[0].days.iter().map(|d| d.month.as_str()).collect();
+    assert_eq!(months[..4], ["December 2026"; 4]);
+    assert_eq!(months[4..], ["January 2027"; 3]);
+}
