@@ -367,8 +367,8 @@ fn render(app: &AppRef, w: &AppWindow, id: u64) {
     let faces = about.faces.into_iter().map(|(name, role, image)| Face { name, role, image }).collect();
     crate::extras::show_faces(app, w, &page, faces);
     crate::extras::load_anime_friends(app, w, id);
-    crate::library::load_details_image(app, page.clone(), cover, true, false);
-    crate::library::load_details_image(app, page, about.banner, false, false);
+    crate::library::load_details_image(app, page.clone(), cover, true);
+    crate::library::load_details_image(app, page, about.banner, false);
     load_card_images(app, &datas, models);
     show_hop(app, w);
 }

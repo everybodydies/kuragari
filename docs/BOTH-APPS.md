@@ -290,6 +290,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Read what is new in a version | Yes, on GitHub's Releases page, not in the app | Yes, in Feather |
 | An address that signing apps such as Feather install new versions from | Doesn't fit: Feather is only for iPhones | Yes |
 | Accent colour, card size, hide spoilers | Yes | Yes |
+| Read an episode's details with hide spoilers on: opening them shows its name, picture and text | Yes, on its page | Yes, in the sheet |
 | Black background, and hiding watched marks and episode counts | Yes, three settings | No settings, left out on purpose: always black, and marks always show |
 | Messages stack: the newest in front, two more behind it, none lost, and all to read by spreading them out | Yes, with the pointer or `F8`; Undo's time stops meanwhile | Yes, with a tap; Undo's time goes on |
 | Several messages about the same thing become one, such as synced episodes | Yes | Yes |

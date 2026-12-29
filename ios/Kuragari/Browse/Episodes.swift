@@ -733,7 +733,7 @@ struct EpisodeLine: View {
     private func play() { app.play(episode.id) }
 
     private var sheet: some View {
-        EpisodeSheet(episode: episode, heading: heading) {
+        EpisodeSheet(episode: episode) {
             // The frame goes on to what is next, as after a tap that plays.
             frame?.plays()
             play()
@@ -841,8 +841,13 @@ struct EpisodeLine: View {
 extension AppModel {
     /// "E3 · Low Water", or without what gives it away.
     func heading(of episode: Episode) -> String {
-        hides(episode) ? episode.safeTitle : [episode.number, episode.title].filter { !$0.isEmpty }.joined(separator: " · ")
+        hides(episode) ? episode.safeTitle : episode.heading
     }
+}
+
+private extension Episode {
+    /// "E3 · Low Water", whatever that gives away.
+    var heading: String { [number, title].filter { !$0.isEmpty }.joined(separator: " · ") }
 }
 
 /// Marks an episode watched, or unwatched again.
@@ -887,7 +892,7 @@ struct EpisodeMenu: View {
             }
         }
         if mark != nil || !episode.missing { DownloadActions(id: episode.id, mark: mark) }
-        if !episode.overview.isEmpty, !app.hides(episode) {
+        if !episode.overview.isEmpty {
             Button("Episode Details", systemImage: "info.circle") { isRead = true }
         }
         if let deleted, !episode.missing {
@@ -898,13 +903,12 @@ struct EpisodeMenu: View {
     }
 }
 
-/// All that is known of an episode, of which its line shows the start.
+/// All that is known of an episode, of which its line shows the start. Hide
+/// spoilers hides nothing here: it was opened to be read.
 struct EpisodeSheet: View {
     let episode: Episode
-    let heading: String
     let play: () -> Void
 
-    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var plays = false
 
@@ -912,7 +916,7 @@ struct EpisodeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Artwork(address: episode.imageUrl, side: 420, symbol: "tv", blurs: app.hides(episode))
+                    Artwork(address: episode.imageUrl, side: 420, symbol: "tv")
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(maxWidth: 420)
                         .clipShape(.rect(cornerRadius: Theme.radius))
@@ -925,14 +929,14 @@ struct EpisodeSheet: View {
                         } label: { Label(episode.progress > 0 ? "Resume" : "Play", systemImage: "play.fill") }
                             .buttonStyle(PlayButtonStyle())
                     }
-                    if !episode.overview.isEmpty, !app.hides(episode) { Text(episode.overview).foregroundStyle(Theme.text).textSelection(.enabled) }
+                    if !episode.overview.isEmpty { Text(episode.overview).foregroundStyle(Theme.text).textSelection(.enabled) }
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.bottom, 24)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .navigationTitle(heading)
+            .navigationTitle(episode.heading)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
         }

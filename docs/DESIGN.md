@@ -990,16 +990,17 @@ seasons have none.
 
 **Hide spoilers** (Settings > Appearance): an episode you haven't started
 shows a heavily blurred copy of its still, "Episode 3" for its title and no
-summary, with no notice in their place, on its card (also in Downloads) and
-its own page. Where a line names it after its number ("S2 · E5 · Low
-Water"), the name is left out: the Home banner and cards, search, the
-Calendar, a series' "Up next" line and Next episode, and the player's Up
-next card and list. A poster card of an episode takes the show's name. Artwork that
-belongs to the show stays sharp. The number, length and hover are as usual.
-Once it's started or marked watched the sharp still fades up over the blur
-(240 ms); marked unwatched, it goes at once (`Spoilers`, `SpoilerImage`,
-`images::blurred`). The `safe-` fields in `ui/state.slint` hold what to show
-instead.
+summary, with no notice in their place, on its card (also in Downloads). Its
+own page, and on the iPhone the sheet from "Episode Details", show all of it
+at once: who opens them wants to read them. Where a line names it after its
+number ("S2 · E5 · Low Water"), the name is left out: the Home banner and
+cards, search, the Calendar, a series' "Up next" line and Next episode, and
+the player's Up next card and list. A poster card of an episode takes the
+show's name. Artwork that belongs to the show stays sharp. The number,
+length and hover are as usual. Once it's started or marked watched the sharp
+still fades up over the blur (240 ms); marked unwatched, it goes at once
+(`Spoilers`, `SpoilerImage`, `images::blurred`). The `safe-` fields in
+`ui/state.slint` hold what to show instead.
 
 What is set once, if ever, is behind the 50 px sliders icon at the end, also
 among named buttons: "More for this show" or "More for this movie". For a show,

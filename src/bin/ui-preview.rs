@@ -1809,7 +1809,6 @@ fn movie_details(id: &str, played: bool) -> Details {
         genres: s("Drama, Adventure"),
         overview: s(OVERVIEW),
         poster: poster(5),
-        poster_blurred: Default::default(),
         has_poster: true,
         backdrop: backdrop(5),
         has_backdrop: true,
@@ -1818,7 +1817,6 @@ fn movie_details(id: &str, played: bool) -> Details {
         progress: if played { 0.0 } else { 0.42 },
         progress_label: s(if played { "" } else { "1 h 17 min left" }),
         safe_progress_label: s(if played { "" } else { "1 h 17 min left" }),
-        safe_title: s(""),
         play_label: s(if played { "Play" } else { "Resume from 55:20" }),
         can_play: true,
         can_restart: !played,
@@ -1840,7 +1838,6 @@ fn series_details() -> Details {
         genres: s("Drama, Mystery"),
         overview: s("A coastal town that the maps forgot, a ferry crew that never quite gets paid, and a radio station that broadcasts to no one. Meridian follows the people who stayed when the river moved."),
         poster: poster(0),
-        poster_blurred: Default::default(),
         has_poster: true,
         backdrop: backdrop(1),
         has_backdrop: true,
@@ -1849,7 +1846,6 @@ fn series_details() -> Details {
         progress: 0.45,
         progress_label: s("S2 · E5 · Undercurrent · 30 min left"),
         safe_progress_label: s("S2 · E5 · Undercurrent · 30 min left"),
-        safe_title: s(""),
         play_label: s("Resume S2 · E5"),
         can_play: true,
         can_restart: false,
@@ -4135,16 +4131,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "details-episode-page" => {
             screen_enum = Screen::Details;
             st.set_can_go_back(true);
-            let still = thumb(7);
             st.set_details(Details {
                 id: s("e2-4"),
                 kind: s("episode"),
                 title: s("Undercurrent"),
-                safe_title: s("Episode 5"),
                 subtitle: s("Meridian"),
                 meta: s("S2 · E5 · 2020 · 48 min"),
-                poster_blurred: images::blurred(&still),
-                poster: still,
+                poster: thumb(7),
                 wide: true,
                 before: s("e2-3"),
                 after: s("e2-5"),

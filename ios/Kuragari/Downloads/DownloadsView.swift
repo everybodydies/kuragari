@@ -604,7 +604,7 @@ struct DownloadedLine: View {
             .liftsWhole(frame != nil)
             .contextMenu { EpisodeMenu(episode: episode.asEpisode, show: show, left: left, mark: episode.mark, isRead: $isRead) }
             .sheet(isPresented: $isRead) {
-                EpisodeSheet(episode: episode.asEpisode, heading: app.heading(of: episode.asEpisode)) {
+                EpisodeSheet(episode: episode.asEpisode) {
                     frame?.plays()
                     app.play(episode.id)
                 }

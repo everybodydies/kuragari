@@ -760,8 +760,8 @@ fn render(app: &AppRef, w: &AppWindow, id: &str, again: bool) {
     });
     let Some((datas, cover, banner)) = filled else { return };
     st.set_details_loading(false);
-    load_details_image(app, id.to_owned(), cover, true, false);
-    load_details_image(app, id.to_owned(), banner, false, false);
+    load_details_image(app, id.to_owned(), cover, true);
+    load_details_image(app, id.to_owned(), banner, false);
     load_card_images(app, &datas, models);
     let shown: Vec<String> = models(w).iter().flat_map(|m| m.iter()).map(|c| c.list_id.into()).collect();
     crate::lists::want_simkl_scores(app, shown.iter().map(String::as_str));

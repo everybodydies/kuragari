@@ -310,13 +310,11 @@ pub(super) fn load_details(app: &AppRef, w: &AppWindow, id: String, season: Opti
                     id: d.item.id.as_str().into(),
                     kind: kind_str(d.item.kind).into(),
                     title: d.item.name.as_str().into(),
-                    safe_title: episode_name(d.item.index_number).into(),
                     subtitle: d.details.subtitle.as_str().into(),
                     meta: d.details.meta.strip_suffix(genres.as_str()).map_or(d.details.meta.as_str(), |m| m.trim_end_matches(" · ")).into(),
                     genres: genres.into(),
                     overview: d.item.overview.clone().unwrap_or_default().into(),
                     poster: if keep_images { old.poster } else { Default::default() },
-                    poster_blurred: if keep_images { old.poster_blurred } else { Default::default() },
                     has_poster: keep_images && old.has_poster,
                     backdrop: if keep_images { old.backdrop } else { Default::default() },
                     has_backdrop: keep_images && old.has_backdrop,
@@ -356,9 +354,8 @@ pub(super) fn load_details(app: &AppRef, w: &AppWindow, id: String, season: Opti
                 let quiet = by_itself && refreshing;
                 again::quietly(quiet, || crate::extras::load(&app, w, &d.item, d.next_up.clone()));
                 crate::versions::offer(w, if d.item.kind == ItemKind::Series { d.next_up.as_ref() } else { Some(&d.item) });
-                let still = d.item.kind == ItemKind::Episode && d.item.image_tag(ImageType::Primary).is_some();
-                load_details_image(&app, d.item.id.clone(), d.poster_url, true, still);
-                load_details_image(&app, d.item.id.clone(), d.backdrop_url, false, false);
+                load_details_image(&app, d.item.id.clone(), d.poster_url, true);
+                load_details_image(&app, d.item.id.clone(), d.backdrop_url, false);
 
                 let seasons: Vec<Season> = d
                     .seasons
@@ -415,8 +412,7 @@ fn show_downloaded(app: &AppRef, w: &AppWindow, id: &str) -> bool {
     crate::download_info::show(app, w, &key)
 }
 
-/// `still`: the poster is an episode's own picture, which "Hide spoilers" blurs.
-pub(crate) fn load_details_image(app: &AppRef, id: String, url: Option<String>, poster: bool, still: bool) {
+pub(crate) fn load_details_image(app: &AppRef, id: String, url: Option<String>, poster: bool) {
     let Some(url) = url else { return };
     let ui = app.ui.clone();
     app.images.load(url, move |img| {
@@ -433,7 +429,6 @@ pub(crate) fn load_details_image(app: &AppRef, id: String, url: Option<String>, 
                 st.set_details_tint(tint);
             }
         if poster {
-            d.poster_blurred = if still { crate::images::blurred(&img) } else { Default::default() };
             d.poster = img;
             d.has_poster = true;
         } else {

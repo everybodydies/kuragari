@@ -97,13 +97,11 @@ export struct Details {
     id: string,
     kind: string,        // "movie" | "series" | "episode" | ...
     title: string,
-    safe-title: string,  // an episode's `title` under "Hide spoilers": "Episode 5"
     subtitle: string,    // series name for an episode, tagline otherwise
     meta: string,        // "2019 · 2 h 12 min · PG-13 · ★ 7.8"
     genres: string,      // "Drama, Thriller", after `meta`
     overview: string,
     poster: image,
-    poster-blurred: image, // an episode's own still, for "Hide spoilers"; empty otherwise
     has-poster: bool,
     backdrop: image,
     has-backdrop: bool,

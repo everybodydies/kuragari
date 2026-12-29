@@ -7,7 +7,7 @@ import { Prefs } from "prefs.slint";
 import { Arrive } from "arrive.slint";
 import { FadeIn, SettingsSearch, SettingsSections } from "settings-widgets.slint";
 import { CardMenu } from "card-menu.slint";
-import { ArtPlaceholder, Button, CardRow, Chip, ErrorState, Icon, IconButton, LongFade, TitleLink, ProgressBar, ScrollIndicator, SectionTitle, SmoothScroll, Skeleton, SpoilerImage } from "components.slint";
+import { ArtPlaceholder, Button, CardRow, Chip, ErrorState, Icon, IconButton, LongFade, TitleLink, ProgressBar, ScrollIndicator, SectionTitle, SmoothScroll, Skeleton } from "components.slint";
 import { TipSide } from "tooltip.slint";
 import { DownloadPress, EpisodeGrid, EpisodeWords } from "details-episodes.slint";
 import { DownloadedNote, DownloadedTools, SeasonChips, SeasonName, ShowSettings, SideSwitch } from "details-downloads.slint";
@@ -561,10 +561,11 @@ export component DetailsScreen inherits Rectangle {
                                 icon-size: 48px;
                             }
                             // The artwork fades in over the placeholder when it arrives.
-                            if !AppState.details-loading: SpoilerImage {
+                            if !AppState.details-loading: Image {
+                                width: parent.width;
+                                height: parent.height;
                                 source: AppState.details.poster;
-                                blurred: AppState.details.poster-blurred;
-                                spoiler: root.spoiler-free && AppState.details.poster-blurred.width > 0;
+                                image-fit: cover;
                                 opacity: AppState.details.has-poster ? 1 : 0;
                                 animate opacity { duration: Theme.fade(Theme.arrive); easing: ease-out; }
                             }
@@ -649,7 +650,7 @@ export component DetailsScreen inherits Rectangle {
                                     }
                                 }
                                 Text {
-                                    text: root.title-text;
+                                    text: AppState.details.title;
                                     color: Theme.text;
                                     font-family: Theme.font-display;
                                     // A long title steps down a size and gets more lines,
@@ -877,8 +878,8 @@ export component DetailsScreen inherits Rectangle {
                                 animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(Theme.appear) : 0ms; easing: ease-out; }
                             }
                         }
-                        if root.overview-text != "": Overview {
-                            text: root.overview-text;
+                        if AppState.details.overview != "": Overview {
+                            text: AppState.details.overview;
                             avail: root.info-w;
                             // Collapsed on every opening, the same title's too.
                             key: AppState.details.id + "#" + AppState.details-opened;
@@ -1215,10 +1216,8 @@ export component DetailsScreen inherits Rectangle {
         
     }
 
-    // "Hide spoilers" on an episode's own page: as on its card.
-    property <bool> spoiler-free: Prefs.hide-spoilers && AppState.details.kind == "episode" && !AppState.details.played && AppState.details.progress <= 0;
-    property <string> overview-text: root.spoiler-free ? "" : AppState.details.overview;
-    property <string> title-text: root.spoiler-free ? AppState.details.safe-title : AppState.details.title;
+    // "Hide spoilers" hides nothing of the episode whose own page this is: it was
+    // opened to be read. A show's page still doesn't name its next episode.
     property <string> progress-text: Prefs.hide-spoilers ? AppState.details.safe-progress-label : AppState.details.progress-label;
 
     // Hidden copies of the action groups, measured to know where to wrap.
@@ -1250,7 +1249,7 @@ export component DetailsScreen inherits Rectangle {
             animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
             height: 40px;
             width: root.width - self.x - root.edge;
-            text: root.title-text;
+            text: AppState.details.title;
             color: Theme.text;
             font-size: Theme.size-headline;
             font-weight: 600;
