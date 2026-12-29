@@ -697,7 +697,7 @@ struct EpisodeLine: View {
 
     var body: some View {
         if isCard {
-            button.contextMenu { menu }.sheet(isPresented: $isRead) { sheet }
+            button.liftsWhole().contextMenu { menu }.sheet(isPresented: $isRead) { sheet }
         } else {
             // One view for the list, whichever of the two is in it: it would take
             // the other for a new row, and forget how high all of them are.

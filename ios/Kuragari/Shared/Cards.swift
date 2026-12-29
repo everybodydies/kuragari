@@ -667,9 +667,10 @@ extension CardSize {
 
 extension View {
     /// With room around it when its menu opens: iOS rounds the corners, which
-    /// would cut into the text at the bottom.
-    func liftsWhole() -> some View {
-        contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.artRadius + 8).inset(by: -8))
+    /// would cut into the text at the bottom, and cuts off the frame around an
+    /// episode. `isCard`: not a row of a list, which iOS lifts as a whole.
+    func liftsWhole(_ isCard: Bool = true) -> some View {
+        contentShape(isCard ? .contextMenuPreview : [], RoundedRectangle(cornerRadius: Theme.artRadius + 8).inset(by: -8))
     }
 }
 

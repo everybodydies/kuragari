@@ -52,7 +52,7 @@ private struct DownloadPoster: View {
     var body: some View {
         // As in `DownloadRow`: each step in here would make the open menu anew.
         let face = DownloadPosterFace(shown: card, size: size, zoom: zoom, isPicked: isPicked, open: open, pick: pick)
-        if isPicked == nil { face.contextMenu { DownloadCardMenu(card: card, open: open) } } else { face }
+        if isPicked == nil { face.liftsWhole().contextMenu { DownloadCardMenu(card: card, open: open) } } else { face }
     }
 }
 
