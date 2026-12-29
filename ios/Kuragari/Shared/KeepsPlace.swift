@@ -33,6 +33,8 @@ final class KeptPlace {
     /// they show, so it needn't be as long as it was.
     fileprivate var isNew = false
 
+    var isAtTop: Bool { (place?.y ?? 0) < 1 }
+
     /// The page goes, and comes back to here. If it hadn't come back to its
     /// last place yet, that still counts.
     func hold() { left = left ?? goal ?? place }

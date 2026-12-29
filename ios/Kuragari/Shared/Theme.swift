@@ -97,9 +97,10 @@ private extension Color {
 
 extension View {
     /// Dims what is about to be replaced, but only if that takes a while: a
-    /// quick answer would make it flicker.
-    func dims(_ isOld: Bool) -> some View {
-        opacity(isOld ? 0.5 : 1).animation(isOld ? Theme.appear.delay(0.4) : Theme.appear, value: isOld)
+    /// quick answer would make it flicker. `then`: how what is in it changes as
+    /// the new one comes in.
+    func dims(_ isOld: Bool, then: Animation = Theme.appear) -> some View {
+        opacity(isOld ? 0.5 : 1).animation(isOld ? Theme.appear.delay(0.4) : then, value: isOld)
     }
 }
 

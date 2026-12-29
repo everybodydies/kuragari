@@ -174,19 +174,19 @@ final class DownloadsModel {
     }
 
     /// Reads it at once, for what the user just did.
-    private func refresh() {
+    private func refresh(_ animation: Animation = Theme.appear) {
         guard let rust else { return }
         reads += 1
-        show(rust.downloads(free: free?.bytes), rust.finishedQuestion(), upTo: told)
+        show(rust.downloads(free: free?.bytes), rust.finishedQuestion(), upTo: told, animation)
         // iOS hasn't said yet how much space is free.
         if free == nil { readSoon() }
     }
 
-    private func show(_ new: DownloadsPage, _ asked: FinishedQuestion?, upTo: Int) {
+    private func show(_ new: DownloadsPage, _ asked: FinishedQuestion?, upTo: Int, _ animation: Animation = Theme.appear) {
         shown = upTo
         changes += 1
         if asked != finished { finished = asked }
-        withAnimation(page == nil ? nil : Theme.appear) {
+        withAnimation(page == nil ? nil : animation) {
             step(new)
             if new != page { page = new }
         }
@@ -485,7 +485,8 @@ final class DownloadsModel {
 
     func filter(_ filters: DownloadFilters) {
         rust?.setDownloadFilters(filters: filters)
-        refresh()
+        // Those that stay glide to their new places.
+        refresh(Theme.move)
     }
 
     func clearFilters() {

@@ -14,6 +14,8 @@ struct MyListView: View {
     @Environment(AppModel.self) private var app
     @State private var opener = ListOpener()
     @State private var connectsSeerr = false
+    /// Of what the library lacks, under what it has.
+    @State private var places = PosterPlaces()
 
     /// Another of these, and the lists may have to be loaded again.
     private struct Wanted: Equatable {
@@ -79,7 +81,7 @@ struct MyListView: View {
             if !page.inLibrary.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeading(title: "In Your Library")
-                    PosterGrid(items: page.inLibrary, id: \.entry) { one, size in
+                    PosterGrid(items: page.inLibrary, id: \.entry, filters: model.shown) { one, size in
                         ListTitleCard(one: one, size: size, source: "my list \(one.entry)", zoom: zoom, tall: true, tellsLibrary: false, opener: opener)
                     }
                 }
@@ -93,10 +95,11 @@ struct MyListView: View {
                             .buttonBorderShape(.capsule)
                             .padding(.horizontal, Theme.margin)
                     }
-                    PosterGrid(items: page.missing, id: \.entry) { one, size in
+                    PosterGrid(items: page.missing, id: \.entry, filters: model.shown) { one, size in
                         ListTitleCard(one: one, size: size, source: "my list \(one.entry)", zoom: zoom, tall: true, opener: opener)
                     }
                 }
+                .id(places.section("missing", after: page.inLibrary.count, filters: model.shown))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -153,19 +156,23 @@ struct ListFilterMenu: View, Equatable {
 
     var body: some View {
         Menu {
-            group("Sort by", \.sort, [("updated", "Last updated"), ("title", "Title"), ("score", "Your score"), ("average", "Average score"), ("progress", "Progress")])
-            OrderSection(words: order, descending: filters.descending) { new in change { $0.descending = new } }
+            MenuGroup("Sort by", picked: Self.sorts.filter { $0.key == filters.sort }.map(\.name) + [order.name(filters.descending)]) {
+                Section { choices(\.sort, Self.sorts) }
+                OrderSection(words: order, descending: filters.descending) { new in change { $0.descending = new } }
+            }
             group("Show", \.show, [("all", "Everything"), ("have", "In your library"), ("missing", "Not in your library")])
             group("Type", \.kind, [("all", "All"), ("movie", "Movies"), ("show", "Shows"), ("anime", "Anime")])
             if both { group("From", \.from, [("both", "Both"), ("anilist", animeList.name), ("simkl", "Simkl")]) }
-            // Always there: when it came, the open menu would go back to its top.
+            // Always there and never off: when it came or turned off, the open menu would go back to its top.
             Button("Clear Filters") { set(filters.cleared) }
-                .disabled(!isOn)
         } label: {
             FilterGlyph(isOn: isOn)
         }
         .filterMenu(isOn: isOn)
     }
+
+    private static let sorts = [("updated", "Last updated"), ("title", "Title"), ("score", "Your score"), ("average", "Average score"), ("progress", "Progress")]
+        .map { (key: $0.0, name: $0.1) }
 
     private var order: OrderWords {
         switch filters.sort {
@@ -182,20 +189,23 @@ struct ListFilterMenu: View, Equatable {
         if new != filters { set(new) }
     }
 
-    private func group(_ title: String, _ key: WritableKeyPath<ListFilters, String>, _ choices: [(key: String, name: String)]) -> some View {
-        Section(title.titleCased) {
-            ForEach(choices, id: \.key) { choice in
-                Toggle(choice.name.titleCased, isOn: Binding {
-                    filters[keyPath: key] == choice.key
-                } set: { _ in
-                    change { new in
-                        guard new[keyPath: key] != choice.key else { return }
-                        new[keyPath: key] = choice.key
-                        // The order people mean first: A to Z, but newest and best.
-                        if key == \.sort { new.descending = choice.key != "title" }
-                    }
-                })
-            }
+    /// The first of `all` leaves nothing out.
+    private func group(_ title: String, _ key: WritableKeyPath<ListFilters, String>, _ all: [(key: String, name: String)]) -> some View {
+        MenuGroup(title, picked: all.dropFirst().filter { $0.key == filters[keyPath: key] }.map(\.name)) { choices(key, all) }
+    }
+
+    private func choices(_ key: WritableKeyPath<ListFilters, String>, _ all: [(key: String, name: String)]) -> some View {
+        ForEach(all, id: \.key) { choice in
+            Toggle(choice.name.titleCased, isOn: Binding {
+                filters[keyPath: key] == choice.key
+            } set: { _ in
+                change { new in
+                    guard new[keyPath: key] != choice.key else { return }
+                    new[keyPath: key] = choice.key
+                    // The order people mean first: A to Z, but newest and best.
+                    if key == \.sort { new.descending = choice.key != "title" }
+                }
+            })
         }
     }
 }

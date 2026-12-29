@@ -208,15 +208,14 @@ struct CalendarFilterMenu: View, Equatable {
 
     var body: some View {
         Menu {
-            // Not a picker, which leaves the heading out in a menu.
-            Section("Sort Each Day By") {
+            MenuGroup("Sort each day by", picked: [filters.byTitle ? "Title" : "Air time"]) {
                 Toggle("Air Time", isOn: Binding { !filters.byTitle } set: { _ in change { $0.byTitle = false } })
                 Toggle("Title", isOn: Binding { filters.byTitle } set: { _ in change { $0.byTitle = true } })
             }
             group("From", \.sources, Self.sources)
             group("Type", \.kinds, Self.kinds)
             group("Status", \.statuses, Self.statuses)
-            // Always there: when it came, the open menu went back to its top.
+            // Always there and never off: when it came or turned off, the open menu would go back to its top.
             Button("Clear Filters") {
                 change {
                     $0.sources = []
@@ -224,7 +223,6 @@ struct CalendarFilterMenu: View, Equatable {
                     $0.statuses = []
                 }
             }
-            .disabled(!isOn)
         } label: {
             FilterGlyph(isOn: isOn)
         }
@@ -238,7 +236,7 @@ struct CalendarFilterMenu: View, Equatable {
     }
 
     private func group(_ title: String, _ list: WritableKeyPath<CalendarFilters, [String]>, _ choices: [(key: String, name: String)]) -> some View {
-        Section(title) {
+        MenuGroup(title, picked: choices.filter { filters[keyPath: list].contains($0.key) }.map(\.name)) {
             ForEach(choices, id: \.key) { choice in
                 Toggle(choice.name, isOn: Binding {
                     filters[keyPath: list].contains(choice.key)

@@ -23,36 +23,53 @@ struct DownloadFilterMenu: View, Equatable {
         }
     }
 
+    private var sortName: String {
+        switch filters.sort {
+        case .added: "Date added"
+        case .title: "Title"
+        case .size: "Size"
+        }
+    }
+
+    private var seenName: String? {
+        switch filters.seen {
+        case .unwatched: "Unwatched"
+        case .progress: "In Progress"
+        case .watched: "Watched"
+        case nil: nil
+        }
+    }
+
     var body: some View {
         Menu {
-            Section("View") {
+            MenuGroup("View", picked: [posters ? "Posters" : "List"]) {
                 Toggle("Posters", isOn: Binding { posters } set: { _ in show(true) })
                 Toggle("List", isOn: Binding { !posters } set: { _ in show(false) })
             }
-            // Not pickers, which leave the heading out in a menu.
-            Section("Sort By") {
-                sort("Date added", .added, descends: true)
-                sort("Title", .title, descends: false)
-                sort("Size", .size, descends: true)
+            MenuGroup("Sort by", picked: [sortName, order.name(filters.descending)]) {
+                Section {
+                    sort("Date added", .added, descends: true)
+                    sort("Title", .title, descends: false)
+                    sort("Size", .size, descends: true)
+                }
+                OrderSection(words: order, descending: filters.descending) { new in change { $0.descending = new } }
             }
-            OrderSection(words: order, descending: filters.descending) { new in change { $0.descending = new } }
-            Section("Watched") {
+            MenuGroup("Watched", picked: seenName.map { [$0] } ?? []) {
                 pick("Unwatched", \.seen, .unwatched)
                 pick("In Progress", \.seen, .progress)
                 pick("Watched", \.seen, .watched)
             }
-            Section("Auto-download") {
+            MenuGroup("Auto-download", picked: filters.auto.map { [$0 ? "On" : "Off"] } ?? []) {
                 pick("On", \.auto, true)
                 pick("Off", \.auto, false)
             }
-            // Always there: when it came, the open menu would go back to its top.
+            // Always there and never off: when it came or turned off, the open menu would go back to its top.
             Button("Clear Filters") {
                 change {
                     $0.seen = nil
                     $0.auto = nil
                 }
             }
-            .disabled(!isOn)
         } label: {
             FilterGlyph(isOn: isOn)
         }

@@ -15,6 +15,9 @@ nonisolated extension LibraryFilters {
         return new
     }
 
+    /// What is in both lists is in the same order.
+    func isSorted(as other: Self) -> Bool { sort == other.sort && descending == other.descending }
+
     static func name(_ decade: Int32) -> String { "\(String(decade))s" }
 }
 
@@ -35,21 +38,23 @@ struct LibraryFilterMenu: View, Equatable {
 
     var body: some View {
         Menu {
-            Section("Sort By") {
-                sort("Title", .title)
-                sort("Date added", .added)
-                sort("Release date", .released)
-                sort("Rating", .rating)
-                sort("Last watched", .watched)
+            MenuGroup("Sort by", picked: [sortName, order.name(filters.descending)]) {
+                Section {
+                    sort("Title", .title)
+                    sort("Date added", .added)
+                    sort("Release date", .released)
+                    sort("Rating", .rating)
+                    sort("Last watched", .watched)
+                }
+                OrderSection(words: order, descending: filters.descending) { new in picks.change { $0.descending = new } }
             }
-            OrderSection(words: order, descending: filters.descending) { new in picks.change { $0.descending = new } }
-            Section("Show") {
+            MenuGroup("Show", picked: watchedName.map { [$0] } ?? []) {
                 picks.one("All", \.watched, "")
                 picks.one("Unwatched", \.watched, "unwatched")
                 picks.one("Watched", \.watched, "watched")
                 if films { picks.one("In Progress", \.watched, "progress") }
             }
-            Section("Only") {
+            MenuGroup("Only", picked: only, otherwise: "None") {
                 picks.only("Favourites", \.favourites)
                 // A show's quality is that of its episodes.
                 if films {
@@ -57,29 +62,45 @@ struct LibraryFilterMenu: View, Equatable {
                     picks.only("HDR", \.hdr)
                 }
             }
-            Section {
+            Group {
                 if !genres.isEmpty {
-                    picks.more("Genre", picked: filters.genres.sorted()) {
+                    MenuGroup("Genre", picked: filters.genres.sorted()) {
                         ForEach(genres, id: \.self) { picks.several($0, \.genres, $0) }
                     }
                 }
                 if !decades.isEmpty {
-                    picks.more("Released", picked: filters.decades.sorted(by: >).map(LibraryFilters.name)) {
+                    MenuGroup("Released", picked: filters.decades.sorted(by: >).map(LibraryFilters.name)) {
                         ForEach(decades, id: \.self) { picks.several(LibraryFilters.name($0), \.decades, $0) }
                     }
                 }
-                picks.more("Minimum rating", picked: filters.rating > 0 ? ["\(filters.rating) or higher"] : []) {
+                MenuGroup("Minimum rating", picked: filters.rating > 0 ? ["\(filters.rating) or higher"] : [], otherwise: "Any") {
                     picks.one("Any", \.rating, 0)
                     ForEach([6, 7, 8] as [UInt8], id: \.self) { picks.one("\($0) or higher", \.rating, $0) }
                 }
             }
-            // Always there: when it came, the open menu would go back to its top.
-            Button("Clear Filters") { set(filters.cleared) }
-                .disabled(!filters.isOn)
+            // Always there and never off: when it came or turned off, the open menu would go back to its top.
+            // With none on it does nothing, or an order that only Home asked for would be kept.
+            Button("Clear Filters") { picks.change { $0 = $0.cleared } }
         } label: {
             FilterGlyph(isOn: filters.isOn)
         }
         .filterMenu(isOn: filters.isOn)
+    }
+
+    private var sortName: String {
+        switch filters.sort {
+        case .title: "Title"
+        case .added: "Date added"
+        case .released: "Release date"
+        case .rating: "Rating"
+        case .watched: "Last watched"
+        }
+    }
+
+    private var watchedName: String? { ["unwatched": "Unwatched", "watched": "Watched", "progress": "In Progress"][filters.watched] }
+
+    private var only: [String] {
+        [(filters.favourites, "Favourites"), (filters.uhd, "4K"), (filters.hdr, "HDR")].filter(\.0).map(\.1)
     }
 
     private var order: OrderWords {

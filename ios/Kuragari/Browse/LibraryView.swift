@@ -16,9 +16,11 @@ struct LibraryView: View {
     /// What `cards` are of. Those of another library or other filters stay,
     /// dimmed, until the new ones are in.
     @State private var listing: Listing?
-    /// Counts the lists that showed. Each is a wall of its own, so the new one
-    /// comes in over the old one at its top, and no poster turns into another.
+    /// Counts the walls: another library, another order or a list left further
+    /// down gets one of its own, which comes in over the old one at its top.
+    /// With other filters alone, the posters that stay glide to their places.
     @State private var walls = 0
+    @State private var posterPlaces = PosterPlaces()
     /// How many titles the filters leave, if the server can tell.
     @State private var total: UInt32?
     /// The pages open over it.
@@ -46,6 +48,7 @@ struct LibraryView: View {
     @State private var places: [Part: KeptPlace] = [.library: KeptPlace(), .lists: KeptPlace(), .discover: KeptPlace()]
     @Environment(\.coveredByCard) private var covered
     @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// As `PosterGrid` has them.
     @ScaledMetric(relativeTo: .subheadline) private var grow = 1.0
     /// Of the posters' page, with what the bars cover.
@@ -303,8 +306,8 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let problem = loading.problem, cards != nil { StaleStrip(message: problem) { await reload() } }
                 if let cards {
-                    CardGrid(cards: cards, zoom: zoom)
-                        .dims(isStale)
+                    CardGrid(cards: cards, zoom: zoom, filters: listing.map { String(describing: $0.filters) }, places: posterPlaces)
+                        .dims(isStale, then: Theme.move)
                         .allowsHitTesting(!isStale)
                     if let problem = loadingMore.problem { StaleStrip(title: "Couldn't load more", message: problem) { loadingMore.clear() } }
                     if next != nil, loadingMore.problem == nil, !isStale { ProgressView().frame(maxWidth: .infinity).padding() }
@@ -342,10 +345,11 @@ struct LibraryView: View {
             LoadFailure(title: "Couldn't Load \(chosen?.name ?? "Your Library")", message: problem, offersDownloads: true) { await reload() }
         } else if libraries?.isEmpty == true {
             ContentUnavailableView("No Libraries", systemImage: "square.grid.2x2", description: Text("Add a library for movies or shows on your server, and it shows up here."))
-        } else if cards?.isEmpty == true, filters.isOn {
-            NothingMatches(hides: "everything in this library") { filter(filters.cleared) }
+        } else if cards?.isEmpty == true, listing?.filters.isOn == true {
+            // Dimmed in here, or it would light up again as it goes.
+            NothingMatches(hides: "everything in this library") { filter(filters.cleared) }.dims(isStale)
         } else if cards?.isEmpty == true {
-            ContentUnavailableView("Nothing in Here Yet", systemImage: "film", description: Text("Add something to this library on your server, and it shows up here."))
+            ContentUnavailableView("Nothing in Here Yet", systemImage: "film", description: Text("Add something to this library on your server, and it shows up here.")).dims(isStale)
         }
     }
 
@@ -393,7 +397,8 @@ struct LibraryView: View {
         // Tapping what's chosen already changes nothing.
         guard wanted != before else { return }
         places[.library]?.forget()
-        if cards?.isEmpty == true { cards = nil }
+        // What an empty library says isn't true of another one.
+        if cards?.isEmpty == true, wanted.library != before.library { cards = nil }
         // Also back to what was there last: the rest of that list is gone.
         (next, going, loaded) = (nil, nil, nil)
         loading.clear()
@@ -429,12 +434,17 @@ struct LibraryView: View {
                 (cards, listing, total, next) = (nil, nil, nil, nil)
                 return
             }
-            if listing != self.asked {
-                nearEnd = false
-                walls += 1
+            let glides = canGlide(to: self.asked)
+            withAnimation(glides ? Theme.move : Theme.appear) {
+                if listing != self.asked, !glides {
+                    nearEnd = false
+                    walls += 1
+                    // The old wall keeps its own while it fades.
+                    posterPlaces = PosterPlaces()
+                }
+                (cards, next) = (new.cards.unique, new.next)
+                (listing, total) = (self.asked, new.total)
             }
-            (cards, next) = (new.cards.unique, new.next)
-            (listing, total) = (self.asked, new.total)
         } failed: { _ in
             // What was asked for isn't these.
             if isStale { (cards, listing, total) = (nil, nil, nil) }
@@ -442,6 +452,12 @@ struct LibraryView: View {
         guard isIn else { return }
         // Left before that has answered, it asks again the next time.
         if let ahead, ahead.isOld { await reload(quietly: true) } else { loaded = wanted }
+    }
+
+    /// Only the filters are others, and the posters are at their top.
+    private func canGlide(to new: Listing) -> Bool {
+        guard let listing, listing != new, listing.library == new.library, !reduceMotion else { return false }
+        return listing.filters.isSorted(as: new.filters) && places[.library]?.isAtTop == true
     }
 
     /// Takes over which libraries there are. Throws when another one is to show
@@ -531,7 +547,7 @@ struct LibraryView: View {
             } else {
                 async let isLaidOut = laidOut()
                 await gatherPosters(around: place.id, in: all)
-                if await isLaidOut, !Task.isCancelled, asked == wanted { page.scrollTo(place.id, anchor: .top) }
+                if await isLaidOut, !Task.isCancelled, asked == wanted { page.scrollTo(posterPlaces.id(of: place.id), anchor: .top) }
             }
         } catch {
             guard !Task.isCancelled, asked == wanted else { return }
@@ -604,9 +620,11 @@ struct CardGrid: View {
     let cards: [Card]
     let zoom: Namespace.ID
     var limit: PosterLimit?
+    var filters: String?
+    var places: PosterPlaces?
 
     var body: some View {
-        PosterGrid(items: cards, id: \.id, limit: limit) { card, size in
+        PosterGrid(items: cards, id: \.id, limit: limit, filters: filters, places: places) { card, size in
             CardView(card: card, size: size, source: card.id, zoom: zoom, tall: true)
         }
     }
@@ -630,12 +648,30 @@ struct PosterGrid<Item, Poster: View>: View {
     let items: [Item]
     let id: KeyPath<Item, String>
     var limit: PosterLimit?
+    /// What the posters are filtered by, where that can change: those that stay
+    /// near glide then, and the others fade.
+    var filters: String?
+    /// For whoever jumps to a poster.
+    var places: PosterPlaces?
     @ViewBuilder let poster: (Item, CGSize) -> Poster
 
     @Environment(AppModel.self) private var app
     /// Until it is measured, that of the last one, or the first frame would be empty.
     @State private var width = GridSize.lastWidth
+    @State private var own = PosterPlaces()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var grow = 1.0
+
+    private struct Placed: Identifiable {
+        let id: String
+        let item: Item
+    }
+
+    private func placed(_ filters: String, _ grid: GridSize) -> [Placed] {
+        let places = places ?? own
+        places.settle(items.map { $0[keyPath: id] }, filters: filters, columns: grid.columns, stays: reduceMotion)
+        return items.map { Placed(id: places.id(of: $0[keyPath: id]), item: $0) }
+    }
 
     var body: some View {
         let grid = GridSize(width: width, least: app.look.cardSize.least(grow: grow))
@@ -663,12 +699,26 @@ struct PosterGrid<Item, Poster: View>: View {
         }
     }
 
-    private func asTheyShow(_ grid: GridSize) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(grid.poster.width), spacing: GridSize.gap, alignment: .top), count: grid.columns), alignment: .leading, spacing: 20) {
-            if width > 0 {
-                ForEach(items, id: id) { poster($0, grid.poster) }
+    @ViewBuilder private func asTheyShow(_ grid: GridSize) -> some View {
+        if let filters {
+            // What the screen shows is there at once: in a lazy grid, all that
+            // comes after the last poster that stays slides in from below.
+            let all = width > 0 ? placed(filters, grid) : [], first = 8 * grid.columns
+            VStack(alignment: .leading, spacing: 20) {
+                GridRows(columns: grid.columns, side: grid.poster.width) {
+                    ForEach(all.prefix(first)) { poster($0.item, grid.poster) }
+                }
+                if all.count > first {
+                    lazily(grid) { ForEach(all.dropFirst(first)) { poster($0.item, grid.poster) } }
+                }
             }
+        } else {
+            lazily(grid) { if width > 0 { ForEach(items, id: id) { poster($0, grid.poster) } } }
         }
+    }
+
+    private func lazily(_ grid: GridSize, @ViewBuilder posters: () -> some View) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(grid.poster.width), spacing: GridSize.gap, alignment: .top), count: grid.columns), alignment: .leading, spacing: 20, content: posters)
     }
 
     private func allAtOnce(_ items: ArraySlice<Item>, _ grid: GridSize) -> some View {

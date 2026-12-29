@@ -11,6 +11,7 @@ struct FilterGlyph: View {
             Image(systemName: "line.3.horizontal.decrease").opacity(isOn ? 0 : 1)
             Image(systemName: "line.3.horizontal.decrease.circle.fill").foregroundStyle(Theme.accent).opacity(isOn ? 1 : 0)
         }
+        .animation(Theme.appear, value: isOn)
     }
 }
 
@@ -44,14 +45,29 @@ struct MenuPicks<Filters: Equatable> {
             }
         })
     }
+}
 
-    /// A list of its own, with what is picked in it under its name.
-    func more<Content: View>(_ title: String, picked: [String], @ViewBuilder content: () -> Content) -> some View {
+/// A list of its own in a menu, with what is picked in it under its name. Every
+/// group of a menu that filters is one: in a menu too long for its room, iOS
+/// moves the list with each pick.
+struct MenuGroup<Content: View>: View {
+    let title: String
+    let picked: [String]
+    /// Said while nothing is picked: a line that comes and goes would move the
+    /// rows under it.
+    let otherwise: String
+    @ViewBuilder let content: Content
+
+    init(_ title: String, picked: [String], otherwise: String = "All", @ViewBuilder content: () -> Content) {
+        (self.title, self.picked, self.otherwise, self.content) = (title, picked, otherwise, content())
+    }
+
+    var body: some View {
         Menu {
-            content()
+            content
         } label: {
             Text(title.titleCased)
-            if !picked.isEmpty { Text(picked.formatted(.list(type: .and, width: .narrow))) }
+            Text(picked.isEmpty ? otherwise : picked.map(\.titleCased).formatted(.list(type: .and, width: .narrow)))
         }
     }
 }
@@ -62,6 +78,8 @@ struct OrderWords {
     let descending: String
     /// The one that people mean first.
     var descends = true
+
+    func name(_ descends: Bool) -> String { descends ? descending : ascending }
 
     static let title = OrderWords(ascending: "A to Z", descending: "Z to A", descends: false)
     static let date = OrderWords(ascending: "Oldest first", descending: "Newest first")
@@ -85,7 +103,7 @@ struct OrderSection: View {
     }
 
     private func choice(_ descends: Bool) -> some View {
-        Toggle((descends ? words.descending : words.ascending).titleCased, isOn: Binding { descending == descends } set: { _ in set(descends) })
+        Toggle(words.name(descends).titleCased, isOn: Binding { descending == descends } set: { _ in set(descends) })
     }
 }
 

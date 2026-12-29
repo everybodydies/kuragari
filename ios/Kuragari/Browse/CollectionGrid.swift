@@ -11,12 +11,17 @@ struct CollectionGrid: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.titlePage) private var page
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filters = Self.usual
     @State private var choices: LibraryChoices?
     /// What another order or filter left, `nil` for all of it.
     @State private var found: [Card]?
     /// The filters that `found` is of. Until the new ones are in, it stays, dimmed.
     @State private var shown = Self.usual
+    /// Counts the lists that came in over the one before.
+    @State private var walls = 0
+    /// `isDown` as it is when an answer comes, not as it was when it was asked for.
+    @State private var isLeft = false
     @State private var loading = Loading()
     @State private var loadingChoices = Loading()
 
@@ -45,11 +50,11 @@ struct CollectionGrid: View {
             if cards.isEmpty {
                 NothingMatches(hides: "everything in here") { filters = filters.cleared }.dims(isStale)
             } else {
-                CardGrid(cards: cards, zoom: zoom)
-                    .id(shown)
-                    .transition(.opacity)
-                    .dims(isStale)
+                CardGrid(cards: cards, zoom: zoom, filters: String(describing: shown))
+                    .dims(isStale, then: Theme.move)
                     .allowsHitTesting(!isStale)
+                    .id(walls)
+                    .transition(.opacity)
             }
         }
         .toolbar {
@@ -57,6 +62,7 @@ struct CollectionGrid: View {
                 LibraryFilterMenu(filters: filters, films: true, choices: choices) { filters = $0 }.equatable()
             }
         }
+        .onChange(of: isDown, initial: true) { isLeft = isDown }
         // Another list starts at its top, a little under the bar.
         .onChange(of: filters) { if isDown { page?.scrollTo(Self.top, anchor: UnitPoint(x: 0.5, y: 0.15)) } }
         .task(id: wanted) { await load() }
@@ -75,8 +81,8 @@ struct CollectionGrid: View {
         guard filters != Self.usual else {
             withAnimation(Theme.appear) {
                 loading.clear()
-                (found, shown) = (nil, filters)
             }
+            take(nil, of: filters)
             return
         }
         await loading.load(app, wants: { asked == wanted }) { rust in
@@ -89,8 +95,17 @@ struct CollectionGrid: View {
                 start = page.next
             }
             return cards.unique
-        } show: { cards in
-            (found, shown) = (cards, asked.filters)
+        } show: { take($0, of: asked.filters) }
+    }
+
+    /// Under other filters, the covers that stay glide to their new places. In
+    /// another order, or from further down, the new ones fade in over the old.
+    private func take(_ cards: [Card]?, of new: LibraryFilters) {
+        let isNew = new != shown
+        let glides = isNew && new.isSorted(as: shown) && !isLeft && !reduceMotion
+        withAnimation(glides ? Theme.move : Theme.appear) {
+            if isNew, !glides { walls += 1 }
+            (found, shown) = (cards, new)
         }
     }
 }

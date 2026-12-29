@@ -7,6 +7,9 @@ import SwiftUI
 final class MyListModel {
     /// `nil` until it has loaded.
     private(set) var page: MyList?
+    /// The filters that the titles in `page` are of: its own are already the
+    /// next ones while those load.
+    private(set) var shown = ""
     private let loading = Loading()
     var problem: String? { loading.problem }
     var missed: Again? { loading.missed }
@@ -19,21 +22,22 @@ final class MyListModel {
     /// Before the page is drawn, or its grey blocks would flash.
     func showAhead(_ app: AppModel) {
         guard page == nil, picked == nil, let list = app.ahead.list else { return }
-        page = list
+        show(list)
     }
 
     func open(_ list: String, _ app: AppModel) {
         // The one before may still be on its way.
         guard list != page?.open || list != picked else { return }
         picked = list
-        Task { await read(app, animated: true) }
+        Task { await read(app, Theme.appear) }
     }
 
     func filter(_ filters: ListFilters, _ app: AppModel) {
         app.rust?.setListFilters(filters: filters)
         // The next pick changes these, and can come before the list.
         page?.filters = filters
-        Task { await read(app, animated: true) }
+        // Those that stay glide to their new places.
+        Task { await read(app, Theme.move) }
     }
 
     /// `again`: also what was loaded a moment ago. `quietly`: nobody asked, so
@@ -65,12 +69,12 @@ final class MyListModel {
     }
 
     /// Shows what is loaded, without asking anyone.
-    func read(_ app: AppModel, animated: Bool = false) async {
+    func read(_ app: AppModel, _ animation: Animation? = nil) async {
         guard let rust = app.rust else { return }
         let session = app.session
         let new = await loaded(rust)
         guard session == app.session else { return }
-        withAnimation(animated ? Theme.appear : nil) { show(new) }
+        withAnimation(animation) { show(new) }
     }
 
     private func loaded(_ rust: Kuragari) async -> MyList? {
@@ -83,6 +87,8 @@ final class MyListModel {
     private func show(_ new: MyList?) {
         // There is none while one service loads for the first time. What the
         // other one has stays until then.
-        if new != nil || loads == 0 { page = new }
+        guard new != nil || loads == 0 else { return }
+        page = new
+        shown = new.map { String(describing: $0.filters) } ?? ""
     }
 }

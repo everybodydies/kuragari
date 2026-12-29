@@ -2190,9 +2190,15 @@ for: the letters beside a library, the week in the Calendar, the timeline.
 - **Sorting and filtering** a page is one button at the top right, the same three
   lines everywhere, filled once something is left out; the line under the page's
   name says "Filtered". Its menu stays open
-  while picking. Long lists (genres, decades) are menus of their own with the
-  picks under their name, and Clear Filters is always last. Each library
-  remembers its own.
+  while picking. Each group (Sort By, Show, Genre) is a menu of its own with the
+  picks under its name ("All" without any, so no row moves), and Clear Filters is always last. So the menu always fits:
+  in one that scrolls, iOS moves the list with every pick. For the same reason
+  Clear Filters never turns grey, which would send the open menu back to its top.
+  Each library remembers its own.
+  With a filter on or off, posters whose new place is right beside, over or under the old one glide there
+  (`Theme.move`) while all others fade (`PosterPlaces`), so none crosses the screen. Another order, or a page of posters scrolled further down (not Downloads and Lists, which stay where they are), fades
+  in as a whole at its top, and with Reduce Motion they always do. The button's picture fades
+  between its two states. "Nothing Here Matches" stays, dimmed, until there are titles again.
 - **Library** opens on posters: those of the library picked last, from the bar at
   the top on. Its name is in the bar, with how many
   titles there are under it. Over the tabs, in the thumb's reach, the tab bar holds the

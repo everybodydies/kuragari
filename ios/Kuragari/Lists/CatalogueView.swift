@@ -19,6 +19,11 @@ final class CatalogueModel {
     private(set) var next: UInt32?
     /// Counts first pages, so the next one is asked for again after one.
     private(set) var starts = 0
+    /// Counts the walls: another order, or one left further down, gets one of
+    /// its own, which fades in at its top. Else the posters that stay glide.
+    private(set) var walls = 0
+    /// Where the wall is scrolled to.
+    @ObservationIgnored let place = KeptPlace()
     private let loading = Loading()
     var problem: String? { loading.problem }
     var missed: Again? { loading.missed }
@@ -41,6 +46,8 @@ final class CatalogueModel {
     }
 
     func set(_ new: CatalogueFilters, _ app: AppModel) {
+        // Nothing would ask again for what is on its way.
+        guard new != filters else { return }
         filters = new
         choices = app.rust?.catalogueChoices(filters: new)
         loading.clear()
@@ -63,12 +70,21 @@ final class CatalogueModel {
         await loading.load(app, wants: { filters == self.filters }) { try await $0.cataloguePage(filters: filters, page: 1) } show: { page in
             loadingMore.clear()
             starts += 1
-            (titles, next, shown) = (page.titles.unique, page.next, filters)
+            let glides = canGlide(to: filters)
+            withAnimation(glides ? Theme.move : Theme.appear) {
+                if let shown, shown != filters, !glides { walls += 1 }
+                (titles, next, shown) = (page.titles.unique, page.next, filters)
+            }
             unmatched = page.again
         } failed: { _ in
             // What was there isn't the answer to another question.
             if shown != filters { (titles, next, shown) = (nil, nil, nil) }
         }
+    }
+
+    private func canGlide(to new: CatalogueFilters) -> Bool {
+        guard let shown, shown != new, !UIAccessibility.isReduceMotionEnabled else { return false }
+        return shown.sort == new.sort && shown.descending == new.descending && place.isAtTop
     }
 
     func loadMore(_ app: AppModel) async {
@@ -134,26 +150,17 @@ struct CatalogueView: View {
     private var isOld: Bool { model.shown != model.filters }
     private var more: More { More(page: model.next, starts: model.starts, nearEnd: nearEnd, waits: isOld || model.moreProblem != nil) }
 
-    private static let top = "top"
-
-    var body: some View {
-        ScrollViewReader { page in
-            // Other titles start at their first one.
-            wall.onChange(of: model.shown) { old, new in if old != nil, new != nil { page.scrollTo(Self.top, anchor: .top) } }
-        }
-    }
-
     private var wall: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let filters = model.filters, filters.service != "AniList" { kinds(filters) }
                 if let titles = model.titles {
                     if let problem = model.problem { StaleStrip(message: problem) { await model.load(app, rests: false) } }
-                    PosterGrid(items: titles, id: \.entry) { one, size in
+                    PosterGrid(items: titles, id: \.entry, filters: String(describing: model.shown)) { one, size in
                         ListTitleCard(one: one, size: size, source: "\(link.service) \(link.key) \(one.entry)", zoom: zoom, tall: true, opener: opener)
                     }
                     // The old answer stays, dimmed, until the new one is in.
-                    .dims(isOld)
+                    .dims(isOld, then: Theme.move)
                     if let problem = model.moreProblem { StaleStrip(title: "Couldn't load more", message: problem) { model.retryMore() } }
                     if model.next != nil, model.moreProblem == nil { ProgressView().frame(maxWidth: .infinity).padding() }
                 } else if model.problem == nil {
@@ -163,47 +170,53 @@ struct CatalogueView: View {
             .padding(.top, 8)
             .padding(.bottom, Theme.pageEnd)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .id(Self.top)
         }
         .tellsNearEnd($nearEnd)
         .overlay { placeholder }
         .pullsToRefresh { await model.load(app, rests: false) }
-        .keepsPlace(in: model.shown)
-        .background(Theme.background)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // Gets smaller where the bar's own title is cut off: Simkl's name
-            // comes last.
-            ToolbarItem(placement: .principal) {
-                Text(title)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            if let filters = model.filters, let choices = model.choices {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if filters.service == "AniList" {
-                        SeasonMenu(filters: filters, choices: choices) { model.set($0, app) }.equatable()
+        .keepsPlace(in: model.shown, kept: model.place)
+    }
+
+    var body: some View {
+        wall
+            // Other titles start at their first one.
+            .id(model.walls)
+            .transition(.opacity)
+            .background(Theme.background)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Gets smaller where the bar's own title is cut off: Simkl's name
+                // comes last.
+                ToolbarItem(placement: .principal) {
+                    Text(title)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                if let filters = model.filters, let choices = model.choices {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if filters.service == "AniList" {
+                            SeasonMenu(filters: filters, choices: choices) { model.set($0, app) }.equatable()
+                        }
+                        CatalogueFilterMenu(filters: filters, choices: choices) { model.set($0, app) }.equatable()
                     }
-                    CatalogueFilterMenu(filters: filters, choices: choices) { model.set($0, app) }.equatable()
                 }
             }
-        }
-        .searchInBar($text, prompt: prompt)
-        .onChange(of: text) { model.search(text, app) }
-        .opensListed(opener)
-        .onAppear { model.start(link, app) }
-        // Only once they are set: they are when the page appears, which starts
-        // this again.
-        .task(id: model.filters) { [filters = model.filters] in if filters != nil, isOld { await model.load(app) } }
-        .keepsTrying(model.missed) { await model.load(app, rests: false) }
-        .keepsTrying(model.moreMissed) { model.retryMore() }
-        .keepsTrying(model.unmatched) { await model.matchAgain(app) }
-        .task(id: more) { if more.nearEnd, !more.waits, await laidOut() { await model.loadMore(app) } }
-        .onChange(of: app.tracking.lists) { Task { await model.refresh(app) } }
-        .onChange(of: app.seerr.connected) { Task { await model.refresh(app) } }
+            .searchInBar($text, prompt: prompt)
+            .onChange(of: text) { model.search(text, app) }
+            .opensListed(opener)
+            .onAppear { model.start(link, app) }
+            // Only once they are set: they are when the page appears, which starts
+            // this again.
+            .task(id: model.filters) { [filters = model.filters] in if filters != nil, isOld { await model.load(app) } }
+            .keepsTrying(model.missed) { await model.load(app, rests: false) }
+            .keepsTrying(model.moreMissed) { model.retryMore() }
+            .keepsTrying(model.unmatched) { await model.matchAgain(app) }
+            .task(id: more) { if more.nearEnd, !more.waits, await laidOut() { await model.loadMore(app) } }
+            .onChange(of: app.tracking.lists) { Task { await model.refresh(app) } }
+            .onChange(of: app.seerr.connected) { Task { await model.refresh(app) } }
     }
 
     private var title: String { (model.choices?.title ?? link.title).titleCased }
@@ -229,17 +242,23 @@ struct CatalogueView: View {
         .padding(.horizontal, Theme.margin)
     }
 
+    @ViewBuilder private func nothing(_ filters: CatalogueFilters) -> some View {
+        if filters.isOn {
+            NothingMatches(hides: filters.search.isEmpty ? "every title here" : "whatever was found") {
+                if let now = model.filters { model.set(now.cleared, app) }
+            }
+        } else if !filters.search.isEmpty {
+            ContentUnavailableView.search(text: filters.search)
+        } else {
+            ContentUnavailableView("No Titles Here", systemImage: "sparkles")
+        }
+    }
+
     @ViewBuilder private var placeholder: some View {
         if let titles = model.titles {
-            if titles.isEmpty, !isOld, let filters = model.filters {
-                if filters.isOn {
-                    NothingMatches(hides: filters.search.isEmpty ? "every title here" : "whatever was found") { model.set(filters.cleared, app) }
-                } else if !filters.search.isEmpty {
-                    ContentUnavailableView.search(text: filters.search)
-                } else {
-                    ContentUnavailableView("No Titles Here", systemImage: "sparkles")
-                }
-            }
+            // As the titles do, it stays until the new answer is in. Dimmed in
+            // here, or it would light up again as it goes.
+            if titles.isEmpty, let filters = model.shown { nothing(filters).dims(isOld) }
         } else if let problem = model.problem {
             LoadFailure(title: "Couldn't Load These Titles", message: problem) { await model.load(app, rests: false) }
         }
@@ -312,29 +331,19 @@ private struct CatalogueFilterMenu: View, Equatable {
     var body: some View {
         let picks = MenuPicks(filters: filters, set: set)
         Menu {
-            Section("Sort By") {
-                if searches { sort("Best match", "match") }
-                if narrows {
-                    sort("Popularity", "popular")
-                    sort("Trending", "trending")
-                    sort("Score", "score")
-                    sort("Release date", "released")
-                }
-                if onAniList { sort("Title", "title") }
+            MenuGroup("Sort by", picked: sorts.filter { $0.key == filters.sort }.map(\.name) + (hasOrder ? [order.name(filters.descending)] : [])) {
+                Section { ForEach(sorts, id: \.key) { sort($0.name, $0.key) } }
+                if hasOrder { OrderSection(words: order, descending: filters.descending) { new in picks.change { $0.descending = new } } }
             }
-            if onAniList, filters.sort != "match" {
-                OrderSection(words: filters.sort == "title" ? .title : filters.sort == "released" ? .date : .number, descending: filters.descending) { new in
-                    picks.change { $0.descending = new }
-                }
-            }
+            // One alone needs no list of its own.
             Section("Only") { picks.only("Not on my lists", \.unlisted) }
             if narrows {
                 Section {
-                    picks.more("Genre", picked: names(choices.genres, filters.genres)) { several(picks, choices.genres, \.genres) }
+                    MenuGroup("Genre", picked: names(choices.genres, filters.genres)) { several(picks, choices.genres, \.genres) }
                     if !choices.formats.isEmpty {
-                        picks.more("Format", picked: names(choices.formats, filters.formats)) { several(picks, choices.formats, \.formats) }
+                        MenuGroup("Format", picked: names(choices.formats, filters.formats)) { several(picks, choices.formats, \.formats) }
                     }
-                    picks.more("Year", picked: filters.year.map { [String($0)] } ?? []) {
+                    MenuGroup("Year", picked: filters.year.map { [String($0)] } ?? [], otherwise: "Any") {
                         Toggle("Any", isOn: Binding { filters.year == nil } set: { _ in year(nil) })
                         ForEach(choices.years, id: \.self) { one in
                             Toggle(String(one), isOn: Binding { filters.year == one } set: { _ in year(one) })
@@ -342,14 +351,23 @@ private struct CatalogueFilterMenu: View, Equatable {
                     }
                 }
             }
-            // Always there: when it came, the open menu would go back to its top.
+            // Always there and never off: when it came or turned off, the open menu would go back to its top.
             Button("Clear Filters") { set(filters.cleared) }
-                .disabled(!filters.isOn)
         } label: {
             FilterGlyph(isOn: filters.isOn)
         }
         .filterMenu(isOn: filters.isOn)
     }
+
+    private var sorts: [(key: String, name: String)] {
+        var all: [(key: String, name: String)] = searches ? [("match", "Best match")] : []
+        if narrows { all += [("popular", "Popularity"), ("trending", "Trending"), ("score", "Score"), ("released", "Release date")] }
+        if onAniList { all.append(("title", "Title")) }
+        return all
+    }
+
+    private var hasOrder: Bool { onAniList && filters.sort != "match" }
+    private var order: OrderWords { filters.sort == "title" ? .title : filters.sort == "released" ? .date : .number }
 
     private func names(_ all: [CatalogueChoice], _ picked: [String]) -> [String] {
         all.filter { picked.contains($0.key) }.map(\.name)

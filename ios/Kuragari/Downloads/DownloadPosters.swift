@@ -12,12 +12,15 @@ struct DownloadPosters<Top: View>: View {
     /// What stands over them.
     @ViewBuilder let top: Top
 
+    /// Of Movies alone, which is under Shows.
+    @State private var places = PosterPlaces()
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 top
-                section("Shows", page.shows)
-                section("Movies", page.films)
+                section("Shows", page.shows, id: "Shows")
+                section("Movies", page.films, id: places.section("Movies", after: page.shows.count, filters: String(describing: page.filters)))
             }
             .padding(.top, 8)
             .padding(.bottom, Theme.pageEnd)
@@ -26,16 +29,17 @@ struct DownloadPosters<Top: View>: View {
         .keepsPlace()
     }
 
-    @ViewBuilder private func section(_ title: String, _ cards: [DownloadCard]) -> some View {
+    @ViewBuilder private func section(_ title: String, _ cards: [DownloadCard], id: String) -> some View {
         if !cards.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeading(title: title)
-                PosterGrid(items: cards, id: \.key) { card, size in
+                PosterGrid(items: cards, id: \.key, filters: String(describing: page.filters)) { card, size in
                     DownloadPoster(card: card, size: size, zoom: zoom, isPicked: isPicking ? picked.contains(card.key) : nil, open: open) {
                         if picked.remove(card.key) == nil { picked.insert(card.key) }
                     }
                 }
             }
+            .id(id)
         }
     }
 }
