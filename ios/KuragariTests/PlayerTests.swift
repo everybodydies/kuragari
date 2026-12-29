@@ -573,6 +573,41 @@ struct PlayerTests {
         }
     }
 
+    @Test func aDownloadGoesOnWithTheNextOneWhileTheServerIsSilent() async throws {
+        let lookup = Gate()
+        defer { lookup.open() }
+        try await play(.init(following: [next], downloaded: [next], lookup: lookup)) { model, _ in
+            #expect(model.next?.id == "e2")
+            model.seek(to: 57)
+            try await eventually("it ends") { model.phase == .ended }
+            #expect(lookup.isWaitedFor)
+        }
+    }
+
+    @Test func theServerNamesAnEpisodeBetweenTwoDownloads() async throws {
+        let lookup = Gate()
+        defer { lookup.open() }
+        var later = next
+        later.id = "e3"
+        try await play(.init(following: [next, later], downloaded: [later], lookup: lookup)) { model, _ in
+            #expect(model.next?.id == "e3")
+            lookup.open()
+            try await eventually("the one in between is known") { model.next?.id == "e2" }
+        }
+    }
+
+    @Test func aDownloadEndsWhenTheServerSaysThatNothingFollows() async throws {
+        let lookup = Gate()
+        defer { lookup.open() }
+        try await play(.init(downloaded: [next], lookup: lookup)) { model, _ in
+            model.seek(to: 57)
+            try await eventually("it offers the downloaded one") { model.phase == .ended }
+            lookup.open()
+            try await eventually("it is over") { model.phase == .finished }
+            #expect(model.next == nil && !model.mayFollow)
+        }
+    }
+
     @Test func theCountdownWaitsForTheEndUnlessToldNotTo() async throws {
         try await play(.init(following: [next])) { model, _ in
             try await eventually("the next one is known") { model.next != nil }

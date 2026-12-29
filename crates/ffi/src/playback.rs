@@ -675,6 +675,23 @@ impl Playback {
         log_failure("saving the track choice", inner.store.set(&choice_key(&self.item), &choice));
     }
 
+    /// The downloaded episodes around this one, without asking the server, which
+    /// can take a minute to say nothing. For a download that plays, until
+    /// [`neighbours`](Self::neighbours) knows better: there may be others in
+    /// between. `following` is never empty.
+    pub fn downloaded_neighbours(&self) -> Neighbours {
+        let next = |item: &Item| self.inner.next_downloaded(item);
+        let all = std::iter::successors(next(&self.item), |(before, _)| next(before)).take(FOLLOWING_MAX);
+        let all: Vec<_> = all.map(|(next, image_url)| NextEpisode::new(next, image_url)).collect();
+        let previous = self.inner.previous_downloaded(&self.item).map(|(item, image_url)| NextEpisode::new(item, image_url));
+        Neighbours { previous, following: (!all.is_empty()).then_some(all) }
+    }
+
+    /// Whether a downloaded file plays.
+    pub fn is_download(&self) -> bool {
+        self.saved.is_some()
+    }
+
     /// The episodes before and after this one. Without the server the
     /// downloaded ones.
     pub async fn neighbours(self: Arc<Self>) -> Neighbours {
@@ -694,13 +711,10 @@ impl Playback {
             Ok(Ok(episodes)) => episodes,
             Ok(Err(e)) => {
                 log::info!("no next episode from the server: {e}");
-                let next = |item: &Item| self.inner.next_downloaded(item);
-                let all = std::iter::successors(next(&self.item), |(before, _)| next(before)).take(FOLLOWING_MAX);
-                let all: Vec<_> = all.map(|(next, image_url)| NextEpisode::new(next, image_url)).collect();
+                let known = self.downloaded_neighbours();
                 // One that is streamed ends only with the server there again.
                 let may_help = self.saved.is_none() || self.inner.may_be_reached();
-                let previous = self.inner.previous_downloaded(&self.item).map(|(item, image_url)| NextEpisode::new(item, image_url));
-                return Neighbours { previous, following: (!all.is_empty() || !may_help).then_some(all) };
+                return Neighbours { following: known.following.or_else(|| (!may_help).then(Vec::new)), ..known };
             }
             Err(e) => {
                 log::error!("a request ended early: {e}");

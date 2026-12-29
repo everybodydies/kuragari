@@ -435,6 +435,8 @@ the show's page renews them. Pages ask `serverIsAway` first, so they don't wait
 for a server that was away just now. `playsWithoutServer` is stricter, for a tap on
 Play: it also counts a server that is only silent so far (see Playback). An error counts as "away" without a
 connection and for a proxy's own answers (502 to 504, 520 to 530), not for a 500.
+While a download plays, `downloadedNeighbours` says at once which downloaded
+episode is next, and `neighbours` corrects that once the server has answered.
 
 ### seerr
 

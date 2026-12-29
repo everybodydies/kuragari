@@ -487,10 +487,23 @@ final class PlayerModel: Identifiable {
         lookedUp = true
         mayFollow = !found.isEmpty
         offerNext()
+        // The downloaded one that was offered isn't next after all.
+        if phase == .ended, found.isEmpty { phase = .finished }
+    }
+
+    /// The downloaded episodes around a download, until the server has said
+    /// whether there are others in between.
+    private func knowDownloads(around playback: Playback) {
+        guard playback.isDownload() else { return }
+        let around = playback.downloadedNeighbours()
+        previous = around.previous
+        following = around.following ?? []
+        offerNext()
     }
 
     private func watch(_ playback: Playback, _ source: PlayerSource) {
         audioDone = source.audioFiles.isEmpty
+        knowDownloads(around: playback)
         lookup = Task { [weak self] in
             let found = await playback.neighbours()
             self?.know(found)
@@ -696,7 +709,7 @@ final class PlayerModel: Identifiable {
                 if rules.stopsAfterThis() {
                     phase = .finished
                 } else {
-                    phase = lookedUp ? (next == nil ? .finished : .ended) : .ending
+                    phase = !lookedUp && (next == nil || !rust.playsWithoutServer()) ? .ending : next == nil ? .finished : .ended
                 }
             }
             // Saved now, as the phone may be locked over the card. The sound
@@ -713,8 +726,15 @@ final class PlayerModel: Identifiable {
                     if phase == .ending { phase = .finished }
                     return
                 }
-                await lookup?.value
-                if !lookedUp { await know(playback.neighbours()) }
+                if next == nil {
+                    await lookup?.value
+                    if !lookedUp { await know(playback.neighbours()) }
+                } else {
+                    // A slow server may still name one before the downloaded one.
+                    for _ in 0 ..< 20 where !lookedUp && !rust.playsWithoutServer() {
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                }
                 guard phase == .ending else { return }
                 phase = next == nil ? .finished : .ended
             }

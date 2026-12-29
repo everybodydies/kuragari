@@ -101,6 +101,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Mix down to stereo or 5.1, and even out the volume of that | Yes | Yes |
 | Blu-ray subtitles (PGS) and other picture subtitles stay complete after a jump | Yes | Yes |
 | Next episode with a countdown | Yes | Yes |
+| The next downloaded episode is there at once without the server | Yes | Yes |
 | A next episode you had already started goes on where you left it, for a group too | Yes | Yes |
 | Choose how long that countdown is, or turn off going on by itself | Yes | Yes |
 | No countdown once the episode is over: the next one starts at once, also after a skip | Yes | Yes |

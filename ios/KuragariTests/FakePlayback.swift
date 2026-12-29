@@ -16,6 +16,10 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
         var moving: Segment?
         var following: [NextEpisode] = []
         var previous: NextEpisode?
+        /// It plays from a download, with these downloaded after it.
+        var downloaded: [NextEpisode]?
+        /// Holds up what the server says of the episodes around it.
+        var lookup: Gate?
         /// How often the server can't say what follows before it does.
         var silences = 0
         /// Which subtitles to show, by their place in the video.
@@ -75,7 +79,10 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
     }
 
     override func marks(chapters _: [Chapter], duration _: Double) async -> Marks { Marks(chapters: [], segments: answers.segments) }
+    override func isDownload() -> Bool { answers.downloaded != nil }
+    override func downloadedNeighbours() -> Neighbours { Neighbours(previous: nil, following: answers.downloaded) }
     override func neighbours() async -> Neighbours {
+        await answers.lookup?.wait()
         let isSilent = silences.withLock { left in
             defer { left -= 1 }
             return left > 0

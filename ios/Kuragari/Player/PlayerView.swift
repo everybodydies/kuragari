@@ -536,7 +536,8 @@ struct PlayerView: View {
                 VStack(alignment: .trailing, spacing: 8) {
                     if let pulledFrom { pullButton(from: pulledFrom) }
                     NextCard(next: next, over: model.phase == .ended, skipped: skippedEnd, seconds: model.countdown, endsIn: model.endsIn, held: holdsCountdown) {
-                        app.playNext(next)
+                        // The server may have named another since it began to count.
+                        app.playNext(model.next ?? next)
                     } decline: {
                         if skippedEnd != nil {
                             app.watchSkippedEnd()

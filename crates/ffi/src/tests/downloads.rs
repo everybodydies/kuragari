@@ -696,6 +696,30 @@ async fn a_download_waits_for_a_silent_server_once_and_not_for_long() {
 }
 
 #[tokio::test]
+async fn the_next_download_is_known_and_starts_at_once_while_the_server_is_silent() {
+    let t = Test::new().await;
+    for id in ["e1", "e3"] {
+        t.have(id).await;
+    }
+    let ids = |all: Option<Vec<crate::NextEpisode>>| all.map(|all| all.into_iter().map(|e| e.id).collect::<Vec<_>>());
+    let playback = t.app.play("e1".into(), false).await.expect("play");
+    assert!(playback.is_download());
+    assert_eq!(ids(playback.clone().neighbours().await.following), Some(vec!["e2".into(), "e3".into()]), "the server knows of one in between");
+
+    t.falls_silent().await;
+    playback.clone().report(1.0, 600.0, false, None, None);
+    let asked = Instant::now();
+    assert_eq!(ids(playback.downloaded_neighbours().following), Some(vec!["e3".into()]));
+    let stopping = tokio::spawn(playback.stop(300.0, 600.0));
+    let last = t.app.play("e3".into(), false).await.expect("play");
+    // The server gets a second to say where to go on.
+    assert!(asked.elapsed() < Duration::from_millis(1500), "{:?}", asked.elapsed());
+    let around = last.downloaded_neighbours();
+    assert_eq!((around.previous.map(|p| p.id).as_deref(), ids(around.following)), (Some("e1"), None));
+    stopping.abort();
+}
+
+#[tokio::test]
 async fn a_server_that_is_only_slow_still_names_the_episode() {
     let t = Test::new().await;
     t.have("e3").await;
