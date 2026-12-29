@@ -2174,11 +2174,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   where the title stands there ("Watching", and under it "14 of 36 · ★ 8"), and then
   the editor. For a title Simkl doesn't know, or one set to "Don't track", it opens Fix Match, which is
   otherwise in the "…". It keeps its place while it loads. A title the library
-  lacks has few buttons, and says the same as a line of words: under its
-  description, or under its buttons on a page from AniList or Simkl. When the services don't agree, the line has them all, each behind its
-  icon and never "on AniList"; so it does when only one has it. "Add to Your
-  List" stands there for a title on no list. The pencil is there only for a service that
-  doesn't answer. Rate is one of the capsules and
+  lacks, from Seerr or from Lists, has the same bookmark, first among its capsules. The pencil
+  is there only for a service that doesn't answer. Rate is one of the capsules and
   opens a sheet with a slider of ten steps; nothing is sent before Save.
 - **List editor**: a form as in Calendar and Reminders, with what the desktop's has:
   the list as a menu, the episodes, a slider for the score
@@ -2188,7 +2185,7 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   with Clear and Today. Saving is the tick at the top right; an error comes as an
   alert, as the form may be scrolled anywhere. Remove from List comes last and asks
   first; so does Cancel once something was changed, and the sheet can't be
-  swiped away then. It opens from the bookmark or the line on a title's page and from the menu of
+  swiped away then. It opens from the bookmark on a title's page and from the menu of
   every card on Lists, always as "Edit list entry" with a pencil.
 - **Sorting and filtering** a page is one button at the top right, the same three
   lines everywhere, filled once something is left out; the line under the page's
@@ -2295,9 +2292,9 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   where any other stands. A tap opens a page
   laid out like one of the library's (`TitlePage`): picture, title, facts,
   description, seasons as posters, and who is in it. Under the facts one line says
-  where it streams in the user's country. Request is in Play's place, with round
-  buttons beside it for the trailer and, with a compass, the title on AniList or Simkl
-  (in the accessibility sizes they are under it); for a film that
+  where it streams in the user's country. Request is in Play's place, as wide as Play, with
+  the row of capsules under it: the bookmark for your lists, the trailer and, with a compass,
+  the title on AniList or Simkl; for a film that
   is all, with the quality as a line under it, and for a show it opens a sheet with
   the seasons and the quality. A season's poster opens the same sheet with that
   one ticked. While there is more to ask for, the button says "Request More"

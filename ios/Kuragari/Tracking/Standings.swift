@@ -1,122 +1,8 @@
 import KuragariKit
 import SwiftUI
 
-/// Where a title stands on the user's lists, as one quiet line. With one
-/// service it opens the entry there, with both a menu of the two.
-struct StandingLine: View {
-    let standings: [Standing]
-    /// Opens Fix Match, for a title that neither service knows.
-    var fix: (() -> Void)?
-    /// Opens an entry in the list editor.
-    let edit: (String) -> Void
-    let open: (WebPage) -> Void
-
-    /// How far a tap may miss the line, above and under it.
-    static let reach = 10.0
-
-    @ScaledMetric(relativeTo: .subheadline) private var icon = 14.0
-
-    /// Those that have it on a list.
-    private var listed: [Standing] { standings.filter { $0.state != "none" } }
-
-    var body: some View {
-        Group {
-            if standings.isEmpty, let fix {
-                Button(action: fix) { line("Not Matched", symbol: "questionmark.circle", tells: "Fix Match") }
-                    .accessibilityHint("Picks the title on your services for this one")
-            } else if standings.count > 1 {
-                StandingMenu(standings: standings, lead: lead) { summary }
-            } else if let one = standings.first {
-                Button { lead(one) } label: { summary }
-                    .disabled(!one.leads)
-                    .accessibilityHint(one.entry.isEmpty ? "" : "Opens it in the list editor")
-            }
-        }
-        .buttonStyle(.plain)
-        // The finger gets more than the line looks to take.
-        .padding(.vertical, -Self.reach)
-    }
-
-    private func lead(_ one: Standing) { one.lead(edit: edit, open: open) }
-
-    @ViewBuilder private var summary: some View {
-        let states = Set(listed.map(\.state))
-        if states.count > 1 {
-            // They don't agree: which says what.
-            line {
-                // One under the other rather than broken in the middle.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) { ForEach(listed, id: \.service) { on($0, $0.status).fixedSize() } }
-                    VStack(alignment: .leading, spacing: 4) { ForEach(listed, id: \.service) { on($0, $0.status) } }
-                }
-            }
-        } else if let first = listed.first {
-            // Where it's missing on the other one, or has no menu to tell what
-            // it is about, the line does.
-            let lacks = standings.contains { $0.state == "none" && !$0.entry.isEmpty }
-            let score = listed.first { !$0.score.isEmpty }?.score ?? ""
-            if standings.count > 1, lacks {
-                line(score: score) { on(first, first.stands) }
-            } else {
-                line(standings.count == 1 ? first.label.titleCased : first.stands, symbol: first.symbol, isOn: first.state == "watching" || first.state == "completed", score: score)
-            }
-        } else if let first = standings.first(where: { !$0.entry.isEmpty }), first.label == "Not on your list" {
-            line("Add to Your List", symbol: first.symbol)
-        } else if let first = standings.first {
-            // "Not tracked", as picked in Fix Match.
-            line(first.label.titleCased, symbol: "minus.circle")
-        }
-    }
-
-    /// The service's icon, which both are named after, and how the title stands there.
-    private func on(_ one: Standing, _ words: String) -> some View {
-        HStack(spacing: 6) {
-            Image(one.service).resizable().scaledToFit().frame(width: icon, height: icon).foregroundStyle(Theme.secondary)
-            Text(words).foregroundStyle(Theme.text)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(words) on \(one.service)")
-    }
-
-    private func line(_ words: String, symbol: String, isOn: Bool = false, score: String = "", tells: String = "") -> some View {
-        line(score: score) {
-            Image(systemName: symbol).foregroundStyle(isOn ? Theme.accent : Theme.secondary)
-            Text(words).foregroundStyle(Theme.text)
-            if !tells.isEmpty { Text(tells).foregroundStyle(Theme.accent) }
-        }
-    }
-
-    private func line(score: String = "", @ViewBuilder says: () -> some View) -> some View {
-        HStack(spacing: 6) {
-            says()
-            if !score.isEmpty {
-                HStack(spacing: 2) {
-                    Image(systemName: "star.fill").imageScale(.small)
-                    Text(score).monospacedDigit()
-                }
-                .foregroundStyle(Theme.accent)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Your score \(score)")
-            }
-            if standings.contains(where: \.leads) {
-                Image(systemName: standings.count > 1 ? "chevron.down" : "chevron.right")
-                    .imageScale(.small)
-                    .foregroundStyle(Theme.secondary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .font(.subheadline.weight(.medium))
-        .multilineTextAlignment(.center)
-        .frame(minHeight: 44)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-        // Larger, it breaks after every word. The menu and the editor grow on.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-}
-
 /// Where a title stands on the user's lists, as one of the buttons under Play:
-/// filled when it is on one. What the line says is behind it.
+/// filled when it is on one. The status and the score are behind it.
 struct StandingButton: View {
     /// None yet, or none that knows the title.
     let standings: [Standing]
@@ -210,15 +96,4 @@ private extension Standing {
 
     /// "Watching"
     var status: String { stands.components(separatedBy: " · ").first ?? stands }
-
-    var symbol: String {
-        switch state {
-        case "watching": "play.circle.fill"
-        case "completed": "checkmark.circle.fill"
-        case "planned": "bookmark.fill"
-        case "paused": "pause.circle.fill"
-        case "dropped": "xmark.circle.fill"
-        default: "plus.circle"
-        }
-    }
 }

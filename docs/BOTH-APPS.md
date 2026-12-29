@@ -50,7 +50,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Search | Yes, narrowed to movies or shows, and to what is in the library or can be requested | Yes; only what the library has can be narrowed, to movies, shows or episodes |
 | Recent searches, of each Jellyfin user their own | Yes | Yes |
 | Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes | Yes, from the lists and the Calendar. One of Seerr's own rows opens its page on Seerr, without related titles, but with the seasons and where it streams in your country |
-| Where a title the library lacks stands on your lists, with your own score | Yes | Yes, in a line on its page |
+| Where a title the library lacks stands on your lists, with your own score | Yes | Yes, behind the bookmark on its page |
 | A title's line from a tracking service stays while that service doesn't answer | Yes | Yes |
 | Open Browse from a genre, on the page of a title the library lacks | Yes | Yes, from the line with its genres |
 | Download from a poster's menu | Yes: movies, episodes and all of a show | Yes: movies, episodes and all of a show |
@@ -187,7 +187,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Lists: every service's lists in one, matched to the library by season, and by part of a season | Yes | Yes, the list picked from a menu on the switch over the tab bar. A tap on a title the library lacks opens its page from AniList or Simkl, with Request; holding it offers Request too. A title in the library is marked watched on its own page |
 | Choose where anime goes: a switch for each service, and whether an edit changes them together. Once the services left are all switched off, they count as on | Yes | Yes |
 | AniList's lists are saved and show at once at the next start | Yes, and Discover and anime pages too | Yes, and Discover too. Simkl's lists are saved too, but show once Simkl has said what changed |
-| List editor: status, score, episodes, rewatches, dates and notes, and taking a title off | Yes | Yes, from Lists, from the bookmark on a title's page and from the page to request it |
+| List editor: status, score, episodes, rewatches, dates and notes, and taking a title off | Yes | Yes, from Lists, from the bookmark on a title's page, also of one the library lacks |
 | Put a title on Planning or Plan to watch from its cover | Yes, with the bookmark on it | Yes, by holding it |
 | Sort lists, and filter them by type, service and what the library has | Yes | Yes |
 | Discover, and browsing AniList and Simkl by season, genre, format and year | Yes | Yes |

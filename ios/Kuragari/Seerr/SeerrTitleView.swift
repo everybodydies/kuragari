@@ -9,8 +9,6 @@ struct SeerrTitleView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
-    /// Of the round buttons' symbols, which are not equally wide.
-    @ScaledMetric private var symbolSide: CGFloat = 22
     @State private var title: SeerrTitle?
     @State private var loading = Loading()
     /// The title on AniList and Simkl.
@@ -107,7 +105,6 @@ struct SeerrTitleView: View {
                 actions
                 if let title {
                     if !title.overview.isEmpty { Overview(text: title.overview).transition(.opacity) }
-                    standing
                 } else {
                     Text(" ").font(.subheadline).lineSpacing(2).lineLimit(3, reservesSpace: true).accessibilityHidden(true)
                 }
@@ -118,29 +115,17 @@ struct SeerrTitleView: View {
         }
     }
 
-    /// Where it stands on Simkl and AniList, as on the page of a title the library has.
-    @ViewBuilder private var standing: some View {
-        if let standings, !standings.isEmpty {
-            StandingLine(standings: standings, edit: edit) { shown in
-                app.tracking.opened(shown)
-                web = shown
-            }
-            .transition(.opacity)
-        } else if standings == nil, app.tracking.connected {
-            // Its place, so the seasons don't move when it comes.
-            Color.clear.frame(height: 44 - 2 * StandingLine.reach).accessibilityHidden(true)
-        }
-    }
-
     // MARK: What to do
 
     private var actions: some View {
         VStack(spacing: 14) {
-            // In very large text, and beside three others, the button's words need the whole width.
-            let row = textSize.isAccessibilitySize || trailer != nil && !unanswered.isEmpty ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 10))
-            row {
-                main.lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.7)
-                if title != nil { HStack(spacing: 10) { tools }.transition(.opacity) }
+            main.lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.7)
+            // Once it is known which there are, or they would change their width.
+            if title != nil, hasPages {
+                HStack(spacing: 10) { tools }.symbolButtons().transition(.opacity)
+            } else {
+                // Their place, so the page doesn't move when they come.
+                HStack(spacing: 10) { Button {} label: { ToolSymbol(name: "", symbol: "safari") } }.symbolButtons().hidden()
             }
             if let title, canRequest, pick.isFilm, title.qualities.count > 1 {
                 Menu {
@@ -231,46 +216,43 @@ struct SeerrTitleView: View {
 
     private var trailer: WebPage? { title?.trailerUrl.flatMap { WebPage($0) } }
 
-    /// The entries that the line under the description can't open.
+    /// The entries that the bookmark can't open, as nothing is known of them.
     private var unanswered: [SeerrPage] {
         standings.map { known in entries.filter { page in !known.contains { $0.service == page.service } } } ?? []
     }
 
-    /// Round ones beside the main button.
+    /// The buttons under the main one, as on the page of a title the library has.
     @ViewBuilder private var tools: some View {
-        Group {
-            if let trailer {
-                Button { web = trailer } label: { tool("Trailer", "movieclapper") }
-            }
-            if unanswered.count > 1 {
-                Menu {
-                    ForEach(unanswered, id: \.service) { page in Button { edit(page.entry ?? "") } label: { Label(page.service, image: page.service) } }
-                } label: { tool("Edit List Entry", "pencil") }
-                    .menuOrder(.fixed)
-            } else if let page = unanswered.first {
-                Button { edit(page.entry ?? "") } label: { tool("Edit List Entry", "pencil") }
-            }
-            if !pages.isEmpty {
-                Menu {
-                    ForEach(pages, id: \.service) { page in Button { visit(page) } label: { Label(page.service, image: page.service) } }
-                    Button(action: openOnSeerr) { Label("Seerr", systemImage: "tray.full") }
-                } label: { tool("Open Its Page", "safari") }
-                    .menuOrder(.fixed)
-                    // The same symbol in both: fading over each other they'd dim it.
-                    .transition(.identity)
-            } else {
-                // The others may still come.
-                Button(action: openOnSeerr) { tool("Open on Seerr", "safari") }
-                    .transition(.identity)
+        // Its place before that is known, so the others don't move.
+        if standings.map({ !$0.isEmpty }) ?? app.tracking.connected {
+            StandingButton(standings: standings ?? [], names: textSize.isAccessibilitySize, edit: edit) { shown in
+                app.tracking.opened(shown)
+                web = shown
             }
         }
-        .roundButton()
-        .tint(.primary)
-    }
-
-    /// In the same room each, or the circles around them differ in size.
-    private func tool(_ name: String, _ symbol: String) -> some View {
-        Label { Text(name) } icon: { Image(systemName: symbol).frame(width: symbolSide, height: symbolSide) }
+        if let trailer {
+            Button { web = trailer } label: { ToolSymbol(name: "Trailer", symbol: "movieclapper") }
+        }
+        if unanswered.count > 1 {
+            Menu {
+                ForEach(unanswered, id: \.service) { page in Button { edit(page.entry ?? "") } label: { Label(page.service, image: page.service) } }
+            } label: { ToolSymbol(name: "Edit List Entry", symbol: "pencil") }
+                .menuOrder(.fixed)
+        } else if let page = unanswered.first {
+            Button { edit(page.entry ?? "") } label: { ToolSymbol(name: "Edit List Entry", symbol: "pencil") }
+        }
+        if !pages.isEmpty {
+            Menu {
+                ForEach(pages, id: \.service) { page in Button { visit(page) } label: { Label(page.service, image: page.service) } }
+                Button(action: openOnSeerr) { Label("Seerr", systemImage: "tray.full") }
+            } label: { ToolSymbol(name: "Open Its Page", symbol: "safari") }
+                .menuOrder(.fixed)
+                // The same symbol in both: fading over each other they'd dim it.
+                .transition(.identity)
+        } else {
+            Button(action: openOnSeerr) { ToolSymbol(name: "Open on Seerr", symbol: "safari") }
+                .transition(.identity)
+        }
     }
 
     /// Its entry may be changed there.
@@ -326,8 +308,8 @@ struct SeerrTitleView: View {
             (pages, hasPages, standings) = ([], true, [])
             return
         }
-        // Its place is kept while it isn't known whether there is something.
-        if entries.isEmpty { standings = nil }
+        // Not when the page comes back: the bookmark would show for a moment.
+        if entries.isEmpty, !hasPages { standings = nil }
         let new = try? await app.rust?.seerrPages(id: pick.id)
         guard !Task.isCancelled else { return }
         withAnimation(Theme.appear) {

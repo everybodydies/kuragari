@@ -229,13 +229,6 @@ struct FoundTitleView: View {
             } else {
                 HStack(spacing: 10) { Button {} label: { ToolSymbol(name: "", symbol: "pencil") } }.symbolButtons().hidden()
             }
-            if let standings, !standings.isEmpty {
-                StandingLine(standings: standings) { edit($0) } open: { visit($0) }
-                    .transition(.opacity)
-            } else if standings == nil {
-                // Its place, so the page doesn't move when it comes.
-                Text(" ").font(.subheadline).frame(minHeight: 44).padding(.vertical, -StandingLine.reach).accessibilityHidden(true)
-            }
         }
         .animation(Theme.appear, value: stand)
         // Narrower than the page, as Play is.
@@ -276,11 +269,15 @@ struct FoundTitleView: View {
 
     @ViewBuilder private func tools(_ title: FoundTitle) -> some View {
         let one = title.main
+        // Its place before that is known, so the others don't move.
+        if standings?.isEmpty != true {
+            StandingButton(standings: standings ?? [], names: textSize.isAccessibilitySize) { edit($0) } open: { visit($0) }
+        }
         // Unless one of them is the main button.
         if one.canPlan, !one.card.isMissing || canRequest(one) {
             Button { add(one) } label: { ToolSymbol(name: planName(one), symbol: "plus") }.disabled(isAdding)
         }
-        // Otherwise the line under them opens it.
+        // Otherwise the bookmark opens it.
         if standings?.isEmpty == true, one.canPlan || !one.card.isMissing || canRequest(one) {
             Button { edit(one.entry) } label: { ToolSymbol(name: one.canPlan ? "Add to Another List" : "Edit List Entry", symbol: one.canPlan ? "list.star" : "pencil") }
         }
