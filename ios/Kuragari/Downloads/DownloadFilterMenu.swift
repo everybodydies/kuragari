@@ -26,8 +26,8 @@ struct DownloadFilterMenu: View, Equatable {
     var body: some View {
         Menu {
             Section("View") {
-                Toggle("Posters", systemImage: "square.grid.2x2", isOn: Binding { posters } set: { _ in show(true) })
-                Toggle("List", systemImage: "list.bullet", isOn: Binding { !posters } set: { _ in show(false) })
+                Toggle("Posters", isOn: Binding { posters } set: { _ in show(true) })
+                Toggle("List", isOn: Binding { !posters } set: { _ in show(false) })
             }
             // Not pickers, which leave the heading out in a menu.
             Section("Sort By") {
@@ -46,7 +46,7 @@ struct DownloadFilterMenu: View, Equatable {
                 pick("Off", \.auto, false)
             }
             // Always there: when it came, the open menu would go back to its top.
-            Button("Clear Filters", systemImage: "xmark") {
+            Button("Clear Filters") {
                 change {
                     $0.seen = nil
                     $0.auto = nil

@@ -159,7 +159,7 @@ struct ListFilterMenu: View, Equatable {
             group("Type", \.kind, [("all", "All"), ("movie", "Movies"), ("show", "Shows"), ("anime", "Anime")])
             if both { group("From", \.from, [("both", "Both"), ("anilist", animeList.name), ("simkl", "Simkl")]) }
             // Always there: when it came, the open menu would go back to its top.
-            Button("Clear Filters", systemImage: "xmark") { set(filters.cleared) }
+            Button("Clear Filters") { set(filters.cleared) }
                 .disabled(!isOn)
         } label: {
             FilterGlyph(isOn: isOn)

@@ -343,7 +343,7 @@ private struct CatalogueFilterMenu: View, Equatable {
                 }
             }
             // Always there: when it came, the open menu would go back to its top.
-            Button("Clear Filters", systemImage: "xmark") { set(filters.cleared) }
+            Button("Clear Filters") { set(filters.cleared) }
                 .disabled(!filters.isOn)
         } label: {
             FilterGlyph(isOn: filters.isOn)

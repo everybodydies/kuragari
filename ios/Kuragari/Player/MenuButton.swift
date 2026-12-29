@@ -120,8 +120,9 @@ extension UIMenu {
     }
 
     /// A row that opens more, with what is chosen there under its name.
-    static func submenu(_ title: String, now: String, _ symbol: String, _ children: [UIMenu]) -> UIMenu {
-        let menu = UIMenu(title: title, image: UIImage(systemName: symbol), children: children)
+    /// `symbol`: not beside rows with ticks, where it puts the words out of line.
+    static func submenu(_ title: String, now: String, symbol: String? = nil, _ children: [UIMenu]) -> UIMenu {
+        let menu = UIMenu(title: title, image: symbol.flatMap { UIImage(systemName: $0) }, children: children)
         menu.subtitle = now
         return menu
     }

@@ -183,7 +183,8 @@ struct SeasonHeading<Value: Hashable>: View {
                 }
                 if let showsAll = extras.showsAll { Section { WhichEpisodes(showsAll: showsAll) } }
                 if let request = extras.request {
-                    Section { Button(request.label.titleCased, systemImage: "plus", action: request.ask) }
+                    // No icon: iOS puts it after the ticks, and the words out of line.
+                    Section { Button(request.label.titleCased, action: request.ask) }
                 }
             } label: {
                 face

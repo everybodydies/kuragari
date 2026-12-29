@@ -217,7 +217,7 @@ struct CalendarFilterMenu: View, Equatable {
             group("Type", \.kinds, Self.kinds)
             group("Status", \.statuses, Self.statuses)
             // Always there: when it came, the open menu went back to its top.
-            Button("Clear Filters", systemImage: "xmark") {
+            Button("Clear Filters") {
                 change {
                     $0.sources = []
                     $0.kinds = []

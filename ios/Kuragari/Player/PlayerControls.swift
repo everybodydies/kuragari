@@ -325,8 +325,8 @@ struct PlayerControls: View {
                 sections.append(.choice("Subtitles", of: all, chosen: model.subtitles) { model.subtitles = $0 })
                 if model.subtitles != nil {
                     sections.append(UIMenu(title: "", options: .displayInline, children: [
-                        look("Size", "textformat.size", LanguageSettingsView.sizes, model.subtitleSize) { model.subtitleSize = $0 },
-                        look("Position", "arrow.up.and.down", LanguageSettingsView.places, model.subtitlePosition) { model.subtitlePosition = $0 },
+                        look("Size", LanguageSettingsView.sizes, model.subtitleSize) { model.subtitleSize = $0 },
+                        look("Position", LanguageSettingsView.places, model.subtitlePosition) { model.subtitlePosition = $0 },
                     ]))
                 }
             }
@@ -335,11 +335,11 @@ struct PlayerControls: View {
     }
 
     private func look(
-        _ name: String, _ symbol: String, _ all: [(value: UInt32, name: String)], _ now: UInt32, pick: @escaping (UInt32) -> Void
+        _ name: String, _ all: [(value: UInt32, name: String)], _ now: UInt32, pick: @escaping (UInt32) -> Void
     ) -> UIMenu {
         // One set on the desktop may lie in between.
         let shown = all.first { $0.value == now }?.name ?? ""
-        return .submenu(name, now: shown, symbol, [.choice("", of: all.map { ($0.name, $0.value) }, chosen: now, pick: pick)])
+        return .submenu(name, now: shown, [.choice("", of: all.map { ($0.name, $0.value) }, chosen: now, pick: pick)])
     }
 
     private var speedMenu: some View {
@@ -361,7 +361,7 @@ struct PlayerControls: View {
             label: "More", symbol: "ellipsis", value: sleeps ? "Sleep timer on" : "", isOpen: $menuOpen, goesBack: { panel == nil }
         ) {
             var rows: [UIMenuElement] = [
-                UIMenu.submenu("Sleep Timer", now: sitting.sleepLabel, "moon", [
+                UIMenu.submenu("Sleep Timer", now: sitting.sleepLabel, symbol: "moon", [
                     .choice("", of: Self.sleeps, chosen: sitting.sleep) { sitting.sleep($0) },
                 ]),
                 UIAction(title: "Sound and Subtitle Sync", image: UIImage(systemName: "slider.horizontal.3")) { _ in open(.sync) },

@@ -2112,6 +2112,10 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   and nothing else the name is only a heading. Only a show without any season
   has the request as a button. The page opens at all episodes, from Downloads at
   what is downloaded.
+- **A menu with ticks** has an icon on every row or on none. iOS keeps a column for
+  the ticks and puts icons in another one after it, so the words of a single row
+  with an icon start further right than all others. That is why Clear Filters and
+  the request in the menu of a season have none.
 - **The tracking services on a title**: a bookmark among the capsules under Play, filled
   and in the accent when the title is on a list. With one service a tap opens the
   list editor, with several a menu of them, each behind its service's icon with
