@@ -542,15 +542,19 @@ struct DetailsView: View {
     @ViewBuilder private func tools(_ details: Details) -> some View {
         if details.kind == "series", details.seasons.count > 1 {
             Menu {
-                Button { Task { await app.markEpisodes(of: details.id, !details.played) } } label: {
-                    Text("All Seasons")
-                    if details.played { Text("Watched. Tap to mark unwatched") }
-                }
-                ForEach(details.seasons, id: \.id) { one in
-                    Button { Task { await app.markSeason(one.id, of: details.id, !one.played) } } label: {
-                        Text(one.name)
-                        Text(one.played ? "Watched. Tap to mark unwatched" : one.unplayed > 0 ? "\(one.unplayed) left" : "")
+                Section {
+                    Button("All Seasons") { Task { await app.markEpisodes(of: details.id, !details.played) } }
+                    ForEach(details.seasons, id: \.id) { one in
+                        Button { Task { await app.markSeason(one.id, of: details.id, !one.played) } } label: {
+                            Text(one.name)
+                            // Said once over them when it is all of them.
+                            if !details.played {
+                                Text(one.played ? "Watched" : one.unplayed > 0 ? "\(one.unplayed) left" : "")
+                            }
+                        }
                     }
+                } header: {
+                    if details.played { Text("Mark Unwatched") }
                 }
             } label: {
                 ToolSymbol(name: details.played ? "Watched" : "Mark Watched", symbol: "checkmark", on: details.played)
