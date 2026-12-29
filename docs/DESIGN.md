@@ -618,11 +618,12 @@ What Simkl, AniList and MyAnimeList were told about a title has the title in the
 first line. Under it the services' logos stand in place of their names
 (`ServiceNotes`, on the iPhone `ToldLines`): 13 px, in `text-secondary` like the
 words beside them. Services that say the same share it: both logos, then "Marked
-watched". Where AniList or MyAnimeList counts an episode differently than the
-title above, its logo and number follow ("Ep 17"). What differs stands apart
-("Marked watched", "Completed"), beside each other or, where that is too wide,
-below. The logos' tooltips and screen readers say the names. Errors and the answers to a change made by hand are
-sentences and keep the names.
+watched". Each logo is there once: where AniList or MyAnimeList counts an episode
+differently than the title above, it stands apart with only its number ("Ep 17").
+If all of them do, the first says both ("Marked watched · Ep 4"). What differs
+stands apart too ("Marked watched", "Completed"), beside each other or, where
+that is too wide, below. The logos' tooltips and screen readers say the names.
+Errors and the answers to a change made by hand are sentences and keep the names.
 
 - **The stack**: the newest is in front. Up to two more show 8 px of their upper
   edge each behind it, 24 px narrower per step and without their words; further

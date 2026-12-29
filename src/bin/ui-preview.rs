@@ -68,7 +68,7 @@
 //! PREVIEW_LIBRARY_REFRESHING=1 shows Library mid sort or filter change.
 //! PREVIEW_TOAST="…;…" shows toasts, the last one in front, and stops their
 //! time. One begins with ! for an error, ? for a notice, ^ for one with Undo,
-//! @ for what the services were told ("@Meridian S2E5|Simkl+AniList:Marked watched|AniList:Ep 17"),
+//! @ for what the services were told ("@Meridian S2E5|Simkl:Marked watched|AniList:Ep 17"),
 //! or !! for an error with the button in PREVIEW_TOAST_ACTION ("Try again");
 //! with =Search that opens Search for a title. PREVIEW_TOAST_LEFT=0.6 leaves
 //! Undo 60 % of its time. PREVIEW_TOASTS="1000:…;1500:…" shows each after
@@ -4972,7 +4972,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 st.set_up_next_title(s(if app.global::<Prefs>().get_hide_spoilers() { "S2 · E6" } else { "S2 · E6 · Slack Tide" }));
                 st.set_up_next_seconds(4);
                 st.set_up_next_total(10);
-                // PREVIEW_TOLD="Simkl+AniList:Marked watched|AniList:Ep 17": what its last line says.
+                // PREVIEW_TOLD="Simkl:Marked watched|AniList:Ep 17": what its last line says.
                 let told = std::env::var("PREVIEW_TOLD").unwrap_or_else(|_| "Simkl+AniList:Marked watched".into());
                 let told: Vec<_> = told.split('|').filter_map(preview_toasts::told).collect();
                 st.set_up_next_notes(toast_rows::notes(&told));

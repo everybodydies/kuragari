@@ -230,7 +230,7 @@ Set `PREVIEW_NEW_VERSION=0.4.0` on settings for a newer version that is out, wit
 install, and `PREVIEW_PACKAGED=1` for a copy from a package manager.
 Set `PREVIEW_TOAST="Saved;!Couldn't save;^Deleted 3 downloads"` for a stack of messages
 whose time stands still (`!` an error, `!!` one with a button, `?` a notice, `^` Undo,
-`@Meridian S2E5|Simkl+AniList:Marked watched|AniList:Ep 17` what the services were told), or
+`@Meridian S2E5|Simkl:Marked watched|AniList:Ep 17` what the services were told), or
 `PREVIEW_TOASTS="1000:Saved;1500:^Deleted 3 downloads"` to have them come after so many ms.
 Set `PREVIEW_OWN_APP=1` on settings for the steps that register your own
 Simkl and AniList apps. MyAnimeList's always show.

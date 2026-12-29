@@ -291,9 +291,9 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
     override func setPlayed(id: String, played: Bool, undoSeconds: UInt32) async throws -> MarkDone {
         try await answer()
         if played {
-            let told = [Told(services: [.simkl, .aniList], text: "Marked watched"), Told(services: [.aniList], text: "Ep 17")]
+            let told = [Told(services: [.simkl], text: "Marked watched"), Told(services: [.aniList], text: "Ep 17")]
             trackingListener?.said(
-                message: "\(names[0]): Marked watched on AniList and Simkl · Ep 17 on AniList", error: false, group: .sync, about: nil,
+                message: "\(names[0]): Marked watched on Simkl · Ep 17 on AniList", error: false, group: .sync, about: nil,
                 told: ToldOf(title: names[0], told: told)
             )
         }

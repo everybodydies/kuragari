@@ -493,9 +493,11 @@ fn services_that_say_the_same_are_named_together() {
     let simkl = watched(Simkl, None);
     is(&[simkl.clone(), watched(AniList, Some(5)), watched(MyAnimeList, Some(5))], &[("AniList, MyAnimeList and Simkl", "Marked watched")], "Marked watched on AniList, MyAnimeList and Simkl");
     // AniList has the whole show in one entry.
-    is(&[simkl.clone(), watched(AniList, Some(17))], &[("AniList and Simkl", "Marked watched"), ("AniList", "Ep 17")], "Marked watched on AniList and Simkl · Ep 17 on AniList");
+    is(&[simkl.clone(), watched(AniList, Some(17))], &[("Simkl", "Marked watched"), ("AniList", "Ep 17")], "Marked watched on Simkl · Ep 17 on AniList");
+    is(&[watched(AniList, Some(17)), simkl.clone(), watched(MyAnimeList, Some(17))], &[("Simkl", "Marked watched"), ("AniList and MyAnimeList", "Ep 17")], "Marked watched on Simkl · Ep 17 on AniList and MyAnimeList");
     is(&[watched(AniList, Some(17))], &[("AniList", "Marked watched · Ep 17")], "Marked watched on AniList: Ep 17");
-    is(&[watched(AniList, Some(17)), watched(MyAnimeList, Some(4))], &[("AniList and MyAnimeList", "Marked watched"), ("MyAnimeList", "Ep 4"), ("AniList", "Ep 17")], "Marked watched on AniList and MyAnimeList · Ep 4 on MyAnimeList · Ep 17 on AniList");
+    // Without one that counts like the label, the first says that it was marked.
+    is(&[watched(AniList, Some(17)), watched(MyAnimeList, Some(4))], &[("MyAnimeList", "Marked watched · Ep 4"), ("AniList", "Ep 17")], "Marked watched on MyAnimeList: Ep 4 · Ep 17 on AniList");
     // What differs stays apart.
     is(&[simkl, Said::on(AniList, "Completed", "")], &[("Simkl", "Marked watched"), ("AniList", "Completed")], "Marked watched on Simkl · Completed on AniList");
     is(&[Said::removed(Simkl), Said::removed(AniList)], &[("AniList and Simkl", "Removed")], "Removed from your AniList and Simkl");

@@ -138,8 +138,8 @@ pub struct Told {
     pub full: String,
 }
 
-/// Services that say the same are named together. After that comes the number
-/// of the episode for those that count it differently.
+/// Services that say the same are named together, and each only once: one that
+/// counts the episode differently has just its number, after the others.
 pub(super) fn told_of(said: &[&Said]) -> Vec<Told> {
     let mut out = Vec::new();
     for (i, first) in said.iter().enumerate() {
@@ -147,21 +147,23 @@ pub(super) fn told_of(said: &[&Said]) -> Vec<Told> {
             continue;
         }
         let same: Vec<&Said> = said[i..].iter().filter(|s| s.is_same(first)).copied().collect();
-        let on = Services::of(|s| same.iter().any(|o| o.service == s));
-        let mut told = first.to(on);
-        let mut numbers: Vec<Told> = Vec::new();
-        let episodes: std::collections::BTreeSet<u32> = same.iter().filter_map(|s| s.episode).collect();
-        for n in episodes {
-            let there = Services::of(|s| same.iter().any(|o| o.service == s && o.episode == Some(n)));
-            if there == on && numbers.is_empty() {
-                told.short += &format!(" · Ep {n}");
-                told.full += &format!(": Ep {n}");
-            } else {
-                numbers.push(Told { services: there, short: format!("Ep {n}"), full: format!("Ep {n} on {}", there.names()) });
-            }
+        // Those without a number of their own come first.
+        let episodes: std::collections::BTreeSet<Option<u32>> = same.iter().map(|s| s.episode).collect();
+        for (at, episode) in episodes.into_iter().enumerate() {
+            let there = Services::of(|s| same.iter().any(|o| o.service == s && o.episode == episode));
+            out.push(match episode {
+                Some(n) if at > 0 => Told { services: there, short: format!("Ep {n}"), full: format!("Ep {n} on {}", there.names()) },
+                // Whoever comes first says what happened, also with a number.
+                _ => {
+                    let mut told = first.to(there);
+                    if let Some(n) = episode {
+                        told.short += &format!(" · Ep {n}");
+                        told.full += &format!(": Ep {n}");
+                    }
+                    told
+                }
+            });
         }
-        out.push(told);
-        out.append(&mut numbers);
     }
     out
 }
