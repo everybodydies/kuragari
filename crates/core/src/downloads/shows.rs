@@ -18,28 +18,20 @@ pub fn sync_targets<'a>(episodes: impl IntoIterator<Item = &'a Item>, played_her
     list[start..].iter().copied().filter(|e| !played(e)).take(n).collect()
 }
 
-/// Whether an episode was watched and is unwatched again. The server also has a
-/// date, and no place, for one that was only opened for a moment.
-pub(super) fn was_watched(e: &Item) -> bool {
-    e.user_data.as_ref().is_some_and(|u| !u.played && u.last_played_date.is_some() && u.playback_position_ticks == 0)
-}
-
-/// The first `n` episodes that were watched and are unwatched again, up to
-/// the last watched one, where [`sync_targets`] only starts. One that was
-/// skipped isn't among them: the server has no date for it. `seen_there`:
-/// what AniList or Simkl has as watched, which a mark as unwatched doesn't
-/// change. `rewatching`: the episodes of a rewatch, which has an order of its own.
+/// The first `n` episodes of those set `back` to unwatched, up to the last
+/// watched one, where [`sync_targets`] only starts. `seen_there`: what AniList
+/// or Simkl has as watched, which a mark as unwatched doesn't change.
 pub fn set_back<'a>(
     episodes: impl IntoIterator<Item = &'a Item>,
     played_here: &HashSet<String>,
     seen_there: &HashSet<String>,
-    rewatching: &HashSet<String>,
+    back: &HashSet<String>,
     n: usize,
 ) -> Vec<&'a Item> {
     let list = regular(episodes);
     let played = |e: &Item| played_here.contains(&e.id) || e.played();
     let end = list.iter().rposition(|e| played(e) || seen_there.contains(&e.id)).map_or(0, |i| i + 1);
-    list[..end].iter().copied().filter(|e| !played(e) && was_watched(e) && !rewatching.contains(&e.id)).take(n).collect()
+    list[..end].iter().copied().filter(|e| !played(e) && back.contains(&e.id)).take(n).collect()
 }
 
 /// Takes a show's auto-download episodes that never started off the list

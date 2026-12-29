@@ -180,13 +180,14 @@ pub(super) async fn sync_shows(app: &AppRef) {
             }
         };
         // Just marked, with Undo still offered: the end of that asks again.
-        if is_held(&key, &acct) {
+        // And somebody else may be signed in by now.
+        if is_held(&key, &acct) || account(app).as_ref() != Some(&acct) {
             continue;
         }
         let (played_here, watched) = note_watched(app, &key, &episodes);
         changed |= watched;
         // A season watched again comes first: it can sit before watched ones.
-        let targets = kuragari_core::rewatch::targets(&**app, &key, &episodes, &played_here, n as usize);
+        let targets = kuragari_core::rewatch::targets(&**app, &acct.1, &key, &episodes, &played_here, n as usize);
         let sync = |d: &Downloads| d.sync_show(&key, &targets, &account(app).unwrap_or_default(), now_unix());
         // Turned off while the server answered (its show was deleted)?
         let Some((gone, new)) = downloads().and_then(sync) else { continue };

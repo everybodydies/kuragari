@@ -179,6 +179,8 @@ pub struct Rewatches {
     all: Mutex<Option<HashMap<String, Rewatch>>>,
     /// Those whose episodes are being marked unwatched right now.
     busy: Mutex<Vec<String>>,
+    /// Held while [`crate::set_back`] reads and saves.
+    pub(crate) set_back: Mutex<()>,
 }
 
 /// While it lives, nothing else marks the episodes of this rewatch.
@@ -192,7 +194,7 @@ impl Drop for Busy<'_> {
 
 impl Rewatches {
     pub const fn new() -> Self {
-        Self { all: Mutex::new(None), busy: Mutex::new(Vec::new()) }
+        Self { all: Mutex::new(None), busy: Mutex::new(Vec::new()), set_back: Mutex::new(()) }
     }
 
     /// Reads what was saved, when the app starts.
@@ -300,16 +302,23 @@ pub fn is_active(host: &impl Host, id: &str) -> bool {
     active(host, id).is_some()
 }
 
-/// The next `n` episodes of a show being watched again, and the ids of all that
-/// are; none otherwise. `played_here`: watched here, not yet on the server.
-pub fn going_on(host: &impl Host, series: &str, episodes: &[Item], played_here: &HashSet<String>, n: usize) -> (Vec<Item>, HashSet<String>) {
+/// The next `n` episodes of a show if it is being watched again, and the ids of
+/// those set back to unwatched. `user`: whose `episodes` these are.
+/// `played_here`: watched here, not yet on the server.
+pub fn going_on(host: &impl Host, user: &str, series: &str, episodes: &[Item], played_here: &HashSet<String>, n: usize) -> (Vec<Item>, HashSet<String>) {
     let next = upcoming(host, series, episodes, played_here, n).into_iter().cloned().collect();
-    (next, again(host, series))
+    (next, back(host, user, series, episodes, played_here))
 }
 
-/// The episodes of the rewatch of `series`.
-fn again(host: &impl Host, series: &str) -> HashSet<String> {
-    active(host, series).map(|(_, r)| r.episodes.into_iter().collect()).unwrap_or_default()
+/// The `episodes` of `series` that `user` set back to unwatched. None once
+/// somebody else is signed in: which ones a rewatch has unwatched is only known
+/// of who is.
+fn back(host: &impl Host, user: &str, series: &str, episodes: &[Item], played_here: &HashSet<String>) -> HashSet<String> {
+    let rewatching = active(host, series).map(|(_, r)| r.episodes.into_iter().collect()).unwrap_or_default();
+    if host.user_id().as_deref() != Some(user) {
+        return HashSet::new();
+    }
+    crate::set_back::look(host, user, series, episodes, played_here, &rewatching)
 }
 
 fn upcoming<'a>(host: &impl Host, series: &str, episodes: &'a [Item], played_here: &HashSet<String>, n: usize) -> Vec<&'a Item> {
@@ -320,11 +329,11 @@ fn upcoming<'a>(host: &impl Host, series: &str, episodes: &'a [Item], played_her
 
 /// The episodes a synced show should have downloaded. A season watched again
 /// comes first: it can sit before watched ones. So can episodes set back to
-/// unwatched, which are next.
-pub fn targets<'a>(host: &impl Host, series: &str, episodes: &'a [Item], played_here: &HashSet<String>, n: usize) -> Vec<&'a Item> {
+/// unwatched, which are next. `user`: whose `episodes` these are.
+pub fn targets<'a>(host: &impl Host, user: &str, series: &str, episodes: &'a [Item], played_here: &HashSet<String>, n: usize) -> Vec<&'a Item> {
     let mut targets = upcoming(host, series, episodes, played_here, n);
-    let back = set_back(episodes, played_here, &HashSet::new(), &again(host, series), n);
-    for e in back.into_iter().chain(sync_targets(episodes, played_here, n)) {
+    let back = back(host, user, series, episodes, played_here);
+    for e in set_back(episodes, played_here, &HashSet::new(), &back, n).into_iter().chain(sync_targets(episodes, played_here, n)) {
         if !targets.iter().any(|t| t.id == e.id) {
             targets.push(e);
         }
@@ -1148,7 +1157,7 @@ mod tests {
         assert!(upcoming(&*app, "another", &eps, &HashSet::new(), 5).is_empty());
     }
 
-    /// Skipped in it, they would look like episodes set back to unwatched.
+    /// They were unwatched all at once, not set back one by one.
     #[test]
     fn auto_download_leaves_what_a_rewatch_skipped() {
         let app = app(rewatch(&["b1", "b2", "b3"]));
@@ -1157,11 +1166,20 @@ mod tests {
             Item { user_data: Some(user_data), ..item(id, number, played) }
         };
         let eps = [dated("a1", 1, false), dated("b1", 1, false), dated("b2", 2, true), dated("b3", 3, false), item("c1", 1, false)];
-        let of = |series: &str| ids(targets(&*app, series, &eps, &HashSet::new(), 2));
-        assert_eq!(of("show"), ["b3", "a1", "c1"], "a1 isn't part of it");
-        assert_eq!(of("another"), ["a1", "b1", "b3", "c1"]);
-        let (next, all) = going_on(&*app, "show", &eps, &HashSet::new(), 2);
-        assert_eq!((ids(next.iter().collect()), all.len()), (vec!["b3"], 3));
+        let of = |user: &str, series: &str| ids(targets(&*app, user, series, &eps, &HashSet::new(), 2));
+        assert_eq!(of("u", "show"), ["b3", "c1"], "the first look only remembers");
+        let watched = eps.clone().map(|e| Item { user_data: e.user_data.clone().map(|u| UserData { played: true, ..u }), ..e });
+        for series in ["show", "another"] {
+            assert!(targets(&*app, "u", series, &watched, &HashSet::new(), 2).is_empty());
+        }
+        assert_eq!(of("u", "show"), ["b3", "a1", "c1"], "a1 isn't part of it");
+        assert_eq!(of("u", "another"), ["a1", "b1", "b3", "c1"]);
+        for series in ["show", "another"] {
+            going_on(&*app, "somebody else", series, &watched, &HashSet::new(), 2);
+            assert!(going_on(&*app, "somebody else", series, &eps, &HashSet::new(), 2).1.is_empty(), "not who is signed in");
+        }
+        let (next, back) = going_on(&*app, "u", "show", &eps, &HashSet::new(), 2);
+        assert_eq!((ids(next.iter().collect()), back), (vec!["b3"], ["a1", "c1"].map(String::from).into()));
     }
 
     /// Their downloads still say watched, which must not delete them.

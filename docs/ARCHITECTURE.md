@@ -753,6 +753,7 @@ copies the one from when the app was called rfin.
 | Series of downloaded episodes | settings key `downloads.shows` (Jellyfin series items by id; fetched again if lost) |
 | Library shows on the AniList Watching list | settings key `downloads.watching` (while that auto-downloads) |
 | The same for MyAnimeList's and Simkl's | settings keys `downloads.watching_mal`, `downloads.watching_simkl` |
+| Episodes set back to unwatched, for auto-download | settings keys `set_back.<user id>.<series id>` (also what was watched at the last check), `set_back.marks.<user id>` |
 | Their seasons on the lists, to go on after one that is finished | settings key `downloads.watching_seasons` |
 | Jellyfin server and account | settings keys `jellyfin.last_server`, `jellyfin.account` |
 | Seerr address, tracker client ids | settings keys `seerr.url`, `simkl.client_id`, `anilist.client_id`, `mal.client_id` |
@@ -1082,10 +1083,13 @@ How long a saved AniList answer is good (`Kind::good_for` in
   Both only queue episodes: the space limit decides what starts.
 - An episode set back to unwatched is downloaded again although a later one is
   watched, or AniList or Simkl still has it as watched, as a mark as unwatched
-  isn't sent there (`set_back`). It is told from a skipped one by its last-played
-  date, which marks made in Kuragari keep. Jellyfin's own clears it, also the one
-  for a whole season or show, and one that was only opened for a moment has one
-  too. Up to the show's number of these come on top of the next
+  isn't sent there (`set_back`). Marks made in Kuragari are noted as they are made. For
+  those from another app, each check of a show remembers what the server had as watched and
+  when it was played (`kuragari_core::set_back`). One that isn't watched any more was
+  set back, unless its date is newer: Jellyfin calls an episode unwatched as soon as it
+  is started again. So the first check only remembers, and what was watched and set back
+  elsewhere between two checks isn't noticed, nor within ten minutes of watching:
+  a mark as watched could still be undone. Up to the show's number of these come on top of the next
   ones. If later episodes of the show fill the Watching lists' total, the earlier
   one goes over it until some are watched: nothing on disk is deleted for it.
 - Clean-ups take only what was seen since it was downloaded (`Entry::seen`),

@@ -165,15 +165,16 @@ pub async fn apply(client: &jellyfin::Client, episodes: &[Was], played: bool) ->
 }
 
 /// Marks one title unwatched. A film or an episode keeps its play count and
-/// date, as in [`apply`].
-pub async fn unmark(client: &jellyfin::Client, id: &str) -> Result<(), jellyfin::Error> {
+/// date, as in [`apply`]. Whether it was watched, and not only begun.
+pub async fn unmark(client: &jellyfin::Client, id: &str) -> Result<bool, jellyfin::Error> {
     let item = client.item(id).await?;
     if !matches!(item.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::MusicVideo) {
         // The server goes through what is in it.
-        return client.mark_unplayed(id).await.map(|_| ());
+        return client.mark_unplayed(id).await.map(|_| item.played());
     }
+    let played = item.played();
     let date = item.user_data.and_then(|u| u.last_played_date);
-    client.unwatch(id, 0, date.as_deref()).await
+    client.unwatch(id, 0, date.as_deref()).await.map(|()| played)
 }
 
 /// Puts every episode back as it was; tries them all, and returns the ones

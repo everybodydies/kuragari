@@ -105,7 +105,9 @@ impl Attic {
                     has.ticks = body["PlaybackPositionTicks"].as_u64().unwrap_or(has.ticks);
                     has.last = body["LastPlayedDate"].as_str().map(str::to_owned).or(has.last);
                 } else {
-                    has = Has { played: verb == "POST", ticks: 0, last: has.last.filter(|_| verb == "POST").or_else(|| asked("datePlayed")) };
+                    // Without a date, it takes the time now.
+                    let now = || text(store::unix_now()).filter(|_| verb == "POST");
+                    has = Has { played: verb == "POST", ticks: 0, last: has.last.filter(|_| verb == "POST").or_else(|| asked("datePlayed")).or_else(now) };
                 }
                 self.set(id, has);
                 ok(self.item(id)["UserData"].clone())
@@ -211,6 +213,45 @@ async fn one_kept_mark_can_be_undone_too() {
     t.app.wake_downloads();
     t.all_sent().await;
     assert_eq!(attic.watched(), Vec::<String>::new());
+}
+
+/// No check for episodes saw them watched before.
+#[tokio::test]
+async fn auto_download_fetches_what_was_marked_unwatched_here() {
+    for offline in [false, true] {
+        let t = Test::new().await;
+        let attic = Attic::new(&t).await;
+        for id in ["e1", "e2"] {
+            attic.set(id, Has { played: true, ticks: 0, last: Some("2024-01-02T00:00:00Z".into()) });
+        }
+        if offline {
+            attic.goes(&t);
+        }
+        t.app.mark_picked("s".into(), vec!["e1".into()], false, 0).await.expect("marked");
+        if offline {
+            attic.comes_back(&t);
+            t.all_sent().await;
+        }
+        until("the server has the mark", || (attic.watched() == ["e2"]).then_some(())).await;
+        t.app.set_auto_download("s".into(), "Glasshouse".into(), Some(1)).expect("saved");
+        t.transfer("e1", 0).await;
+        t.transfer("e3", 0).await;
+    }
+}
+
+#[tokio::test]
+async fn undo_of_a_watched_mark_downloads_nothing() {
+    let t = Test::new().await;
+    let attic = Attic::new(&t).await;
+    attic.set("e2", Has { played: true, ticks: 0, last: Some("2024-01-02T00:00:00Z".into()) });
+    let done = t.app.set_played("e1".into(), true, 60).await.expect("marked");
+    // The check that sees it watched.
+    t.app.set_auto_download("s".into(), "Glasshouse".into(), Some(1)).expect("saved");
+    t.transfer("e3", 0).await;
+    assert!(!t.app.undo_mark(done.undo.expect("an offer"), 6).await.expect("undone").error);
+    assert_eq!(attic.watched(), ["e2"]);
+    t.app.check_downloads().await;
+    assert!(t.app.downloads(None).marks.get("e1").is_none(), "never watched");
 }
 
 /// To see it again without the server.

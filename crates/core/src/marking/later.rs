@@ -13,12 +13,13 @@ use crate::cards::episode_code;
 use crate::downloads::{Account, Downloads, Entry, KeptMark, Offer, Target, group_key, is_away, is_of, server_is_away};
 use crate::play::has_file;
 use crate::tracking::{any_tracking, restored};
-use crate::{elsewhere, rewatch};
+use crate::{elsewhere, rewatch, set_back};
 
 /// A mark that waits for the server. While this lives Undo is offered, and it
 /// isn't sent: [`Host::send_soon`] after that.
 pub struct Later {
     pub message: String,
+    client: Client,
     account: Account,
     offer: Offer,
     /// Those of which Simkl or AniList would have heard that they were
@@ -83,8 +84,18 @@ fn keep(app: &Arc<impl Host>, client: &Client, target: Target, played: bool, cha
     if !played && offer.before().iter().any(|e| e.played) {
         app.watching_again();
     }
+    if !played {
+        set_back::marked(&**app, client, &were_watched(&offer, &changed));
+    }
     app.downloads_changed();
-    Some(Later { message, account, offer, untold, changed })
+    Some(Later { message, client: client.clone(), account, offer, untold, changed })
+}
+
+/// The downloads that were watched before the mark, and what the server
+/// `changed` of it already.
+fn were_watched(offer: &Offer, changed: &[Was]) -> Vec<String> {
+    let there = changed.iter().filter(|w| w.played).map(|w| &w.id);
+    offer.before().iter().filter(|e| e.played).map(|e| &e.id).chain(there).cloned().collect()
 }
 
 /// "Marked Meridian as watched", as far as the downloads know its name.
@@ -126,6 +137,7 @@ pub async fn undo<H: Host>(app: &Arc<H>, later: Later) -> bool {
     if !list.take_back_mark(store(app), &later.offer) {
         return false;
     }
+    set_back::undone(&**app, &later.client, &were_watched(&later.offer, &later.changed));
     for was in later.changed {
         list.keep_back(store(app), &later.account, was, store::unix_now());
     }
@@ -292,7 +304,7 @@ async fn send_one<H: Host>(app: &Arc<H>, client: &Client, list: &Downloads, acco
                     // Or the server would date its first play to now.
                     client.mark_played_at(&id, at.as_deref().filter(|_| last.is_none())).await.map(drop)
                 } else if one {
-                    unmark(&client, &id).await
+                    unmark(&client, &id).await.map(drop)
                 } else {
                     client.unwatch(&id, 0, last.as_deref()).await
                 }
@@ -335,6 +347,8 @@ async fn send_one<H: Host>(app: &Arc<H>, client: &Client, list: &Downloads, acco
         // Not those seen to the end again since.
         let over: Vec<String> = items.iter().filter(|i| !mark.overtaken_by(i) && !own(i)).map(|i| i.id.clone()).collect();
         rewatch::marked(&**app, &over, false);
+        let watched: Vec<String> = done.iter().filter(|i| i.played()).map(|i| i.id.clone()).collect();
+        set_back::marked(&**app, client, &watched);
         take_back(app, &over);
     }
     Sent { changed: ids.len(), refused, failed }

@@ -1277,19 +1277,19 @@ impl Test {
         self.serve(seen, &[], "Ended", 2).await;
     }
 
-    /// The same, with some set `back` to unwatched, which keeps their date.
-    async fn set_back(&self, seen: &[usize], back: &[usize]) {
-        self.serve(seen, back, "Continuing", 3).await;
+    /// The same, with some `opened` for a moment, which gives them a date.
+    async fn opened(&self, seen: &[usize], opened: &[usize]) {
+        self.serve(seen, opened, "Continuing", 3).await;
     }
 
-    async fn serve(&self, seen: &[usize], back: &[usize], status: &str, first_season: usize) {
+    async fn serve(&self, seen: &[usize], opened: &[usize], status: &str, first_season: usize) {
         let episodes: Vec<Value> = (1..=3)
             .map(|n| {
                 let (season, number) = if n > first_season { (2, n - first_season) } else { (1, n) };
                 json!({ "Id": format!("e{n}"), "Name": format!("Part {n}"), "Type": "Episode", "SeriesId": "s", "SeriesName": "Glasshouse",
                     "SeasonId": format!("s-{season}"), "ParentIndexNumber": season, "IndexNumber": number, "ProviderIds": { "AniList": (season * 10).to_string() }, "RunTimeTicks": 6_000_000_000u64,
                     "MediaSources": [source(&format!("e{n}"))],
-                    "UserData": { "PlaybackPositionTicks": 0, "Played": seen.contains(&n), "LastPlayedDate": back.contains(&n).then_some("2026-12-28T20:00:00Z") } })
+                    "UserData": { "PlaybackPositionTicks": 0, "Played": seen.contains(&n), "LastPlayedDate": opened.contains(&n).then_some("2026-12-28T20:00:00Z") } })
             })
             .collect();
         self.server.reset().await;
@@ -1834,7 +1834,7 @@ async fn an_episode_set_back_to_unwatched_comes_again_though_the_total_is_full()
     t.watched(&[1], "Continuing").await;
     t.look_watching(1).await;
     t.arrived("e2").await;
-    t.set_back(&[], &[1]).await;
+    t.watched(&[], "Continuing").await;
     t.look_watching(1).await;
     t.arrived("e1").await;
     assert_eq!(t.mark("e2").map(|m| m.state).as_deref(), Some("done"), "nothing is deleted for it");
@@ -1855,7 +1855,7 @@ async fn an_episode_of_a_show_on_simkl_comes_again_too() {
     t.watched(&[1, 2], "Continuing").await;
     t.look_simkl(2, List::Off, there).await;
     t.arrived("e3").await;
-    t.set_back(&[2], &[1]).await;
+    t.watched(&[2], "Continuing").await;
     t.look_simkl(2, List::Off, there).await;
     t.arrived("e1").await;
     assert!(t.mark("e2").is_none() && t.mark("e3").is_some());
@@ -1868,8 +1868,14 @@ async fn an_episode_set_back_before_a_watched_one_comes_again() {
     t.watched(&[2], "Continuing").await;
     t.app.set_auto_download("s".into(), "Glasshouse".into(), Some(1)).expect("saved");
     t.arrived("e3").await;
+    // Opened for a moment.
+    t.opened(&[2], &[1]).await;
+    t.app.check_downloads().await;
     assert!(t.mark("e1").is_none(), "skipped, not set back");
-    t.set_back(&[2], &[1]).await;
+    t.watched(&[1, 2], "Continuing").await;
+    t.app.check_downloads().await;
+    // In Jellyfin's own app, which clears the date.
+    t.watched(&[2], "Continuing").await;
     t.app.check_downloads().await;
     t.arrived("e1").await;
     assert!(t.mark("e2").is_none() && t.mark("e3").is_some());

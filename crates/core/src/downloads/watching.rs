@@ -21,7 +21,6 @@ use std::cmp::Reverse;
 use trackers::anilist::{Followed, ListStatus};
 
 use super::kept_marks::number_of;
-use super::shows::was_watched;
 use super::*;
 use crate::anime_match::LibraryIndex;
 use crate::followed::{Episodes, Standings};
@@ -112,8 +111,8 @@ pub struct Wanted {
     pub episodes: Vec<Item>,
     /// When any of it was last watched (ISO 8601, so it sorts by time).
     pub last_watched: Option<String>,
-    /// The ids of the episodes of a rewatch, which weren't set back one by one.
-    pub rewatching: HashSet<String>,
+    /// The ids of those set back to unwatched.
+    pub back: HashSet<String>,
 }
 
 /// For [`Wanted::last_watched`].
@@ -327,8 +326,8 @@ struct WholeShow {
     seen: HashSet<String>,
     /// Those watched here, for [`set_back`].
     here: HashSet<String>,
-    /// Those of a rewatch.
-    rewatching: HashSet<String>,
+    /// Those set back to unwatched.
+    back: HashSet<String>,
     n: usize,
     next_season: bool,
 }
@@ -377,7 +376,7 @@ impl WholeShow {
         let last = self.episodes.iter().rfind(|e| self.whole.anime && seen.contains(&e.item.id));
         let mine = |e: &&Item| last.is_none_or(|l| e.parent_index_number == l.item.parent_index_number);
         let episodes = self.episodes.iter().map(|e| &e.item).filter(mine);
-        set_back(episodes, &self.here, &seen, &self.rewatching, self.n).into_iter().cloned().collect()
+        set_back(episodes, &self.here, &seen, &self.back, self.n).into_iter().cloned().collect()
     }
 
     /// The next episodes, and those Simkl has as watched.
@@ -483,8 +482,8 @@ impl Looked {
 impl Downloads {
     /// Asks for the episodes of `shows`, and picks the next `n` of each.
     /// `again`: those of a show that is being watched again, given its
-    /// episodes and which are watched here, which come first, and the ids of the
-    /// whole rewatch ([`crate::rewatch::going_on`]). `next_season`:
+    /// episodes and which are watched here, which come first, and the ids of
+    /// those set back to unwatched ([`crate::rewatch::going_on`]). `next_season`:
     /// whether the season after those on the list follows when they run out,
     /// which takes [`go_on`](Self::go_on) after this.
     pub async fn look_watching(
@@ -548,9 +547,9 @@ impl Downloads {
             let played = watched.played.union(&in_finished).cloned().collect();
             let (mut upcoming, mut on_anilist) = watching_targets(&episodes, progress, place, &played, n);
             on_anilist.extend(in_finished);
-            let (mut next, rewatching) = again(key, &episodes, &watched.played);
-            let back: Vec<Item> =
-                set_back(episodes.iter().filter(|e| place(e).is_some()), &watched.played, &on_anilist, &rewatching, n).into_iter().cloned().collect();
+            let (mut next, set_back_ids) = again(key, &episodes, &watched.played);
+            let first: Vec<Item> =
+                set_back(episodes.iter().filter(|e| place(e).is_some()), &watched.played, &on_anilist, &set_back_ids, n).into_iter().cloned().collect();
             if let Some(whole) = show.as_whole() {
                 let there = |e: &&Item| e.parent_index_number != Some(0) && e.location_type.as_deref() != Some("Virtual");
                 let regular: Vec<Item> = episodes.iter().filter(there).cloned().collect();
@@ -563,8 +562,8 @@ impl Downloads {
                     upcoming.clear();
                 }
                 let here = watched.played.clone();
-                let rewatching = rewatching.clone();
-                out.whole.push(WholeShow { key: key.clone(), whole: whole.clone(), episodes, seasons, seen, here, rewatching, n, next_season });
+                let back = set_back_ids.clone();
+                out.whole.push(WholeShow { key: key.clone(), whole: whole.clone(), episodes, seasons, seen, here, back, n, next_season });
             } else if next_season && upcoming.len() < n {
                 let any = |e: &Item| anilist_place(mapper, e, series, &episodes, |_| true);
                 let on_list = |e: &Item| place(e).is_some() || on_anilist.contains(&e.id);
@@ -593,13 +592,13 @@ impl Downloads {
                 next.clear();
             }
             // And so has it those set back to unwatched.
-            for e in back.iter().chain(upcoming) {
+            for e in first.iter().chain(upcoming) {
                 if !next.iter().any(|t| t.id == e.id) {
                     next.push(e.clone());
                 }
             }
             out.seen.extend(on_anilist.into_iter().filter(|id| !next.iter().any(|t| t.id == *id)));
-            out.wanted.push(Wanted { key: key.clone(), title: series.name.clone(), last_watched: last_watched(&episodes), episodes: next, rewatching });
+            out.wanted.push(Wanted { key: key.clone(), title: series.name.clone(), last_watched: last_watched(&episodes), episodes: next, back: set_back_ids });
         }
         out.away = slow && out.read.is_empty();
         out
@@ -769,7 +768,7 @@ pub fn settle(
     let staying: HashSet<&str> = es.iter().filter(|e| !e.removed && !loose(e)).map(|e| e.id.as_str()).collect();
     // Set back to unwatched, and before one that has a place under the total.
     let ahead = |item: &Item| {
-        if !was_watched(item) || wanted.iter().any(|s| s.rewatching.contains(&item.id)) {
+        if !wanted.iter().any(|s| s.back.contains(&item.id)) {
             return false;
         }
         let later = |e: &Entry| number_of(item).zip(number_of(&e.item)).is_some_and(|(this, that)| this < that);
@@ -805,7 +804,7 @@ mod tests {
             title: key.into(),
             episodes: (1..=n).map(|i| ep(key, 1, i, false)).collect(),
             last_watched: last.map(Into::into),
-            rewatching: HashSet::new(),
+            back: HashSet::new(),
         }
     }
 
@@ -934,7 +933,7 @@ mod tests {
             seasons: HashSet::from([1, 2, 4]),
             seen: seen.iter().map(|s| s.to_string()).collect(),
             here: HashSet::new(),
-            rewatching: HashSet::new(),
+            back: HashSet::new(),
             n: 2,
             next_season,
         };
@@ -966,11 +965,6 @@ mod tests {
 
     #[test]
     fn what_was_set_back_comes_on_top_and_from_the_season_of_an_anime() {
-        let back = |s, n| {
-            let mut e = ep("a", s, n, false);
-            e.user_data.as_mut().unwrap().last_played_date = Some("2026-12-28T20:00:00Z".into());
-            e
-        };
         let pick = crate::match_fixes::Pick { id: 1, title: String::new(), note: String::new(), offset: 0, episodes: None };
         let look = |anime, flat: bool| {
             let fix = |_: &Item| flat.then(|| SimklChoice { choice: Choice::Use(pick.clone()), seasonal: true });
@@ -978,11 +972,11 @@ mod tests {
             let show = WholeShow {
                 key: "a".into(),
                 whole: Whole { catalog: trackers::simkl::Catalog::Anime, id: 1, watched, last_watched_at: None, anime },
-                episodes: on_entry(vec![back(1, 1), back(2, 1), ep("a", 2, 2, true), ep("a", 2, 3, false)], 1, fix),
+                episodes: on_entry(vec![ep("a", 1, 1, false), ep("a", 2, 1, false), ep("a", 2, 2, true), ep("a", 2, 3, false)], 1, fix),
                 seasons: HashSet::from([1, 2]),
                 seen: HashSet::from(["a-s2e2".to_string()]),
                 here: HashSet::new(),
-                rewatching: HashSet::new(),
+                back: HashSet::from(["a-s1e1".to_string(), "a-s2e1".to_string()]),
                 n: 1,
                 next_season: true,
             };
@@ -1016,7 +1010,7 @@ mod tests {
             seasons: HashSet::from([1, 2]),
             seen: HashSet::new(),
             here: HashSet::new(),
-            rewatching: HashSet::new(),
+            back: HashSet::new(),
             n: 3,
             next_season: true,
         };
@@ -1064,9 +1058,9 @@ mod tests {
 
     #[test]
     fn an_earlier_episode_goes_over_the_total() {
+        let back = || HashSet::from(["a-s1e1".to_string()]);
         let mut wanted = [show("a", None, 3), show("b", Some("2026-12-01T00:00:00Z"), 1)];
-        let was = Some("2026-11-01T00:00:00Z".to_string());
-        wanted[0].episodes[0].user_data.as_mut().unwrap().last_played_date = was.clone();
+        wanted[0].back = back();
         let mut es = vec![listed("a", 2, State::Done), listed("a", 3, State::Done)];
         // Again with it queued, as at the next check.
         for _ in 0..2 {
@@ -1081,15 +1075,12 @@ mod tests {
         // Later ones that never started make way instead.
         let mut es = vec![listed("a", 2, State::Queued), listed("a", 3, State::Queued)];
         assert_eq!(settled(&mut es, &wanted[..1], 2), (vec!["a-s1e1".into(), "a-s1e2".into()], vec!["a-s1e3".into()]));
-        // Nobody set these back: one that is new there, and one of a rewatch.
+        // Nobody set it back: it is new there, or of a rewatch.
         let mut es = vec![listed("a", 2, State::Done), listed("a", 3, State::Done)];
         assert!(settled(&mut es, &[show("a", None, 3)], 2).0.is_empty());
-        wanted[0].rewatching = HashSet::from(["a-s1e1".to_string()]);
-        assert!(settled(&mut es, &wanted, 2).0.is_empty());
         // What was downloaded by hand has no place under the total.
         let mut es = vec![Entry { auto: false, listed: false, ..listed("c", 3, State::Done) }, listed("b", 9, State::Done)];
-        let mut c = show("c", None, 2);
-        c.episodes[0].user_data.as_mut().unwrap().last_played_date = was;
+        let c = Wanted { back: HashSet::from(["c-s1e1".to_string()]), ..show("c", None, 2) };
         assert!(settled(&mut es, &[c], 1).0.is_empty());
     }
 

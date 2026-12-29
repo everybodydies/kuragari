@@ -14,7 +14,7 @@ use crate::cards::episode_code;
 use crate::downloads::{Before, Downloads, Dropped, Target};
 use crate::elsewhere::{self, Looks};
 use crate::play::has_file;
-use crate::rewatch;
+use crate::{rewatch, set_back};
 use crate::tracking::{any_tracking, on_marked, on_unmarked, restored};
 use crate::versions::ResumePoints;
 
@@ -117,6 +117,12 @@ impl<H: Host> Marked<H> {
         let mut ids: Vec<String> = self.episodes.iter().map(|e| e.id.clone()).collect();
         ids.extend(self.dropped.ids().filter(|id| self.episodes.iter().all(|e| e.id != **id)).cloned());
         ids
+    }
+
+    /// Those of [`Self::ids`] that were watched, not only begun.
+    fn were_watched(&self) -> Vec<String> {
+        let begun = |id: &String| self.episodes.iter().any(|e| e.id == *id && !e.played);
+        self.ids().into_iter().filter(|id| !begun(id)).collect()
     }
 
     /// Who marked it: the server's and the user's id.
@@ -238,6 +244,7 @@ async fn mark_now<H: Host>(app: &Arc<H>, client: Client, series: String, mut sco
                 // Undo tells Simkl and AniList of them again.
                 marked.items = list.into_iter().filter(|e| ids.contains(&e.id)).collect();
                 rewatch::marked(&**app, &ids, false);
+                set_back::marked(&**app, &marked.client, &marked.were_watched());
                 marked.untold = take_back(app, &ids);
                 marked.downloads = app.unwatch_downloads(&ids);
             }
@@ -299,6 +306,7 @@ pub async fn undo<H: Host>(app: &Arc<H>, mut marked: Marked<H>, undo_seconds: u3
             tell_with_undo(app, &now_watched(still), undo_seconds).await;
         }
     } else {
+        set_back::undone(&**app, &marked.client, &back);
         let (back, left_out): (Vec<_>, Vec<_>) = std::mem::take(&mut marked.downloads).into_iter().partition(|b| is_back(&b.id));
         app.downloads_rewatched(&back);
         marked.downloads = left_out;
@@ -350,6 +358,7 @@ pub async fn settle<H: Host>(app: &Arc<H>, mut marked: Marked<H>, _turn: Turn<'_
         } else {
             let ids = marked.ids();
             rewatch::marked(&**app, &ids, false);
+            set_back::marked(&**app, &marked.client, &marked.were_watched());
             elsewhere::marked(app, &ids, false);
             take_back(app, &ids);
         }
@@ -447,10 +456,10 @@ async fn mark_one_now<H: Host>(app: &Arc<H>, client: Client, id: String, played:
         None => rewatch::keep(&**app, &id),
     };
     let mut one = One { id: id.clone(), item, client, told: items, left_at, dropped: Dropped::default(), rewatch, noted: elsewhere::keep(), unwatched: false, hold };
-    match played {
-        true => one.client.mark_played(&id).await.map(drop)?,
+    let was_watched = match played {
+        true => one.client.mark_played(&id).await.map(|_| false)?,
         false => unmark(&one.client, &id).await?,
-    }
+    };
     app.marked_again(ids);
     elsewhere::marked(app, ids, played);
     if played {
@@ -464,7 +473,11 @@ async fn mark_one_now<H: Host>(app: &Arc<H>, client: Client, id: String, played:
     rewatch::marked(&**app, ids, played);
     one.dropped = app.drop_unsent(ids, played);
     if !played {
-        // Nor where it was left, which the server forgets too.
+        // The server may not know yet what was watched offline.
+        let mut watched: Vec<String> = one.dropped.ids().cloned().collect();
+        watched.extend(was_watched.then(|| id.clone()));
+        set_back::marked(&**app, &one.client, &watched);
+        // Nor is where it was left sent, which the server forgets too.
         one.dropped.extend(app.drop_place(&id));
     }
     drop(changing);

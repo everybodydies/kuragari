@@ -353,7 +353,7 @@ impl Desk {
             if list.rules().get(&key).is_none_or(|r| r.sync != rule.sync) {
                 continue;
             }
-            let targets = rewatch::targets(&*self.inner, &key, &episodes, &watched.played, rule.sync as usize);
+            let targets = rewatch::targets(&*self.inner, &account.1, &key, &episodes, &watched.played, rule.sync as usize);
             // Turned off while the server answered.
             let Some((gone, new)) = list.sync_show(&key, &targets, account, now_unix()) else { continue };
             self.discard(gone);
