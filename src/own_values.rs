@@ -21,7 +21,7 @@ const LIST: &str = "own-values.txt";
 const MARK: &str = "own value:";
 
 /// The curves the design uses. `ease-out-quint` is
-/// cubic-bezier(0.22, 1, 0.36, 1), DESIGN.md's "out quint".
+/// cubic-bezier(0.22, 1, 0.36, 1), docs/design/motion.md's "out quint".
 const CURVES: [&str; 4] = ["ease-out", "ease-in", "ease-in-out", "ease-out-quint"];
 /// The colour names someone might reach for (`transparent` is fine).
 const NAMED_COLOURS: [&str; 12] =

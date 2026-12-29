@@ -113,6 +113,56 @@
 //! PREVIEW_BENCH=<ms> scrolls the screen up and down for that long, prints how long
 //! frames took to draw, and quits (build with --release).
 //!
+//! More screens: mylist (Lists with AniList and Simkl; -planned, -down, -loading, -error, -empty,
+//! -discover), calendar (today is Wed 23 Dec 2026, with weeks from 2024 to April 2027; -month,
+//! -month-loading, -filtered, -empty, -loading, -note), title-film, title-seerr, title-requested,
+//! title-owned and title-worst (a title from Simkl or Seerr), search-lists (with titles of the
+//! user's lists; -only, -late, -worst), search-filtered, downloads-filtered, anime-noseerr,
+//! details-error, details-series-loading, details-episodes-error, details-airing-soon.
+//! details-series starts on All episodes, downloads-show on Downloaded.
+//!
+//! Home and Settings: PREVIEW_HOME_ROWS=<order>[/<hidden>] arranges Home's rows.
+//! PREVIEW_NO_SEERR=1 and PREVIEW_NO_ANILIST=1 leave those unconnected.
+//! PREVIEW_DRAG=<x>,<y>,<x2>,<y2>,<ms>[,<hold>] drags.
+//! PREVIEW_SHORTCUTS=1 opens the keyboard shortcuts over any screen.
+//! PREVIEW_SETTINGS_TAB=<name or number> opens a section, PREVIEW_SETTINGS_SEARCH=<text> types
+//! into the search, PREVIEW_SETTINGS_JUMP=<section>:<title> jumps to a setting.
+//! PREVIEW_OWN_APP=1 shows the steps for an app of one's own at Simkl and AniList,
+//! PREVIEW_SIMKL_V1=1 (settings-connected) a sign-in from before AUTH V2.
+//! PREVIEW_NEW_VERSION=0.4.0 is a newer version that is out, with
+//! PREVIEW_UPDATE=offer|fetching|failed|installed for one that can be installed, or
+//! PREVIEW_PACKAGED=1 for a copy from a package manager.
+//! PREVIEW_OUTPUT_MISSING=1 has the picked audio output unplugged.
+//! Search: PREVIEW_FIND=loading|refreshing|error|note|many|worst|more is how AniList and Simkl
+//! answer (on search-lists), PREVIEW_MERGED=1 puts both in one section,
+//! PREVIEW_ORDER=simkl,library orders the sections, PREVIEW_RECENT=1 has recent searches.
+//! Calendar: PREVIEW_CALENDAR_FOCUS=<day of December>,<entry> puts the keyboard ring there.
+//! A title's page: PREVIEW_RATE=rated|sheet|sheet-rated|none, or offer|offer-100|offer-movie on any
+//! screen for the card after finishing. PREVIEW_ENTRY=listed|new|loading|error|failed|busy|down|
+//! waiting|baddate|long opens the list editor on any screen, simkl|simkl-done|simkl-movie|simkl-long|
+//! simkl-down the one for Simkl, both (-differs, -new, -none, -asking) one for AniList and Simkl,
+//! three (the same endings) with MyAnimeList too. PREVIEW_PILLS=same has one pill for both services.
+//! PREVIEW_HOP_NOTE=1 (anime) shows the line for a title of Simkl's that opened one of its parts,
+//! PREVIEW_ANIME_LISTS=one|none is an anime on AniList alone, or on no list.
+//! PREVIEW_VERSIONS=two|downloaded|worst (details) or show (details-series) has several files.
+//! PREVIEW_REWATCH=one|seasons|active (details-series) or film (details) is for the Rewatch button.
+//! PREVIEW_MARKS=one|done|many (details-series) is for Mark watched.
+//! PREVIEW_SEASONS=one|many|worst (details-series, downloads-show) changes the seasons, and
+//! two|done|loading|failed on details-series the download menu.
+//! PREVIEW_SHOW_SKIPS=0..2 (details-series) is a show's own choice for intro and credits.
+//! PREVIEW_SHOW_INFO=none is a downloaded show whose details aren't known.
+//! Player: PREVIEW_SKIP=0..2 sets every skip setting. On player-upnext PREVIEW_ENDING=1 has the
+//! card over the last seconds, PREVIEW_STOPPED=1 a countdown stopped by pausing, and
+//! PREVIEW_TOLD="Simkl:Marked watched|AniList:Ep 17" is its last line.
+//! PREVIEW_SYNCPLAY=list|group|group-sheet|group-watch-sheet shows Watch Together.
+//! Downloads: PREVIEW_DOWNLOADS=none (details-series) is a show without any.
+//! PREVIEW_SYNC=on|off is auto-download of a show, PREVIEW_WATCHING=on|worst|failed|none|signed-out
+//! that of the Watching list. PREVIEW_CELLULAR=1 holds downloads back on cellular,
+//! PREVIEW_LIMIT=held|long|disk|over is the space limit, PREVIEW_RESTART=1 has some waiting to
+//! start again. PREVIEW_QUALITY=6 is a show's own quality, PREVIEW_DELETE=0..3 its "After
+//! watching", PREVIEW_CONFIRM=settings (or s0 on downloads-show) asks before deleting.
+//! PREVIEW_FINISHED=show|season|long asks what to do with a finished show's downloads.
+//!
 //! Most callbacks are wired to mock behaviour so the screens can be clicked
 //! through (navigation, search filtering, season switching, watched toggles,
 //! volume, track selection, requests).

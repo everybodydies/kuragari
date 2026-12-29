@@ -56,10 +56,10 @@ the names of the other.
   file that has only the days sets the hours to 0.
 - `download_not_on_cellular` counts only on a computer. The iPhone starts with it
   on and has its own, `iphone_download_not_on_cellular`.
-- Of `mpv_options`, only lines that change how videos look, sound or load are
-  taken, as the file may be someone else's and others can start programs or write
-  files. Kuragari names those it leaves out. Such lines
-  that are in Settings already stay, whatever the file has. The list is in [`src/prefs/transfer.rs`](../src/prefs/transfer.rs).
+- Of `mpv_options`, only lines that change how videos look, sound or load are taken, as
+  the file may be someone else's and others can start programs or write files. Kuragari
+  names those it leaves out. Such lines that are in Settings already stay, whatever the
+  file has. The list is in [`src/prefs/transfer.rs`](../src/prefs/transfer.rs).
 - `download_dir` is ignored: the folder is the computer's own.
 - Lists and tables (`home_rows`, `library_langs`, `simkl_untracked`,
   `anilist_untracked`) are replaced as a whole. They name libraries by their

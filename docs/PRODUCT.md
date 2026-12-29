@@ -56,14 +56,14 @@ needed. It should feel polished and premium, with great animations.
 
 ## Capabilities and Constraints
 
-- Screens: sign-in, Home (banner, Continue Watching, Next Up, Favourites, Recently
-  Added, Seerr's Trending / Popular / Coming Soon), Library grid, Details (movies, series with seasons/episodes), Person (a cast member's titles),
-  Search (library + Seerr "Request"), Player (tracks, skip intro/credits,
-  up-next), Settings (General, Playback, Player controls,
-  Languages and subtitles, Subtitle style, Audio and video, Appearance,
-  Home and Discover, Downloads, Auto-download, Tracking, Seerr, Advanced).
+- Screens: sign-in, Home (banner, Continue Watching, Next Up, Favourites, Recently Added,
+  Seerr's Trending / Popular / Coming Soon), Library grid, Details (movies, series with
+  seasons/episodes), Person (a cast member's titles), Search (library + Seerr "Request"),
+  Player (tracks, skip intro/credits, up-next), Settings (General, Playback, Player
+  controls, Languages and subtitles, Subtitle style, Audio and video, Appearance, Home and
+  Discover, Downloads, Auto-download, Tracking, Seerr, Advanced).
 - Every screen has a mock-data preview: `cargo run --bin ui-preview --
-  <screen>` (see `docs/DEVELOPMENT.md` for the screen list).
+  <screen>` (the screens stand at the top of `src/bin/ui-preview.rs`).
 - `ui/state.slint` is the Rust <-> UI contract; `ui/theme.slint` holds
   tokens.
 - No keys are built into the app; users register their own.

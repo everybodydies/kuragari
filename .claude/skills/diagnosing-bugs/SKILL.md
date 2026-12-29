@@ -10,7 +10,7 @@ metadata:
 
 A discipline for hard bugs. Skip phases only when explicitly justified.
 
-When exploring the codebase, read the relevant part of `docs/ARCHITECTURE.md` first: the module table, the threading model and the generation counters.
+When exploring the codebase, read `docs/ARCHITECTURE.md` first, then the file it names for the subject; for the desktop app also the threading model and the generation counters in `docs/architecture/desktop.md`.
 
 ## Redact
 

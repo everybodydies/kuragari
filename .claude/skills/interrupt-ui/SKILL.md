@@ -12,7 +12,7 @@ metadata:
 
 An animation is interruptible when you can change your mind halfway and it turns around from where it is. People close a menu while it's still opening all the time. Agents never do: they click once, wait, and take a screenshot.
 
-DESIGN.md's Motion table is the spec for what each animation should do. This skill checks how it behaves when it is cut short.
+`docs/design/motion.md`, and "Animations" in the screen's own file beside it, are the spec for what each animation should do. This skill checks how it behaves when it is cut short.
 
 ## Hard rules
 
@@ -94,7 +94,7 @@ Where the preview can't produce the interruption, read the code, and say that yo
 | Closes before its fade is over | The Timer and the `animate` use different durations | The same `Theme` token for both |
 | Clicks do nothing until it's done | A guard such as `enabled: !closing`, or a scrim that still covers the page | Drop the guard; make the scrim's `TouchArea` `enabled` only while open |
 | Waits before turning round | A `delay` that also applies to the way back | A delay only on the way in |
-| Ends in the wrong state after quick toggles | A `single_shot` from an earlier click | Compare a generation counter, as `docs/ARCHITECTURE.md` describes, or restart one stored `Timer` |
+| Ends in the wrong state after quick toggles | A `single_shot` from an earlier click | Compare a generation counter, as `docs/architecture/desktop.md` describes, or restart one stored `Timer` |
 | The old content flashes in the new place | State and content change in different frames | Set both in one callback |
 | Two clicks count as one, or the wrong item reacts | The item under the pointer moved | Act on the item that was pressed, by id |
 
@@ -102,7 +102,7 @@ Use the durations and easings in `ui/theme.slint` (`Theme.ms`, `Theme.fade`, `Th
 
 ### 4. Check again
 
-Repeat step 2 for every fix, at full speed, with and without Reduce motion. If the behaviour in DESIGN.md's Motion table changed, update that row. Remove `/tmp/interrupt`.
+Repeat step 2 for every fix, at full speed, with and without Reduce motion. If the behaviour in one of those tables changed, update that row. Remove `/tmp/interrupt`.
 
 ## Report
 

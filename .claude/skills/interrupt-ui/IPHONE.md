@@ -1,6 +1,6 @@
 # Interrupting UI on the iPhone
 
-What differs from [SKILL.md](SKILL.md) for `ios/`. The hard rules and the report apply as they are. The motion to expect is in `docs/DESIGN.md` under "iPhone app"; the times are `Theme.appear`, `Theme.move` and `Theme.press` in `ios/Kuragari/Shared/Theme.swift`.
+What differs from [SKILL.md](SKILL.md) for `ios/`. The hard rules and the report apply as they are. The motion to expect is in `docs/design/motion.md` and the screen's own file beside it, under "iPhone"; the times are `Theme.appear`, `Theme.move` and `Theme.press` in `ios/Kuragari/Shared/Theme.swift`.
 
 ## How SwiftUI behaves
 

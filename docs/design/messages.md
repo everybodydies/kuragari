@@ -1,0 +1,153 @@
+# Messages, errors and offline
+
+Code: `ui/toasts.slint`, `src/toasts.rs`, `src/notify.rs`, `ui/startup-error.slint`, `ios/Kuragari/Shared/Toast.swift`
+
+Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
+in [motion.md](motion.md).
+
+## Desktop
+
+### System notifications
+
+The title names the show or movie; the body says what happened in one short
+line without a full stop: "New episode: S2 · E5 · Low Water", "3 new
+episodes", "Your request has arrived: season 2", "Finished downloading 12
+episodes". One per title; more than three titles at once share one ("New
+episodes of 5 shows", then three names "and 2 more"). Hide spoilers leaves
+out the name of an episode that isn't started, and there are never
+pictures. A click brings the window forward and opens the title, leaving the
+player if something plays. A new version ("Kuragari 0.4.0 is out", "Click to
+update") opens its row in Settings; over a video or a sheet, a toast with Update
+comes instead. "Download it from GitHub" opens the page in the browser. Where the system shows none, a toast says the same.
+Finished downloads say nothing while Kuragari's window is in use, as on the iPhone.
+
+### Errors and offline
+
+A failed load is never shown as an empty result: the Library, each
+Search source and sign-in say what went wrong, name the server or
+address, and offer Try again. All four services say it in the same words
+(`kuragari_core::away`): "Seerr can't be reached. Check that the server is
+running and this computer is online.", "AniList can't be reached. Check that
+this computer is online." Their cards in Settings say "AniList can't be reached
+right now", with the dot in `warning` instead of `success`. When Seerr's rows
+are missing on Home, the amber strip says so under the others. Offline, rail items that need the server
+(not Search, which covers the downloads then)
+fade to 40 % and their tooltip says "Needs a connection"; an amber
+offline icon opens in the rail above Watch Together (its slot grows over
+240 ms while it fades, and closes the same way when the server is back).
+It is a rail item like the others (press, tooltip with a second line).
+Clicking it, or Try again on the strip, tries the server: the icon
+breathes and the strip's button spins, then a toast says "Back online"
+or "Still can't reach Living Room" with its own Try again.
+
+One offline strip (`OfflineStrip`) is used everywhere it's needed (Home,
+Downloads, Search): amber icon, `warning` at 8 % with a 30 % border, "You're
+offline", one sentence, optional Try again. Its `title`, `busy-title` and
+`icon` (and the button's `action`) can be set for another amber notice of the same kind ("Couldn't
+refresh Home", "Download limit reached" with Change limit), and `open-room` makes it open its height as it appears; Try again checks the server in place. The promise is worded the
+same everywhere: "What you watch syncs when your server is back." The
+Library's offline state is its empty state with the icon in amber.
+
+Rail badges (downloads running, the Watch Together group's state) are one
+style: an 8 px dot ringed with 2 px of the ground at the icon's top right.
+Seerr requests that wait for this account's answer put their number there
+instead (`RailCount`): 12 / 700 on a `warning` pill with the same ring, "99+"
+at most, and in words in the tooltip. The Requests tab then says "Requests · 3
+waiting" instead of how many there are.
+
+### Toasts
+
+Bottom centre, glass, stacked (`ui/toasts.slint`). Three kinds: success (green
+check), a neutral notice (grey info icon: "You left the group"), error (red
+alert, red border). Each has a close button, and one action may sit before it as
+a compact ghost button ("Try again"). Text wraps to four lines, at most 560 px
+wide. Screen readers read a toast as text, announced politely when it appears.
+
+What Simkl, AniList and MyAnimeList were told about a title has the title in the
+first line. Under it the services' logos stand in place of their names
+(`ServiceNotes`, on the iPhone `ToldLines`): 13 px, in `text-secondary` like the
+words beside them. Services that say the same share it: both logos, then "Marked
+watched". Each logo is there once: where AniList or MyAnimeList counts an episode
+differently than the title above, it stands apart with only its number ("Ep 17").
+If all of them do, the first says both ("Marked watched · Ep 4"). What differs
+stands apart too ("Marked watched", "Completed"), beside each other or, where
+that is too wide, below. The logos' tooltips and screen readers say the names.
+Errors and the answers to a change made by hand are sentences and keep the names.
+
+- **The stack**: the newest is in front. Up to two more show 8 px of their upper
+  edge each behind it, 24 px narrower per step and without their words; further
+  ones wait unseen. Undo offers stay in front of everything else, since they are
+  there for a moment only.
+- **Spreading out**: with the pointer on the stack, or the keyboard (F8), the
+  toasts stand above each other, 8 px apart, and all can be read and pressed.
+- **Time**: 4 s, with a button 6 s, errors 8 s. It only runs while a toast is in
+  front, so none is lost behind another, and not while the stack is held or the
+  window is minimized. An Undo offer's runs as long as it is in the stack, also
+  behind another one. One with under 1.5 s left when it gets covered was read and
+  doesn't come back; an error does.
+- **The same thing is one toast** (`About`): the same words again, synced
+  episodes and failed downloads, which are counted together ("Synced 5 watched
+  items to your trackers"), and the newest word on how something stands ("Back
+  online" ends "Still can't reach your server"). It has its whole time again,
+  and comes to the front.
+- **Closing**: the button, Delete on the keyboard, or pulling it down by 45 px or
+  with a flick.
+
+Settings > General > "Messages in the app" (on the iPhone Settings > Notifications)
+turns off those that only confirm something, in four groups: sync, lists and
+ratings, requests, downloads. Errors, anything with a button and anything that
+is held up or needs an answer have no group and always show.
+
+Undo toasts (`App::toast_undo`; any `toast_with_action` labelled "Undo"
+gets the same) are for changes that are easy to make by accident: a Seerr
+request ("Requested Dune": held back until the offer ends, since an
+admin's request is approved at once and goes straight to Radarr or Sonarr;
+Undo means Seerr never hears of it), deletes in Downloads ("Deleted 6 downloads", 8 s; a whole show that
+auto-downloads adds "and turned off auto-download for Meridian", and Undo
+turns it on again), Reset settings,
+clearing several filters. The change shows at once; Undo is the ghost
+button at the end, and a 2 px hairline along the toast's foot
+(`text-secondary` at 70 %, 3:1 on the glass) drains as the offer runs out: 6 s, 8 s for
+deletes. The clock stops while the pointer rests on the stack. Ctrl+Z
+presses the front Undo while one shows (a text field with focus keeps Ctrl+Z
+for its text), and screen readers hear "Control+Z to undo". Downloads'
+files are only removed once the offer ends: time up, closed, or Kuragari
+quitting; downloading one again first finishes its delete. Deletes, added
+downloads and requests stand beside each other, each with its own Undo
+(`App::toast_undo_beside`). Of the other changes only the last one can be taken
+back: the next one ends the offer before it. If Seerr then refuses
+a request, the cards go back and an error toast says why, with Try again.
+Quitting while the Undo is offered sends the request first.
+
+### Start-up error
+
+A 440 px window on `paper` when the app can't start: "Kuragari couldn't
+start" in the headline style, the reason in `text-secondary` and Close,
+which has the focus. Enter or Esc closes it.
+
+### Animations
+
+| What | How |
+|---|---|
+| Offline strip | Fades in and rises 8 px (180 / 240 ms) when it appears; when the server is back it fades (140 ms, ease-in) while its height folds away (240 ms, out quint), so the page closes up instead of jumping. The title swaps to "Trying your server…" with a 110 ms cross-fade |
+| Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled, it follows the pointer and glides back. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
+
+## iPhone
+
+- **A notice on a page** (`StaleStrip`), such as "This iPhone is offline" or
+  "Couldn't refresh", is one low strip: a yellow sign, what is wrong and a
+  smaller line that says why, and at the right its buttons as symbols, Open
+  Downloads (the tab's symbol) and Try Again, always last. At the accessibility text
+  sizes the buttons go under the text and have their names.
+- **Messages** show over the tab bar, over the keyboard
+  while it is open, and in a sheet or the player at the top, for 3 seconds,
+  errors for 6. One with a button (Undo, Try Again) stays for 6, or 20 with
+  VoiceOver or Switch Control on. They stack as on the desktop: up to three,
+  those with a button in front, then the newest; the others show their edge
+  behind it, 6 % smaller per step. A tap spreads them out for 6 seconds, another
+  closes them. A swipe towards their edge sends one away. The time of one without
+  a button runs only while it is in front and not spread out; that of a button
+  always, since its change is carried out then. With VoiceOver or Switch Control
+  they are always spread out. With Reduce Motion the closed and the spread stack
+  fade into each other and nothing travels. Only the readable ones are glass, as glass is never
+  on other glass. With a sheet open they show on the sheet alone.

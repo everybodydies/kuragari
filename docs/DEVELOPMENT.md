@@ -161,194 +161,46 @@ also while Xcode is closed:
 
 ### The screens of ui-preview
 
-`ui-preview` screens: signin, home, library, details, details-series,
-signin-quick-connect (`-asking`, `-expired`, `-off`), search, person, settings, settings-pin, lists, lists-planning, lists-discover, browse, anime, title, player, player-skip,
-player-upnext, plus loading / empty variants. `library-filtered`, `search-filtered` and
-`downloads-filtered` start with filters on; `library-nomatch` shows the
-"Nothing here matches" state. `search-offline` (`-empty`, `-none`, `-worst`
-with awkward titles) shows Search without the server. `search-lists`
-(`-only`, `-late`, `-worst`) shows it with titles of the user's lists.
-Set `PREVIEW_FIND=loading`, `refreshing`, `error`, `note`, `many`, `worst` or
-`more` there for how AniList and Simkl answer, `PREVIEW_MERGED=1` for the two
-in one section, and `PREVIEW_ORDER=simkl,library` for the order of the sections.
-`browse-search` (`-loading`, `-error`, `-none`, `-nomatch`, `-worst` with
-awkward titles) shows Browse's search. `browse-simkl` (`-filtered`, `-error`,
-`-nomatch`, `-empty`, `-search`, `-search-none`, `-search-error`, `-search-worst`)
-shows Browse for Simkl. My list is `mylist` with both services connected (`-planned`, `-down`,
-`-loading`, `-error`, `-empty`, `-discover`), `lists` with only AniList and
-`lists-simkl` with only Simkl.
-Set `PREVIEW_FAVOURITE=1` for a filled heart on a details screen and
-`PREVIEW_FAVOURITES=one`, `many` or `worst` for Home's Favourites row.
-Set `PREVIEW_HOME_ROWS=<order>[/<hidden>]` for a Home rows arrangement,
-`PREVIEW_DISCOVER_ROWS=<order>[/<hidden>]` for My list's Discover
-(`simkl:trending-shows/anilist:season`, or `/all` to hide every row),
-`PREVIEW_NO_SEERR=1` / `PREVIEW_NO_ANILIST=1` for those not connected,
-`PREVIEW_LIBRARIES=one|worst` for one library or 25 with awkward names, and
-`PREVIEW_DRAG=<x>,<y>,<x2>,<y2>,<ms>[,<hold>]` to drag.
-`person-empty`, `person-seerr-error`, `person-noseerr` and `person-worst`
-show a cast member's page in its other states.
-`title-film`, `title-seerr`, `title-requested`, `title-owned` and `title-worst`
-show the page of a title from Simkl or Seerr in its other states.
-`calendar`, `calendar-month`, `calendar-filtered`, `calendar-empty`,
-`calendar-loading` and `calendar-note` show the Calendar (today is Wednesday
-23 Dec 2026, with weeks from 2024 to April 2027 to scroll through).
-Set `PREVIEW_CALENDAR=slow`, `failed`, `one` or `worst` for weeks that take
-3 seconds, don't load at first, a single entry, or awkward names and 26 in a day.
-`lists-simkl`, `lists-simkl-planned`, `lists-simkl-anime`, `lists-simkl-none`,
-`lists-simkl-loading`, `lists-simkl-error`, `lists-simkl-empty` and
-`lists-simkl-discover` show the lists screen for Simkl; `PREVIEW_LISTS=worst` fills it with the hardest titles.
-Set `PREVIEW_HOP_NOTE=1` on anime for the line when a title of Simkl's opened one of its parts,
-and `PREVIEW_ANIME_LISTS=one` or `none` for AniList alone, or an anime on neither list.
-Set `PREVIEW_AWAY=1` for Simkl, AniList and Seerr that can't be reached.
-Set `PREVIEW_SHORTCUTS=1` to open the keyboard shortcuts sheet over any screen,
-`PREVIEW_SETTINGS_SEARCH=<text>` to type into Settings' search and
-`PREVIEW_SETTINGS_JUMP=<section>:<title>` (e.g. `Subtitle style:Outline`) to jump to a
-setting.
-Set `PREVIEW_RATE=rated`, `sheet`, `sheet-rated` or `none` on a details
-screen or downloads-show for the Rate button and sheet, `offer`,
-`offer-100` or `offer-movie` on any screen for the card after finishing,
-`PREVIEW_SEASON=1` (or `long`) for the one that asks for the next season (on
-player-upnext the question on that card), and
-`PREVIEW_SHOW_INFO=none` for a downloaded show whose details aren't known.
-`downloads-show` (`-offline`) is the series page on its Downloaded side; `details-series`
-starts on All episodes (`PREVIEW_DOWNLOADS=none` for a show without downloads).
-`anime-listed` shows an anime page on the Planning list, `anime-worst` one with a
-long title and both trackers' longest lines.
-Set `PREVIEW_FRIENDS=none`, `one` or `worst` on `anime` and `details-series` for the
-people you follow on AniList.
-Set `PREVIEW_EXTRAS=none`, `one` or `worst` on `details` and `details-series` for the
-trailer and the extras.
-Set `PREVIEW_ENTRY=listed`, `new`, `loading`, `error`, `failed`, `busy`,
-`down` (AniList isn't answering), `waiting` (a change wasn't sent yet),
-`baddate` or `long` on any screen for the AniList list editor.
-`simkl`, `simkl-done`, `simkl-movie`, `simkl-long` and `simkl-down` show it for Simkl,
-`both` (`-differs`, `-new`, `-none`, `-asking`) for an anime on AniList and Simkl, and
-`three` (the same endings) with MyAnimeList too.
-Set `PREVIEW_TRACKERS=simkl,anilist,mal` (some of them, or `none`) on
-settings-connected for the services that are connected.
-Set `PREVIEW_SERVER_DELETE=show`, `movie`, `loading`, `error` or `worst` to open Delete
-from server on a details screen, and `menu` to only have it in the options menu.
-
-Set `PREVIEW_MATCH=open`, `picked`, `fixed`, `skip`, `searching`, `none` or
-`error` on a details screen for the Fix match sheet.
-Set `PREVIEW_ENDING=1` on player-upnext for the card over the last seconds.
-Set `PREVIEW_SYNCPLAY=list`, `group`, `group-sheet` or `group-watch-sheet` to show Watch Together
-(the group sheet, and the group pill in the player).
-Set `PREVIEW_SKIP_IN=3` on player-skip for the countdown to an automatic skip,
-and `PREVIEW_SKIPPED=1` on player-skip or player-upnext for just after one.
-Set `PREVIEW_REWATCH_ASK=seasons`, `one` or `worst` on player for "Start a rewatch?"
-(with `,<ms>` after it from then on).
-Set `PREVIEW_STOPPED=1` on player-upnext for a countdown stopped by pausing.
-Set `PREVIEW_KEYS=s,wait800,b` to press keys, with pauses, and `PREVIEW_LETTER_LOAD=<ms>` on library for a slow jump to a letter or the end.
-Set `PREVIEW_TRACKS=few`, `one` or `worst` with `PREVIEW_KEYS=t` on the player
-screens for short, single or awkward tracks in the audio and subtitle menu.
-Set `PREVIEW_SKIP=0..2` for every skip setting at once, and
-`PREVIEW_SHOW_SKIPS=0..2` on details-series for a show with its own intro and
-credits choices.
-Set `PREVIEW_PARTS=1`, `own`, `long` or `none` on the player for "Parts to skip"
-with chapters, parts of the user's own, awkward names or no chapters,
-`PREVIEW_MARKING=recap`, `intro`, `credits` or `preview` (then `,moves` or
-`,empty`) for marking one, `PREVIEW_ASK=1` for the question after
-going back, `PREVIEW_AHEAD=1` on player-skip for the button of a part that moves
-around, and `PREVIEW_PARTS_SET=3` on details-series for that many parts set.
-Set `PREVIEW_LIBRARIES=worst` on settings for long, short and non-Latin library
-names in "Languages per library", and `one` or `worst` on settings-connected
-for "What gets updated". `PREVIEW_TRACKERS=simkl`, `anilist` or `none` there
-connects only that service.
-Set `PREVIEW_IMPORT=one`, `many`, `worst` or `error` on settings (with
-`PREVIEW_SETTINGS_TAB=Advanced`) for a settings file that was picked to import.
-Set `PREVIEW_NEW_VERSION=0.4.0` on settings for a newer version that is out, with
-`PREVIEW_UPDATE=offer`, `fetching`, `failed` or `installed` for one that Kuragari can
-install, and `PREVIEW_PACKAGED=1` for a copy from a package manager.
-Set `PREVIEW_TOAST="Saved;!Couldn't save;^Deleted 3 downloads"` for a stack of messages
-whose time stands still (`!` an error, `!!` one with a button, `?` a notice, `^` Undo,
-`@Meridian S2E5|Simkl:Marked watched|AniList:Ep 17` what the services were told), or
-`PREVIEW_TOASTS="1000:Saved;1500:^Deleted 3 downloads"` to have them come after so many ms.
-Set `PREVIEW_OWN_APP=1` on settings for the steps that register your own
-Simkl and AniList apps. MyAnimeList's always show.
-Set `PREVIEW_SIMKL_V1=1` on settings-connected for a sign-in from before
-Simkl's AUTH V2.
-Set `PREVIEW_SYNC=on` or `off` for synced shows (details-series,
-downloads-show, settings), `PREVIEW_SETTINGS_TAB=Downloads` to open Settings on
-a section (its name or number), `PREVIEW_OUTPUT_MISSING=1` for an audio output
-that is unplugged, `PREVIEW_CELLULAR=1` (settings, downloads) for downloads held
-back on cellular, `PREVIEW_DELETE=0..3` for its "After watching" choice and
-`PREVIEW_CONFIRM=settings` (or `s0` on downloads-show) for the delete
-confirmation.
-Set `PREVIEW_DOWNLOADS=worst` on the downloads screens for awkward titles, missing
-posters, big numbers and many shows. Set `PREVIEW_NEWER=1` there and on details
-for newer files on the server.
-`PREVIEW_WAITING=<n>` puts a number of requests to answer on the rail.
-Set `PREVIEW_REQUESTS=member`, `worst`, `empty`, `one`, `loading`, `error`,
-`stale` or `more-failed` on `downloads-requests` for Seerr's requests.
-Set `PREVIEW_RESTART=1` on downloads for ones waiting to start again.
-Set `PREVIEW_WATCHING=on`, `worst`, `failed`, `none` or `signed-out` on settings,
-details-series and downloads for auto-download of the AniList Watching list.
-Set `PREVIEW_LIMIT=held`, `long`, `disk` or `over` on downloads and settings for the space
-limit, and `PREVIEW_QUALITY=6` for a show's own download quality.
-Set `PREVIEW_FINISHED=show`, `season` or `long` for the question after
-finishing a show without a tracking service.
-Set `PREVIEW_SEERR_SHEET=open`, `requests`, `movie` or `worst` (more in the comment at the
-top of `ui-preview.rs`) for the Seerr request sheet.
-Set `PREVIEW_REWATCH=one`, `seasons` or `active` on details-series, or `film`
-on details, for the Rewatch button and its label.
-Set `PREVIEW_VERSIONS=two`, `downloaded` or `worst` on details, or `show` on
-details-series, for the Version button and its menu.
-Set `PREVIEW_MARKS=one`, `done` or `many` on details-series for its Mark
-watched button and menu.
-Set `PREVIEW_SEASONS=one`, `many` or `worst` (one with a long name) on details-series or
-downloads-show for other seasons, and `one`, `two`, `many`, `done`, `loading` or `failed` on details-series for its
-download button and menu.
-
-## Layout
+`cargo run --bin ui-preview -- <screen> [WIDTHxHEIGHT]` shows a screen with made-up data.
+Which screens there are, and the `PREVIEW_…` variables that change what they show, stand at
+the top of `src/bin/ui-preview.rs`. Describe a new one there.
 
 ```
-Cargo.toml          workspace + app crate
-build.rs            sets the Windows icon, adds libmpv search paths
-AGENTS.md           rules for coding agents
-docs/               architecture notes, design spec (DESIGN.md), what the app is
-                    for (PRODUCT.md), screenshots
-assets/             the logo (rules in logo/USAGE.md), Linux menu entry
-packaging/linux/    builds the Linux download, an AppImage with mpv inside
-ui/                 Slint screens (state.slint is the Rust <-> UI contract)
-src/main.rs         start-up
-src/app.rs          shared context: runtime, store, navigation, toasts
-src/library/        Jellyfin screens: sign-in, home, library, details, search
-src/download_search.rs  Search offline: finds what's downloaded
-src/play_options.rs the player's settings menu and Up next list
-src/player/         mpv playback, tracks, progress reporting, next episode,
-                    intro / credits skipping, remembered track choices
-src/prefs.rs        Settings: stored preferences and the mpv options they set
-src/old_name.rs     settings and downloads from when the app was called rfin
-src/video.rs        mpv render context -> OpenGL texture -> Slint image
-src/images.rs       async image loading with disk + memory cache
-src/tracking.rs     the tracking services in this app; the rest is in crates/core
-src/elsewhere.rs    what was marked watched or watched in other Jellyfin apps
-src/lists.rs        the user's lists, one screen,, matched to the library
-src/lists/          Discover's rows and Browse for both services, anime
-                    pages, the Simkl lists
-src/title_menu.rs   the sliders menu's rows and its Open in
-src/titles.rs       the page of a title from Seerr, filled by Simkl or Seerr
-src/ratings.rs      the Rate button and sheet (details, downloaded shows), the offer after finishing
-src/matches.rs      the details page's Fix match sheet
-src/next_season.rs  the offer to request the next season while watching
-src/match_fixes.rs  tracker matches corrected by hand
-src/requests.rs     Seerr sign-in, search and requests
-src/calendar.rs     Calendar: AniList airing, Jellyfin upcoming and Seerr
-                    requests merged into endless week and month views
-src/home_rows.rs    which rows Home shows, and their order
-src/discover_choices.rs  which rows My list's Discover shows, and their order
-src/discover.rs     Home's Seerr rows (Trending, Popular, Coming Soon)
-src/bin/ui-preview.rs  UI preview with mock data
-crates/jellyfin     Jellyfin API client
-crates/seerr        Seerr API client
-crates/trackers     Simkl, AniList and MyAnimeList clients
-crates/animemap     TVDB/TMDB -> AniList mapping
-crates/store        SQLite store + OS keychain
-crates/netcost      whether the connection is cellular or metered
-crates/stills       pictures of a video for the timeline (needs libmpv)
-crates/ui           the Slint screens as Rust code, compiled once for app, tests and preview
+cargo run --bin ui-preview -- library 1280x800
+PREVIEW_DOWNLOADS=worst cargo run --bin ui-preview -- downloads
+PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
 ```
+
+## Testing
+
+- `cargo test --workspace`: unit tests and wiremock tests for every crate.
+  The app crate's own tests need libmpv installed to link.
+  Slint turns the screens into more than 80 MB of Rust, so compiling
+  `crates/ui` takes about 8.5 GB of memory; everything else stays below 2 GB.
+  Don't add `--lib`: it compiles the screens a second time, for tests they
+  don't have.
+- `crates/core/src/downloads/clash_tests.rs` runs downloads through random
+  steps in random order (start, pause, delete, Undo, watch, clean up) and
+  checks after each one what must always hold. A normal run tries a few
+  hundred orders. After changing how downloads start, stop, are deleted or
+  are watched, try more:
+  `PROPTEST_CASES=200000 cargo test --release -p kuragari-core clash`.
+- `scripts/ios-test.sh`, on a Mac: the iOS app's own tests (`ios/KuragariTests`),
+  in a simulator it makes for them. They are about what only Swift does
+  (`PlayerModel`, `DownloadsModel`, `BackgroundTransfers`, `AppModel`); what is
+  in `crates/ffi` or below is tested in Rust. They run inside the app, which then
+  shows an empty window instead of signing in (`Start` in `KuragariApp.swift`).
+  `FakeServer` is the demo with the answers a test is about, so a test that calls
+  something new of `Kuragari` or `Playback` has to answer it there: without an
+  answer it would reach Rust, which isn't there, and crash. The player's tests play
+  `minute.mkv` with the real mpv. Staying signed in over an update of the app
+  isn't tested: install the old build in a simulator, sign in, and install the
+  new one over it.
+- `scripts/dev-jellyfin.sh` starts a local Jellyfin with test media;
+  `JELLYFIN_TEST_URL=http://localhost:8096 cargo test -p jellyfin --test live`
+  (and `--test syncplay_live`, and `changes_live` and `offline_live` of
+  `kuragari-core`) run against it. Without the variable these tests skip
+  themselves.
 
 ## GitHub builds
 
@@ -381,45 +233,4 @@ the same pull request, under `## Not released yet`:
 The first release, 0.9.0, has a short text on what Kuragari can do instead. Until
 it is out, add no lines, and only change that text if it is no longer right.
 
-## Make a release
-
-Only when the owner asks for one.
-
-1. Pick the number as above. Write it into `Cargo.toml` (`[workspace.package]`)
-   and `ios/Config/Kuragari.xcconfig` (`MARKETING_VERSION`), and run
-   `cargo check` once, which updates `Cargo.lock`.
-2. In `CHANGELOG.md`, turn `## Not released yet` into the number and the day,
-   such as `## 0.10.0 (2027-01-19)`. The next change adds a new
-   `## Not released yet` above it.
-3. Run `scripts/changelog.py v0.10.0`. It prints the text for the release, or
-   says what is missing. Update the licenses with `scripts/licenses.sh`, and look
-   for security fixes in what the Linux download bundles (see above).
-4. Once that is merged, tag the commit `v0.10.0`, push the tag, and start the
-   build on it (see [GitHub builds](#github-builds)). The text goes onto the
-   Releases page by itself.
-5. Add the iPhone app, as below. Not for 0.9.0: the iPhone app follows later.
-
-A beta has a tag such as `v0.10.0-beta.1`, with the same number in `Cargo.toml`,
-and only `0.10.0` in the xcconfig, as iOS takes no more. Its heading in
-`CHANGELOG.md` stays `## Not released yet`, which is then its text.
-
-## Release the iPhone app
-
-Feather and other signing apps read `ios/source.json` from `main` and download
-the app file from the GitHub release, both without signing in. So this only
-works while the repository is public. The app contains a GPL build of mpv:
-whoever gets the file must be able to get Kuragari's source code too.
-
-1. Publish the `v*` release as above. The iPhone app goes into the same one:
-   the desktop app looks for updates in the newest release, so one with only
-   the iPhone app would hide the Linux version from it.
-2. On a Mac, check out the tag and run `scripts/ios-ipa.sh`. It takes the
-   version from `Cargo.toml` and stops if the app contains paths of your Mac.
-3. `gh release upload v0.9.0 target/ios-ipa/*`. That is the app file, and the
-   source code of mpv, FFmpeg and their libraries in it, which the GPL asks
-   for. After an update of MPVUI, `scripts/ios-mpv-sources.py` may ask you to
-   look up new versions of the libraries first.
-4. On `main`, run
-   `scripts/ios-source.py target/ios-ipa/Kuragari-0.9.0.ipa` and commit
-   `ios/source.json`. Feather shows the text from `CHANGELOG.md`. Only do this
-   after the upload, or Feather offers a file that isn't there.
+How a release is made is in [RELEASING.md](RELEASING.md).

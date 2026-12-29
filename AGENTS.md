@@ -12,18 +12,18 @@ repository, not whoever is running you.
 
 ## Where things are, and what to read
 
-Read the part that fits the change, not the whole document: `docs/DESIGN.md` and
-`docs/ARCHITECTURE.md` are very long. `grep -n '^##' <file>` lists the headings, and
-`grep -n '^- \*\*' docs/DESIGN.md` what "iPhone app" has on each screen.
+Read the one file that fits the change. `docs/DESIGN.md` and `docs/ARCHITECTURE.md` are
+short: they have the rules for everything and say what is in which file of
+`docs/design/` and `docs/architecture/`.
 
 | Where | What | Read before changing it |
 |---|---|---|
-| `ui/` | The desktop screens, in Slint. `ui/state.slint` is all that Rust and the screens share | `docs/DESIGN.md`: the screen's heading, its rows in "Motion", and "One name, one icon, one part" |
-| `src/` | The desktop app: fills the screens and plays video with mpv | `docs/ARCHITECTURE.md`: the file's row in "App modules", and "Threading model" |
-| `ios/` | The iPhone app, in SwiftUI | `docs/DESIGN.md`: the screen in "iPhone app", and "One name, one icon, one part". `docs/ARCHITECTURE.md`: "ios". `.claude/rules/ios.md` |
-| `crates/core/` | What both apps do alike: downloads, tracking, skipping | `docs/ARCHITECTURE.md`: "core", and the flow under "Main flows" |
-| `crates/ffi/` | The same for Swift, called by the iPhone app | `docs/ARCHITECTURE.md`: "ffi" |
-| The other `crates/` | One service or job each, such as `jellyfin`, `seerr`, `trackers` or `store` | `docs/ARCHITECTURE.md`: the crate's heading |
+| `ui/` | The desktop screens, in Slint. `ui/state.slint` is all that Rust and the screens share | `docs/DESIGN.md`, and the screen's file in `docs/design/`. If something moves, `docs/design/motion.md` |
+| `src/` | The desktop app: fills the screens and plays video with mpv | `docs/architecture/desktop.md`, and the subject's file beside it |
+| `ios/` | The iPhone app, in SwiftUI | `docs/DESIGN.md`, "iPhone" in the screen's file in `docs/design/`, `docs/architecture/iphone.md` and `.claude/rules/ios.md` |
+| `crates/core/` | What both apps do alike: downloads, tracking, skipping | The subject's file in `docs/architecture/` |
+| `crates/ffi/` | The same for Swift, called by the iPhone app | `docs/architecture/iphone.md` |
+| The other `crates/` | One service or job each, such as `jellyfin`, `seerr`, `trackers` or `store` | The file that `docs/ARCHITECTURE.md` names for the crate |
 
 Before any change to Rust code, also read "Conventions" in `docs/ARCHITECTURE.md`. Before a
 new screen or a redesign, read `docs/PRODUCT.md`, for the iPhone also `ios/PRODUCT.md`.
@@ -44,8 +44,8 @@ What a Rust file does stands at its top.
 Building the screens (`crates/ui`, so also the desktop app and `ui-preview`) takes about
 8.5 GB of memory. Never add `--lib` to `cargo test`: it builds them twice.
 
-`docs/DEVELOPMENT.md` has the rest: a test server, the other preview screens and
-the debug switches.
+`docs/DEVELOPMENT.md` has the rest: a test server, the preview screens and the debug
+switches.
 
 ## Branches, commits and pull requests
 
@@ -114,20 +114,24 @@ there why it doesn't fit, and update it in the same pull request.
   before you add it, and correct the sentence that is there instead of adding another.
 - Say how it is now, not how it came to be. Leave out what the code says itself.
 - Keep a document under 20,000 characters and this file under 200 lines. Past that, split
-  it by topic. `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/BOTH-APPS.md`,
-  `docs/DEVELOPMENT.md` and `docs/FEATURES.md` are longer already: don't let them grow
-  without need.
-- When you add, rename or move a document, correct the tables in this file and every link to it.
+  it by topic. Only `docs/BOTH-APPS.md` is longer: don't let it grow without need.
+- A file in `docs/design/` or `docs/architecture/` starts with the code it describes.
+  Correct that line when the code moves.
+- When you add, rename or move a document, correct the tables in this file,
+  `docs/DESIGN.md` and `docs/ARCHITECTURE.md`, and every link to it.
 
 | What is new | Goes in |
 |---|---|
 | A rule for every screen, such as where a button goes | `docs/DESIGN.md`, "One name, one icon, one part" |
-| How one screen looks and moves | `docs/DESIGN.md`, under that screen, for the iPhone in "iPhone app" |
+| How one screen looks and moves | Its file in `docs/design/`, under "Desktop" or "iPhone" |
 | What one code file does | The top of that file |
-| How several parts work together, or why something was decided | `docs/ARCHITECTURE.md` |
+| How several parts work together, or why it is so | The subject's file in `docs/architecture/` |
+| A decision about the whole app, or a rule for all code | `docs/ARCHITECTURE.md` |
 | Which app has a feature | `docs/BOTH-APPS.md` |
 | What a menu, swipe or button offers | `docs/ACTIONS.md`; a key also in `docs/KEYS.md` |
-| How to build, test or release | `docs/DEVELOPMENT.md` |
+| How to build or test | `docs/DEVELOPMENT.md` |
+| How to release | `docs/RELEASING.md` |
+| A screen or switch of `ui-preview` | The top of `src/bin/ui-preview.rs` |
 | Help for people who use the app | `docs/USER-GUIDE.md`: what they want to do, then the steps, each checked against the code |
 
 ## Shared parts first
@@ -159,7 +163,7 @@ add to each other; none replaces Impeccable or `/code-review`.
 | Bug or slowness | `diagnosing-bugs` unless the cause is already proven, then the row for the code you change |
 | SwiftUI code in `ios/` | `swiftui-expert-skill` for the code, together with the row that fits the change |
 | How a screen in `ios/` looks | `axiom-design` first, for Apple's design rules and Liquid Glass, then the row for the change |
-| Swift tests | `axiom-testing`, and how the ones in `ios/KuragariTests` work (`docs/ARCHITECTURE.md`, Testing). What is in `crates/ffi` or below is tested in Rust |
+| Swift tests | `axiom-testing`, and how the ones in `ios/KuragariTests` work (`docs/DEVELOPMENT.md`, Testing). What is in `crates/ffi` or below is tested in Rust |
 | Rust logic | `rust-testing` for its tests |
 | Sign-in, passwords and tokens, importing files, download paths | `/security-review` as well |
 | After a large change | `/simplify`, then the tests again |
@@ -178,7 +182,7 @@ Only when the owner asks:
 - Before using a skill or checker for `ios/`, read `.claude/rules/ios.md`: where they are
   wrong or don't fit here. Claude Code loads it by itself with the first file in `ios/`.
 - When skills disagree (for how the iPhone app looks, see `.claude/rules/ios.md`):
-  the owner's words, then `docs/DESIGN.md` and `docs/ARCHITECTURE.md`, then
+  the owner's words, then `docs/DESIGN.md`, `docs/ARCHITECTURE.md` and the files they name, then
   Impeccable for how it looks and moves, then the other skills.
 - `improve-codebase-architecture` can't be started with the Skill tool: read its
   `SKILL.md` and follow it. It changes nothing until the owner has picked one

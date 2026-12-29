@@ -8,25 +8,22 @@ keyboard shortcuts. What the iPhone app has of this is in
 
 ## Features
 
-- **Jellyfin**: sign-in with a password or Quick Connect (remembered in the OS
-  keychain), home (Continue
-  Watching, Next Up, Recently Added per library), library grids with sort and
-  "Unwatched" filter and a key for every letter, details pages (movies, shows with seasons and episodes,
-  one episode with the previous and next one beside it),
-  search, playback with resume, one audio & subtitles menu, volume,
-  chapter marks and preview pictures on the seek bar (chapter name on hover;
-  pictures from the server, saved with downloads, else made from the video),
-  progress reporting back to the server (kept and sent later when it is away),
-  what you watch or mark on another device showing on the open page by itself,
-  mark watched / unwatched (an episode, a
-  season, the whole show, or everything up to an episode),
-  auto-play of the next episode with an up-next countdown, intro / recap /
-  credits / preview skipping (Jellyfin 10.10+ media segments, else
-  chapter names) with its own choices per show, and parts you set yourself
-  once per season by chapter, as always the first or last one, or by time, also
-  extra ones of your own, an Up next list, and a streaming quality limit.
-  What plays also shows in your system's media controls, and media keys
-  work.
+- **Jellyfin**: sign-in with a password or Quick Connect (remembered in the OS keychain),
+  home (Continue Watching, Next Up, Recently Added per library), library grids with
+  sorting, filters (watched, favourites, genre, decade, rating, 4K, HDR) and a key for
+  every letter, details pages (movies, shows with seasons and episodes, one episode with
+  the previous and next one beside it), search, playback with resume, one audio &
+  subtitles menu, volume, chapter marks and preview pictures on the seek bar (chapter name
+  on hover; pictures from the server, saved with downloads, else made from the video),
+  progress reporting back to the server (kept and sent later when it is away), what you
+  watch or mark on another device showing on the open page by itself, mark watched /
+  unwatched (an episode, a season, the whole show, or everything up to an episode),
+  auto-play of the next episode with an up-next countdown, intro / recap / credits /
+  preview skipping (Jellyfin 10.10+ media segments, else chapter names) with its own
+  choices per show, and parts you set yourself once per season by chapter, as always the
+  first or last one, or by time, also extra ones of your own, an Up next list, and a
+  streaming quality limit. What plays also shows in your system's media controls, and
+  media keys work.
 - **Trailers and extras**: a title's page has a Trailer button when Jellyfin
   has one, as a file (plays in Kuragari) or as a link (opens the website). The
   row Extras has the deleted scenes, interviews, behind-the-scenes videos,
@@ -93,9 +90,6 @@ keyboard shortcuts. What the iPhone app has of this is in
   Tracking > Anime has a switch for each service, and one to change them
   together or each on its own. If you disconnect the last one that is on, the
   others get your anime again, and their switches show it.
-- **One page per anime**: an anime your library lacks opens the same page from
-  AniList and from Simkl. It says where it stands on each service and links to
-  its page on their websites.
 - **What it is based on**: beside the scores on a title's page, an icon
   stands for what it was made from, such as a manga, a book or a game. Hover over it, or tap it on the
   iPhone, to see what it is. For anime that is the manga or novel, with its own
@@ -124,8 +118,8 @@ keyboard shortcuts. What the iPhone app has of this is in
   Kuragari shows everywhere straight away.
 - **Anime pages**: titles you don't have open on their own page in the app,
   with synopsis, trailer, characters, where to watch, the rest of the
-  franchise, Request and Add to Planning. With both AniList and Simkl
-  connected, a button opens the other one's page for the same anime.
+  franchise, Request and Add to Planning. It is the same page from AniList and from
+  Simkl: it says where the anime stands on each and links to its page on their websites.
 - **People you follow**: an anime's page shows who you follow on AniList that
   has it on a list, with their status, episodes watched and score. Click
   someone for their AniList profile. Simkl has no way for apps to read this.
@@ -159,65 +153,50 @@ keyboard shortcuts. What the iPhone app has of this is in
   sent move to the new match. Your choice is used for
   status, updates and ratings from then on. What was sent to the wrong
   title before stays there until you remove it on the service's site.
-- **Seerr**: API-key sign-in; search shows "Request" results next to your
-  library, with a season picker for shows and a quality choice (the
-  profiles in your Radarr or Sonarr) for each request. A title from AniList
-  or Simkl that is a later season ticks only that season, and one that Seerr
-  doesn't list yet says so. Titles you have are left out of "Request", with a
-  line that shows them. Home adds Trending, Popular
-  and Coming Soon rows with a Request button on each poster. Click a cover
-  for the page Lists has for that title, with the same list editor, or for
-  what Seerr knows when no service has it. A button there opens
-  the title on your Seerr's own site, or its search if it isn't found. The Requests tab in Downloads lists
-  every request with where it stands, and lets you delete, retry, approve or
-  decline them as far as your Seerr account may. A request made while Seerr is
-  away is kept and goes out once it is back. Two episodes before the end of a
-  season, or as many as you pick, Kuragari offers to request the next one if it
-  isn't on your server, or requests it by itself.
-- **Downloads**: download movies, episodes or whole seasons and watch them
-  offline; progress made offline syncs back when the server answers (on the
-  iPhone also while the app is closed, when iOS lets it), also when
-  the file there was replaced meanwhile. If another device got further in the
-  same title, its place stays and a message offers yours. "Mark watched" and
-  "Mark unwatched" work without the server too: they show at once and are sent
-  when it's back, unless the title was played on another device since. With a newer file on the server the
-  download says so and offers "Download again"; nothing is replaced by itself
-  unless "Auto-download newer files" is on in Settings. A
-  show can be synced (Sync on its page): its next 1 to 10 unwatched
-  episodes stay downloaded and the next ones download as you watch. An episode
-  you set back to unwatched downloads again.
-  Deleting a whole show turns that off for it too (a switch in Settings).
-  Settings can do the same for your whole Watching list on AniList, MyAnimeList,
-  Simkl or several, with a number of episodes per show and a total for all of them.
-  A show on several lists counts once. When a season
-  runs out, it goes on with the next one (a switch in Settings).
-  Watched downloads can be kept, deleted right away, deleted a set time
-  after watching, or trimmed to the last few per show; Settings has the
-  default and each show can override it. A change that would delete
-  downloads asks first. A space limit holds new downloads back when there's
-  no room (nothing is deleted for it), 1 to 4 download at the same time
-  (2 by default), and a show can have its own download quality, from the Quality row of its download menus. Downloads can also
-  wait while you're on cellular, a phone's hotspot or a metered network (off
-  by default). A show with downloads has a switch on its
-  page, Downloaded or All episodes: Downloaded has the episodes on this
-  computer, with Select, Delete and the show's download settings. Without the
-  server the page shows that side, and keeps the series'
-  description, facts and cast, so it reads the same offline. Search
-  covers your downloads while the server can't be reached. Right-click any
-  movie, episode or show to download it. Right-click a
-  download to play it (also from the start), mark it watched, make it a favourite,
-  pause or delete it, or select several and pause, resume or
-  delete them together. The iPhone app downloads films, episodes, seasons and
-  whole shows too, goes on while it is closed, and plays them offline, with
-  quality, space limit, downloads at the same time and "Don't download over
-  cellular" (on by default there). It keeps a show's next episodes downloaded, deletes after watching,
-  has a quality per show and selects several, like the desktop app. In a season's list you can also select
-  episodes to download or mark watched or unwatched. New
-  episodes are found when you open it. While it's closed, iOS decides when it
-  may look, so that can take many hours. The Watching lists, "Delete
-  when completed", and sorting and filtering work there too. While the server
-  can't be reached, its Home and Search show what is downloaded, and title pages
-  keep their description, facts and cast.
+- **Seerr**: API-key sign-in; search shows "Request" results next to your library, with a
+  season picker for shows and a quality choice (the profiles in your Radarr or Sonarr) for
+  each request. A title from AniList or Simkl that is a later season ticks only that
+  season, and one that Seerr doesn't list yet says so. Titles you have are left out of
+  "Request", with a line that shows them. Home adds Trending, Popular and Coming Soon rows
+  with a Request button on each poster. Click a cover for the page Lists has for that
+  title, with the same list editor, or for what Seerr knows when no service has it. A
+  button there opens the title on your Seerr's own site, or its search if it isn't found.
+  The Requests tab in Downloads lists every request with where it stands, and lets you
+  delete, retry, approve or decline them as far as your Seerr account may. A request that
+  Seerr can't be reached for is taken back, and a message offers to try again. Two
+  episodes before the end of a season, or as many as you pick, Kuragari offers to request
+  the next one if it isn't on your server, or requests it by itself.
+- **Downloads**: download movies, episodes or whole seasons and watch them offline;
+  progress made offline syncs back when the server answers (on the iPhone also while the
+  app is closed, when iOS lets it), also when the file there was replaced meanwhile. If
+  another device got further in the same title, its place stays and a message offers
+  yours. "Mark watched" and "Mark unwatched" work without the server too: they show at
+  once and are sent when it's back, unless the title was played on another device since.
+  With a newer file on the server the download says so and offers "Download again";
+  nothing is replaced by itself unless "Auto-download newer files" is on in Settings. A
+  show can auto-download (in the Download menu on its page): its next few unwatched
+  episodes, as many as you pick, stay downloaded and the next ones download as you watch.
+  An episode you set back to unwatched downloads again. Deleting a whole show turns that
+  off for it too (a switch in Settings). Settings can do the same for your whole Watching
+  list on AniList, MyAnimeList, Simkl or several, with a number of episodes per show and a
+  total for all of them. A show on several lists counts once. When a season runs out, it
+  goes on with the next one (a switch in Settings). Watched downloads can be kept, deleted
+  right away, deleted a set time after watching, or trimmed to the last few per show;
+  Settings has the default and each show can override it. A change that would delete
+  downloads asks first. A space limit holds new downloads back when there's no room
+  (nothing is deleted for it), 1 to 4 download at the same time (2 by default), and a show
+  can have its own download quality, from the Quality row of its download menus. Downloads
+  can also wait while you're on cellular, a phone's hotspot or a metered network (off by
+  default). A show with downloads has a switch on its page, Downloaded or All episodes:
+  Downloaded has the episodes on this computer, with Select, Delete and the show's
+  download settings. Without the server the page shows that side, and keeps the series'
+  description, facts and cast, so it reads the same offline. Search covers your downloads
+  while the server can't be reached. Right-click any movie, episode or show to download
+  it. Right-click a download to play it (also from the start), mark it watched, make it a
+  favourite, pause or delete it, or select several and pause, resume or delete them
+  together. The iPhone app goes on downloading while it is closed. It finds new episodes
+  when you open it; while it's closed, iOS decides when it may look, so that can take many
+  hours. What else differs there is in [BOTH-APPS.md](BOTH-APPS.md).
 - **Cast pages**: click someone in a title's cast to see everything in your
   library with them, and with Seerr connected, titles to request.
 - **Watch Together** (Jellyfin SyncPlay): create or join a group from the

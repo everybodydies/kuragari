@@ -223,8 +223,9 @@ everything up to it.
 - The mouse's back button goes back a page, leaves the player, or closes the
   open sheet or menu. The forward button returns to the page you last left
   that way, but doesn't start playback again. The wheel changes the volume in the player.
-- Right-click a card, or a line in the Calendar's month, or press the Menu key, `Shift`+`Enter` or `Shift`+`F10` on
-  it, for its actions. `↑` and `↓` move, `Enter` picks and `Esc` closes.
+- Right-click a card, or a line in the Calendar's month, or press the Menu key,
+  `Shift`+`Enter` or `Shift`+`F10` on it, for its actions. `↑` and `↓` move, `Enter` picks
+  and `Esc` closes.
 - `Ctrl`+`Z` presses Undo on the front message that offers it.
 - `F8` goes to the messages at the bottom and spreads them out. They stay while
   you are there. `Tab` moves between their buttons, `↑` and `↓` between the

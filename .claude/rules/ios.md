@@ -23,8 +23,8 @@ Which one to use for which work is in `AGENTS.md`. This is how to use them here.
 - `axiom-design` says what Apple recommends, `swiftui-expert-skill` how to write
   it. Read `SKILL.md` in `axiom-design`, then only its files that match the
   change. On the iPhone, Apple's rules come first for layout, controls and
-  materials, also before `docs/DESIGN.md` and Impeccable: update `docs/DESIGN.md` when
-  they change what it says. The black ground, the violet accent and the
+  materials, also before `docs/DESIGN.md`, `docs/design/` and Impeccable: update those when
+  they change what is said there. The black ground, the violet accent and the
   pictures stay Kuragari's own, from `ios/Kuragari/Shared/Theme.swift`. The
   desktop app keeps its own rules.
 - Only these parts of Axiom are here. Where they name another `axiom-` skill,

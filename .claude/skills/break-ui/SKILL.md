@@ -49,7 +49,7 @@ Include the values people forget: counts in headers, badge and status text, tool
 
 Load [CATALOG.md](CATALOG.md) now and pick the rows that apply.
 
-Add the worst case beside the screen's existing mock data in `src/bin/ui-preview.rs`, following what is already there: a `PREVIEW_…` variable or a `<screen>-worst` screen name, described in the comment at the top of the file and in the preview list of `docs/DEVELOPMENT.md`. Reuse one that exists before adding another. Also cover the cases that aren't one dataset:
+Add the worst case beside the screen's existing mock data in `src/bin/ui-preview.rs`, following what is already there: a `PREVIEW_…` variable or a `<screen>-worst` screen name, described in the comment at the top of the file. Reuse one that exists before adding another. Also cover the cases that aren't one dataset:
 
 - **Empty**: no items, and no results.
 - **One**: a single item, and every count at exactly 1.
