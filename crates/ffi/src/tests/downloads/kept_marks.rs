@@ -861,3 +861,44 @@ async fn a_real_server_takes_what_was_marked_without_it() {
         tv.mark_unplayed(id).await.expect("as before");
     }
 }
+
+/// Marks `m1` as watched, and says how long that took.
+async fn time_to_keep(t: &Test) -> Duration {
+    let tapped = Instant::now();
+    let done = t.app.set_played("m1".into(), true, 5).await.expect("kept");
+    assert!(done.undo.is_some() && done.message.ends_with("It's sent once your server is back"), "{}", done.message);
+    assert!(t.seen("m1").0);
+    tapped.elapsed()
+}
+
+#[tokio::test]
+async fn a_mark_doesnt_wait_long_for_a_server_that_hangs() {
+    let t = Test::new().await;
+    t.have("m1").await;
+    t.falls_silent().await;
+    let took = time_to_keep(&t).await;
+    assert!(took < Duration::from_millis(5500), "{took:?}");
+    let took = time_to_keep(&t).await;
+    assert!(took < Duration::from_millis(500), "one waits already: {took:?}");
+}
+
+#[tokio::test]
+async fn a_mark_waits_less_for_a_server_that_was_silent_before() {
+    let t = Test::new().await;
+    t.have("m1").await;
+    t.falls_silent().await;
+    let _ = t.app.play("m1".into(), false).await;
+    let took = time_to_keep(&t).await;
+    assert!(took < Duration::from_millis(2500), "{took:?}");
+}
+
+#[tokio::test]
+async fn a_slow_server_still_gets_the_mark_at_once() {
+    let t = Test::new().await;
+    let attic = Attic::new(&t).await;
+    t.have("m1").await;
+    let slow = ResponseTemplate::new(200).set_body_json(json!({ "Id": "srv", "Version": "10.10.0" })).set_delay(Duration::from_millis(2500));
+    Mock::given(path("/System/Info/Public")).respond_with(slow).with_priority(1).mount(&t.server).await;
+    let done = t.app.set_played("m1".into(), true, 5).await.expect("marked");
+    assert_eq!((done.message.as_str(), attic.watched()), ("Marked Meridian as watched", vec!["m1".to_string()]));
+}

@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use jellyfin::{Client, Item, ItemKind};
 
@@ -14,6 +14,12 @@ use crate::downloads::{Account, Downloads, Entry, KeptMark, Offer, Target, group
 use crate::play::has_file;
 use crate::tracking::{any_tracking, restored};
 use crate::{elsewhere, rewatch, set_back};
+
+/// How long the server gets to say that it is there before a mark is kept for
+/// later. One that hangs would hold up each of its requests for half a minute.
+const ANSWER_WAIT: Duration = Duration::from_secs(5);
+/// The same if it has left something else unanswered already.
+const SILENT_WAIT: Duration = Duration::from_secs(2);
 
 /// A mark that waits for the server. While this lives Undo is offered, and it
 /// isn't sent: [`Host::send_soon`] after that.
@@ -50,7 +56,7 @@ pub(super) async fn or_keep<T>(
     played: bool,
     now: impl Future<Output = Result<T, Failed>>,
 ) -> jellyfin::Result<Result<T, Later>> {
-    if has_to_wait(app, client)
+    if (has_to_wait(app, client) || app.downloads().is_some() && !answers(client).await)
         && let Some(kept) = keep(app, client, target.clone(), played, Vec::new())
     {
         return Ok(Err(kept));
@@ -59,6 +65,25 @@ pub(super) async fn or_keep<T>(
         Ok(done) => Ok(Ok(done)),
         Err(f) if f.error.is_away() => keep(app, client, target, played, f.left).map(Err).ok_or(f.error),
         Err(f) => Err(f.error),
+    }
+}
+
+/// Whether the server is there. Asked before the first change, as a mark that
+/// is given up halfway may have arrived.
+async fn answers(client: &Client) -> bool {
+    let since = Instant::now();
+    let wait = if client.reach().is_silent(since) { SILENT_WAIT } else { ANSWER_WAIT };
+    let asked = client.reach().ask(since, false);
+    match tokio::time::timeout(wait, client.public_info()).await {
+        Ok(answer) => {
+            let is_there = !answer.is_err_and(|e| e.is_away());
+            asked.ended(Instant::now(), is_there);
+            is_there
+        }
+        Err(_) => {
+            client.reach().gave_up(since, Instant::now());
+            false
+        }
     }
 }
 
