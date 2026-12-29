@@ -18,6 +18,8 @@ final class Sitting {
     var subtitleSync = 0
     private(set) var sleep = Sleep.off
     private(set) var sleepsAt: Date?
+    /// The time ran out while iOS had stopped the app.
+    @ObservationIgnored private var ranOutUnheard = false
     /// Tells the video that plays that it's time.
     @ObservationIgnored var ring: () -> Void = {}
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -27,6 +29,7 @@ final class Sitting {
         timer = nil
         sleep = new
         sleepsAt = nil
+        ranOutUnheard = false
         guard case let .after(minutes) = new else { return }
         let time = Duration.seconds(minutes * 60)
         sleepsAt = .now + time.seconds
@@ -38,14 +41,17 @@ final class Sitting {
             // have to stop. What plays now was just started.
             let late = sleepsAt.map { $0 < .now - 5 } ?? false
             sleep(.off)
-            if !late { ring() }
+            if late { ranOutUnheard = true } else { ring() }
         }
     }
+
+    /// Whether it ran out, and nothing was played by hand since.
+    var hasRunOut: Bool { ranOutUnheard || sleepsAt.map { $0 <= .now } ?? false }
 
     /// iOS stops an app that is paused in the background, and the timer with
     /// it. One that ran out meanwhile would only ring once the app goes on.
     func forgetRunOut() {
-        if let sleepsAt, sleepsAt <= .now { sleep(.off) }
+        if hasRunOut { sleep(.off) }
     }
 
     /// Nothing plays any more.

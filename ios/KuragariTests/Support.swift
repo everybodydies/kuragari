@@ -81,6 +81,7 @@ nonisolated final class FakeServer: Demo, @unchecked Sendable {
         var savesSettings = true
         var playback: Playback?
         var isSilent = false
+        var isAway = false
         /// Someone in the group pressed pause.
         var groupIsPaused = false
     }
@@ -186,6 +187,7 @@ nonisolated final class FakeServer: Demo, @unchecked Sendable {
     override func groupPlayerClosed(failed _: Bool) {}
     override func stepOut() {}
 
+    override func serverIsAway() -> Bool { state.withLock { $0.answers.isAway } }
     override func playsWithoutServer() -> Bool { state.withLock { $0.answers.isSilent } }
 
     private func playback() async throws -> Playback {

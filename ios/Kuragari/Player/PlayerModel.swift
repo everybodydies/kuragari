@@ -88,6 +88,8 @@ final class PlayerModel: Identifiable {
     let previews = Previews()
     /// The episodes after this one.
     private(set) var following: [NextEpisode] = []
+    /// The same as the server said it, also while it can't be reached.
+    @ObservationIgnored private var named: [NextEpisode]?
     var next: NextEpisode? { following.first }
     /// The episode before this one.
     private(set) var previous: NextEpisode?
@@ -488,12 +490,25 @@ final class PlayerModel: Identifiable {
         offerNext()
         // Nobody could say.
         guard let found = around.following else { return }
+        named = found
         following = found
         lookedUp = true
         mayFollow = !found.isEmpty
         offerNext()
         // The downloaded one that was offered isn't next after all.
         if phase == .ended, found.isEmpty { phase = .finished }
+    }
+
+    /// Of what follows a download, only the downloaded ones can play while the
+    /// server is gone.
+    private func followWhatPlays() {
+        // Not once the server has said that nothing follows.
+        guard !inGroup, let named, !named.isEmpty, let playback, playback.isDownload() else { return }
+        let own = rust.serverIsAway() ? playback.downloadedNeighbours().following ?? [] : []
+        let new = own.isEmpty ? named : own
+        guard new.map(\.id) != following.map(\.id) else { return }
+        following = new
+        offerNext()
     }
 
     /// The downloaded episodes around a download, until the server has said
@@ -523,7 +538,9 @@ final class PlayerModel: Identifiable {
             Task { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: Self.reportEvery)
-                    if !Task.isCancelled { self?.report() }
+                    guard !Task.isCancelled else { return }
+                    self?.followWhatPlays()
+                    self?.report()
                 }
             },
             Task { [weak self, player] in
@@ -568,10 +585,15 @@ final class PlayerModel: Identifiable {
         listening = [
             // A call, an alarm or another app takes the sound.
             Task { [weak self] in
-                let began = AVAudioSession.InterruptionType.began.rawValue
                 let changes = NotificationCenter.default.notifications(named: AVAudioSession.interruptionNotification)
-                    .map { $0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt }
-                for await type in changes where type == began { self?.quiet() }
+                    .map { ($0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, $0.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) }
+                for await (type, options) in changes {
+                    switch type.flatMap({ AVAudioSession.InterruptionType(rawValue: $0) }) {
+                    case .began: self?.interrupted()
+                    case .ended: self?.interruptionEnded(resumes: AVAudioSession.InterruptionOptions(rawValue: options ?? 0).contains(.shouldResume))
+                    default: break
+                    }
+                }
             },
             // Headphones unplugged: don't go on out loud.
             Task { [weak self] in
@@ -581,6 +603,18 @@ final class PlayerModel: Identifiable {
                 for await reason in changes where reason == unplugged { self?.quiet() }
             },
         ]
+    }
+
+    private func interrupted() {
+        // Another one can come before the first is over.
+        let plays = phase == .open && !player.isPaused || gate.isInterrupted
+        quiet()
+        if plays { gate.interrupted() }
+    }
+
+    /// `resumes`: iOS says that it may go on.
+    private func interruptionEnded(resumes: Bool) {
+        if gate.interruptionEnded(), resumes, !sitting.hasRunOut { playHere() }
     }
 
     private func quiet() {
@@ -704,6 +738,7 @@ final class PlayerModel: Identifiable {
 
     private func ended() {
         guard let playback else { return }
+        followWhatPlays()
         if playback.isEnd(position: position, duration: length) {
             if inGroup {
                 // The next one comes from the group.
@@ -1587,6 +1622,7 @@ final class PlayerModel: Identifiable {
 
     private func pause() {
         pausingCallsOff()
+        gate.pausedByHand()
         if inGroup { rust.pauseGroup(pause: true) } else { player.pause() }
     }
 

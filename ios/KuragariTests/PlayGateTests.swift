@@ -81,6 +81,41 @@ struct PlayGateTests {
         #expect(!together.isApart)
     }
 
+    @Test mutating func itGoesOnAfterACall() {
+        #expect(alone.interruptionEnded() == false, "nothing was stopped")
+        _ = alone.stops(returns: false)
+        alone.interrupted()
+        #expect(alone.hasToStop(plays: false), "the sleep timer may run out meanwhile")
+        #expect(alone.interruptionEnded() == true)
+        #expect(alone.interruptionEnded() == false, "only once")
+        alone.leaves()
+        alone.interrupted()
+        #expect(alone.interruptionEnded() == true, "the sound with the phone locked")
+    }
+
+    @Test mutating func somethingElseMeanwhileKeepsItPausedAfterACall() {
+        for returns in [false, true] {
+            alone.interrupted()
+            _ = alone.stops(returns: returns)
+            #expect(alone.interruptionEnded() == false, "headphones unplugged, or the app left")
+        }
+        alone.interrupted()
+        alone.pausedByHand()
+        #expect(alone.interruptionEnded() == false)
+        alone.interrupted()
+        // In the small window. What it does then is up to its buttons.
+        alone.played()
+        #expect(alone.interruptionEnded() == false)
+        alone.interrupted()
+        _ = alone.covered(by: .sheet, plays: false)
+        #expect(alone.interruptionEnded() == false, "a sheet lies over it")
+        alone.interrupted()
+        alone.closes()
+        #expect(alone.interruptionEnded() == false)
+        together.interrupted()
+        #expect(together.interruptionEnded() == false, "Play brings one back to a group")
+    }
+
     @Test mutating func theSleepTimerTellsOnlyOfWhatItStopped() {
         #expect(!alone.hasToStop(plays: false))
         #expect(alone.hasToStop(plays: true))

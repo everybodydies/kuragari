@@ -102,7 +102,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Mix down to stereo or 5.1, and even out the volume of that | Yes | Yes |
 | Blu-ray subtitles (PGS) and other picture subtitles stay complete after a jump | Yes | Yes |
 | Next episode with a countdown | Yes | Yes |
-| The next downloaded episode is there at once without the server | Yes | Yes |
+| The next downloaded episode is there at once without the server | Yes | Yes. It is also offered when the server goes while a download plays, instead of one that isn't downloaded |
 | A next episode you had already started goes on where you left it, for a group too | Yes | Yes |
 | Choose how long that countdown is, or turn off going on by itself | Yes | Yes |
 | No countdown once the episode is over: the next one starts at once, also after a skip | Yes | Yes |
@@ -135,6 +135,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Resuming or jumping in a video the server converts lands right at the spot | Yes | Yes |
 | Choose when an episode counts as watched | Yes, any percentage | Yes, from a list or any percentage of 50 or more |
 | Count a title as watched when the app itself is closed or crashes during the credits | Yes, at the next start | Yes, at the next start |
+| Go on by itself after a call, an alarm or Siri stopped it | Doesn't fit: nothing takes the sound there | Yes, if iOS says so and the app wasn't left meanwhile. Watching together waits for Play |
 | Controls outside the app (lock screen, media keys) | Yes | Yes, and the sound can go on there |
 | Zoom, sleep timer, audio and subtitle sync | Yes; zoom fills the window or goes up to 200 % | Yes; zoom only fills the screen, by pinching too |
 | Subtitles stay in place when the player's controls show | Yes | Yes |

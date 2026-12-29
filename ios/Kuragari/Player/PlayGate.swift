@@ -28,6 +28,8 @@ nonisolated struct PlayGate: Equatable {
     /// Leaving the app is why the group goes on without it, so coming back is
     /// enough to join it again.
     private var returnsToGroup = false
+    /// It played and was stopped only by a call, an alarm or Siri.
+    private(set) var isInterrupted = false
 
     init(inGroup: Bool) {
         self.inGroup = inGroup
@@ -41,13 +43,15 @@ nonisolated struct PlayGate: Equatable {
 
     /// Whether there is something to stop, if it `plays` or not. A group may
     /// play on at any time, and so may what is only covered.
-    func hasToStop(plays: Bool) -> Bool { plays || inGroup || cover != nil }
+    func hasToStop(plays: Bool) -> Bool { plays || inGroup || cover != nil || isInterrupted }
 
     // MARK: Stopping and going on
 
     /// Whether it has to pause for `cover`. A group's playback is everyone's.
     mutating func covered(by new: Cover, plays: Bool) -> Bool {
         guard !inGroup, !isClosed else { return false }
+        // The end of a call mustn't start it under a sheet.
+        if new == .sheet { isInterrupted = false }
         switch new {
         // It takes over from the finger, which it interrupts.
         case .sheet: guard plays || cover == .finger else { return false }
@@ -70,6 +74,7 @@ nonisolated struct PlayGate: Equatable {
     /// the app is opened again, and else until Play.
     mutating func stops(returns: Bool) -> Bool {
         cover = nil
+        isInterrupted = false
         guard inGroup, !isApart else { return false }
         returnsToGroup = returns
         isApart = true
@@ -80,7 +85,24 @@ nonisolated struct PlayGate: Equatable {
     mutating func waits(_ on: Bool) { waitsForTap = on }
 
     /// Play was asked for, whatever covers it.
-    mutating func goesOn() { cover = nil }
+    mutating func goesOn() {
+        cover = nil
+        isInterrupted = false
+    }
+
+    /// A call, an alarm or Siri has just stopped what played. A group goes on
+    /// without this iPhone.
+    mutating func interrupted() { isInterrupted = !inGroup && !isClosed }
+
+    /// Whether it goes on now that this is over. Not if anything else stopped
+    /// it meanwhile, such as leaving the app.
+    mutating func interruptionEnded() -> Bool {
+        defer { isInterrupted = false }
+        return isInterrupted && !inGroup
+    }
+
+    /// It was paused by hand meanwhile.
+    mutating func pausedByHand() { isInterrupted = false }
 
     // MARK: What the player says
 
@@ -89,7 +111,10 @@ nonisolated struct PlayGate: Equatable {
         if !inGroup { waitsForTap = false }
     }
 
-    mutating func played() { startsHere = false }
+    mutating func played() {
+        startsHere = false
+        isInterrupted = false
+    }
 
     mutating func jumped(paused: Bool) { if paused { startsHere = true } }
 
@@ -103,7 +128,10 @@ nonisolated struct PlayGate: Equatable {
         return inGroup && isApart && returnsToGroup
     }
 
-    mutating func joinsGroup() { inGroup = true }
+    mutating func joinsGroup() {
+        inGroup = true
+        isInterrupted = false
+    }
 
     /// As the group says it stands.
     mutating func groupSays(isOut: Bool) { if inGroup { isApart = isOut } }
@@ -117,5 +145,6 @@ nonisolated struct PlayGate: Equatable {
     mutating func closes() {
         isClosed = true
         cover = nil
+        isInterrupted = false
     }
 }

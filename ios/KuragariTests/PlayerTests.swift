@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import KuragariKit
 @testable import KuragariiOS
@@ -58,6 +59,43 @@ struct PlayerTests {
     private let next = NextEpisode(
         id: "e2", title: "Meridian", subtitle: "S1 · E2", safeSubtitle: "S1 · E2", started: false, imageUrl: nil, progress: 0, played: false
     )
+
+    /// As iOS says that a call or an alarm begins, or is over.
+    private func interruption(_ type: AVAudioSession.InterruptionType, resumes: Bool = false) {
+        let options: AVAudioSession.InterruptionOptions = resumes ? .shouldResume : []
+        NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), userInfo: [
+            AVAudioSessionInterruptionTypeKey: type.rawValue, AVAudioSessionInterruptionOptionKey: options.rawValue,
+        ])
+    }
+
+    // MARK: Calls
+
+    @Test func itGoesOnAfterACallIfItMay() async throws {
+        try await play { model, _ in
+            try await eventually("it plays") { !model.player.isPaused }
+            interruption(.began)
+            try await eventually("a call stops it") { model.player.isPaused }
+            interruption(.ended)
+            try await always("iOS doesn't say that it may go on", for: .seconds(1)) { model.player.isPaused }
+            model.togglePlayback()
+            try await eventually("it plays again") { !model.player.isPaused }
+            interruption(.began)
+            try await eventually("another one") { model.player.isPaused }
+            interruption(.ended, resumes: true)
+            try await eventually("it goes on") { !model.player.isPaused }
+        }
+    }
+
+    @Test func whatWasPausedStaysSoAfterACall() async throws {
+        try await play { model, _ in
+            try await eventually("it plays") { !model.player.isPaused }
+            model.togglePlayback()
+            try await eventually("it is paused") { model.player.isPaused }
+            interruption(.began)
+            interruption(.ended, resumes: true)
+            try await always("it stays paused", for: .seconds(1)) { model.player.isPaused }
+        }
+    }
 
     // MARK: Jumping
 
@@ -593,6 +631,18 @@ struct PlayerTests {
             #expect(model.next?.id == "e3")
             lookup.open()
             try await eventually("the one in between is known") { model.next?.id == "e2" }
+        }
+    }
+
+    @Test func withoutTheServerTheNextDownloadedOneIsOffered() async throws {
+        var later = next
+        later.id = "e3"
+        try await play(.init(following: [next, later], downloaded: [later])) { model, _ in
+            try await eventually("the one in between is known") { model.next?.id == "e2" }
+            server.answer { $0.isAway = true }
+            model.seek(to: 57)
+            try await eventually("it ends") { model.phase == .ended }
+            #expect(model.next?.id == "e3")
         }
     }
 
