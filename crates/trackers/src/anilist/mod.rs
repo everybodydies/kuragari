@@ -437,6 +437,8 @@ impl Client {
                 // Not any message with "token" in it: a query syntax error
                 // reads "Syntax Error: Unexpected token ...".
                 400 if is_token_rejection(&msg) => Error::Unauthorized(msg),
+                // Not any 403: one can refuse this request alone.
+                403 if is_switched_off(&msg) => unavailable(msg),
                 404 => Error::NotFound(msg),
                 500.. => Error::Http {
                     status: code,
@@ -925,9 +927,22 @@ fn is_token_rejection(msg: &str) -> bool {
     .any(|p| msg.contains(p))
 }
 
+/// Whether an answer says that all of AniList's API is off.
+fn is_switched_off(msg: &str) -> bool {
+    let msg = msg.to_lowercase();
+    ["disabled", "unavailable", "maintenance"].iter().any(|w| msg.contains(w))
+}
+
+/// AniList answers 403 while its API is switched off or down
+/// (<https://docs.anilist.co/guide/considerations>), so it is an outage.
+fn unavailable(message: String) -> Error {
+    Error::Http { status: StatusCode::SERVICE_UNAVAILABLE.as_u16(), message }
+}
+
 fn http_error(status: StatusCode, message: String) -> Error {
     match status.as_u16() {
         401 => Error::Unauthorized(message),
+        403 => unavailable(message),
         404 => Error::NotFound(message),
         code => Error::Http {
             status: code,

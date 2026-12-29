@@ -96,6 +96,28 @@ fn job_of(p: &store::PendingUpdate) -> Option<ListJob> {
     if is_list_change(&p.payload) { p.payload_as().ok() } else { None }
 }
 
+/// For a list change: what tells of an update whether it says that something
+/// of the title was watched, and then whether that was before the change. By
+/// when it happened: what was watched offline is queued later, and so is a
+/// change that got another score. `None` for any other update.
+pub(super) fn watched_before(change: &store::PendingUpdate) -> Option<impl Fn(&store::PendingUpdate) -> Option<bool>> {
+    let ListJob { title, change: ListChange { at, .. }, .. } = job_of(change)?;
+    let id = change.id;
+    Some(move |p: &store::PendingUpdate| {
+        if p.service != title.service().as_str() {
+            return None;
+        }
+        let watched_at = match &title {
+            ListTitle::AniList(id) | ListTitle::MyAnimeList(id) => p.payload_as::<AniListJob>().ok().filter(|j| j.media_id == *id)?.watched_at,
+            ListTitle::Simkl { title, .. } => {
+                let job = p.payload_as::<SimklJob>().ok().filter(|j| is_watched_part(title, j))?;
+                job.media.watched_at.and_then(|at| i64::try_from(at).ok())
+            }
+        };
+        Some((watched_at.unwrap_or(p.created_at), p.id) < (at, id))
+    })
+}
+
 const NOT_RUNNING: &str = "tracking isn't running";
 
 /// How a service's part of a change ended.

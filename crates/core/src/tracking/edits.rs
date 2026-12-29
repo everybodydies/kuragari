@@ -71,7 +71,8 @@ pub fn anilist_edited(app: &Arc<impl Host>, s: Service, entry: &anilist::MediaLi
     anilist_saved(s, entry);
 }
 
-/// The entry says something else now, so completing it doesn't wait any more.
+/// The entry says something else now, so completing it doesn't wait any more,
+/// and what was sent before may be watched again.
 pub(super) fn drop_completions_of(app: &Arc<impl Host>, s: Service, media_id: u64) {
     match drop_waiting(app.store(), s, |p| is_completion(p) && p["media_id"] == media_id) {
         Ok(0) => {}
@@ -82,6 +83,13 @@ pub(super) fn drop_completions_of(app: &Arc<impl Host>, s: Service, media_id: u6
         }
         Err(e) => log::warn!("drop the completion of an edited entry on {}: {e}", s.name()),
     }
+    allow_anilist_again(app.store(), s, media_id);
+}
+
+/// The entry was changed by hand, so an episode sent in the last day has to
+/// go out again when it is watched again.
+pub(super) fn allow_anilist_again(store: &store::Store, s: Service, media_id: u64) {
+    crate::errors::log_failure("letting an edited entry be updated again", store.allow_again(s.as_str(), |p| p["media_id"] == media_id));
 }
 
 /// An entry was taken off the list in the list editor. What still waits to
@@ -107,6 +115,7 @@ pub(super) fn gone_from_anilist(app: &Arc<impl Host>, s: Service, media_id: u64)
         Ok(_) => refresh_sync_status(app, t),
         Err(e) => log::warn!("drop what waits for an entry removed from {}: {e}", s.name()),
     }
+    allow_anilist_again(app.store(), s, media_id);
 }
 
 /// Takes everything about the entry `media_id` off the queue.
@@ -209,6 +218,9 @@ pub fn simkl_edited(app: &Arc<impl Host>, title: &SimklTitleRef, scored: bool, r
             Err(e) => log::warn!("drop what waits for an edited Simkl entry: {e}"),
         }
     }
+    // As for AniList: see [`allow_anilist_again`].
+    let again = app.store().allow_again(store::SERVICE_SIMKL, |p| SimklJob::deserialize(p).is_ok_and(|j| is_watched_part(title, &j)));
+    crate::errors::log_failure("letting an edited title be updated again", again);
 }
 
 /// A title was put on a Simkl list outside the editor: what was looked up
@@ -217,6 +229,11 @@ pub fn simkl_added() {
     if let Some(t) = TRACKER.get() {
         t.lookups.forget_simkl();
     }
+}
+
+/// Whether `job` says that something of `title` was watched.
+pub(super) fn is_watched_part(title: &SimklTitleRef, job: &SimklJob) -> bool {
+    title.is(job.media.kind == trackers::MediaKind::Movie, &job.media.ids, job.media.season)
 }
 
 /// Takes the ratings of a title off the queue, or `all` about it.
@@ -229,7 +246,7 @@ pub(super) fn drop_simkl_jobs(store: &store::Store, title: &SimklTitleRef, all: 
         let about = if p.payload.get("rate").is_some() {
             p.payload_as::<RateJob<SimklRate>>().is_ok_and(|j| title.is(!j.rate.show, &j.rate.ids, None))
         } else {
-            all && p.payload_as::<SimklJob>().is_ok_and(|j| title.is(j.media.kind == trackers::MediaKind::Movie, &j.media.ids, j.media.season))
+            all && p.payload_as::<SimklJob>().is_ok_and(|j| is_watched_part(title, &j))
         };
         if about {
             store.mark_done(p.id)?;

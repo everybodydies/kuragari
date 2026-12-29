@@ -41,12 +41,49 @@ pub(super) struct PassReport {
 pub(super) struct Entry {
     pub(super) it: store::PendingUpdate,
     shares: Option<Shares>,
+    /// The updates of the same title that go first.
+    after: Vec<i64>,
 }
 
-impl Entry {
-    fn new(it: store::PendingUpdate) -> Self {
-        Entry { shares: Shares::of(&it), it }
+/// The due `items` as they are to go out. A list change and what was watched
+/// of the title go in the order they were made, whichever is due: a show put
+/// on hold would be Watching again by an episode from before. What has to go
+/// first comes along even if it isn't due yet.
+fn in_order(store: &store::Store, items: Vec<store::PendingUpdate>) -> VecDeque<Entry> {
+    let waiting = store.pending(usize::MAX).unwrap_or_else(|e| {
+        log::warn!("couldn't read the sync queue: {e}");
+        Vec::new()
+    });
+    // Oldest first, as `waiting` is.
+    let mut before: HashMap<i64, Vec<&store::PendingUpdate>> = HashMap::new();
+    for change in &waiting {
+        let Some(is_before) = watched_before(change) else { continue };
+        for (watched, earlier) in waiting.iter().filter_map(|p| Some((p, is_before(p)?))) {
+            if earlier {
+                before.entry(change.id).or_default().push(watched);
+            } else {
+                before.entry(watched.id).or_default().push(change);
+            }
+        }
     }
+    let mut queue = VecDeque::with_capacity(items.len());
+    let mut taken = std::collections::HashSet::new();
+    let mut put = |it: store::PendingUpdate| {
+        if taken.insert(it.id) {
+            let after = before.get(&it.id).into_iter().flatten().map(|p| p.id).collect();
+            queue.push_back(Entry { shares: Shares::of(&it), after, it });
+        }
+    };
+    for it in items {
+        for first in before.get(&it.id).into_iter().flatten() {
+            for even_before in before.get(&first.id).into_iter().flatten() {
+                put((*even_before).clone());
+            }
+            put((*first).clone());
+        }
+        put(it);
+    }
+    queue
 }
 
 /// Entries that are equal in this go out in one request.
@@ -177,7 +214,7 @@ pub(super) async fn run_pass(t: &Tracker, store: &store::Store) -> PassReport {
         }
     };
     report.more = items.len() == BATCH;
-    let mut queue: VecDeque<Entry> = items.into_iter().map(Entry::new).collect();
+    let mut queue: VecDeque<Entry> = in_order(store, items);
     while let Some(first) = queue.pop_front() {
         let Some(s) = Service::parse(&first.it.service) else {
             crate::errors::log_failure("dropping a queued update", store.mark_failed(first.it.id, "unknown service", false));
@@ -191,11 +228,16 @@ pub(super) async fn run_pass(t: &Tracker, store: &store::Store) -> PassReport {
         if !store.is_pending(first.it.id).unwrap_or(true) {
             continue;
         }
+        // One before it couldn't be sent: this one waits as well.
+        if first.after.iter().any(|id| store.is_pending(*id).unwrap_or(false)) {
+            crate::errors::log_failure("holding back an update", store.mark_failed(first.it.id, "an earlier update of this title waits", true));
+            continue;
+        }
         let mut entries = vec![first];
         if let Some(shares) = entries[0].shares {
             let mut rest = VecDeque::with_capacity(queue.len());
             for e in queue {
-                if e.shares == Some(shares) && entries.len() < shares.most() && store.is_pending(e.it.id).unwrap_or(true) {
+                if e.shares == Some(shares) && e.after == entries[0].after && entries.len() < shares.most() && store.is_pending(e.it.id).unwrap_or(true) {
                     entries.push(e);
                 } else {
                     rest.push_back(e);

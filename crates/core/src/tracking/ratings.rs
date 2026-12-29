@@ -281,6 +281,16 @@ impl RatingTarget {
         }
     }
 
+    /// One of a season on `on`, for the tests of what goes by them.
+    #[cfg(test)]
+    pub(crate) fn made_up(on: Service) -> Self {
+        let dest = match on {
+            Service::Simkl => RateDest::Simkl(SimklRate { show: true, title: "Show".into(), year: None, ids: Ids::default(), rating: 0 }),
+            on => RateDest::AniList { on, media_id: 7, status_if_new: ListStatus::Current, watched_to: None, unsure: None },
+        };
+        RatingTarget { service: on.name(), scope: String::new(), current: None, waiting: false, known: true, dest, seasonal: on != Service::Simkl }
+    }
+
     /// Whether another season is rated elsewhere.
     pub fn one_season(&self) -> bool {
         self.seasonal

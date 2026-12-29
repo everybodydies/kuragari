@@ -41,6 +41,8 @@ starts with `mal:`.
    waiting updates again and lets sent ones be sent again on a rewatch.
 2. One queue entry per service goes into the store with a dedupe key, so
    stopping at the credits and later finishing the same episode scrobbles once.
+   Changing the entry in the list editor or disconnecting the service lets it be
+   sent again.
 3. A single worker task drains due entries whenever something is enqueued,
    otherwise it sleeps until the next retry (at most 15 minutes). 401 keeps
    the entry until the user signs in again, 429 pauses that service, other
@@ -63,6 +65,8 @@ The list editor sends directly. If that fails because the service is down
 - Lists read again show the waiting changes on top, and since the service
   answers, those are sent at once (`service_answers`) rather than at their next
   retry, which can be hours away.
+- It goes out with the watched updates of its title in the order they happened
+  (`in_order` in `tracking/worker.rs`), and waits if an earlier one fails.
 
 AniList's dates go along with these updates, as days in local time: the start
 is the day the entry's first episode was watched, the finish the day of the

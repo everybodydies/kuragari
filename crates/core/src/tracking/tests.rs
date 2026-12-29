@@ -2530,3 +2530,52 @@ async fn a_service_that_goes_away_is_noticed_and_so_is_its_return() {
     }
     assert!(app.has_heard("Signed in as mika") && app.has_heard("away: false"));
 }
+
+/// Whether an update can be queued though one with its key was sent today.
+fn sent_and_queued_again(app: &Arc<TestApp>, meanwhile: impl FnOnce()) -> [bool; 2] {
+    let queue = || {
+        let anilist = app.store().enqueue("anilist", "anilist:again", &anilist_job("again")).unwrap();
+        [anilist, app.store().enqueue("simkl", "simkl:again", &simkl_job("again")).unwrap()]
+    };
+    assert_eq!(queue(), [true, true]);
+    for p in app.store().pending(10).unwrap() {
+        app.store().mark_done(p.id).unwrap();
+    }
+    meanwhile();
+    queue()
+}
+
+/// The count is set back in the editor, and the episode watched again the
+/// same evening.
+#[tokio::test]
+async fn an_episode_watched_again_after_an_edit_is_sent_again() {
+    signed_in_here().await;
+    let media_id = anilist_job("again").media_id;
+    let entry = |media_id| serde_json::from_value(serde_json::json!({ "id": 1, "mediaId": media_id, "status": "CURRENT", "progress": 3 })).unwrap();
+    let title = |tvdb| SimklTitleRef { simkl: 5, film: false, seasons: Seasons::All, ids: Ids { tvdb: Some(tvdb), ..Ids::default() } };
+    let app = || app_with_jellyfin("http://127.0.0.1:9", "server1");
+
+    let a = app();
+    assert_eq!(sent_and_queued_again(&a, || {}), [false, false], "nothing changed");
+    let a = app();
+    let other = || {
+        anilist_edited(&a, Service::AniList, &entry(media_id + 1));
+        simkl_edited(&a, &title(78), false, false);
+    };
+    assert_eq!(sent_and_queued_again(&a, other), [false, false], "another title");
+    let a = app();
+    let edit = || {
+        anilist_edited(&a, Service::AniList, &entry(media_id));
+        simkl_edited(&a, &title(77), false, false);
+    };
+    assert_eq!(sent_and_queued_again(&a, edit), [true, true]);
+    let a = app();
+    let remove = || {
+        anilist_removed(&a, Service::AniList, media_id);
+        simkl_edited(&a, &title(77), true, true);
+    };
+    assert_eq!(sent_and_queued_again(&a, remove), [true, true]);
+    // Another account knows nothing of it.
+    let a = app();
+    assert_eq!(sent_and_queued_again(&a, || forget_updates(a.store(), Service::AniList).unwrap()), [true, false]);
+}

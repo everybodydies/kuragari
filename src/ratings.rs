@@ -224,12 +224,18 @@ pub fn load(app: &AppRef, w: &AppWindow, page: Page, item: &Item, season_id: Opt
     {
         open.season_id.clone_from(&season_id);
         // Until the new season's entry is known, never offer the last one's.
-        // (The server answers fast enough to keep the AniList one, so the
-        // button doesn't blink.)
+        // The button stays, so it doesn't blink: the server answers soon, and
+        // its sheet fills in then.
         let st = w.global::<AppState>();
         let away = st.get_details_saved() || st.get_offline();
-        open.targets.retain(|t| !t.one_season() || (!away && t.service == "AniList"));
-        page.set_button(&w.global::<AppState>(), !open.targets.is_empty(), shown_score(&open.targets));
+        // Without any, that is already so from the season picked before.
+        let stays = !away && st.get_rate_available() && (open.targets.is_empty() || open.targets.iter().any(|t| t.anilist_media().is_some()));
+        open.targets.retain(|t| !t.one_season());
+        let score = if stays { st.get_rate_current() } else { shown_score(&open.targets) };
+        page.set_button(&st, stays || !open.targets.is_empty(), score);
+        if st.get_rate_sheet_open() && sheet_page() == page {
+            st.set_rate_targets(model(rows(&open.targets)));
+        }
     }
     // With the server away there is nothing to wait for.
     let ask = first.is_none() || !w.global::<AppState>().get_offline();
@@ -317,6 +323,10 @@ fn show(w: &AppWindow, page: Page, item: Item, season_id: Option<String>, target
     page.set_button(&st, !targets.is_empty(), shown_score(&targets));
     if st.get_rate_sheet_open() && sheet_page() == page {
         st.set_rate_targets(model(rows(&targets)));
+        // Opened before these were known, and nothing was picked since.
+        if st.get_rate_score() == 0 {
+            st.set_rate_score(shown_score(&targets));
+        }
     }
     if let Ok(mut o) = OPEN.lock() {
         o[page as usize] = Some(Open { item, season_id, targets });
@@ -419,7 +429,7 @@ fn send(app: &AppRef, w: &AppWindow, score: Option<u8>) {
     }
     st.set_rate_error(Default::default());
     for &i in &picked {
-        open.targets[i].current = score;
+        open.targets[i].current = score.map(|s| open.targets[i].keeps(s));
         open.targets[i].waiting = true;
     }
     page.set_button(&st, true, shown_score(&open.targets));
@@ -431,7 +441,7 @@ fn send(app: &AppRef, w: &AppWindow, score: Option<u8>) {
         if let Some(open) = o[other as usize].as_mut().filter(|o| o.item.id == id) {
             for t in &mut open.targets {
                 if chosen.iter().any(|c| c.same_place(t)) {
-                    t.current = score;
+                    t.current = score.map(|s| t.keeps(s));
                     t.waiting = true;
                 }
             }

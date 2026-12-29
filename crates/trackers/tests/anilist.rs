@@ -1049,3 +1049,24 @@ async fn myanimelist_ids_lead_both_ways() {
     assert_eq!(c.mal_id(1).await.unwrap(), None);
     assert_eq!(c.by_mal_ids(&many).await.unwrap(), std::collections::HashMap::from([(1, 101), (51, 151)]));
 }
+
+/// How AniList says that its API is switched off for a while.
+#[tokio::test]
+async fn an_api_that_is_switched_off_is_away() {
+    let off = json!({
+        "errors": [{ "message": "The AniList API has been temporarily disabled due to severe stability issues.", "status": 403 }],
+        "data": null
+    });
+    for body in [ResponseTemplate::new(403).set_body_json(off), ResponseTemplate::new(403).set_body_string("<html>blocked</html>")] {
+        let server = MockServer::start().await;
+        post().respond_with(body).mount(&server).await;
+        let e = client(&server).viewer().await.unwrap_err();
+        assert!(e.is_retryable() && e.is_away() && !e.is_unauthorized(), "{e:?}");
+    }
+    // One that refuses the request alone won't go through later either.
+    let refused = json!({ "errors": [{ "message": "You are not allowed to do that.", "status": 403 }], "data": null });
+    let server = MockServer::start().await;
+    post().respond_with(ResponseTemplate::new(403).set_body_json(refused)).mount(&server).await;
+    let e = client(&server).viewer().await.unwrap_err();
+    assert!(!e.is_retryable() && !e.is_away(), "{e:?}");
+}

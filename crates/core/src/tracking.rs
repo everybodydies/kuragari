@@ -468,9 +468,7 @@ pub fn disconnect(app: &Arc<impl Host>, s: Service) {
     }
     set_status(app, s, false, false, LABEL_NOT_CONNECTED);
     // The user chose to stop syncing: drop what's waiting for this service.
-    if let Err(e) = app.store().clear_pending(s.as_str()) {
-        log::warn!("couldn't clear pending {} updates: {e}", s.name());
-    }
+    crate::errors::log_failure("clearing the updates of a disconnected service", forget_updates(app.store(), s));
     if let Err(e) = drop_later(app.store(), s) {
         log::warn!("couldn't clear {} updates waiting for Jellyfin: {e}", s.name());
     }

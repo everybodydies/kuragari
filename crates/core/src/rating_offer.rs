@@ -70,9 +70,7 @@ pub async fn find(app: &Arc<impl Host>, item: Item) -> Option<Offer> {
             let later = seasons.is_ok_and(|s| s.iter().any(|s| on_server(s) && s.index_number.is_some_and(|n| n > number)));
             let entry_goes_on = tracking::anilist_goes_on(app, newest(&item, &season), &series).await;
             if entry_goes_on == Some(true) && later {
-                // One AniList entry for several seasons: too early for it,
-                // but Simkl can still be asked about.
-                targets.retain(|t| t.service != "AniList");
+                drop_unfinished(&mut targets);
             }
             let more = !later && entry_goes_on.unwrap_or_else(|| may_go_on(&series, &season, crate::dates::today()));
             if more {
@@ -84,6 +82,12 @@ pub async fn find(app: &Arc<impl Host>, item: Item) -> Option<Offer> {
         _ => return None,
     };
     unrated(&targets).then_some(Offer { title, season_id, targets, what })
+}
+
+/// One entry on AniList and MyAnimeList stands for several seasons: too early
+/// to rate it there, but Simkl can still be asked about.
+fn drop_unfinished(targets: &mut Vec<RatingTarget>) {
+    targets.retain(|t| t.anilist_media().is_none());
 }
 
 /// Not just listed from metadata (a missing or unaired episode).
@@ -133,6 +137,8 @@ mod tests {
 
     use jellyfin::UserData;
 
+    use crate::tracking::Service;
+
     fn ep(n: i32, played: bool) -> Item {
         Item {
             id: format!("e{n}"),
@@ -169,6 +175,13 @@ mod tests {
         let season = [ep(2, true), ep(3, false), missing, special];
         assert!(finishes_season(&season[1], &season));
         assert_eq!(newest(&season[0], &season).id, "e3");
+    }
+
+    #[test]
+    fn an_entry_that_goes_on_is_not_rated_on_any_anime_list() {
+        let mut targets: Vec<_> = Service::ALL.map(RatingTarget::made_up).into();
+        drop_unfinished(&mut targets);
+        assert_eq!(targets.iter().map(|t| t.service).collect::<Vec<_>>(), ["Simkl"]);
     }
 
     #[test]

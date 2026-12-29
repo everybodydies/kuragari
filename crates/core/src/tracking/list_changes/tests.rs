@@ -40,7 +40,7 @@ async fn anilist_has(srv: &MockServer, entry: Value) {
     let ok = |data: Value| ResponseTemplate::new(200).set_body_json(json!({ "data": data }));
     let media = json!({ "Media": { "id": 7, "episodes": 12, "format": "TV", "title": { "romaji": "Frieren" }, "mediaListEntry": entry } });
     Mock::given(body_string_contains("Media(id")).respond_with(ok(media)).mount(srv).await;
-    let saved = json!({ "SaveMediaListEntry": { "id": 9, "status": "PAUSED", "progress": 6 } });
+    let saved = json!({ "SaveMediaListEntry": { "id": 9, "mediaId": 7, "status": "PAUSED", "progress": 6 } });
     Mock::given(body_string_contains("SaveMediaListEntry")).respond_with(ok(saved)).mount(srv).await;
     let deleted = json!({ "DeleteMediaListEntry": { "deleted": true } });
     Mock::given(body_string_contains("DeleteMediaListEntry")).respond_with(ok(deleted)).mount(srv).await;
@@ -225,4 +225,64 @@ fn one_change_waits_per_title() {
     assert_eq!((status(simkl::Catalog::Anime), status(simkl::Catalog::Movie)), (Some(DROPPED), None));
     assert!(drop_change(&store, |t| matches!(t, ListTitle::Simkl { title, .. } if title.simkl == 5)));
     assert_eq!(store.pending_count().unwrap(), 0);
+}
+
+/// An episode couldn't be sent for a while, so it is tried again later than
+/// what the user did to the entry after it.
+#[tokio::test]
+async fn a_title_put_on_hold_stays_there_after_an_older_episode() {
+    let (srv, t, store) = services().await;
+    anilist_has(&srv, json!({ "id": 9, "mediaId": 7, "status": "CURRENT", "progress": 5 })).await;
+    let watched = |episode, watched_at| AniListJob { item_id: format!("e{episode}"), label: "Frieren".into(), media_id: 7, movie: false, episode, first: false, watched_at: Some(watched_at), rewatch: None };
+    let queue_episode = |n, at| store.enqueue("anilist", &format!("anilist:e{n}"), &watched(n, at)).unwrap();
+    let steps = async || {
+        let sent = sent_to(&srv, "SaveMediaListEntry").await;
+        sent.iter().map(|v| (v["variables"]["status"].as_str().unwrap_or_default().to_owned(), v["variables"]["progress"].as_u64())).collect::<Vec<_>>()
+    };
+    queue_episode(6, THEN - 60);
+    store.mark_failed(store.pending(1).unwrap()[0].id, "down", true).unwrap();
+    queue(&store, ListTitle::AniList(7), change(form(WATCHING, 5), Some(form(PAUSED, 5))));
+    let r = run_pass(&t, &store).await;
+    assert_eq!(steps().await, [("CURRENT".to_owned(), Some(6)), ("PAUSED".to_owned(), None)], "{r:?}");
+    assert_eq!(store.pending_count().unwrap(), 0);
+
+    // One watched since the change goes after it, and not with the older one.
+    srv.reset().await;
+    anilist_has(&srv, json!({ "id": 9, "mediaId": 7, "status": "CURRENT", "progress": 5 })).await;
+    store.allow_again("anilist", |_| true).unwrap();
+    queue_episode(6, THEN - 60);
+    queue(&store, ListTitle::AniList(7), change(form(WATCHING, 5), Some(form(PAUSED, 5))));
+    for p in store.pending(2).unwrap() {
+        store.mark_failed(p.id, "down", true).unwrap();
+    }
+    queue_episode(7, THEN + 60);
+    run_pass(&t, &store).await;
+    assert_eq!(steps().await, [("CURRENT".to_owned(), Some(6)), ("PAUSED".to_owned(), None), ("CURRENT".to_owned(), Some(7))]);
+
+    // Finished offline, an episode is only queued once Jellyfin is back.
+    srv.reset().await;
+    anilist_has(&srv, json!({ "id": 9, "mediaId": 7, "status": "CURRENT", "progress": 5 })).await;
+    store.allow_again("anilist", |_| true).unwrap();
+    queue(&store, ListTitle::AniList(7), change(form(WATCHING, 5), Some(form(PAUSED, 5))));
+    queue_episode(6, THEN - 60);
+    run_pass(&t, &store).await;
+    assert_eq!(steps().await, [("CURRENT".to_owned(), Some(6)), ("PAUSED".to_owned(), None)]);
+}
+
+/// Only that episode can't be sent, so AniList isn't left alone for a while.
+#[tokio::test]
+async fn a_change_waits_for_an_older_episode_that_failed() {
+    let (srv, t, store) = services().await;
+    let media = json!({ "Media": { "id": 7, "episodes": 12, "format": "TV", "title": { "romaji": "Frieren" }, "mediaListEntry": { "id": 9, "mediaId": 7, "status": "CURRENT", "progress": 5 } } });
+    Mock::given(body_string_contains("Media(id")).respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": media }))).mount(&srv).await;
+    Mock::given(body_string_contains("SaveMediaListEntry")).respond_with(ResponseTemplate::new(500)).mount(&srv).await;
+    let watched = AniListJob { item_id: "e6".into(), label: "Frieren".into(), media_id: 7, movie: false, episode: 6, first: false, watched_at: Some(THEN - 60), rewatch: None };
+    store.enqueue("anilist", "anilist:e6", &watched).unwrap();
+    queue(&store, ListTitle::AniList(7), change(form(WATCHING, 5), Some(form(PAUSED, 5))));
+    run_pass(&t, &store).await;
+    let sent = sent_to(&srv, "SaveMediaListEntry").await;
+    assert!(!sent.is_empty() && sent.iter().all(|v| v["variables"]["status"] != "PAUSED"), "{sent:?}");
+    // Both try again later, not at once.
+    assert_eq!(store.pending_count().unwrap(), 2);
+    assert!(store.due_except("later", store::unix_now(), 10).unwrap().is_empty());
 }

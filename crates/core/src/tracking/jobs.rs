@@ -274,6 +274,13 @@ impl LaterJob {
     }
 }
 
+/// `s` was disconnected: what waits for it isn't sent any more, and the next
+/// account connected hasn't heard of what was.
+pub(super) fn forget_updates(store: &store::Store, s: Service) -> store::Result<()> {
+    store.clear_pending(s.as_str())?;
+    store.allow_again(s.as_str(), |_| true)
+}
+
 /// `s` was disconnected: what waits for Jellyfin isn't sent to it any more,
 /// nor to the next account connected.
 pub(super) fn drop_later(store: &store::Store, s: Service) -> store::Result<()> {
