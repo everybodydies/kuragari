@@ -76,6 +76,10 @@ export component AppWindow inherits Window {
     callback seek-relative(float, bool); // seconds, from a held key
     callback seek-absolute(float, bool); // seconds, exact
     callback toggle-fullscreen();
+    // , and . in the player: one frame back (false) or forward (true), and
+    // whether a held key repeats it. False while the video plays, when
+    // nothing happens.
+    callback frame-step(bool, bool) -> bool;
     // PageUp / PageDown in the player: Rust seeks to the previous / next
     // chapter and returns where it went (-1 when there is none).
     callback chapter-step(bool) -> float;
@@ -423,6 +427,14 @@ export component AppWindow inherits Window {
                     let d = (back ? -1 : 1) * (large ? Prefs.skip-large : Prefs.skip-small);
                     player.show-seek(d);
                     root.seek-relative(d, event.repeat);
+                    return accept;
+                }
+                // , and . by place too: ; and : on AZERTY.
+                let frame = KeyLayout.frame-step(event.text);
+                if frame != 0 && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt {
+                    if !root.frame-step(frame > 0, event.repeat) && !event.repeat {
+                        player.show-note("Pause to step by frame");
+                    }
                     return accept;
                 }
                 if event.text == Key.PageUp || event.text == Key.PageDown {

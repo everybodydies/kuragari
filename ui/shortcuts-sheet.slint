@@ -7,7 +7,7 @@
 
 import { Theme } from "theme.slint";
 import { IconButton, ScrollIndicator } from "components.slint";
-import { KeyCap } from "key-cap.slint";
+import { KeyCap, KeyLayout } from "key-cap.slint";
 import { AppState, Screen } from "state.slint";
 import { Prefs } from "prefs.slint";
 
@@ -145,6 +145,7 @@ component PlayerKeysLeft inherits VerticalLayout {
             { keys: [["J"], ["L"]], sep: "/", action: "Back / forward " + Prefs.skip-large + " s" },
             { keys: [["PgUp"], ["PgDn"]], sep: "/", action: "Previous / next chapter" },
             { keys: [["Alt", "U"], ["O"]], sep: "/", action: "Previous / next chapter" },
+            { keys: [[KeyLayout.comma], [KeyLayout.period]], sep: "/", action: "Frame back / forward, while paused" },
             { keys: [["0"], ["9"]], sep: "to", action: "Jump to 0 % to 90 %" },
             { keys: [["U"]], action: "Undo a long jump or automatic skip" },
         ];

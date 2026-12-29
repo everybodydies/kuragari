@@ -6792,6 +6792,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     {
         let app_w = app.as_weak();
+        app.on_frame_step(move |forward, _| {
+            let app = app_w.unwrap();
+            if app.get_paused() {
+                app.set_position(app.get_position() + if forward { 1.0 } else { -1.0 } / 24.0);
+            }
+            app.get_paused()
+        });
+    }
+    {
+        let app_w = app.as_weak();
         app.on_seek_relative(move |d, _| {
             let app = app_w.unwrap();
             app.set_position((app.get_position() + d).clamp(0.0, app.get_duration()));

@@ -5,7 +5,8 @@ Press `?` in the app to see the keys for the screen you're on. On macOS, use
 
 `[`, `]` and `/` also work where a US keyboard has them, so you don't need
 `AltGr` or `Shift` on other layouts: on QWERTZ they are `Ü`, `+` and `-`. On
-Linux the app shows the keys your layout has there. In a text field, and on the
+Linux the app shows the keys your layout has there. In the player this goes for
+`,` and `.` too: on AZERTY they are also `;` and `:`. In a text field, and on the
 Search page, they type as usual.
 
 `Alt`+`U` and `Alt`+`O` don't work on macOS, where they type characters.
@@ -49,6 +50,7 @@ Search page, they type as usual.
 | `Q` | Up next |
 | `P` / `N` | Previous / next episode |
 | `PgUp` / `PgDn`, or `Alt`+`U` / `O` | Previous / next chapter |
+| `,` / `.` | Frame back / forward, while paused |
 | `0` to `9` | Jump to 0 % to 90 % |
 | `U` | Undo a long jump or automatic skip |
 | `Ctrl`+`Z` | Press Undo on a message, such as after removing a part to skip |
@@ -214,6 +216,8 @@ everything up to it.
 - `Esc` on Up next, in the last seconds of an episode, stops after that
   episode. Over marked credits it lets them play.
 - `Enter` still skips after an unused skip button has left.
+- `,` and `.` never pause the video. While it plays they only say so, and they
+  don't work while watching together or in the last half second.
 - Pausing also stops a countdown to a skip (as does any jump), and holds or stops the one to the
   next episode.
 - The mouse's back button goes back a page, leaves the player, or closes the

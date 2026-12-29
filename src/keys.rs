@@ -2,7 +2,8 @@
 //! keyboard lacks.
 //!
 //! `[`, `]` and `/` also answer where a US keyboard has them: on QWERTZ those
-//! keys type ü, + and -. Slint only passes on what a key types, so its place
+//! keys type ü, + and -. So do `,` and `.` in the player: on AZERTY those type
+//! ; and :. Slint only passes on what a key types, so its place
 //! is read here, before Slint sees it, and goes to the screens in `KeyLayout`
 //! (`ui/key-cap.slint`). A text field never asks for it, so it types as ever.
 //! What to write on their caps comes from the display server
@@ -23,8 +24,13 @@ use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use crate::{AppWindow, KeyLayout};
 
 /// The keys that go by their place, as a US keyboard labels them.
-const PLACED: [(KeyCode, char); 3] =
-    [(KeyCode::BracketLeft, '['), (KeyCode::BracketRight, ']'), (KeyCode::Slash, '/')];
+const PLACED: [(KeyCode, char); 5] = [
+    (KeyCode::BracketLeft, '['),
+    (KeyCode::BracketRight, ']'),
+    (KeyCode::Slash, '/'),
+    (KeyCode::Comma, ','),
+    (KeyCode::Period, '.'),
+];
 
 thread_local! {
     static HELD: Cell<ModifiersState> = const { Cell::new(ModifiersState::empty()) };
@@ -63,7 +69,7 @@ pub fn before_slint(w: &AppWindow, event: &WinitEvent) -> bool {
     false
 }
 
-/// `[`, `]` or `/` for a key in its place that types something else.
+/// One of [`PLACED`] for a key in its place that types something else.
 fn placed(event: &KeyEvent) -> Option<char> {
     let PhysicalKey::Code(code) = event.physical_key else { return None };
     let us = PLACED.iter().find(|(c, _)| *c == code)?.1;
@@ -80,7 +86,7 @@ fn placed(event: &KeyEvent) -> Option<char> {
 /// Whether the key where a US keyboard has `us` also counts as `us` when it
 /// types `typed`. Not when that is a shortcut of its own (Dvorak has `/` in
 /// the place of `[`), nor when `/` would take a letter from the library, where
-/// letters go to a title.
+/// letters go to a title. `,` and `.` keep to each other's characters too.
 fn stands_for(us: char, typed: char) -> bool {
     typed != us
         && !typed.is_ascii_alphanumeric()
@@ -88,6 +94,7 @@ fn stands_for(us: char, typed: char) -> bool {
         && !typed.is_control()
         && !matches!(typed, '[' | ']' | '/' | '?')
         && !(us == '/' && typed.is_alphabetic())
+        && !(matches!(us, ',' | '.') && matches!(typed, ',' | '.'))
 }
 
 /// What to write on the cap of `us`, on a keyboard that types `typed` there.
@@ -103,11 +110,13 @@ fn cap(us: char, typed: Option<char>) -> SharedString {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn show_caps(w: &AppWindow, typed: [Option<char>; 3]) {
+fn show_caps(w: &AppWindow, typed: [Option<char>; PLACED.len()]) {
     let layout = w.global::<KeyLayout>();
     layout.set_bracket_left(cap('[', typed[0]));
     layout.set_bracket_right(cap(']', typed[1]));
     layout.set_slash(cap('/', typed[2]));
+    layout.set_comma(cap(',', typed[3]));
+    layout.set_period(cap('.', typed[4]));
 }
 
 /// The key that Alt+U, Alt+O and the two with Shift stand for.
@@ -157,12 +166,12 @@ mod xdg {
 
     use crate::AppWindow;
 
-    /// `[`, `]` and `/` as the kernel numbers them, plus the 8 that X11 and
-    /// xkb add.
-    const KEYCODES: [u8; 3] = [26 + 8, 27 + 8, 53 + 8];
+    /// [`PLACED`](super::PLACED) as the kernel numbers them, plus the 8 that
+    /// X11 and xkb add.
+    const KEYCODES: [u8; 5] = [26 + 8, 27 + 8, 53 + 8, 51 + 8, 52 + 8];
 
     type Error = Box<dyn std::error::Error>;
-    pub(super) type Typed = [Option<char>; 3];
+    pub(super) type Typed = [Option<char>; 5];
 
     enum Source {
         /// Leaked, because winit's connection may be closed before thread
@@ -217,7 +226,7 @@ mod xdg {
 
         connection.xkb_use_extension(1, 0)?.reply()?;
         let group = usize::from(u8::from(connection.xkb_get_state(ID::USE_CORE_KBD.into())?.reply()?.group));
-        let mut typed = [None; 3];
+        let mut typed = [None; 5];
         for (typed, code) in typed.iter_mut().zip(KEYCODES) {
             let syms = connection.get_keyboard_mapping(code, 1)?.reply()?.keysyms;
             // Two layouts come first, each without and with Shift; a third
@@ -392,10 +401,10 @@ mod xdg {
 
             #[test]
             fn reads_each_layout_of_a_keymap() {
-                // As a compositor sends it, cut down to the three keys.
+                // As a compositor sends it, cut down to the five keys.
                 let keymap = CString::new(
                     r#"xkb_keymap {
-                    xkb_keycodes "k" { minimum = 8; maximum = 255; <AD11> = 34; <AD12> = 35; <AB10> = 61; };
+                    xkb_keycodes "k" { minimum = 8; maximum = 255; <AD11> = 34; <AD12> = 35; <AB10> = 61; <AB08> = 59; <AB09> = 60; };
                     xkb_types "t" { type "ONE_LEVEL" { modifiers = none; level_name[1] = "Any"; };
                         type "TWO_LEVEL" { modifiers = Shift; map[Shift] = 2; level_name[1] = "Base"; level_name[2] = "Shift"; }; };
                     xkb_compat "c" { };
@@ -403,6 +412,8 @@ mod xdg {
                         key <AD11> { type = "TWO_LEVEL", symbols[1] = [ udiaeresis, Udiaeresis ], symbols[2] = [ dead_circumflex, dead_diaeresis ] };
                         key <AD12> { type = "TWO_LEVEL", symbols[1] = [ plus, asterisk ], symbols[2] = [ dollar, sterling ] };
                         key <AB10> { type = "TWO_LEVEL", symbols[1] = [ minus, underscore ], symbols[2] = [ exclam, section ] };
+                        key <AB08> { type = "TWO_LEVEL", symbols[1] = [ comma, semicolon ], symbols[2] = [ semicolon, period ] };
+                        key <AB09> { type = "TWO_LEVEL", symbols[1] = [ period, colon ], symbols[2] = [ colon, slash ] };
                     };
                 };"#,
                 )
@@ -413,7 +424,7 @@ mod xdg {
                     return;
                 }
                 let typed = layouts(&keymap).unwrap();
-                assert_eq!(typed, [[Some('ü'), Some('+'), Some('-')], [None, Some('$'), Some('!')]]);
+                assert_eq!(typed, [[Some('ü'), Some('+'), Some('-'), Some(','), Some('.')], [None, Some('$'), Some('!'), Some(';'), Some(':')]]);
                 assert!(layouts(&CString::new("nonsense").unwrap()).is_err());
             }
         }
@@ -424,28 +435,33 @@ mod xdg {
 mod tests {
     use super::*;
 
-    fn caps(typed: [Option<char>; 3]) -> String {
+    fn caps(typed: [Option<char>; 5]) -> String {
         PLACED.iter().zip(typed).map(|((_, us), t)| cap(*us, t).to_string()).collect::<Vec<_>>().join(" ")
     }
 
     #[test]
     fn caps_show_what_the_keyboard_has_there() {
-        assert_eq!(caps([Some('['), Some(']'), Some('/')]), "[ ] /");
-        assert_eq!(caps([Some('ü'), Some('+'), Some('-')]), "Ü + -");
+        assert_eq!(caps([Some('['), Some(']'), Some('/'), Some(','), Some('.')]), "[ ] / , .");
+        assert_eq!(caps([Some('ü'), Some('+'), Some('-'), Some(','), Some('.')]), "Ü + - , .");
         // French: a dead ^ is reached by its own [ only.
-        assert_eq!(caps([None, Some('$'), Some('!')]), "[ $ !");
+        assert_eq!(caps([None, Some('$'), Some('!'), Some(';'), Some(':')]), "[ $ ! ; :");
         // Unknown.
-        assert_eq!(caps([None; 3]), "[ ] /");
+        assert_eq!(caps([None; 5]), "[ ] / , .");
         // No capital of one letter.
-        assert_eq!(caps([Some('ß'), Some('+'), Some('-')]), "ß + -");
+        assert_eq!(caps([Some('ß'), Some('+'), Some('-'), Some(','), Some('.')]), "ß + - , .");
     }
 
     #[test]
     fn a_character_that_is_a_shortcut_stays_itself() {
-        // Dvorak: / = z in the places of [ ] /.
+        // Dvorak: / = z w v in the places of [ ] / , .
         assert!(!stands_for('[', '/'));
         assert!(stands_for(']', '='));
         assert!(!stands_for('/', 'z'));
+        assert!(!stands_for(',', 'w'));
+        assert!(!stands_for('.', 'v'));
+        assert!(!stands_for('.', ','));
+        // Turkish: ö ç . in the places of , . /.
+        assert!(stands_for(',', 'ö') && stands_for('.', 'ç') && stands_for('/', '.'));
         // Letters go to a title in a library, so / leaves them alone.
         assert!(!stands_for('/', 'é'));
         assert!(stands_for('[', 'х'));

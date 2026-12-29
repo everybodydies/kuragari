@@ -593,7 +593,7 @@ fn apply(mpv: &Mpv, act: Act) {
             crate::player::group_jumps(secs);
             crate::player::ordered_jump(mpv, secs);
         }
-        Act::Pause(pause) => crate::player::try_set(mpv, "pause", pause),
+        Act::Pause(pause) => crate::player::pause_for_group(mpv, pause),
         Act::Speed(speed) => crate::player::try_set(mpv, "speed", speed),
     }
 }
@@ -693,6 +693,17 @@ pub fn refuse_speed_change() -> bool {
         return false;
     }
     app.toast_info("Speed stays at 1× while watching together");
+    true
+}
+
+/// Steps by frame are refused too: the group's server only knows jumps for
+/// everyone.
+pub fn refuse_frame_step() -> bool {
+    let Some(app) = APP.get() else { return false };
+    if group_client(app).is_none() {
+        return false;
+    }
+    app.toast_info("No steps by frame while watching together");
     true
 }
 

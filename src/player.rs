@@ -25,6 +25,7 @@ use crate::prefs::{self, Prefs};
 use crate::video::VideoRenderer;
 use crate::{AppState, AppWindow, Chapter, PlayOpts, Track};
 
+mod frame;
 mod jump;
 mod landing;
 mod messages;
@@ -395,6 +396,12 @@ pub(crate) fn try_set(mpv: &Mpv, name: &str, value: impl libmpv2::SetData) {
     }
 }
 
+/// The group pauses or plays. Waits for mpv, as in [`ordered_jump`].
+pub(crate) fn pause_for_group(mpv: &Mpv, pause: bool) {
+    watch::forget_step();
+    try_set(mpv, "pause", pause);
+}
+
 /// Like [`try_set`], for a command.
 pub(crate) fn try_command(mpv: &Mpv, name: &str, args: &[&str]) {
     if let Err(e) = mpv.command(name, args) {
@@ -587,6 +594,14 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
             jump::to(mpv, &ui, target, if held { How::Held } else { How::Exact });
         });
     }
+    let ui = w.as_weak();
+    w.on_frame_step(move |forward, held| {
+        if crate::syncplay::refuse_frame_step() {
+            return true;
+        }
+        let marking = ui.upgrade().is_some_and(|w| setting_parts(&w));
+        frame::step(mpv, forward, held, marking)
+    });
     {
         // PageUp / PageDown: seek to the chapter's start (through the
         // normal exact seek, so a Watch Together group follows).

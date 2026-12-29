@@ -464,6 +464,7 @@ fn begin(
     };
     // `start` applies to the next file; it's reset once the file has loaded.
     try_set(mpv, "start", if resume_at > 0.0 { format!("{resume_at:.3}") } else { "none".into() });
+    watch::forget_step();
     // A group starts paused; the server unpauses everyone together.
     try_set(mpv, "pause", group);
     // Track picks made on the last file must not carry over.

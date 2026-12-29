@@ -58,6 +58,7 @@ fn poll(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) {
         watch::refresh(mpv);
     }
     watch::show_subtitles(mpv);
+    watch::give_up_step(mpv);
     stream_audio::follow_group(w, mpv);
 
     let active = SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.started));

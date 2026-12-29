@@ -10,8 +10,12 @@ export global KeyLayout {
     in property <string> bracket-left: "[";
     in property <string> bracket-right: "]";
     in property <string> slash: "/";
+    // The same for , and .: ; and : on AZERTY. Only the player goes by their
+    // place, so its list names these; Ctrl+, stays the character.
+    in property <string> comma: ",";
+    in property <string> period: ".";
     // The key being pressed is in the place of one of those and types
-    // something else: "[", "]" or "/", "" for any other key.
+    // something else: "[", "]", "/", "," or ".", "" for any other key.
     in property <string> placed;
 
     // On macOS, Slint takes ⌘ for Ctrl.
@@ -24,7 +28,12 @@ export global KeyLayout {
     // The shortcut a press stands for, from the text of its event. Not for
     // screens where the characters themselves count.
     public pure function read(text: string) -> string {
-        return self.placed != "" ? self.placed : text;
+        return self.placed != "" && self.placed != "," && self.placed != "." ? self.placed : text;
+    }
+    // In the player: a frame back (-1) or forward (1), 0 for any other key.
+    // Their own characters count first: Turkish has . in the place of /.
+    public pure function frame-step(text: string) -> int {
+        return text == "," ? -1 : text == "." ? 1 : self.placed == "," ? -1 : self.placed == "." ? 1 : 0;
     }
     // Opens the actions menu of the focused card: the Menu key, Shift+F10, or
     // Shift+Enter for keyboards without either.

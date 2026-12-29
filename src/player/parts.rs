@@ -12,7 +12,7 @@ use kuragari_core::marks::{
 
 /// While a part is being marked, playback stays this far from the end
 /// (seconds at normal speed): the next episode would start over it.
-const KEEP_FROM_END: f64 = 1.5;
+pub(super) const KEEP_FROM_END: f64 = 1.5;
 
 /// The numbers from which the menus have the parts of one's own.
 const OWN_PART: i32 = 10;

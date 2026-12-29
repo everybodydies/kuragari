@@ -1739,7 +1739,9 @@ premiering in the library, and Seerr requests on their release dates.
   audio and subtitle track show at the top centre; jumps show at the
   bottom centre, 20 px over the controls: keyboard jumps as
   "−10 s · 27:15", chapters by name, and after a jump of more than 30 s
-  "Back to 27:25 · U" for 4 s. The jump pill keeps that height with the
+  "Back to 27:25 · U" for 4 s. `,` and `.` step one frame while paused and
+  need no words; while it plays the pill says "Pause to step by frame".
+  The jump pill keeps that height with the
   controls hidden, and moves up over the seek bar's hover preview, a toast,
   and any menu, Skip or Up next card or centre status it would touch.
   Toasts are for things outside the player.

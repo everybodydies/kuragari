@@ -1126,3 +1126,127 @@ fn a_part_that_moves_is_never_skipped_by_itself() {
     assert_eq!(s.mode_of(&p, SegmentKind::Intro), 1);
     assert_eq!(s.moving_part(&p, 5.0).map(|m| m.kind), Some(SegmentKind::Intro));
 }
+
+/// Four seconds of tiny grey pictures, 24 a second, as an uncompressed video.
+fn grey_video(name: &str) -> std::path::PathBuf {
+    let mut video = b"YUV4MPEG2 W16 H16 F24:1 Ip A1:1 C420jpeg\n".to_vec();
+    for n in 0..96u8 {
+        video.extend(b"FRAME\n");
+        video.extend([n; 16 * 16]);
+        video.extend([128; 2 * 8 * 8]);
+    }
+    let file = std::env::temp_dir().join(format!("kuragari-grey-{name}-{}.y4m", std::process::id()));
+    std::fs::write(&file, video).unwrap();
+    file
+}
+
+#[test]
+fn mpv_steps_by_one_frame_and_only_while_paused() {
+    let mpv = create_mpv(&Prefs::default()).unwrap();
+    try_set(mpv, "vo", "null");
+    watch::start(mpv);
+    // Every change mpv reports goes through `watch`, as in the poll.
+    let follow = |time: Duration, done: &dyn Fn(watch::Watched) -> bool| {
+        let end = Instant::now() + time;
+        while !done(watch::get()) && Instant::now() < end {
+            if let Some(Ok(Event::PropertyChange { name, change, .. })) = mpv.wait_event(0.02) {
+                watch::note(name, &change);
+            }
+        }
+        done(watch::get())
+    };
+    let long = Duration::from_secs(10);
+    let paused = || mpv.get_property::<bool>("pause").unwrap();
+    let frame = |n: i32| move |w: watch::Watched| w.position.is_some_and(|p| (p * 24.0).round() as i32 == n);
+    let video = grey_video("steps");
+    try_set(mpv, "pause", true);
+    try_set(mpv, "start", "1");
+    mpv.command("loadfile", &[video.to_str().unwrap()]).unwrap();
+    // Once the first picture shows: until then a step only brings that one.
+    let end = Instant::now() + long;
+    loop {
+        assert!(Instant::now() < end, "never started: {:?}", watch::get());
+        match mpv.wait_event(0.02) {
+            Some(Ok(Event::PropertyChange { name, change, .. })) => watch::note(name, &change),
+            Some(Ok(Event::PlaybackRestart)) => break,
+            _ => {}
+        }
+    }
+    assert!(follow(long, &|w| w.paused && !w.seeking && frame(24)(w)), "{:?}", watch::get());
+    SESSION.with(|cell| *cell.borrow_mut() = Some(session(jellyfin::PlayMethod::DirectPlay, 4.0, None, false)));
+
+    for n in [25, 26] {
+        assert!(frame::step(mpv, true, false, false));
+        // The frame plays for mpv, but never for the rest of the player.
+        assert!(follow(long, &|w| !w.paused || !w.idle || frame(n)(w)));
+        assert!(watch::get().paused && frame(n)(watch::get()), "{n}: {:?}", watch::get());
+        assert!(!follow(Duration::from_millis(100), &|w| !w.paused || !w.idle || !frame(n)(w)));
+    }
+    for n in [25, 24, 23] {
+        assert!(frame::step(mpv, false, false, false));
+        assert!(follow(long, &|w| !w.seeking && frame(n)(w)), "{n}: {:?}", watch::get());
+    }
+    assert!(SESSION.with(|cell| cell.borrow().as_ref().unwrap().starts_here));
+    assert!(paused());
+
+    // Not past the end, or an episode would be over; further off while a part
+    // to skip is marked.
+    let at = |t: f64| SESSION.with(|cell| cell.borrow_mut().as_mut().unwrap().position = t);
+    let last = watch::get().position;
+    for (position, marking) in [(3.6, false), (2.6, true)] {
+        at(position);
+        assert!(frame::step(mpv, true, false, marking));
+        follow(Duration::from_millis(150), &|_| false);
+        assert_eq!(watch::get().position, last);
+    }
+    at(1.0);
+
+    // Held for a second: it stops with the key.
+    for _ in 0..33 {
+        frame::step(mpv, true, true, false);
+        follow(Duration::from_millis(30), &|_| false);
+    }
+    follow(Duration::from_millis(100), &|_| false);
+    let stopped = watch::get().position;
+    follow(Duration::from_millis(300), &|_| false);
+    assert_eq!(watch::get().position, stopped);
+    assert!(paused());
+
+    // A jump or a step back in the middle of a step: still paused.
+    for back in [false, true] {
+        assert!(frame::step(mpv, true, false, false));
+        std::thread::sleep(Duration::from_millis(10));
+        assert!(if back { frame::step(mpv, false, false, false) } else { watch::seek(mpv, 1.0, true) });
+        assert!(!follow(Duration::from_millis(700), &|w| !w.paused));
+        assert!(paused());
+    }
+
+    // Play in the middle of a step plays on.
+    assert!(frame::step(mpv, true, false, false));
+    std::thread::sleep(Duration::from_millis(10));
+    watch::send(mpv, &["cycle", "pause"]);
+    // mpv hasn't reported it yet.
+    assert!(!frame::step(mpv, false, false, false));
+    assert!(!follow(Duration::from_millis(300), &|_| false) && !watch::get().paused && !paused());
+    assert!(!frame::step(mpv, true, false, false) && !frame::step(mpv, false, false, false));
+    assert!(!follow(Duration::from_millis(300), &|w| w.paused));
+    // Right after a pause it steps.
+    watch::send(mpv, &["cycle", "pause"]);
+    assert!(frame::step(mpv, false, false, false));
+    assert!(!follow(Duration::from_millis(500), &|_| false) && paused());
+    SESSION.with(|cell| *cell.borrow_mut() = None);
+    std::fs::remove_file(video).unwrap();
+}
+
+#[test]
+fn a_held_step_keeps_to_the_speed_and_stops_before_the_end() {
+    assert_eq!(frame::pace(1.0, None), Duration::from_millis(50));
+    assert_eq!(frame::pace(2.0, Some(60.0)), Duration::from_millis(50));
+    assert_eq!(frame::pace(0.5, None), Duration::from_millis(100));
+    // Each frame of a slow video lasts longer.
+    assert_eq!(frame::pace(1.0, Some(10.0)), Duration::from_millis(120));
+    // Converted: the server's length counts until mpv has it all.
+    assert_eq!(frame::last_frame_by(1420.0, Some(60.3), Some(30.0)), 1420.0);
+    assert_eq!(frame::last_frame_by(1420.0, Some(1419.2), Some(1419.2)), 1419.2);
+    assert_eq!(frame::last_frame_by(1420.0, None, None), 1420.0);
+}

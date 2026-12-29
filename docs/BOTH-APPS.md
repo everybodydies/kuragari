@@ -107,6 +107,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Choose how long that countdown is, or turn off going on by itself | Yes | Yes |
 | No countdown once the episode is over: the next one starts at once, also after a skip | Yes | Yes |
 | Go to the previous or next episode | Yes, with buttons and keys | Yes: the next ones from the Up next list, the previous one in the "…" menu, and both from the lock screen or headphones |
+| Go back or forward by one frame while paused | Yes, with `,` and `.` | Doesn't fit: no keyboard |
 | Go to a chapter | Yes, with buttons for the previous and next one | Yes, from a list of them |
 | Go back after a long jump, to where you were | Yes, with `U`: after more than 30 seconds on the timeline, with a number key or to a chapter | Yes, after a minute or more on the timeline |
 | Skip intros, recaps, credits and previews | Yes | Yes |
