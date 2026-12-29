@@ -2202,7 +2202,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
 - **Library** opens on posters: those of the library picked last, from the bar at
   the top on. Its name is in the bar, with how many
   titles there are under it. Over the tabs, in the thumb's reach, the tab bar holds the
-  system's segmented control: Library, Lists, Discover. On the way down a page the tabs
+  system's segmented control: Library, Lists, Discover, without its grey ground, as the glass
+  of the bar is its background. On the way down a page the tabs
   shrink to one button and all of it is one row, as in Apple Music; at the top they come
   back. In that row only the part that shows has its name, the others are a symbol: the books
   of "In library", a list and a compass. On a title's page the control is gone, and the tabs still

@@ -94,6 +94,19 @@ private struct GoesUntouched: Transition {
     func body(content: Content, phase: TransitionPhase) -> some View { content.allowsHitTesting(phase != .didDisappear) }
 }
 
+/// The system's control without the grey behind its parts. The switch lies on
+/// glass, which showed around that as a second capsule. UIKit has no setting
+/// for it: its own background image would take the light capsule away too.
+private final class OnGlass: UISegmentedControl {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Its first plain pictures, one for each part. The words can be in a
+        // kind of picture too. Should iOS build it another way, the grey is
+        // only back.
+        for grey in subviews.filter({ $0.isMember(of: UIImageView.self) }).prefix(numberOfSegments) { grey.isHidden = true }
+    }
+}
+
 /// The system's control, with the word of the part that shows moved to the left.
 private struct Segments: UIViewRepresentable {
     @Binding var picked: LibraryView.Part
@@ -108,7 +121,7 @@ private struct Segments: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UISegmentedControl {
-        let control = UISegmentedControl(items: Self.parts.map(\.name))
+        let control = OnGlass(items: Self.parts.map(\.name))
         control.addAction(UIAction { [weak control, coordinator = context.coordinator] _ in
             if let control { coordinator.pick(control.selectedSegmentIndex) }
         }, for: .valueChanged)
