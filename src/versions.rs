@@ -78,7 +78,7 @@ pub fn offer(w: &AppWindow, item: Option<&Item>) {
         label: r.name.as_str().into(),
         value: i as i32,
         detail: r.detail.as_str().into(),
-        disabled: false,
+        ..Opt::default()
     };
     let rows: Vec<Opt> = offer.rows.iter().enumerate().map(row).collect();
     st.set_versions_stacked(stacked(offer.rows.iter().map(|r| (r.name.as_str(), r.detail.as_str()))));

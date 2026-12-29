@@ -318,6 +318,14 @@ export struct Opt {
     value: int,
     detail: string,      // MenuButton: quiet text on the right ("12 episodes")
     disabled: bool,      // MenuButton: shown, but can't be picked
+    icon: string,        // MenuButton: before the label, for actions
+}
+
+// An action in a MenuButton's `foot`.
+export struct MenuAction {
+    label: string,
+    value: int,
+    icon: string,
 }
 
 export struct Episode {

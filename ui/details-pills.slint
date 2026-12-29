@@ -2,7 +2,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, Airing, ServiceScore, TrackerLine } from "state.slint";
-import { ControlText, FocusRing, Icon, KeyFocus, PressArea, Pressable, ServiceIcon, StarScore } from "components.slint";
+import { FocusRing, Icon, KeyFocus, PressArea, Pressable, ServiceIcon, StarScore } from "components.slint";
 import { HoverTip } from "tooltip.slint";
 
 // A file-quality label beside the meta line: "4K", "Dolby Vision", "Atmos".
@@ -198,65 +198,6 @@ export component TrackerPill inherits Pressable {
     if root.live: HoverTip {
         text: (root.edits ? "Edit " + root.service + " entry" : "Open on " + root.line.service);
         keys: root.edits && root.has-key ? ["E"] : [];
-        shown: touch.has-hover || fs.has-focus;
-        focused: fs.has-focus;
-        pressed: touch.pressed;
-    }
-}
-
-// Opens Fix match, after the tracker pills: a quiet pill of the same size,
-// so it is there too when no tracker knows the title.
-export component FixMatchPill inherits Pressable {
-    in property <int> refocus: 0;
-    changed refocus => { fs.focus(); }
-    callback opened(bool);
-    function open() {
-        root.opened(fs.has-focus);
-        AppState.match-open();
-    }
-    width: row.preferred-width;
-    height: 22px;
-    border-radius: 11px;
-    background: Theme.surface-raised.with-alpha(0.9);
-    pressed: touch.pressed;
-    accessible-role: button;
-    accessible-label: "Fix match";
-    accessible-action-default => { root.open(); }
-    Rectangle {
-        border-radius: parent.border-radius;
-        background: touch.pressed ? Theme.fill-4 : touch.has-hover ? Theme.fill-3 : Theme.fill-1;
-        animate background { duration: Theme.fast; easing: ease-out; }
-    }
-    row := HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 10px;
-        spacing: 5px;
-        Rectangle {
-            width: 13px;
-            Icon { name: "search"; size: 13px; color: touch.has-hover ? Theme.text : Theme.text-secondary; }
-        }
-        ControlText {
-            text: "Fix match";
-            color: touch.has-hover ? Theme.text : Theme.text-secondary;
-            font-size: Theme.size-small;
-            font-weight: 500;
-            vertical-alignment: center;
-        }
-    }
-    touch := PressArea {
-        w: root.width;
-        h: root.height;
-        scale: root.transform-scale;
-        clicked => { root.open(); }
-    }
-    fs := KeyFocus {
-        target-height: root.height;
-        activated => { root.open(); }
-    }
-    if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
-    HoverTip {
-        text: "Pick the right title on the services it is tracked on";
-        keys: ["M"];
         shown: touch.has-hover || fs.has-focus;
         focused: fs.has-focus;
         pressed: touch.pressed;

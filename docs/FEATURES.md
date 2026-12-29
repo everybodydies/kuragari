@@ -139,7 +139,7 @@ keyboard shortcuts. What the iPhone app has of this is in
   haven't rated offers to rate it once the player closes (Settings >
   Tracking turns that off).
 - **Fix match**: when a service has the wrong title for a movie or
-  series, Fix match on its page (or M) searches the service for the right
+  series, Fix match in the sliders menu on its page (or M) searches the service for the right
   one, or turns tracking off for it there. AniList and
   MyAnimeList are set together per season, with the episode the season starts at in the entry; Simkl for the whole show,
   or per season when you pick an anime entry. Updates still waiting to be

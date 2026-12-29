@@ -60,6 +60,15 @@ Home's banner has no menu: its buttons and the title's page do the same.
 | Download Season | No: the title page's Download does it | Yes, in the "…" | No: All Episodes, a tap away, has it |
 | Auto-download, Download Settings | No: the title page has them | Yes, in the "…" | Yes, in the "…" of the list |
 
+### The "…" of a title's page
+
+What is needed now and then. The buttons on the page do the rest.
+
+| Action | Movie | Show |
+|---|---|---|
+| Skip Settings, Download Settings | No: they are for a show's episodes | Yes |
+| Fix Match | Yes, while a service is connected | Yes, while a service is connected |
+
 ### Downloads
 
 | Action | Hold a row or poster | Swipe a row | Select |
@@ -133,6 +142,17 @@ Right-click, or press the Menu key or `Shift`+`F10`. All screens share one menu
 | Pause, Resume, Try again, Download again, Delete | No: Show in Downloads leads there | Yes |
 | Open details | Yes, unless a click opens them (a setting) | Yes |
 | Select several | Not yet | Yes: Pause, Resume, Mark, Delete |
+
+### The sliders menu of a title's page
+
+What is set once, if ever. The buttons on the page do the rest.
+
+| Action | Movie | Show |
+|---|---|---|
+| What to skip | No: a movie goes by Settings | Yes |
+| Fix match | Yes, also with `M`, while a service is connected | Yes, also with `M`, while a service is connected |
+
+A cover's menu has no Fix match: it is needed rarely, and the page is a click away.
 
 ### Downloads
 

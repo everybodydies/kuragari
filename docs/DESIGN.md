@@ -889,8 +889,8 @@ in the tooltip, state in 600; completed turns `accent-soft` with a check; at the
 as it opens the list editor). The backdrop's left
 shade stays at ≥0.72 `bg` out to the end of the info column's text
 (poster + up to 760 px), then falls off. When the info column
-is under 760 px (880 px with two trackers and Fix match) the pills drop
-to their own row, and under 640 px (700 px) to a line each. "Ends at 23:07" sits in
+is under 760 px the pills drop
+to their own row, and under 640 px to a line each. "Ends at 23:07" sits in
 the badge row before a movie starts and joins the time-left line after.
 
 AniList stands before Simkl wherever both are shown. The meta line above has
@@ -938,7 +938,7 @@ Rewatch (a finished title, below), Rate, then the
 tools: Download ("Downloading 38%" while it runs, "Download again" with the Try again
 arrow when the server has a newer file, which its tooltip says; a series has its own,
 below), Auto-download (series, "Auto-download · next 3"), Mark watched (a check in
-a circle), Trailer (the film), the heart, and the show's intro choice (series). When they all fit on one row they are named
+a circle), Trailer (the film), the heart, and what is set once (the sliders). When they all fit on one row they are named
 secondary buttons; otherwise they become 50 px outlined icon buttons
 whose tooltips name them and their key (Download with a 2 px progress
 line along its bottom while it runs); a series' Download and
@@ -977,13 +977,19 @@ Once it's started or marked watched the sharp still fades up over the blur
 `images::blurred`). The `safe-` fields in `ui/state.slint` hold what to show
 instead.
 
-A series' own skipping is always the 50 px sliders icon, also among named
-buttons, as it is set once if ever. Its menu has a row each for intros,
+What is set once, if ever, is behind the 50 px sliders icon at the end, also
+among named buttons: "More for this show" or "More for this movie". For a show,
+its menu starts with "What to skip in this show." and a row each for intros,
 recaps, credits and previews with the choice on the right; a row opens "As in
 Settings" (with what that is), "Never skip", "Show a skip button" and "Skip
 automatically", and a pick goes back to the list. Any choice of its own lights
 the icon in the accent and adds "Use Settings for all". Parts set in the player
 follow under "Set by you while watching", one row each with "Remove" (and Undo).
+Last, under a line, is Fix match, with the magnifier in front. Every row
+has its icon: a note, a clock going back, rolling lines and an eye
+for the four parts, the sliders for "Use Settings for all", a part between two
+ends for what was set in the player. A movie has only Fix match, so without a tracker it
+has no sliders.
 
 A series' button says "Download". With one season it starts at once, and
 its tooltip says how much ("12 episodes"). With more it opens the same menu as Auto-download: "All seasons"
@@ -1229,8 +1235,8 @@ falls in fills part way (83 fills three tenths of the "90" step), and
 two digits sets it. Each tracker row keeps its own terms: Simkl "8/10",
 AniList "83/100".
 
-A quiet "Fix match" pill (magnifier, `fill-1`, secondary text) follows the
-tracker pills, and stands alone when no tracker knows the title. It opens
+Fix match is the last row of the sliders' menu on a movie's or show's page (or
+M), there whenever a tracker is connected. It opens
 the Fix match sheet: a centred `surface-raised` panel (540 px) with the
 services as chips at the top right when both are signed in. First what the
 title goes by now, on a `fill-1` block: its name, then "Matched

@@ -5,7 +5,7 @@ import { Theme } from "theme.slint";
 import { Button, ControlText, FocusRing, Icon, IconButton, KeyFocus, PressArea, Pressable, TextField, Viewport } from "components.slint";
 import { MenuPanel, MenuRow } from "menu.slint";
 import { TipSide } from "tooltip.slint";
-import { AppState, MarkRow, Opt, Screen, ShowSkips } from "state.slint";
+import { AppState, MarkRow, MenuAction, Opt, Screen, ShowSkips } from "state.slint";
 import { Prefs } from "prefs.slint";
 
 // The sections of Settings, in the order of its list. The numbers are what
@@ -838,6 +838,14 @@ export component MenuButton inherits Rectangle {
     in property <string> extra-heading: "";
     in property <[MarkRow]> extra: [];
     callback extra-removed(MarkRow);
+    // Actions that have nothing to do with the choices, under a line at the
+    // very end. Each calls `foot-picked` with its value.
+    in property <[MenuAction]> foot: [];
+    callback foot-picked(int);
+    // The last pick was made with the keyboard.
+    out property <bool> by-key: false;
+    // Bumped to give an icon button the keyboard focus (what it opened closed).
+    in property <int> refocus: 0;
     // The choices are actions, not a setting: no checkmark column.
     in property <bool> actions: false;
     // Nothing to choose: a press calls `pressed` instead of opening the list.
@@ -872,6 +880,7 @@ export component MenuButton inherits Rectangle {
             root.in-more = false;
             root.closing = false;
             root.acting = false;
+            root.by-key = false;
             popup.show();
         }
     }
@@ -894,6 +903,8 @@ export component MenuButton inherits Rectangle {
         tip-side: root.tip-side;
         tip-detail: root.tip != root.text ? root.tip : "";
         clicked => { root.press(); }
+        property <int> refocus: root.refocus;
+        changed refocus => { self.focus-key(); }
     }
     btn := Button {
         visible: !root.icon-only;
@@ -945,6 +956,9 @@ export component MenuButton inherits Rectangle {
     // It was in `extra`, and which.
     property <int> chosen-extra: -1;
     property <bool> extra-shown: root.extra.length > 0 && !root.entering && !root.in-more;
+    // It was one of `foot`'s.
+    property <bool> chosen-foot: false;
+    property <bool> foot-shown: root.foot.length > 0 && !root.entering && !root.in-more;
     // "Custom…" swaps the list for a number field inside the same popup.
     property <bool> entering: false;
     // The second setting's choices are showing.
@@ -955,11 +969,18 @@ export component MenuButton inherits Rectangle {
     property <int> more-row: root.paged ? root.page : root.options.length + (root.custom ? 1 : 0);
     property <bool> more-shown: root.more-label != "" && !root.paged && !root.entering && !root.in-more;
     function remove(i: int) {
+        root.chosen-foot = false;
         root.chosen-extra = i;
         root.acting = true;
         root.closing = true;
     }
+    function choose-foot(v: int) {
+        root.choose(v);
+        root.chosen-foot = true;
+        root.closing = true;
+    }
     function choose(v: int) {
+        root.chosen-foot = false;
         root.chosen-extra = -1;
         root.chosen = v;
         root.chosen-more = root.in-more;
@@ -984,7 +1005,9 @@ export component MenuButton inherits Rectangle {
                 popup.close();
                 if root.acting {
                     root.acting = false;
-                    if root.chosen-extra >= 0 {
+                    if root.chosen-foot {
+                        root.foot-picked(root.chosen);
+                    } else if root.chosen-extra >= 0 {
                         if root.chosen-extra < root.extra.length { root.extra-removed(root.extra[root.chosen-extra]); }
                     } else if root.chosen-more { root.more-picked(root.chosen); } else { root.picked(root.chosen); }
                 }
@@ -1000,15 +1023,19 @@ export component MenuButton inherits Rectangle {
                 property <bool> keyed: false;
                 function move(to: int) {
                     self.keyed = true;
+                    root.by-key = true;
                     self.cursor = Math.clamp(to, 0, self.last);
                 }
                 function point(row: int) {
                     self.keyed = false;
+                    root.by-key = false;
                     self.cursor = row;
                 }
                 // Where `extra` starts, after all else.
                 property <int> extra-row: root.paged ? root.options.length : root.more-row + (root.more-label != "" ? 1 : 0);
-                property <int> last: root.in-more ? root.more-options.length - 1 : self.extra-row + root.extra.length - 1;
+                // And `foot`, after that.
+                property <int> foot-row: self.extra-row + root.extra.length;
+                property <int> last: root.in-more ? root.more-options.length - 1 : self.foot-row + root.foot.length - 1;
                 function open-more() {
                     root.in-more = true;
                     self.cursor = -1;
@@ -1062,6 +1089,10 @@ export component MenuButton inherits Rectangle {
                     }
                     // Not from the press that opened it, still held.
                     if (event.text == Key.Return || event.text == " ") && event.repeat {
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && root.foot-shown && self.cursor >= self.foot-row {
+                        root.choose-foot(root.foot[self.cursor - self.foot-row].value);
                         return accept;
                     }
                     if (event.text == Key.Return || event.text == " ") && root.extra-shown && self.cursor >= self.extra-row {
@@ -1132,6 +1163,7 @@ export component MenuButton inherits Rectangle {
                         for o[i] in root.shown-options: MenuRow {
                             y: i * list.pitch;
                             width: list.width;
+                            icon: o.icon;
                             text: o.label;
                             detail: o.detail;
                             stacked: list.stacked;
@@ -1195,6 +1227,7 @@ export component MenuButton inherits Rectangle {
                         for m[i] in root.extra: MenuRow {
                             y: i * extra-list.pitch;
                             width: extra-list.width;
+                            icon: "skip-part";
                             text: m.title;
                             detail: m.detail;
                             stacked: true;
@@ -1204,6 +1237,18 @@ export component MenuButton inherits Rectangle {
                             hovered => { keys.point(keys.extra-row + i); }
                             picked => { root.remove(i); }
                         }
+                    }
+                    if root.foot-shown && (root.options.length > 0 || root.extra-shown): Rectangle {
+                        height: 1px;
+                        background: Theme.hairline;
+                    }
+                    for f[i] in root.foot-shown ? root.foot : []: MenuRow {
+                        icon: f.icon;
+                        text: f.label;
+                        lit: keys.cursor == keys.foot-row + i;
+                        ringed: keys.keyed && keys.cursor == keys.foot-row + i;
+                        hovered => { keys.point(keys.foot-row + i); }
+                        picked => { root.choose-foot(f.value); }
                     }
                     if root.entering: CustomEntry {
                         label: root.text;
@@ -1278,32 +1323,44 @@ export component SyncButton inherits MenuButton {
     picked(v) => { AppState.set-show-sync(root.key, root.title, v); }
 }
 
-// A show's own say over the "Skip ..." settings, on its page: one row for
-// each part, with its choices behind it. An icon among the named tools: it is
-// set once, if ever.
-export component SkipsButton inherits MenuButton {
-    in property <string> key;    // series id
+// What is set once for a title, if ever, on its page: an icon among the named
+// tools. A show's own say over the "Skip ..." settings, one row for each part
+// with its choices behind it, then Fix match. A movie has only what is under
+// the line.
+export component TitleOptionsButton inherits MenuButton {
+    in property <string> key;    // the title's id
+    in property <bool> is-series;
     in property <ShowSkips> skips;
+    // A tracker is connected, so there is a match to fix.
+    in property <bool> can-match;
+    // Fix match was picked, and if with the keyboard.
+    callback match-opened(bool);
+    foot: root.can-match ? [{ label: "Fix match", value: 0, icon: "search" }] : [];
+    foot-picked(v) => {
+        root.match-opened(root.by-key);
+        AppState.match-open();
+    }
     extra-heading: "Set by you while watching";
     extra-removed(m) => { AppState.remove-mark(root.key, m.season, m.part); }
     pure function words(mode: int) -> string {
         return mode == 2 ? "Skips automatically" : mode == 1 ? "Skip button" : mode == 0 ? "Never skips" : "As in Settings";
     }
-    property <bool> own: root.skips.intro >= 0 || root.skips.recap >= 0 || root.skips.credits >= 0 || root.skips.preview >= 0;
+    property <bool> own: root.is-series && (root.skips.intro >= 0 || root.skips.recap >= 0 || root.skips.credits >= 0 || root.skips.preview >= 0);
     property <[Opt]> parts: [
-        { label: "Intros", value: 0, detail: root.words(root.skips.intro) },
-        { label: "Recaps", value: 1, detail: root.words(root.skips.recap) },
-        { label: "Credits", value: 2, detail: root.words(root.skips.credits) },
-        { label: "Previews", value: 3, detail: root.words(root.skips.preview) },
+        { label: "Intros", value: 0, icon: "music", detail: root.words(root.skips.intro) },
+        { label: "Recaps", value: 1, icon: "history", detail: root.words(root.skips.recap) },
+        { label: "Credits", value: 2, icon: "credits", detail: root.words(root.skips.credits) },
+        { label: "Previews", value: 3, icon: "eye", detail: root.words(root.skips.preview) },
     ];
     icon-only: true;
     icon: "settings";
     active: root.own || root.extra.length > 0;
-    text: self.active ? "Skipping in this show, changed" : "Skipping in this show";
-    heading: "What to skip in this show.";
+    text: root.is-series ? "More for this show" : "More for this movie";
+    tip: root.active ? "Skipping is changed for this show" : root.text;
+    heading: root.is-series ? "What to skip in this show." : "";
     paged: true;
     actions: true;
-    options: root.own ? [root.parts[0], root.parts[1], root.parts[2], root.parts[3], { label: "Use Settings for all", value: -1 }] : root.parts;
+    options: !root.is-series ? [] : root.own ? [root.parts[0], root.parts[1], root.parts[2], root.parts[3], { label: "Use Settings for all", value: -1, icon: "settings" }] : root.parts;
     picked(v) => { AppState.set-show-skip(root.key, -1, -1); }
     more-label: root.parts[root.page].label;
     more-value: root.page == 0 ? root.skips.intro : root.page == 1 ? root.skips.recap : root.page == 2 ? root.skips.credits : root.skips.preview;

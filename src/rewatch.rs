@@ -121,7 +121,7 @@ pub fn offer(w: &AppWindow, choices: Vec<Choice>) {
             label: c.name.as_str().into(),
             value: i as i32,
             detail: c.detail().into(),
-            disabled: false,
+            ..Opt::default()
         })
         .collect();
     OFFERED.set(choices);

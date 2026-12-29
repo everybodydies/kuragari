@@ -1100,7 +1100,7 @@ fn set_season_downloads(st: &AppState) {
     let mut options: Vec<Opt> = seasons
         .iter()
         .enumerate()
-        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: s(note), disabled: *left == 0 })
+        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: s(note), disabled: *left == 0, ..Opt::default() })
         .collect();
     if mixed || which == "done" {
         options.push(Opt { label: s("Show downloaded episodes"), value: -1, ..Default::default() });
@@ -1139,7 +1139,7 @@ fn set_marks(st: &AppState) {
     st.set_mark_options(model(
         rows.iter()
             .enumerate()
-            .map(|(i, (name, detail, off))| Opt { label: s(name), value: i as i32, detail: s(detail), disabled: *off })
+            .map(|(i, (name, detail, off))| Opt { label: s(name), value: i as i32, detail: s(detail), disabled: *off, ..Opt::default() })
             .collect(),
     ));
     if which == "many" {
@@ -1155,7 +1155,7 @@ fn set_marks(st: &AppState) {
 /// watched again: the Rewatching label).
 fn set_rewatch(st: &AppState) {
     let Ok(which) = std::env::var("PREVIEW_REWATCH") else { return };
-    let row = |i: i32, label: &str, detail: &str| Opt { label: s(label), value: i, detail: s(detail), disabled: false };
+    let row = |i: i32, label: &str, detail: &str| Opt { label: s(label), value: i, detail: s(detail), ..Opt::default() };
     let mut d = st.get_details();
     d.progress = 0.0;
     d.progress_label = s("");
@@ -1219,7 +1219,7 @@ fn set_versions(st: &AppState) {
     st.set_version_for(if which == "show" { s("S2 · E4") } else { s("") });
     st.set_versions_stacked(which == "worst");
     st.set_versions(model(
-        rows.iter().enumerate().map(|(i, (l, d))| Opt { label: s(l), value: i as i32, detail: s(d), disabled: false }).collect(),
+        rows.iter().enumerate().map(|(i, (l, d))| Opt { label: s(l), value: i as i32, detail: s(d), ..Opt::default() }).collect(),
     ));
 }
 

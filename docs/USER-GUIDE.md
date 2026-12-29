@@ -60,7 +60,8 @@ server's address in Settings > Seerr. Overseerr and Jellyseerr work too.
 ## A service tracks the wrong title
 
 1. Open the title. For anime, pick the season that is wrong.
-2. Press **Fix match**, then search for the right title.
+2. Open the menu behind the sliders button (on the iPhone the **…** at the top) and
+   press **Fix match**, then search for the right title.
 3. If a line about episode numbers shows, check the number. When one entry covers
    two seasons, season 2 may start at episode 13.
 4. Press **Use this title**.

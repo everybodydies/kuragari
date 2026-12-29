@@ -169,6 +169,7 @@ pub(super) fn show_season_rows(w: &AppWindow) {
                 value: i as i32,
                 detail: r.status.note.as_str().into(),
                 disabled: r.status.left == 0,
+                ..Opt::default()
             })
             .collect();
         (whole, options)

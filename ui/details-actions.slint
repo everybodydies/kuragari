@@ -3,7 +3,7 @@
 import { Theme } from "theme.slint";
 import { Anime, AppState, SeasonDownload } from "state.slint";
 import { Prefs } from "prefs.slint";
-import { ConfirmButtons, DownloadQuality, MenuButton, SkipsButton, SyncButton } from "settings-widgets.slint";
+import { ConfirmButtons, DownloadQuality, MenuButton, SyncButton, TitleOptionsButton } from "settings-widgets.slint";
 import { RateWords } from "rate-sheet.slint";
 import { Button, Icon, IconButton } from "components.slint";
 import { FadeIn } from "settings-widgets.slint";
@@ -227,7 +227,7 @@ component FavouriteButton inherits IconButton {
 }
 
 // Download (movie) or the seasons to download (series), auto-download for a
-// series, watched, the trailer, the heart, and a series' intro choice. Named buttons when the column
+// series, watched, the trailer, the heart, and what is set once (skipping, Fix match). Named buttons when the column
 // has room (`labelled`),
 // else outlined icon buttons whose tooltips name them and their key; a
 // series' two download buttons keep their names while they fit. Marking a
@@ -246,6 +246,9 @@ export component ToolActions inherits HorizontalLayout {
     in property <int> mark-request: 0;
     // Marking watched asks first (DetailsScreen.confirm).
     callback ask();
+    // Fix match was opened, and if with the keyboard; bumped when it closes.
+    callback match-opened(bool);
+    in property <int> match-refocus: 0;
     spacing: 10px;
     alignment: start;
     property <string> dl: AppState.details.download-state;
@@ -369,9 +372,13 @@ export component ToolActions inherits HorizontalLayout {
         clicked => { AppState.play-trailer(); }
     }
     if AppState.details.kind == "series" || AppState.details.kind == "movie": FavouriteButton { tip-side: root.tip-side; }
-    if AppState.details.kind == "series": SkipsButton {
+    if AppState.details.kind == "series" || AppState.match-available: TitleOptionsButton {
         tip-side: root.tip-side;
         key: AppState.details.id;
+        is-series: AppState.details.kind == "series";
+        can-match: AppState.match-available;
+        refocus: root.match-refocus;
+        match-opened(by-key) => { root.match-opened(by-key); }
         skips: AppState.details-skips;
         extra: AppState.details-marks;
     }

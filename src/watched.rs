@@ -169,7 +169,7 @@ pub fn offer(w: &AppWindow, seasons: Vec<SeasonMark>) {
     let options = rows(&seasons)
         .into_iter()
         .enumerate()
-        .map(|(i, r)| Opt { label: r.name.into(), value: i as i32, detail: r.detail.into(), disabled: r.done })
+        .map(|(i, r)| Opt { label: r.name.into(), value: i as i32, detail: r.detail.into(), disabled: r.done, ..Opt::default() })
         .collect();
     let st = w.global::<AppState>();
     st.set_mark_unwatches(all_watched(&seasons));

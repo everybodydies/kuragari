@@ -12,7 +12,7 @@ import { TipSide } from "tooltip.slint";
 import { DownloadPress, EpisodeGrid, EpisodeWords } from "details-episodes.slint";
 import { DownloadedNote, DownloadedTools, SeasonChips, SeasonName, ShowSettings, SideSwitch } from "details-downloads.slint";
 import { DownloadMenu, SelectionBar, SelectRoom } from "download-menu.slint";
-import { AverageScore, PillRoom, QualityBadge, TrackerPill, FixMatchPill, AiringPill } from "details-pills.slint";
+import { AverageScore, PillRoom, QualityBadge, TrackerPill, AiringPill } from "details-pills.slint";
 import { CastRow, FactsGrid, Overview } from "details-facts.slint";
 import { PlayButton, VersionButton, RestartButton, RewatchButton, RateButton, ToolActions, AnimeActions, ConfirmTools } from "details-actions.slint";
 
@@ -234,7 +234,7 @@ export component DetailsScreen inherits Rectangle {
     public function focus-rate() {
         if root.rate-by-key { root.rate-refocus += 1; }
     }
-    // The same for Fix match (M, or Enter on its pill).
+    // The same for Fix match (M, or Enter in the options menu).
     property <int> match-refocus: 0;
     property <bool> match-by-key: false;
     public function focus-match() {
@@ -255,21 +255,18 @@ export component DetailsScreen inherits Rectangle {
     // "Ends at" goes on the time-left line once a movie is started.
     property <bool> ends-here: AppState.ends-at != "" && !(AppState.details.progress > 0 && AppState.details.progress-label != "");
     // Tracker pills share the badge row when the info column has room.
-    // Two trackers and Fix match need more of it.
-    property <bool> many-pills: PillRoom.count(AppState.tracker-lines) > 1 && AppState.match-available;
-    // So do your scores in them.
+    // Your scores in them need more of it.
     property <length> scores-w: PillRoom.scores(AppState.tracker-lines);
-    property <bool> trackers-inline: root.info-w >= (root.many-pills ? 880px : 760px) + root.scores-w;
+    property <bool> trackers-inline: root.info-w >= 760px + root.scores-w;
     // Narrower, they get one row under the badges, then a line each.
-    property <bool> pills-one-row: root.info-w >= (root.many-pills ? 700px : 640px) + root.scores-w;
-    property <bool> fix-beside: AppState.tracker-lines.length > 0 && root.info-w >= 400px + (root.scores-w > 0px ? PillRoom.score : 0px);
+    property <bool> pills-one-row: root.info-w >= 640px + root.scores-w;
     // The next episode's airing pill joins the tracker pills when there is
     // room for all of them on one line; otherwise it gets a line of its own.
     property <bool> airing-on: AppState.airing.episode > 0;
     // With both trackers showing it always takes its own line: six chips in
     // one row read as noise.
     property <bool> airing-inline: root.airing-on && PillRoom.count(AppState.tracker-lines) < 2 && root.info-w >= (root.trackers-inline ? 900px : 640px) + root.scores-w;
-    property <bool> has-pills: AppState.tracker-lines.length > 0 || AppState.match-available || root.airing-inline;
+    property <bool> has-pills: AppState.tracker-lines.length > 0 || root.airing-inline;
 
     // The actions wrap group by group: Play, Version, From start, Rate, then the
     // tools, each on the row before when it still fits.
@@ -750,7 +747,6 @@ export component DetailsScreen inherits Rectangle {
                                 if root.trackers-inline: HorizontalLayout {
                                     spacing: 6px;
                                     for i in PillRoom.count(AppState.tracker-lines): TrackerPill { line: PillRoom.line(AppState.tracker-lines, i); all: PillRoom.all(AppState.tracker-lines); has-key: self.line.service == "AniList" || (self.line.service == "MyAnimeList" && !AppState.anilist.connected) || AppState.tracker-lines.length < 2; refocus: root.entry-refocus; opened(by-key) => { root.entry-by-key = by-key; } }
-                                    if AppState.match-available: FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } }
                                     if root.airing-inline: AiringPill { airing: AppState.airing; }
                                 }
                                 if root.ends-here: Text {
@@ -799,11 +795,9 @@ export component DetailsScreen inherits Rectangle {
                                 spacing: 8px;
                                 alignment: start;
                                 for i in PillRoom.count(AppState.tracker-lines): TrackerPill { line: PillRoom.line(AppState.tracker-lines, i); all: PillRoom.all(AppState.tracker-lines); has-key: self.line.service == "AniList" || (self.line.service == "MyAnimeList" && !AppState.anilist.connected) || AppState.tracker-lines.length < 2; refocus: root.entry-refocus; opened(by-key) => { root.entry-by-key = by-key; } }
-                                if AppState.match-available: FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } }
                                 if root.airing-inline: AiringPill { airing: AppState.airing; }
                             }
-                            // Narrow: one pill a line, so none is cut. Fix match sits by the
-                            // last tracker when there is room.
+                            // Narrow: one pill a line, so none is cut.
                             if !root.trackers-inline && root.has-pills && !root.pills-one-row: VerticalLayout {
                                 padding-top: 14px;
                                 spacing: 8px;
@@ -811,9 +805,7 @@ export component DetailsScreen inherits Rectangle {
                                     alignment: start;
                                     spacing: 8px;
                                     TrackerPill { line: PillRoom.line(AppState.tracker-lines, i); all: PillRoom.all(AppState.tracker-lines); has-key: self.line.service == "AniList" || (self.line.service == "MyAnimeList" && !AppState.anilist.connected) || AppState.tracker-lines.length < 2; refocus: root.entry-refocus; opened(by-key) => { root.entry-by-key = by-key; } }
-                                    if AppState.match-available && root.fix-beside && i == PillRoom.count(AppState.tracker-lines) - 1: FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } }
                                 }
-                                if AppState.match-available && !root.fix-beside: HorizontalLayout { alignment: start; FixMatchPill { refocus: root.match-refocus; opened(by-key) => { root.match-by-key = by-key; } } }
                                 if root.airing-inline: HorizontalLayout { alignment: start; AiringPill { airing: AppState.airing; } }
                             }
                             if !root.trackers-inline && root.airing-on && !root.airing-inline: HorizontalLayout {
@@ -857,6 +849,8 @@ export component DetailsScreen inherits Rectangle {
                                             download-request: root.download-request;
                                             mark-request: root.mark-request;
                                             ask => { root.ask(false); }
+                                            match-refocus: root.match-refocus;
+                                            match-opened(by-key) => { root.match-by-key = by-key; }
                                         }
                                     }
                                     if r == root.row-d && root.confirm: ConfirmTools {

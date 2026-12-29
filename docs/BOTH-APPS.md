@@ -176,7 +176,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | How a Japanese title is read, in Latin letters below it among the facts on a title's page: from AniList, or converted if it is all in katakana | Yes | Yes |
 | People you follow on AniList, on an anime's page | Yes | Yes |
 | Offer to rate what you finished | Yes | Yes |
-| Fix match | Yes | Yes, in the "…" of a title, and in plain sight when Simkl doesn't know it |
+| Fix match | Yes, in the sliders menu of a title | Yes, in the "…" of a title, and in plain sight when Simkl doesn't know it |
 | Choose which service hears about which library | Yes | Yes, in Settings > Tracking > Libraries |
 | Lists: every service's lists in one, matched to the library by season, and by part of a season | Yes | Yes, the list picked from a menu on the switch over the tab bar. A tap on a title the library lacks opens its page from AniList or Simkl, with Request; holding it offers Request too. A title in the library is marked watched on its own page |
 | Choose where anime goes: a switch for each service, and whether an edit changes them together. Once the services left are all switched off, they count as on | Yes | Yes |
