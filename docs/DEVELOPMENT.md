@@ -192,6 +192,9 @@ Set `PREVIEW_ENTRY=listed`, `new`, `loading`, `error`, `failed`, `busy`,
 `three` (the same endings) with MyAnimeList too.
 Set `PREVIEW_TRACKERS=simkl,anilist,mal` (some of them, or `none`) on
 settings-connected for the services that are connected.
+Set `PREVIEW_SERVER_DELETE=show`, `movie`, `loading`, `error` or `worst` to open Delete
+from server on a details screen, and `menu` to only have it in the options menu.
+
 Set `PREVIEW_MATCH=open`, `picked`, `fixed`, `skip`, `searching`, `none` or
 `error` on a details screen for the Fix match sheet.
 Set `PREVIEW_ENDING=1` on player-upnext for the card over the last seconds.
@@ -250,7 +253,7 @@ Set `PREVIEW_LIMIT=held`, `long`, `disk` or `over` on downloads and settings for
 limit, and `PREVIEW_QUALITY=6` for a show's own download quality.
 Set `PREVIEW_FINISHED=show`, `season` or `long` for the question after
 finishing a show without a tracking service.
-Set `PREVIEW_SEERR_SHEET=open`, `movie` or `worst` (more in the comment at the
+Set `PREVIEW_SEERR_SHEET=open`, `requests`, `movie` or `worst` (more in the comment at the
 top of `ui-preview.rs`) for the Seerr request sheet.
 Set `PREVIEW_REWATCH=one`, `seasons` or `active` on details-series, or `film`
 on details, for the Rewatch button and its label.

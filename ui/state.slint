@@ -327,6 +327,8 @@ export struct MenuAction {
     label: string,
     value: int,
     icon: string,
+    detail: string,      // quiet text on the right ("1 waiting")
+    danger: bool,        // deletes something: red, under a line of its own
 }
 
 export struct Episode {
@@ -510,13 +512,22 @@ export struct ServiceStatus {
 }
 
 // One row of the Seerr season picker.
+// A season on Seerr, or a request and the seasons it is for.
 export struct SeerrSeason {
-    number: int,
+    number: int,         // 0 when it can't be ticked
     name: string,        // "Season 1"
     detail: string,      // "10 episodes · 2011"
-    status-label: string,// "In library", "Partly in library", "On its way", "Requested", or "" when requestable
+    status: string,      // "none" | "waiting" | "approved" | "downloading" | "partial" | "available" | "failed"
+    status-label: string,// "In library", "On its way", "Failed", or "" when requestable or its buttons say it
     requestable: bool,
     selected: bool,
+    // The request it is about, 0 without one this account may do something with.
+    request: int,
+    can-answer: bool,    // Approve, Decline
+    can-retry: bool,
+    can-delete: bool,
+    delete-note: string, // the question before deleting it
+    busy: bool,
 }
 
 
@@ -878,6 +889,28 @@ export global AppState {
     // Seerr: "Request 2 missing seasons" on a series, "" to hide.
     in property <string> missing-seasons-label: "";
     callback request-missing-seasons();
+    // "Manage on Seerr" in the title's menu, where Seerr can know the title.
+    in property <bool> on-seerr: false;
+    in property <string> on-seerr-waiting: "";  // "1 waiting", for requests to be answered here
+    callback manage-on-seerr();
+
+    // Delete from server (ui/server-delete-sheet.slint, src/server_delete.rs).
+    in property <bool> details-can-delete: false;   // the open title, says Jellyfin
+    callback server-delete(string, string);         // id, name: opens the sheet
+    in property <bool> server-delete-open: false;
+    in property <bool> server-delete-loading: false;
+    in property <string> server-delete-error: "";   // why nothing can be deleted
+    in property <string> server-delete-question: "";
+    in property <[Opt]> server-delete-choices: [];  // the whole show, then its seasons
+    in property <int> server-delete-choice: 0;
+    in property <string> server-delete-text: "";
+    in property <string> server-delete-button: "";
+    in property <string> server-delete-to-type: ""; // the name to type first, or ""
+    callback server-delete-pick(int);
+    callback server-delete-confirm();
+    callback server-delete-retry();
+    callback server-delete-close();
+    pure callback server-delete-is-typed(string, string) -> bool;   // the name, what was typed
     // Opens its page on Seerr in the browser, or Seerr's search for its name.
     callback open-on-seerr(string);             // `Anime.id`
     in property <string> seerr-opening: "";     // the one Seerr is asked about, "" for none
@@ -1440,6 +1473,9 @@ export global AppState {
     // Opened by Rust when the user requests a show, or a movie whose
     // quality they choose (ui/request-sheet.slint).
     in property <bool> seerr-sheet-movie: false;    // a movie: no seasons, only the quality
+    in property <bool> seerr-sheet-manages: false;  // a movie that is there: only its requests
+    in property <bool> seerr-sheet-has-requests: false; // some of its rows have buttons
+    callback seerr-sheet-act(int, string);          // request, "approve" | "decline" | "retry" | "delete"
     // The quality profiles, Seerr's default (0) first. One entry: nothing
     // to pick, or not loaded. Empty: the row is hidden.
     in property <[Opt]> seerr-sheet-qualities: [];

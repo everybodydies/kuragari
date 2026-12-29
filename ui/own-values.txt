@@ -6,7 +6,7 @@ colour #00000000 5
 colour #00000066 4
 colour #00000080 8
 colour #00000099 1
-colour #000000a0 8
+colour #000000a0 7
 colour #000000b0 1
 colour #000000d0 1
 colour #000000d9 2
@@ -53,7 +53,7 @@ colour #ffffff8c 1
 colour #ffffffb0 2
 colour #ffffffd9 1
 corner 10px 2
-corner 11px 8
+corner 11px 7
 corner 12px 9
 corner 13px 3
 corner 14px 3
@@ -97,11 +97,11 @@ spacing 48px 2
 spacing 4px 42
 spacing 52px 1
 spacing 56px 3
-spacing 5px 9
+spacing 5px 8
 spacing 64px 5
 spacing 6px 49
 spacing 7px 2
-spacing 8px 91
+spacing 8px 90
 spacing 96px 1
 spacing 9px 7
 time 1000ms 1

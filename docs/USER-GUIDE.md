@@ -6,6 +6,7 @@ any screen for its keys, and `/` in Settings to search all settings.
 **Install:** [Linux](#install-kuragari-on-linux) · [iPhone](#install-kuragari-on-an-iphone)<br>
 **Connect:** [Simkl, AniList and MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr)<br>
 **Fix:** [Wrong title tracked](#a-service-tracks-the-wrong-title) · [Skipping](#intros-or-credits-arent-skipped) · [Report a problem](#report-a-problem)<br>
+**Do:** [Answer or delete a request](#answer-or-delete-a-request) · [Delete from the server](#delete-a-title-from-the-server)<br>
 **More:** [Shaders](#use-shaders) · [Move your settings](#move-your-settings-to-another-computer)
 
 ## Install Kuragari on Linux
@@ -56,6 +57,35 @@ paste it.
 
 In Seerr, copy the API key from Settings > General. In Kuragari, enter it with the
 server's address in Settings > Seerr. Overseerr and Jellyseerr work too.
+
+## Answer or delete a request
+
+1. Open the title. If the library has it, open the menu behind the sliders button (on
+   the iPhone the **…** at the top) and press **Manage on Seerr**. Otherwise press
+   **Request**, or on the iPhone **Manage on Seerr** when there is nothing left to
+   request.
+2. Beside a request, press **Approve**, **Decline**, **Try again** or
+   **Delete request**. You only see what your Seerr account may do.
+
+Deleting a request leaves the files on the server.
+
+## Delete a title from the server
+
+This deletes the files for everyone who uses the server. Your Jellyfin account has to
+be allowed to: an administrator sets that in Jellyfin, for each user.
+
+1. Open the title, then the menu behind the sliders button (on the iPhone the **…**
+   at the top), and press **Delete from server**. For one episode, use its own menu
+   on the show's page.
+2. For a show, pick the whole show or a season.
+3. Read what is deleted, and type the name if you are asked for it. Then press
+   **Delete**.
+
+You have 10 seconds to press **Undo**. Closing the app doesn't stop it. Signing out does.
+
+**It comes back:** Sonarr or Radarr downloaded it again. With Seerr connected and
+allowed to manage requests, a whole movie or show leaves them too. For a season or
+an episode, stop monitoring it in Sonarr first.
 
 ## A service tracks the wrong title
 

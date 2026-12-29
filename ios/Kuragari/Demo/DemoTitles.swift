@@ -83,6 +83,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
         let number = Int(id.drop { !$0.isNumber }) ?? 0
         let film = id.hasPrefix("m")
         let isEpisode = id.hasPrefix("x")
+        opened = names[number % names.count]
         // Shows have even numbers: some are finished, and some watched again.
         let seen = !film && number % 8 == 4
         let again = !film && number % 8 == 6
@@ -106,9 +107,49 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
             seerrId: film ? "movie:\(number)" : "tv:\(number)",
             badges: film ? badges : [], secondsLeft: film ? 2520 : nil, facts: facts(film: film), nextEpisode: film ? nil : isEpisode ? "e4" : "e5",
             versions: kind == .empty ? nil : versions(film: film),
-            trailer: kind == .empty ? nil : film ? .file : .link(url: "https://www.youtube.com")
+            trailer: kind == .empty ? nil : film ? .file : .link(url: "https://www.youtube.com"), canDelete: true
         )
     }
+
+    // MARK: Deleting from the server, which only looks as if
+
+    /// The title whose page was opened last.
+    private var opened = "Meridian"
+    private var beingDeleted: Set<UInt64> = []
+
+    override func serverDeleteChoices(itemId: String) async throws -> [ServerDelete] {
+        try await answer()
+        let everyone = "The files are deleted for everyone who uses this server."
+        let again = "If Sonarr looks after the show, it may download it again."
+        if itemId.hasPrefix("m") {
+            return [ServerDelete(id: 0, label: "Movie", question: "Delete \(opened) from the server?", text: "3 versions, 82.5 GB. \(everyone) The movie also leaves Radarr, so it isn't downloaded again.", button: "Delete movie", toType: "")]
+        }
+        if itemId.hasPrefix("e") {
+            return [ServerDelete(id: 0, label: "Episode", question: "Delete \(opened) S2 · E4 from the server?", text: "1.4 GB. \(everyone) \(again)", button: "Delete episode", toType: "")]
+        }
+        let show = ServerDelete(
+            id: 0, label: "Whole show", question: "Delete \(opened) from the server?",
+            text: "48 episodes, 61.0 GB. \(everyone) The show also leaves Sonarr, so it isn't downloaded again.", button: "Delete 48 episodes", toType: opened
+        )
+        return [show] + (1 ... (kind == .worst ? 40 : 4)).map { n in
+            ServerDelete(id: UInt64(n), label: "Season \(n)", question: "Delete Season \(n) of \(opened) from the server?", text: "12 episodes, 15.2 GB. \(everyone) \(again)", button: "Delete 12 episodes", toType: "")
+        }
+    }
+
+    override func deleteFromServer(id: UInt64) throws -> ServerDeleteOffer {
+        beingDeleted.insert(id)
+        return ServerDeleteOffer(id: id, message: "Deleting \(opened) from the server", seconds: 10)
+    }
+
+    override func undoServerDelete(id: UInt64) -> Bool { beingDeleted.remove(id) != nil }
+
+    override func finishServerDelete(id: UInt64, undoSeconds: UInt32) async -> ServerDeleted? {
+        try? await Task.sleep(for: .seconds(Int(undoSeconds)))
+        guard beingDeleted.remove(id) != nil else { return nil }
+        return ServerDeleted(message: "Deleted \(opened) from the server", error: false, gone: nil)
+    }
+
+    override func finishServerDeletes(seconds: UInt32) async {}
 
     private var version: UInt32 = 0
     override func pickVersion(id: String, version: String) async throws {

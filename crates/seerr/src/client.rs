@@ -328,6 +328,20 @@ impl Client {
         self.change_request(Method::DELETE, &format!("request/{request}")).await
     }
 
+    /// `DELETE /api/v1/media/{id}/file`: has Radarr or Sonarr remove this
+    /// version of the whole title and delete its files. There is no way back.
+    /// Only with [`User::can_manage_requests`]. Seerr can say it did when
+    /// Radarr or Sonarr no longer had the title.
+    pub async fn delete_files(&self, version: &Managed) -> Result<()> {
+        /// They answer when the files are gone.
+        const LIMIT: Duration = Duration::from_secs(120);
+        let is_4k = if version.is_4k { "true" } else { "false" };
+        let url = self.url(&format!("media/{}/file", version.media_id), &[("is4k", is_4k)])?;
+        let resp = self.send(self.http.delete(url).timeout(LIMIT)).await?;
+        let (status, body) = read(resp).await?;
+        if status.is_success() { Ok(()) } else { Err(classify(status, &body, Ctx::Read)) }
+    }
+
     async fn change_request(&self, method: Method, path: &str) -> Result<()> {
         let resp = self.send(self.http.request(method, self.url(path, &[])?)).await?;
         let (status, body) = read(resp).await?;

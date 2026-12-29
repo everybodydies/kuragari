@@ -791,6 +791,24 @@ impl Client {
         self.send_json(rb).await
     }
 
+    /// `DELETE /Items/{id}`: takes an item out of the library and deletes its
+    /// files on the server, for everyone. A show or season goes with all its
+    /// episodes, a movie in a folder of its own with that folder. Only where
+    /// [`Item::can_delete`]. There is no way back.
+    pub async fn delete_item(&self, id: &str) -> Result<()> {
+        /// A big show on a slow disk takes a while.
+        const LIMIT: Duration = Duration::from_secs(120);
+        self.require_session()?;
+        // An empty id would be another call: `DELETE /Items`.
+        if id.trim().is_empty() {
+            return Err(Error::NotFound("an item without an id".into()));
+        }
+        let endpoint = format!("/Items/{}", path_seg(id));
+        let sent = self.send_empty(self.request(Method::DELETE, &endpoint).timeout(LIMIT)).await;
+        // Its answer to an account that may not delete, which is still signed in.
+        sent.map_err(|e| if matches!(e, Error::Unauthorized) { Error::Forbidden(endpoint) } else { e })
+    }
+
     /// Every movie and series a person is credited on, in no set order.
     /// Guests are credited on episodes only, so the series of those are
     /// looked up too; if only that fails, the other titles are the answer.

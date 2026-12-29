@@ -559,6 +559,8 @@ mod tests {
 
     fn tv(next: Option<(&str, u32, u32)>) -> TvDetails {
         TvDetails {
+            requests: Vec::new(),
+            managed: Vec::new(),
             cast: Vec::new(),
             trailer: None,
             streams: Vec::new(),

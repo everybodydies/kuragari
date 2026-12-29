@@ -512,6 +512,10 @@ pub struct Item {
     /// `"FileSystem"` for a real file, `"Virtual"` for a missing episode
     /// the server lists from metadata only.
     pub location_type: Option<String>,
+    /// Whether this account may delete it, files and all. Only filled by
+    /// `item()` or when `Fields=CanDelete`.
+    #[serde(deserialize_with = "null_default")]
+    pub can_delete: bool,
 
     /// How many files ("versions") the item has. Left out by the server for
     /// one, and only filled by `item()`, `episodes()` and next up.

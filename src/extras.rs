@@ -115,6 +115,15 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     }
     {
         let app = app.clone();
+        st.on_manage_on_seerr(move || {
+            let Some(o) = open() else { return };
+            if let Some(tmdb) = o.tmdb.and_then(|t| i32::try_from(t).ok()) {
+                crate::requests::open_library_title(&app, tmdb, if o.series { "tv" } else { "movie" }, o.title);
+            }
+        });
+    }
+    {
+        let app = app.clone();
         st.on_request_card(move |id| {
             let Some(w) = app.ui.upgrade() else { return };
             // The AniList and Simkl lists (also in Search), Discover, Browse and
@@ -190,6 +199,9 @@ pub fn clear(w: &AppWindow) {
     st.set_facts(model(Vec::new()));
     st.set_anime(Default::default());
     st.set_missing_seasons_label(SharedString::new());
+    st.set_on_seerr(false);
+    st.set_details_can_delete(false);
+    st.set_on_seerr_waiting(SharedString::new());
     crate::airing::clear(w);
 }
 
@@ -213,7 +225,8 @@ pub fn load(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) {
         return;
     }
     let series = item.kind == ItemKind::Series;
-    let reloading = open().is_some_and(|o| o.id == item.id) && w.global::<AppState>().get_similar().row_count() > 0;
+    let same = open().is_some_and(|o| o.id == item.id);
+    let reloading = same && w.global::<AppState>().get_similar().row_count() > 0;
     show_badges(w, item);
     let generation = show_item(app, w, item, next_up.clone());
     let tmdb = tmdb_of(item);
@@ -229,9 +242,18 @@ pub fn load(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) {
 
     crate::bonus::load(app, w, generation, client.clone(), item.clone());
     crate::airing::load_details(app, w, item, next_up.clone());
+    let st = w.global::<AppState>();
+    st.set_on_seerr(tmdb.is_some() && item.kind != ItemKind::Video);
+    st.set_details_can_delete(item.can_delete && matches!(item.kind, ItemKind::Movie | ItemKind::Series));
+    if !same {
+        st.set_on_seerr_waiting(SharedString::new());
+    }
     if series {
         load_series_extras(app, w, generation, item, next_up, tmdb);
     } else {
+        if let Some(tmdb) = tmdb.filter(|_| item.kind == ItemKind::Movie) {
+            load_movie_requests(app, generation, item.id.clone(), tmdb);
+        }
         load_collection(app, generation, &client, item, tmdb);
     }
 }
@@ -831,7 +853,34 @@ fn load_seerr_series(app: &AppRef, generation: u64, item: Item, tmdb: u64) {
 /// The "Request 2 missing seasons" button, unless Settings turns it off.
 fn set_missing_seasons(w: &AppWindow, tv: &TvDetails) {
     let n = if crate::prefs::get().seerr_in_library { tv.requestable_seasons().len() } else { 0 };
-    w.global::<AppState>().set_missing_seasons_label(kuragari_core::requests::missing_label(n).into());
+    let st = w.global::<AppState>();
+    st.set_missing_seasons_label(kuragari_core::requests::missing_label(n).into());
+    st.set_on_seerr_waiting(crate::requests::waiting_label(&tv.requests).into());
+}
+
+/// How many requests for the open movie wait for an answer. Nobody else needs
+/// to know, so then Seerr isn't asked.
+fn load_movie_requests(app: &AppRef, generation: u64, id: String, tmdb: u64) {
+    let Some(seerr) = crate::requests::seerr_client().filter(|_| crate::requests::answers_requests()) else { return };
+    app.spawn(async move { seerr.movie_details(tmdb).await }, move |w, result| {
+        if !is_current(generation, w, &id) {
+            return;
+        }
+        match result {
+            Ok(m) => w.global::<AppState>().set_on_seerr_waiting(crate::requests::waiting_label(&m.requests).into()),
+            Err(e) => log::info!("seerr requests of a movie: {e}"),
+        }
+    });
+}
+
+/// After a request for the movie was changed.
+pub fn refresh_movie_requests(app: &AppRef, tmdb_id: i32) {
+    if let Some(o) = open()
+        && !o.series
+        && let Some(tmdb) = o.tmdb.filter(|t| i32::try_from(*t) == Ok(tmdb_id))
+    {
+        load_movie_requests(app, GEN.load(Ordering::SeqCst), o.id, tmdb);
+    }
 }
 
 /// Settings turned missing films and seasons on or off: the open page

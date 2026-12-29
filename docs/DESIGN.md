@@ -987,11 +987,14 @@ Settings" (with what that is), "Never skip", "Show a skip button" and "Skip
 automatically", and a pick goes back to the list. Any choice of its own lights
 the icon in the accent and adds "Use Settings for all". Parts set in the player
 follow under "Set by you while watching", one row each with "Remove" (and Undo).
-Last, under a line, is Fix match, with the magnifier in front. Every row
-has its icon: a note, a clock going back, rolling lines and an eye
-for the four parts, the sliders for "Use Settings for all", a part between two
-ends for what was set in the player. A movie has only Fix match, so without a tracker it
-has no sliders.
+Last, under a line, are Fix match and Manage on Seerr, with "1 waiting" on the
+right while a request there waits for this account's answer. Delete from server
+stands by itself at the very end, in `danger`, for an account that Jellyfin lets
+delete the title. A movie has only what is under the line, so without any of it it
+has no sliders. Every row has its icon: a note, a clock going back, rolling lines
+and an eye for the four parts, the sliders for "Use Settings for all", a part
+between two ends for what was set in the player, the magnifier for Fix match, a
+list for Manage on Seerr and the bin for Delete.
 
 A series' button says "Download" and opens a menu with everything about its
 downloads, also with one season: "All seasons"
@@ -1084,7 +1087,8 @@ Watching · 7 of 12", named only when the anime lists place that exact
 season, otherwise unscoped); with both tracker pills
 the airing pill takes its own line.
 
-The request sheet (`ui/request-sheet.slint`) has a show's seasons, then
+The request sheet (`ui/request-sheet.slint`), "Dune on Seerr", is the one window for
+a title there, whether the library has it or not. It has a show's seasons, then
 "Video quality": a `ChoiceRow` with "Seerr's default" first ("Usually
 HD-1080p.") and then the profiles of the Radarr or Sonarr that gets the
 request. It never holds up a request: until the profiles load, or if they
@@ -1104,14 +1108,33 @@ in `text` over the seasons says so ("Season 2 isn't on Seerr yet.", "Cour 2
 belongs to Season 1 on Seerr, which is already in your library."). With nothing
 left to request, the sheet has only that line, the seasons and Close.
 
-In the season list each season is a check row (a Tab stop;
+A request takes the place of its seasons in the list, from the first season on. Under
+the name it says who asked ("3 episodes · requested by you"), and it has no
+check box. Several seasons of one request share a row ("Seasons 2 and 3") where
+it has buttons, as Seerr only answers a whole request. The buttons are those of the Requests tab,
+for the same accounts: Decline and Approve, Try again, Delete request. In
+words, not a bin, which would read as deleting the season. Approve is
+the brand button here: there is rarely more than one. Decline and
+Delete request ask in the row. Requests for 4K come last. Without a request that you may answer, the
+sheet has none of this. "Manage on Seerr" in the menu of a title in the
+library opens it too, for a movie with its requests alone.
+
+In the season list each season you can request is a check row (a Tab stop;
 the arrow keys step over the rows that can be ticked, however many are
-locked between them). Locked rows say why in colour: "In library" and
+between them). The others have no check box and say why in colour: "In library" and
 "Partly in library" green, "Requested" and "On its way" accent. A failed load keeps the sheet with the reason and
 Try again. Request closes the sheet at once with the Undo toast; if Seerr
 refuses, the reason arrives as a toast whose Try again sends the same
 seasons. Opening the picker again before a request is in sends it straight
 away, and the seasons load when it's done.
+
+Delete from server (`ui/server-delete-sheet.slint`) is the one step that nobody can
+take back, so it is slower than the rest on purpose. A centred panel (500 px) asks "Delete Caminandes from
+the server?" with "What to delete" for a show (the whole show or a season), how many episodes and how
+much, that they go for everyone, and whether Sonarr or Radarr lets go of it too. Cancel
+has the keyboard. A whole show's name has to be typed before the red button works;
+capitals and punctuation don't matter. Then a toast offers Undo for 10 seconds, and
+only after that is anything sent. The red button says what goes ("Delete 3 episodes").
 
 "Show missing titles in the library" (Settings > Seerr)
 takes away what Seerr adds to these pages: the button above, the

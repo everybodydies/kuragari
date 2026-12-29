@@ -82,6 +82,7 @@ mod rewatch;
 mod ring;
 mod row_choices;
 mod search_choices;
+mod server_delete;
 mod syncplay;
 mod titles;
 mod toast_rows;
@@ -219,6 +220,7 @@ fn run() -> anyhow::Result<()> {
     calendar::init(&app, &window);
     ratings::init(&app, &window);
     matches::init(&app, &window);
+    server_delete::init(&app, &window);
     rewatch::init(&app, &window);
     versions::init(&app, &window);
     watched::init(&app, &window);

@@ -56,6 +56,7 @@ Home's banner has no menu: its buttons and the title's page do the same.
 | Mark Watched up to Here | Yes | Yes | Yes |
 | Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes | Yes; Download and Delete also by swiping left | Yes; Delete also by swiping left in the list |
 | Episode Details | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) |
+| Delete from Server | Yes, if Jellyfin lets this account | Yes, if Jellyfin lets this account | No: Delete there is about the downloads |
 | Select several | No: a row to scroll sideways | Yes: Download, Mark, Delete | Yes, in the list: Pause, Resume, Mark, Delete |
 | Download Season | No: the title page's Download does it | Yes, in the "…" | No: All Episodes, a tap away, has it |
 | Auto-download, Download Settings | No: the title page has them | Yes, in the "…" | Yes, in the "…" of the list |
@@ -68,6 +69,8 @@ What is needed now and then. The buttons on the page do the rest.
 |---|---|---|
 | Skip Settings, Download Settings | No: they are for a show's episodes | Yes |
 | Fix Match | Yes, while a service is connected | Yes, while a service is connected |
+| Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
+| Delete from Server | Yes, if Jellyfin lets this account | Yes, all of it or a season, if Jellyfin lets this account |
 
 ### Downloads
 
@@ -93,6 +96,12 @@ A button at the top pauses or resumes all downloads at once.
 | Decline | Yes | No: the button is beside it | No: too easy to do by mistake |
 | Try Again | Yes | No: the button is beside it | No: rarely used |
 | Delete Request | No: the row would get too full | Yes | Yes, left |
+
+A title's sheet has the same for its own requests, all as buttons: Delete Request
+too, as there is no picture or status line to share the row with. It opens with
+Request, and with Manage on Seerr in the "…" of a title in your library. A title's
+page from Seerr has that button too, when there is nothing left to request. The menu
+of a cover doesn't have Manage on Seerr: a cover doesn't know who asked for it.
 
 ### Swipes
 
@@ -153,6 +162,7 @@ Right-click, or press the Menu key or `Shift`+`F10`. All screens share one menu
 | Download, or Show in Downloads | Yes, also with `D` | No: it is downloaded |
 | Pause, Resume, Try again, Download again, Delete | No: Show in Downloads leads there | Yes |
 | Open details | Yes, unless a click opens them (a setting) | Yes |
+| Delete from server | Yes, if Jellyfin lets this account | No: Delete there is about the downloads |
 | Select several | Not yet | Yes: Pause, Resume, Mark, Delete |
 
 ### The sliders menu of a title's page
@@ -163,8 +173,14 @@ What is set once, if ever. The buttons on the page do the rest.
 |---|---|---|
 | What to skip | No: a movie goes by Settings | Yes |
 | Fix match | Yes, also with `M`, while a service is connected | Yes, also with `M`, while a service is connected |
+| Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
+| Delete from server | Yes, if Jellyfin lets this account | Yes, all of it or a season, if Jellyfin lets this account |
 
 A cover's menu has no Fix match: it is needed rarely, and the page is a click away.
+
+Delete from server is in no cover's menu, has no key or swipe and doesn't take
+several titles at once, in both apps: it can't be undone, so it is only where the
+title is open. An episode's is in the menu of the show's page.
 
 ### Downloads
 

@@ -41,6 +41,8 @@ struct FoundTitleView: View {
     /// It is being put on a list.
     @State private var isAdding = false
     @State private var adds = 0
+    /// It was asked for on Seerr before the app was started.
+    @State private var before: Stand?
     @State private var titleGone = false
     @State private var web: WebPage?
     @State private var browsed: CatalogueLink?
@@ -59,6 +61,17 @@ struct FoundTitleView: View {
         Wanted(services: app.tracking.connectedServices, anime: app.tracking.state?.anime)
     }
 
+    /// Another of these, and Seerr may say something else.
+    private struct Asked: Equatable {
+        var entry: String?
+        /// `nil` without Seerr.
+        var changes: UInt32?
+    }
+
+    private var asked: Asked {
+        Asked(entry: title.map(\.main).flatMap { $0.card.isMissing ? $0.entry : nil }, changes: app.seerr.connected ? app.seerr.state?.changes : nil)
+    }
+
     /// Another of these, and it may stand elsewhere.
     private struct Stands: Equatable {
         var entry: String?
@@ -68,7 +81,11 @@ struct FoundTitleView: View {
     private var name: String { title?.main.card.title ?? pick.title }
     /// AniList's page, whose friends can be asked for.
     private var anime: String? { title.map(\.main.entry).flatMap { $0.hasPrefix("al:") ? $0 : nil } }
-    private var stand: Stand { title.map { app.seerr.stand(of: $0.main) } ?? .missing }
+    private var stand: Stand {
+        guard let one = title?.main else { return .missing }
+        let here = app.seerr.stand(of: one)
+        return here == .missing && one.card.isMissing && app.seerr.connected ? before ?? here : here
+    }
 
     var body: some View {
         TitlePage(title: name, titleGone: $titleGone) { room in
@@ -99,6 +116,7 @@ struct FoundTitleView: View {
         }
         .task(id: wanted) { await load() }
         .task(id: Stands(entry: title?.main.entry, standings: app.tracking.standings)) { await loadStandings() }
+        .task(id: asked) { await loadBefore() }
         .task(id: anime) { await loadFriends() }
         .keepsTrying(loading.missed) { await load() }
         .keepsTrying(loadingStandings.missed) { await loadStandings() }
@@ -348,6 +366,17 @@ struct FoundTitleView: View {
             // The rest of the page doesn't wait for them.
             standings = shown
         }
+    }
+
+    /// Only what was asked for here is known without asking Seerr.
+    private func loadBefore() async {
+        guard let entry = asked.entry, asked.changes != nil, let rust = app.rust else { return before = nil }
+        // Without an answer, Request says it once it is tapped.
+        guard let place = try? await rust.listPlace(entry: entry), let id = place.seerr?.id,
+              let there = try? await rust.seerrTitle(id: id, entry: entry), !Task.isCancelled else { return }
+        // Another season of its show may be all that was asked for.
+        let isOpen = there.canRequest && there.seasons.contains(where: \.ticked)
+        withAnimation(Theme.appear) { before = there.stand.isAsked && !isOpen ? there.stand : nil }
     }
 
     private func loadFriends() async {

@@ -1,21 +1,109 @@
-// Seerr request sheet: a modal sheet for requesting some or all seasons of
-// a show, or a movie, and the quality to get. Rust opens it
+// The window for one title on Seerr: a modal sheet with a show's seasons to
+// request, or a movie, the quality to get, and the requests there are, which
+// can be answered or deleted by those who may. Rust opens it
 // (AppState.seerr-sheet-open) and fills the seasons and qualities.
 
 import { Theme } from "theme.slint";
 import { Prefs } from "prefs.slint";
 import { AppState, SeerrSeason } from "state.slint";
 import { ScrollIndicator, Button, CheckBox, FocusRing, Icon, KeyFocus, Spinner, SheetEnd } from "components.slint";
-import { ChoiceRow, RowDivider, SettingRow } from "settings-widgets.slint";
+import { ChoiceRow, ConfirmButtons, FadeIn, RowDivider, SettingRow } from "settings-widgets.slint";
+
+// The buttons of a request that this account may answer, send again or
+// delete. What can't be taken back asks first, as in the list of requests.
+component RequestButtons inherits HorizontalLayout {
+    in property <SeerrSeason> season;
+    // "delete" | "decline" while it asks, else "".
+    in property <string> question;
+    in property <bool> by-key;
+    callback ask(string, bool);
+    callback act(string);
+    callback cancel();
+    // Tab landed on one of them.
+    callback focus-in();
+    spacing: Theme.sp-1;
+    alignment: end;
+    if root.season.busy: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            Spinner { size: 18px; }
+        }
+    }
+    if !root.season.busy && root.question != "": VerticalLayout {
+        alignment: center;
+        ConfirmButtons {
+            text: root.question == "decline" ? "Decline" : "Delete";
+            icon: root.question == "decline" ? "close" : "trash";
+            init => { if root.by-key { self.focus-key(); } }
+            cancelled => { root.cancel(); }
+            confirmed => { root.act(root.question); }
+        }
+    }
+    if !root.season.busy && root.question == "" && root.season.can-answer: VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: Theme.sp-1;
+            decline := Button {
+                text: "Decline";
+                kind: "ghost";
+                compact: true;
+                clicked => { root.ask("decline", decline.has-focus); }
+                changed has-focus => { if self.has-focus { root.focus-in(); } }
+            }
+            Button {
+                text: "Approve";
+                icon: "check";
+                kind: "primary";
+                compact: true;
+                clicked => { root.act("approve"); }
+                changed has-focus => { if self.has-focus { root.focus-in(); } }
+            }
+        }
+    }
+    if !root.season.busy && root.question == "" && root.season.can-retry: VerticalLayout {
+        alignment: center;
+        Button {
+            text: "Try again";
+            icon: "reload";
+            compact: true;
+            clicked => { root.act("retry"); }
+            changed has-focus => { if self.has-focus { root.focus-in(); } }
+        }
+    }
+    // Who can answer it declines it.
+    if !root.season.busy && root.question == "" && root.season.can-delete && !root.season.can-answer: VerticalLayout {
+        alignment: center;
+        delete := Button {
+            text: "Delete request";
+            kind: "ghost";
+            compact: true;
+            clicked => { root.ask("delete", delete.has-focus); }
+            changed has-focus => { if self.has-focus { root.focus-in(); } }
+        }
+    }
+}
 
 component SeasonRow inherits Rectangle {
     in property <SeerrSeason> season;
     in property <bool> locked: false;
     // Keyboard highlight from the sheet's arrow keys.
     in property <bool> focused: false;
+    // Room for the check boxes that other rows have.
+    in property <bool> ticks: true;
+    in property <string> question;
+    in property <bool> by-key;
     // Tab landed on this row.
     callback focus-in();
+    // And on a button of its request.
+    callback button-in();
+    callback ask(string, bool);
+    callback act(string);
+    callback cancel();
     property <bool> live: season.requestable && !locked;
+    // Not when it was read again and can't be done any more.
+    property <string> asks: (root.question == "decline" ? root.season.can-answer : root.season.can-delete) ? root.question : "";
     height: 56px;
     // One checkbox per season: "Season 2, 10 episodes".
     accessible-role: checkbox;
@@ -29,51 +117,72 @@ component SeasonRow inherits Rectangle {
     background: Theme.row-fill(touch.pressed, root.focused || fs.has-focus || (root.live && touch.has-hover));
     animate background { duration: Theme.fast; easing: ease-out; }
 
+    touch := TouchArea {
+        enabled: root.live;
+        mouse-cursor: pointer;
+        clicked => { AppState.seerr-sheet-toggle(root.season.number); }
+    }
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: root.ticks ? 12px : 0px;
+        padding-right: root.season.request > 0 ? 0px : 12px;
         spacing: 14px;
         alignment: stretch;
-        Rectangle {
+        if root.ticks && root.asks == "": Rectangle {
             width: 22px;
-            CheckBox {
+            if root.season.requestable: CheckBox {
                 checked: root.season.selected;
-                enabled: root.season.requestable;
             }
         }
-        VerticalLayout {
+        if root.asks == "": VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
             Text {
                 text: root.season.name;
-                color: root.season.requestable ? Theme.text : Theme.text-secondary;
+                color: root.season.requestable || root.season.request > 0 ? Theme.text : Theme.text-secondary;
                 font-size: Theme.size-body;
                 font-weight: 600;
                 overflow: elide;
             }
             if root.season.detail != "": Text {
                 text: root.season.detail;
-                color: Theme.text-secondary;
+                // "Failed · requested by Sam": the buttons take the label's place.
+                color: root.season.status == "failed" && root.season.status-label == "" ? Theme.danger : Theme.text-secondary;
                 font-size: Theme.size-caption;
                 overflow: elide;
             }
         }
+        // The question says what deleting doesn't do.
+        if root.asks != "": FadeIn {
+            Text {
+                text: root.asks == "decline" ? "Decline this request?" : root.season.delete-note;
+                color: Theme.text;
+                font-size: Theme.size-caption;
+                wrap: word-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
         // Why it can't be ticked, tinted like the pills elsewhere: green
         // for what's on the server, accent for what's on its way.
-        if root.season.status-label != "": Text {
+        if root.season.status-label != "" && root.asks == "": Text {
             text: root.season.status-label;
-            color: root.season.status-label == "In library" || root.season.status-label == "Partly in library"
-                ? Theme.success : Theme.accent;
+            color: root.season.status == "available" || root.season.status == "partial" ? Theme.success
+                : root.season.status == "failed" ? Theme.danger
+                : root.season.status == "waiting" ? Theme.warning : Theme.accent;
             font-size: Theme.size-caption;
             font-weight: 600;
             vertical-alignment: center;
         }
-    }
-    touch := TouchArea {
-        enabled: root.live;
-        mouse-cursor: pointer;
-        clicked => { AppState.seerr-sheet-toggle(root.season.number); }
+        if root.season.request > 0: RequestButtons {
+            season: root.season;
+            question: root.asks;
+            by-key: root.by-key;
+            ask(question, by-key) => { root.ask(question, by-key); }
+            act(action) => { root.act(action); }
+            cancel => { root.cancel(); }
+            focus-in => { root.button-in(); }
+        }
     }
     // A Tab stop; Space or Enter ticks it.
     fs := KeyFocus {
@@ -97,13 +206,23 @@ export component RequestSheet inherits Rectangle {
         ? Math.max(56px, root.height - 264px) : Math.max(118px, root.height - (root.has-quality ? 400px : 320px) - (root.note != "" ? 48px : 0px)));
     // About the season of the title it was opened from.
     property <string> note: root.loading || root.load-failed ? "" : AppState.seerr-sheet-note;
-    // Every season is asked for or there, and the note says so.
-    property <bool> nothing-left: !root.movie && !root.loading && !root.load-failed && AppState.seerr-sheet-requestable == 0;
+    // Every season is asked for or there, or the movie is.
+    property <bool> nothing-left: !root.loading && !root.load-failed
+        && (root.movie ? AppState.seerr-sheet-manages : AppState.seerr-sheet-requestable == 0);
+    // The request whose question shows, and which one it is.
+    property <int> asking: 0;
+    property <string> question: "";
+    property <bool> by-key: false;
+    // Its buttons, and what had the keyboard, go away.
+    function stop-asking() {
+        root.asking = 0;
+        keys.focus();
+    }
     // A very low window: the explanations go, so the buttons stay in it.
     property <bool> tight: root.height < 520px;
     property <bool> movie: AppState.seerr-sheet-movie;
     property <bool> has-quality: AppState.seerr-sheet-qualities.length > 0;
-    property <bool> can-submit: !root.loading && !root.load-failed && (root.movie || AppState.seerr-sheet-selected > 0);
+    property <bool> can-submit: !root.loading && !root.load-failed && !root.nothing-left && (root.movie || AppState.seerr-sheet-selected > 0);
     property <bool> loading: AppState.seerr-sheet-loading;
     property <bool> load-failed: AppState.seerr-sheet-load-failed;
 
@@ -123,6 +242,7 @@ export component RequestSheet inherits Rectangle {
             root.cursor = -1;
             root.live-pos = -1;
             root.list-y = 0px;
+            root.asking = 0;
             keys.focus();
         }
     }
@@ -208,7 +328,7 @@ export component RequestSheet inherits Rectangle {
 
     // Scrim: swallows clicks behind the sheet, closes on click.
     scrim := Rectangle {
-        background: #000000a0;
+        background: Theme.scrim;
         opacity: root.shown ? 1 : 0;
         animate opacity { duration: root.shown ? Theme.sheet-in : Theme.sheet-out; easing: root.shown ? ease-out : ease-in; }
         TouchArea {
@@ -219,7 +339,11 @@ export component RequestSheet inherits Rectangle {
     keys := FocusScope {
         key-pressed(event) => {
             if event.text == Key.Escape {
-                root.close();
+                if root.asking > 0 {
+                    root.stop-asking();
+                } else {
+                    root.close();
+                }
                 return accept;
             }
             let ready = !root.busy && !root.loading && !root.load-failed;
@@ -235,7 +359,7 @@ export component RequestSheet inherits Rectangle {
                 AppState.seerr-sheet-select-all(!root.all-selected);
                 return accept;
             }
-            if event.text == Key.Return && !event.repeat && !root.busy && root.can-submit {
+            if event.text == Key.Return && !event.repeat && !root.busy && root.can-submit && root.asking == 0 {
                 AppState.seerr-sheet-submit();
                 return accept;
             }
@@ -250,7 +374,7 @@ export component RequestSheet inherits Rectangle {
         }
 
         panel := Rectangle {
-            width: Math.min(460px, root.width - 32px);
+            width: Math.min(540px, root.width - 32px);
             // Eases to the new height when the seasons or an error arrive,
             // so the panel grows from its centre instead of jumping. Snaps
             // while opening, so it starts at its real size.
@@ -282,26 +406,16 @@ export component RequestSheet inherits Rectangle {
                 padding: Theme.sp-5;
                 spacing: Theme.sp-4;
 
-                VerticalLayout {
-                    spacing: Theme.sp-1;
-                    Text {
-                        text: "Request " + AppState.seerr-sheet-title;
-                        color: Theme.text;
-                        font-size: Theme.size-headline;
-                        font-weight: 700;
-                        // The whole name, up to two lines: it says which
-                        // show Seerr will get.
-                        wrap: word-wrap;
-                        overflow: elide;
-                        max-height: 2 * 28px;
-                    }
-                    if root.movie || (!root.tight && !root.nothing-left): Text {
-                        text: root.movie ? "Seerr gets it onto your server; until then it shows as Requested."
-                            : "Choose the seasons to ask for. Seerr gets them onto your server; until then they show as Requested.";
-                        color: Theme.text-secondary;
-                        font-size: Theme.size-caption;
-                        wrap: word-wrap;
-                    }
+                Text {
+                    text: AppState.seerr-sheet-title + " on Seerr";
+                    color: Theme.text;
+                    font-size: Theme.size-headline;
+                    font-weight: 700;
+                    // The whole name, up to two lines: it says which
+                    // show Seerr will get.
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 2 * 28px;
                 }
 
                 // With "Reduce motion" on the spinner holds still, so the
@@ -315,7 +429,7 @@ export component RequestSheet inherits Rectangle {
                         Spinner { size: 20px; }
                     }
                     Text {
-                        text: "Loading seasons…";
+                        text: root.movie ? "Asking Seerr…" : "Loading seasons…";
                         color: Theme.text-secondary;
                         font-size: Theme.size-caption;
                         vertical-alignment: center;
@@ -345,7 +459,7 @@ export component RequestSheet inherits Rectangle {
                     }
                 }
 
-                if !root.movie && !root.loading && !root.load-failed: VerticalLayout {
+                if (!root.movie || AppState.seerr-sheet-manages) && !root.loading && !root.load-failed: VerticalLayout {
                     spacing: Theme.sp-2;
                     opacity: root.content-shown ? 1 : 0;
                     animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
@@ -366,7 +480,7 @@ export component RequestSheet inherits Rectangle {
                             clicked => { AppState.seerr-sheet-select-all(!root.all-selected); }
                         }
                     }
-                    Rectangle {
+                    if root.count > 0: Rectangle {
                       height: root.list-height;
                       list := Flickable {
                         content-height: AppState.seerr-sheet-seasons.length * 56px + 6px;
@@ -377,9 +491,25 @@ export component RequestSheet inherits Rectangle {
                             for s[i] in AppState.seerr-sheet-seasons: SeasonRow {
                                 season: s;
                                 locked: root.busy;
+                                ticks: AppState.seerr-sheet-requestable > 0;
+                                question: s.request > 0 && root.asking == s.request ? root.question : "";
+                                by-key: root.by-key;
+                                ask(question, by-key) => {
+                                    root.question = question;
+                                    root.by-key = by-key;
+                                    root.asking = s.request;
+                                    // The button that asked is gone.
+                                    if !by-key { keys.focus(); }
+                                }
+                                act(action) => {
+                                    root.stop-asking();
+                                    AppState.seerr-sheet-act(s.request, action);
+                                }
+                                cancel => { root.stop-asking(); }
                                 // The arrow highlight; a row reached by Tab draws its own ring.
                                 focused: root.cursor == i && keys.has-focus;
                                 focus-in => { root.tabbed-to(i); }
+                                button-in => { root.reveal(i); }
                                 // The first season ticked for you is in view.
                                 init => {
                                     if s.selected && !root.placed {
@@ -466,7 +596,7 @@ export component RequestSheet inherits Rectangle {
                     alignment: end;
                     Button {
                         kind: "ghost";
-                        text: root.busy || root.nothing-left ? "Close" : "Cancel";
+                        text: root.busy || root.nothing-left || AppState.seerr-sheet-has-requests ? "Close" : "Cancel";
                         clicked => { root.close(); }
                     }
                     // Seerr may not have the show under this id: look for it

@@ -24,6 +24,8 @@ final class Toasts {
         /// Unlike any other's.
         let id: UInt64
         let label: String
+        /// How long it stays, if not `offerSeconds`.
+        var seconds: UInt32?
         let action: () -> Void
 
         static func == (a: Offer, b: Offer) -> Bool { a.id == b.id }
@@ -99,8 +101,9 @@ final class Toasts {
             if running?.id == id { stop() }
             left[id] = .seconds(error ? 6 : 3)
         } else {
+            let seconds = offer?.seconds ?? Self.offerSeconds
             Task {
-                try? await Task.sleep(for: .seconds(Int(Self.offerSeconds)))
+                try? await Task.sleep(for: .seconds(Int(seconds)))
                 dismiss(id)
             }
         }

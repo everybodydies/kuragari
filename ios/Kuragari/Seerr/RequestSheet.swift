@@ -15,6 +15,8 @@ struct SeerrPick: Identifiable, Hashable {
     var isAsked = false
     /// The entry on a list that it is for, whose season is ticked.
     var entry: String?
+    /// It is in the library: a film's sheet is only about its requests then.
+    var isInLibrary = false
 
     var isFilm: Bool { id.hasPrefix("movie:") }
 }
@@ -29,7 +31,8 @@ extension SeerrPick {
     }
 }
 
-/// Which seasons of a show to request, or a film, and in what quality.
+/// A title on Seerr: which seasons of a show to request, or a film, in what
+/// quality, and the requests there are, for those who may answer or delete them.
 struct RequestSheet: View {
     let pick: SeerrPick
     /// The season that was tapped, `nil` for those Settings says.
@@ -48,6 +51,8 @@ struct RequestSheet: View {
     @State private var quality: SeerrQuality?
     @State private var tries = 0
     @State private var leaving = false
+    /// The requests that are being changed.
+    @State private var changing: Set<UInt64> = []
     /// Its many seasons were known as it opened, or it is about one of them,
     /// with a note above that says which. Decided only then: a sheet
     /// whose heights change with what loads jumps to another one.
@@ -67,8 +72,8 @@ struct RequestSheet: View {
         only.map { [$0] } ?? Set(title.seasons.filter(\.ticked).map(\.number))
     }
 
-    private var canRequest: Bool { title?.canRequest == true }
-    private var open: [SeerrSeason] { title?.seasons.filter(\.canRequest) ?? [] }
+    private var canRequest: Bool { title?.canRequest == true && !(pick.isFilm && pick.isInLibrary) }
+    private var open: [UInt32] { title?.rows.compactMap(\.season) ?? [] }
 
     var body: some View {
         NavigationStack {
@@ -77,7 +82,7 @@ struct RequestSheet: View {
                     // The button says how many are ticked, so one has to be in view.
                     .onChange(of: title == nil, initial: true) { _, waits in
                         // The button, which comes with them, hides a tall row at the edge.
-                        if !waits, let first = ticked.min() { list.scrollTo(first, anchor: textSize.isAccessibilitySize ? .center : nil) }
+                        if !waits, let first = ticked.min() { list.scrollTo(UInt64(first), anchor: textSize.isAccessibilitySize ? .center : nil) }
                     }
             }
             .navigationTitle(title?.title ?? pick.title)
@@ -98,7 +103,7 @@ struct RequestSheet: View {
         List {
             if let title {
                 if !title.note.isEmpty { Section {} footer: { Text(title.note) } }
-                if pick.isFilm { film(title) } else if !title.seasons.isEmpty { seasons(title) }
+                if pick.isFilm { film(title) } else if !title.rows.isEmpty { seasons(title) }
                 if canRequest { qualities(title) }
             } else if let problem = loading.problem {
                 SheetFailure(message: problem) {
@@ -117,27 +122,38 @@ struct RequestSheet: View {
     @ViewBuilder private func film(_ title: SeerrTitle) -> some View {
         // Without a row's ground, as there is nothing to tap.
         if !title.meta.isEmpty { Section { Text(title.meta).foregroundStyle(Theme.secondary).listRowBackground(Color.clear) } }
-        if !canRequest {
+        if !title.rows.isEmpty {
+            Section("Requests") { rows(title) }
+        } else if !canRequest {
             Section { Label(title.stand == .missing ? "Can't Be Requested" : title.stand.label.titleCased, systemImage: title.stand.symbol) }
         }
     }
 
     private func seasons(_ title: SeerrTitle) -> some View {
         Section {
-            ForEach(title.seasons, id: \.number) { season in
-                SeasonRow(season: season, ticked: ticked.contains(season.number), enabled: canRequest && season.canRequest) {
-                    if ticked.remove(season.number) == nil { ticked.insert(season.number) }
-                }
-            }
+            rows(title)
         } header: {
             HStack(alignment: .firstTextBaseline) {
                 Text("Seasons")
                 Spacer(minLength: 8)
                 if canRequest, open.count > 1 {
                     let all = ticked.count == open.count
-                    Button(all ? "Deselect All" : "Select All") { ticked = all ? [] : Set(open.map(\.number)) }
+                    Button(all ? "Deselect All" : "Select All") { ticked = all ? [] : Set(open) }
                         .font(.subheadline)
                         .textCase(nil)
+                }
+            }
+        }
+    }
+
+    private func rows(_ title: SeerrTitle) -> some View {
+        ForEach(title.rows, id: \.id) { row in
+            if let request = row.request {
+                RequestedRow(row: row, request: request, busy: changing.contains(request.id)) { change(title, request, $0) }
+            } else {
+                SeasonRow(row: row, ticked: row.season.map(ticked.contains) == true, enabled: canRequest && row.season != nil) {
+                    guard let season = row.season else { return }
+                    if ticked.remove(season) == nil { ticked.insert(season) }
                 }
             }
         }
@@ -152,6 +168,22 @@ struct RequestSheet: View {
             } footer: {
                 if !title.qualityNote.isEmpty { Text(title.qualityNote) }
             }
+        }
+    }
+
+    // MARK: The requests there are
+
+    private func change(_ title: SeerrTitle, _ request: SeerrWindowRequest, _ change: RequestChange) {
+        guard changing.insert(request.id).inserted else { return }
+        Task {
+            await app.seerr.change(title, request, change)
+            // Without an answer the rows stay, and say so when they are used.
+            if let new = try? await app.rust?.seerrTitle(id: pick.id, entry: pick.entry) {
+                // A film's last request is gone, and there is nothing else here.
+                if pick.isFilm, new.rows.isEmpty, pick.isInLibrary { return dismiss() }
+                withAnimation(Theme.move) { show(new) }
+            }
+            changing.remove(request.id)
         }
     }
 
@@ -184,20 +216,100 @@ struct RequestSheet: View {
         guard !isFresh else { return }
         // Loaded meanwhile by Try again or by itself: what was picked stays.
         await loading.load(app, animation: Theme.move, wants: { !isFresh }) { try await $0.seerrTitle(id: pick.id, entry: pick.entry) } show: { new in
-            if title == nil {
-                ticked = Self.ticked(new, only)
-            } else {
-                // What was picked meanwhile stays, as far as it's still open.
-                ticked.formIntersection(new.seasons.filter(\.canRequest).map(\.number))
-            }
-            if quality.map(new.qualities.contains) != true { quality = new.qualities.first }
-            (title, isFresh) = (new, true)
+            if title == nil { ticked = Self.ticked(new, only) }
+            show(new)
         }
+    }
+
+    /// What was picked meanwhile stays, as far as it's still open.
+    private func show(_ new: SeerrTitle) {
+        ticked.formIntersection(new.rows.compactMap(\.season))
+        if quality.map(new.qualities.contains) != true { quality = new.qualities.first }
+        (title, isFresh) = (new, true)
+    }
+}
+
+private extension SeerrWindowRow {
+    /// Its request keeps its row while it is answered, and `ScrollViewReader`
+    /// finds a season by its number.
+    var id: UInt64 { season.map(UInt64.init) ?? request.map { $0.id + 1_000_000 } ?? UInt64(truncatingIfNeeded: name.hashValue) }
+
+    /// "In library · by Sam"
+    var about: String { [request == nil ? detail : status, request == nil ? status : detail].filter { !$0.isEmpty }.joined(separator: " · ") }
+}
+
+/// A request that this account may answer, send again or delete.
+private struct RequestedRow: View {
+    let row: SeerrWindowRow
+    let request: SeerrWindowRequest
+    let busy: Bool
+    let change: (RequestChange) -> Void
+
+    @State private var question: RequestChange?
+
+    var body: some View {
+        // The buttons go under the words where they don't fit beside them.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                words.lineLimit(1)
+                Spacer(minLength: 8)
+                buttons
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                words.fixedSize(horizontal: false, vertical: true)
+                ViewThatFits(in: .horizontal) {
+                    buttons
+                    // Under each other with very large text.
+                    styled(VStack(alignment: .leading, spacing: 8) { answers })
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .opacity(busy ? 0.5 : 1)
+        .allowsHitTesting(!busy)
+        .animation(Theme.appear, value: busy)
+        .confirmationDialog(
+            row.name, isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question
+        ) { asked in
+            Button(asked == .delete ? "Delete Request" : "Decline", role: .destructive) { change(asked) }
+        } message: { asked in
+            Text(asked == .delete ? request.deleteNote : "Decline this request? It can be requested again later.")
+        }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.name)
+            if !row.about.isEmpty { Text(row.about).font(.subheadline).foregroundStyle(Theme.secondary) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// As wide as their words, so these don't break where they stand beside the row's.
+    private var buttons: some View { styled(HStack(spacing: 8) { answers }).fixedSize() }
+
+    private func styled(_ buttons: some View) -> some View {
+        buttons.buttonBorderShape(.capsule).font(.subheadline.weight(.semibold))
+    }
+
+    @ViewBuilder private var answers: some View {
+        if request.canAnswer {
+            button("Decline") { question = .decline }.buttonStyle(.bordered).tint(.primary)
+            button("Approve") { change(.approve) }.buttonStyle(.borderedProminent).tint(Theme.brand)
+        } else {
+            if request.canRetry { button("Try Again") { change(.retry) }.buttonStyle(.bordered).tint(.primary) }
+            if request.canDelete { button("Delete Request") { question = .delete }.buttonStyle(.bordered).tint(Theme.danger) }
+        }
+    }
+
+    /// 44 points high with what the style adds.
+    private func button(_ word: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(word).frame(minHeight: 30) }
     }
 }
 
 private struct SeasonRow: View {
-    let season: SeerrSeason
+    let row: SeerrWindowRow
     let ticked: Bool
     let enabled: Bool
     let toggle: () -> Void
@@ -207,9 +319,8 @@ private struct SeasonRow: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     // Not `.primary`, which is the tint in a button.
-                    Text(season.name).foregroundStyle(enabled ? Color.primary : Color.secondary)
-                    let about = [season.detail, season.status].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !about.isEmpty { Text(about).font(.subheadline).foregroundStyle(Color.secondary) }
+                    Text(row.name).foregroundStyle(enabled ? Color.primary : Color.secondary)
+                    if !row.about.isEmpty { Text(row.about).font(.subheadline).foregroundStyle(Color.secondary) }
                 }
                 Spacer(minLength: 8)
                 if ticked, enabled { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.accent) }

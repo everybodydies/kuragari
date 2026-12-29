@@ -168,6 +168,12 @@ struct SeerrTitleView: View {
             if let note = title?.note, !note.isEmpty, !canRequest {
                 Text(note).font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
             }
+            // Otherwise Request opens it.
+            if !canRequest, let title, title.rows.contains(where: { $0.request != nil }) {
+                Button { asked = SeasonsPick() } label: { Label("Manage on Seerr", systemImage: "tray.full") }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .transition(.opacity)
+            }
             if canRequest, let item = title?.libraryId {
                 NavigationLink(value: library(item)) { Label("Open in Library", systemImage: "square.stack") }
                     .buttonStyle(SecondaryButtonStyle())

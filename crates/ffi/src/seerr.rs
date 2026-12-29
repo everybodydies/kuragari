@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
 
-use ::seerr::{Client, Error as SeerrError, MediaStatus, MediaType, Quality, Streams, TvDetails, User};
+use ::seerr::{Client, Error as SeerrError, MediaRequest, MediaStatus, MediaType, Quality, RequestStatus, Streams, TvDetails, User};
 use jellyfin::ItemKind;
 use kuragari_core::again::{self, Passes, said};
 use kuragari_core::cards::{self, CardData};
@@ -19,6 +19,7 @@ use kuragari_core::lists::{EntryId, Of, Sources, Target, Wish, library_for_searc
 use kuragari_core::lists::pages::{edited, pages_of};
 use kuragari_core::people::initials;
 use kuragari_core::request_list::{self, Action, Key, List, arr, key_of, refusal};
+use kuragari_core::request_window::{self, WindowRow};
 use kuragari_core::requests::{
     self, Held, MIN_QUERY_CHARS, Qualities, QualityFor, Request, media_type_str, missing_label, parse_id, problem,
     quality_options, request_error_text, search_rows, season_rows_for, seerr_name, status_of,
@@ -202,6 +203,10 @@ pub struct SeerrTitle {
     pub note: String,
     /// A show's, without the specials.
     pub seasons: Vec<SeerrSeason>,
+    /// What the window for it lists: a show's seasons and requests, a movie's
+    /// requests.
+    #[uniffi(default = [])]
+    pub rows: Vec<SeerrWindowRow>,
     /// The default first. With one there is nothing to pick.
     pub qualities: Vec<SeerrQuality>,
     pub quality_note: String,
@@ -217,13 +222,62 @@ pub struct SeerrPage {
     pub entry: Option<String>,
 }
 
-/// The seasons a show in the library lacks.
+/// A title of the library on Seerr.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MissingSeasons {
-    /// The show on Seerr.
+pub struct LibraryOnSeerr {
+    /// As [`SeerrTitle::id`].
     pub id: String,
-    /// "Request 2 missing seasons"
-    pub label: String,
+    /// "Request 2 missing seasons", or "".
+    pub missing: String,
+    /// "1 waiting" for requests that this account can answer, or "".
+    pub waiting: String,
+}
+
+/// A row of the window for one title: a season, or a request and the seasons
+/// it is for. See `request_window::WindowRow`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SeerrWindowRow {
+    /// The season it can request, `None` for a row that can't be ticked.
+    pub season: Option<u32>,
+    pub name: String,
+    /// "10 episodes · 2011", of a request "by you".
+    pub detail: String,
+    /// "In library", "Waiting", empty when it can be requested.
+    pub status: String,
+    pub request: Option<SeerrWindowRequest>,
+}
+
+/// A request that this account can do something with.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SeerrWindowRequest {
+    pub id: u64,
+    pub can_answer: bool,
+    pub can_retry: bool,
+    pub can_delete: bool,
+    pub delete_note: String,
+}
+
+impl From<WindowRow> for SeerrWindowRow {
+    fn from(r: WindowRow) -> Self {
+        SeerrWindowRow {
+            season: u32::try_from(r.number).ok().filter(|_| r.requestable),
+            name: r.name,
+            // The phone has no room for the buttons beside more words.
+            detail: if r.request.is_some() { r.by } else { r.detail },
+            status: match (r.status, r.status_label.as_str()) {
+                ("waiting", "") => "Waiting".into(),
+                ("failed", "") => "Failed".into(),
+                _ => r.status_label,
+            },
+            request: r.request.map(|q| SeerrWindowRequest {
+                id: q.id,
+                can_answer: q.can_answer,
+                can_retry: q.can_retry,
+                can_delete: q.can_delete,
+                delete_note: q.delete_note,
+            }),
+        }
+    }
 }
 
 /// A button on a message, good for one tap.
@@ -636,7 +690,10 @@ impl Kuragari {
             }
             let (seerr, user) = inner.seerr_link.signed_in().ok_or_else(not_connected)?;
             let settled = inner.settled();
-            let (title, qualities) = tokio::join!(read(&seerr, media_type, tmdb_id), seerr.quality_choices(media_type));
+            let (title, qualities, me) =
+                tokio::join!(read(&seerr, media_type, tmdb_id), seerr.quality_choices(media_type), seerr.me());
+            // What the account may do can have changed since it signed in.
+            let user = me.inspect_err(|e| log::warn!("seerr account: {e}")).ok().or(user);
             let title = title.map_err(|e| {
                 if e.is_unknown_title() {
                     return Error::failed("Seerr doesn't know this title.");
@@ -671,26 +728,37 @@ impl Kuragari {
         .await
     }
 
-    /// The seasons that a show in the library (by its Jellyfin id) lacks, if
-    /// Settings doesn't hide them.
-    pub async fn missing_seasons(&self, series_id: String) -> Result<Option<MissingSeasons>> {
+    /// A film or show in the library (by its Jellyfin id) on Seerr, with the
+    /// seasons it lacks, if Settings doesn't hide them.
+    pub async fn library_on_seerr(&self, item_id: String) -> Result<Option<LibraryOnSeerr>> {
         let inner = self.inner.clone();
         self.ask_unless_later(move |client| async move {
             let Some((seerr, user)) = inner.seerr_link.signed_in() else { return Ok(None) };
-            if !inner.seerr().shown.settings.in_library || user.is_some_and(|u| !u.can_request_tv()) {
-                return Ok(None);
-            }
-            let show = client.item(&series_id).await?;
-            let Some(tmdb) = show.provider_id("Tmdb").and_then(|t| t.trim().parse::<u64>().ok()) else { return Ok(None) };
-            let missing = match seerr.tv_details(tmdb).await {
-                Ok(tv) => tv.requestable_seasons().len(),
-                Err(e) => {
-                    log::info!("seerr: missing seasons: {e}");
-                    again::note(&e);
-                    0
+            let user = user.as_ref();
+            let item = client.item(&item_id).await?;
+            let Some(tmdb) = item.provider_id("Tmdb").and_then(|t| t.trim().parse::<u64>().ok()) else { return Ok(None) };
+            let answers = user.is_some_and(User::can_manage_requests);
+            let (kind, found) = match item.kind {
+                ItemKind::Series => {
+                    let lacks = inner.seerr().shown.settings.in_library && user.is_none_or(User::can_request_tv);
+                    let read = seerr.tv_details(tmdb).await;
+                    ("tv", read.map(|tv| (if lacks { tv.requestable_seasons().len() } else { 0 }, tv.requests)))
                 }
+                // Only the count of what waits needs Seerr's answer.
+                ItemKind::Movie if answers => ("movie", seerr.movie_details(tmdb).await.map(|m| (0, m.requests))),
+                ItemKind::Movie => ("movie", Ok((0, Vec::new()))),
+                _ => return Ok(None),
             };
-            Ok((missing > 0).then(|| MissingSeasons { id: format!("tv:{tmdb}"), label: missing_label(missing) }))
+            let (missing, requests) = found.unwrap_or_else(|e| {
+                log::info!("seerr: a title of the library: {e}");
+                again::note(&e);
+                (0, Vec::new())
+            });
+            Ok(Some(LibraryOnSeerr {
+                id: format!("{kind}:{tmdb}"),
+                missing: missing_label(missing),
+                waiting: request_window::waiting_label(request_window::waiting(&requests, user)),
+            }))
         })
         .await
     }
@@ -838,7 +906,32 @@ impl Kuragari {
         let inner = self.inner.clone();
         let _ = self
             .run(async move {
-                inner.change_request(id, change.into()).await;
+                let found = {
+                    let desk = inner.seerr();
+                    desk.list.get(id).map(|r| (key_of(r), desk.list.name_of(r).unwrap_or("this title").to_string()))
+                };
+                if let Some((key, name)) = found
+                    && inner.change_request(id, key, name, change.into()).await
+                {
+                    // Also after a failure: the row may offer what no longer works.
+                    log_failure("reading the requests again", inner.load_requests(false).await);
+                }
+                Ok(())
+            })
+            .await;
+    }
+
+    /// The same from the window of the title `title_id` ([`SeerrTitle::id`]),
+    /// called `name`. The title can be read again when it ends.
+    pub async fn change_title_request(&self, title_id: String, name: String, id: u64, change: RequestChange) {
+        let inner = self.inner.clone();
+        let _ = self
+            .run(async move {
+                let (media_type, tmdb_id, _) = known_id(&title_id)?;
+                if inner.change_request(id, (media_type, tmdb_id), name, change.into()).await && inner.seerr().list.is_used() {
+                    let inner = inner.clone();
+                    inner.rt.clone().spawn(async move { log_failure("reading the requests again", inner.load_requests(false).await) });
+                }
                 Ok(())
             })
             .await;
@@ -901,6 +994,7 @@ struct Known {
     streams: Vec<Streams>,
     status: MediaStatus,
     requested: bool,
+    requests: Vec<MediaRequest>,
     /// A show's, for which of its seasons an entry is.
     show: Option<TvDetails>,
     anime: bool,
@@ -926,6 +1020,7 @@ async fn read(seerr: &Client, media_type: MediaType, id: u64) -> Result<Known, S
                 streams: d.streams,
                 status: d.status,
                 requested: d.requested,
+                requests: d.requests,
                 show: None,
                 anime: false,
                 in_sonarr: false,
@@ -951,6 +1046,7 @@ async fn read(seerr: &Client, media_type: MediaType, id: u64) -> Result<Known, S
                 streams: d.streams,
                 status: d.status,
                 requested: d.requested,
+                requests: d.requests,
                 anime: d.anime,
                 in_sonarr: d.in_sonarr,
             }
@@ -987,25 +1083,33 @@ impl Known {
         let today = kuragari_core::dates::today().to_string();
         let of_show = self.show.as_ref().map(|s| s.seasons.as_slice()).unwrap_or_default();
         let (rows, about_season) = season_rows_for(of_show, ticked, &today, wish);
+        let listed = match media_type {
+            MediaType::Movie => request_window::movie_rows(&self.requests, user),
+            MediaType::Tv => request_window::show_rows(rows.clone(), of_show, &self.requests, user),
+        };
         let seasons: Vec<SeerrSeason> = rows
             .into_iter()
             .filter_map(|s| {
                 let number = u32::try_from(s.number).ok()?;
                 let known = of_show.iter().find(|k| k.season_number == number)?;
+                // A request that failed is in the way of another one.
+                let open = s.requestable && listed.iter().any(|r| r.requestable && r.number == s.number);
                 Some(SeerrSeason {
                     number,
-                    stand: if s.requestable { Stand::Missing } else { self::stand(status_of(known.status, true).0) },
+                    stand: if open { Stand::Missing } else { self::stand(status_of(known.status, true).0) },
                     poster_url: known.poster_path.as_deref().map(|p| ::seerr::poster_url(p, requests::POSTER_WIDTH)),
                     name: s.name,
                     detail: s.detail,
-                    status: s.status_label.into(),
-                    can_request: s.requestable,
-                    ticked: s.selected,
+                    status: if s.requestable && !open { "Requested" } else { s.status_label }.into(),
+                    can_request: open,
+                    ticked: open && s.selected,
                 })
             })
             .collect();
+        // One that failed is sent again instead: Seerr takes no second one.
+        let asked = self.requests.iter().any(|r| !r.is_4k && r.status == RequestStatus::Failed);
         let (open, allowed, what) = match media_type {
-            MediaType::Movie => (stand == Stand::Missing, user.is_none_or(User::can_request_movies), "movies"),
+            MediaType::Movie => (stand == Stand::Missing && !asked, user.is_none_or(User::can_request_movies), "movies"),
             MediaType::Tv => (seasons.iter().any(|s| s.can_request), user.is_none_or(User::can_request_tv), "shows"),
         };
         let note = match (open, allowed) {
@@ -1013,6 +1117,7 @@ impl Known {
             (false, _) if media_type == MediaType::Tv && seasons.is_empty() => "Seerr has no seasons of this show yet.".into(),
             _ if !about_season.is_empty() => about_season,
             (false, _) if media_type == MediaType::Tv => "Every season is requested or in the library.".into(),
+            (false, _) if asked && stand == Stand::Missing => "It was requested before, and that failed. It can be sent again.".into(),
             _ => String::new(),
         };
         let about = QualityFor { media_type, anime: self.anime, in_sonarr: self.in_sonarr, failed: no_qualities };
@@ -1048,6 +1153,7 @@ impl Known {
             can_request: open && allowed,
             note,
             seasons,
+            rows: listed.into_iter().map(Into::into).collect(),
             qualities: options
                 .into_iter()
                 .map(|o| SeerrQuality { label: o.label, server, profile: u64::try_from(o.value).unwrap_or_default() })
@@ -1465,21 +1571,17 @@ impl Inner {
         self.seerr_client().is_ok_and(|c| c.base_url() == seerr.base_url())
     }
 
-    async fn change_request(self: &Arc<Self>, id: u64, action: Action) {
-        let Ok(seerr) = self.seerr_client() else { return };
-        let (key, name) = {
-            let mut desk = self.seerr();
-            let Some(r) = desk.list.get(id) else { return };
-            let found = (key_of(r), desk.list.name_of(r).unwrap_or("this title").to_string());
-            if !desk.list.begin(id) {
-                return;
-            }
-            found
-        };
+    /// Changes request `id`, for the title `key` called `name`. False when
+    /// nothing was asked of Seerr, or it is no longer connected.
+    async fn change_request(self: &Arc<Self>, id: u64, key: Key, name: String, action: Action) -> bool {
+        let Ok(seerr) = self.seerr_client() else { return false };
+        if !self.seerr().list.begin(id) {
+            return false;
+        }
         self.requests_changed();
         let result = action.send(&seerr, id).await;
         if !self.is_connected_to(&seerr) {
-            return;
+            return false;
         }
         let done = match &result {
             Ok(()) => Some(action),
@@ -1519,8 +1621,7 @@ impl Inner {
                 self.say_seerr(message, true, None);
             }
         }
-        // Also after a failure: the row may offer what no longer works.
-        log_failure("reading the requests again", self.load_requests(false).await);
+        true
     }
 }
 

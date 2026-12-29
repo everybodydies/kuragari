@@ -36,6 +36,8 @@ struct PrimaryButtonStyle: PrimitiveButtonStyle {
     /// As wide as there is room, or only as its words: under a message.
     var fills = true
     var size = ControlSize.large
+    /// Red for one that deletes.
+    var tint = Theme.brand
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -53,7 +55,7 @@ struct PrimaryButtonStyle: PrimitiveButtonStyle {
         // On the dark glass of a panel, a prominent one that is off is a black
         // pill with bright words.
         if isEnabled {
-            button.buttonStyle(.borderedProminent).tint(Theme.brand)
+            button.buttonStyle(.borderedProminent).tint(tint)
         } else {
             button.buttonStyle(.bordered).tint(.primary)
         }

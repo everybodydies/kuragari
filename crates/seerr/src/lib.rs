@@ -19,7 +19,7 @@ mod models;
 pub use client::{Client, normalize_base_url, poster_url};
 pub use error::{Error, Result};
 pub use models::{EpisodeInfo, 
-    CastRef, Collection, CollectionRef, Credit, Discover, MediaRequest, MediaStatus, MediaType, MovieDetails, NextEpisode, Permission, Quality, Streams,
+    CastRef, Collection, CollectionRef, Credit, Discover, Managed, MediaRequest, MediaStatus, MediaType, MovieDetails, NextEpisode, Permission, Quality, Streams,
     QualityChoices, QualityProfile,
     RequestCreated, RequestPage, RequestStatus, Requester, SearchPage,
     SearchResult, SeasonInfo, Seasons, Status, TvDetails, User,

@@ -696,3 +696,43 @@ async fn requests_can_be_answered_retried_and_deleted() {
     assert!(matches!(client.delete_request(6).await, Err(Error::Unauthorized(_))));
     assert!(matches!(client.delete_request(7).await, Err(Error::NotFound(_))));
 }
+
+#[tokio::test]
+async fn files_are_deleted_by_version() {
+    let (server, client) = setup().await;
+    let info = json!({
+        "id": 12, "status": 5, "jellyfinMediaId": "abc", "externalServiceId": 3,
+        "status4k": 5, "jellyfinMediaId4k": "def", "externalServiceId4k": 0
+    });
+    Mock::given(path("/api/v1/movie/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": 7, "title": "Big", "mediaInfo": info })))
+        .mount(&server)
+        .await;
+    for (is_4k, answer) in [("false", 204), ("true", 404)] {
+        Mock::given(method("DELETE"))
+            .and(path("/api/v1/media/12/file"))
+            .and(query_param("is4k", is_4k))
+            .and(header("X-Api-Key", KEY))
+            .respond_with(ResponseTemplate::new(answer))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let managed = client.movie_details(7).await.unwrap().managed;
+    let ids: Vec<_> = managed.iter().map(|m| (m.is_4k, m.jellyfin_id.as_deref())).collect();
+    assert_eq!(ids, [(false, Some("abc")), (true, Some("def"))]);
+    client.delete_files(&managed[0]).await.unwrap();
+    assert!(matches!(client.delete_files(&managed[1]).await, Err(Error::NotFound(_))));
+}
+
+#[tokio::test]
+async fn a_removed_title_is_no_longer_managed() {
+    let (server, client) = setup().await;
+    // Seerr keeps the number that Sonarr had for it.
+    let info = json!({ "id": 12, "status": 7, "jellyfinMediaId": "abc", "externalServiceId": 3 });
+    Mock::given(path("/api/v1/tv/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": 7, "name": "Big", "mediaInfo": info })))
+        .mount(&server)
+        .await;
+    assert_eq!(client.tv_details(7).await.unwrap().managed, []);
+}

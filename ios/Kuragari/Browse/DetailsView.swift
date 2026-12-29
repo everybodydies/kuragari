@@ -41,8 +41,8 @@ struct DetailsView: View {
     @State private var matched: MatchPick?
     /// Its match may be another one since what is shown was asked for.
     @State private var rematched = false
-    /// The seasons Seerr can get for it.
-    @State private var missing: MissingSeasons?
+    /// The title on Seerr, with the seasons it lacks.
+    @State private var onSeerr: LibraryOnSeerr?
     /// The other films of its collection.
     @State private var collection: FilmCollection?
     @State private var similar: [Card] = []
@@ -62,6 +62,9 @@ struct DetailsView: View {
     @State private var friendsEntry: String?
     @State private var friendsSeason: String?
     @State private var asksSeasons: SeerrPick?
+    @State private var deleted: ServerDeletePick?
+    /// No other page is over it.
+    @State private var isInFront = false
     @State private var setsDownloads = false
     @State private var setsSkips = false
     /// What was kept of it with its downloads, until the server has answered.
@@ -75,6 +78,7 @@ struct DetailsView: View {
     /// The number of its season that shows.
     @State private var localSeason: Int32 = 1
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.dismiss) private var dismiss
 
     init(route: Route, zoom: Namespace.ID) {
         self.route = route
@@ -194,7 +198,16 @@ struct DetailsView: View {
         .onChange(of: matched?.id) { if matched != nil { rematched = true } }
         .sheet(item: $matched) { FixMatchSheet(pick: $0, services: app.tracking.matchedServices) }
         .sheet(item: $asksSeasons) { RequestSheet(pick: $0) }
-        .task(id: MissingSeason(show: show, seerr: app.seerr.state, reloads: loads)) { await loadMissing() }
+        .sheet(item: $deleted) { ServerDeleteSheet(pick: $0) }
+        .environment(\.deletedEpisode, deletesEpisodes ? $deleted : nil)
+        .onAppear {
+            isInFront = true
+            leaveIfGone()
+        }
+        .onDisappear { isInFront = false }
+        // Nothing is left to show.
+        .onChange(of: app.deletes.gone) { leaveIfGone() }
+        .task(id: OnSeerr(title: beside, seerr: app.seerr.state, reloads: loads)) { await loadOnSeerr() }
         .task(id: Beside(title: beside, seerr: app.seerr.connected, wanted: app.seerr.state?.settings.inLibrary, changes: app.seerr.state?.changes, reloads: app.changes)) { await loadBeside() }
     }
 
@@ -237,7 +250,7 @@ struct DetailsView: View {
         case .facts: await loadFacts()
         case .airing: await loadAiring()
         case .friends: await loadFriends()
-        case .seasons: await loadMissing()
+        case .seasons: await loadOnSeerr()
         case .similar: await loadSimilar()
         case .collection: await loadCollection()
         case .bonus: await loadBonus()
@@ -256,9 +269,9 @@ struct DetailsView: View {
         return answer
     }
 
-    /// What the answer about missing seasons depends on.
-    private struct MissingSeason: Equatable {
-        var show: String?
+    /// What Seerr's answer about the title depends on.
+    private struct OnSeerr: Equatable {
+        var title: String?
         var seerr: Seerr?
         var reloads: Int
     }
@@ -453,7 +466,7 @@ struct DetailsView: View {
         guard let details else { return SeasonExtras() }
         return SeasonExtras(
             showsAll: local == nil || details.seasons.isEmpty ? nil : $showsAll.animation(Theme.appear),
-            request: missing.map { missing in (label: missing.label, ask: { asksSeasons = SeerrPick(id: missing.id, title: details.title) }) }
+            request: onSeerr.flatMap { found in found.missing.isEmpty ? nil : (label: found.missing, ask: { manage(found, details) }) }
         )
     }
 
@@ -617,12 +630,29 @@ struct DetailsView: View {
                     Button("Download Settings", systemImage: "arrow.down.circle") { setsDownloads = true }
                 }
             }
-            if canMatch(details) {
-                Section { Button("Fix Match", systemImage: "magnifyingglass") { matched = MatchPick(id: details.id, title: details.title, season: season) } }
+            Section {
+                if canMatch(details) {
+                    Button("Fix Match", systemImage: "magnifyingglass") { matched = MatchPick(id: details.id, title: details.title, season: season) }
+                }
+                if let onSeerr {
+                    Button { manage(onSeerr, details) } label: {
+                        Label("Manage on Seerr", systemImage: "tray.full")
+                        if !onSeerr.waiting.isEmpty { Text(onSeerr.waiting) }
+                    }
+                }
+            }
+            if details.canDelete {
+                Section {
+                    Button("Delete from Server…", systemImage: "trash", role: .destructive) { deleted = ServerDeletePick(id: details.id, isShow: show != nil) }
+                }
             }
         }
         .menuOrder(.fixed)
         .tint(.primary)
+    }
+
+    private func manage(_ found: LibraryOnSeerr, _ details: Details) {
+        asksSeasons = SeerrPick(id: found.id, title: details.title, isInLibrary: true)
     }
 
     // MARK: Changes
@@ -801,6 +831,13 @@ struct DetailsView: View {
         withAnimation(Theme.move) { airing = new }
     }
 
+    /// Not among the downloads, where Delete is about those.
+    private var deletesEpisodes: Bool { details?.canDelete == true && (local == nil || showsAll) }
+
+    private func leaveIfGone() {
+        if isInFront, let details, app.deletes.gone.contains(details.id) { dismiss() }
+    }
+
     private func loadFriends() async {
         // What is known about the services may still be about another season.
         guard let rust = app.rust, isCurrent else { return }
@@ -820,20 +857,20 @@ struct DetailsView: View {
         withAnimation(Theme.move) { friends = new }
     }
 
-    private func loadMissing() async {
-        guard let rust = app.rust, let show else { return }
-        var new: MissingSeasons?
+    private func loadOnSeerr() async {
+        guard let rust = app.rust, let title = beside else { return }
+        var new: LibraryOnSeerr?
         if app.seerr.connected {
             // Without an answer, what was there stays.
-            guard let found = await answer(.seasons, { try await rust.missingSeasons(seriesId: show) }) else { return }
+            guard let found = await answer(.seasons, { try await rust.libraryOnSeerr(itemId: title) }) else { return }
             new = found
         } else {
             loading[.seasons]?.clear()
         }
         // In the menu of the season it moves nothing.
-        if !hasSeasons, (new == nil) != (missing == nil) { await topShows() }
+        if !hasSeasons, (new?.missing ?? "").isEmpty != (onSeerr?.missing ?? "").isEmpty { await topShows() }
         guard !Task.isCancelled else { return }
-        withAnimation(Theme.move) { missing = new }
+        withAnimation(Theme.move) { onSeerr = new }
     }
 
     /// Either can be missing without a word: the page is whole without them.
@@ -933,6 +970,7 @@ struct DetailsView: View {
             if !isPicked || !new.seasons.contains(where: { $0.id == season }) { season = new.firstSeason }
             aheadAt = nil
             details = new
+            app.deletes.isBack(new.id)
             // What was downloaded only stood in for it.
             kept = nil
         } failed: { error in

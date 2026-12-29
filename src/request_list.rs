@@ -301,14 +301,21 @@ pub fn connection_changed(app: &AppRef, w: &AppWindow, enabled: bool) {
 
 fn act(app: &AppRef, w: &AppWindow, id: i32, action: &str) {
     let (Ok(id), Some(action)) = (u64::try_from(id), Action::parse(action)) else { return };
-    let Some(c) = crate::requests::seerr_client() else { return };
     let found = with(|l| {
         let r = l.get(id)?;
         Some((key_of(r), l.name_of(r).unwrap_or("this title").to_string()))
     });
-    let Some((key, name)) = found else { return };
+    if let Some((key, name)) = found {
+        change(app, w, id, key, name, action);
+    }
+}
+
+/// Answers, sends again or deletes request `id`, which is for the title `key`
+/// called `name`. False when it is being changed already.
+pub fn change(app: &AppRef, w: &AppWindow, id: u64, key: Key, name: String, action: Action) -> bool {
+    let Some(c) = crate::requests::seerr_client() else { return false };
     if !with(|l| l.begin(id)) {
-        return;
+        return false;
     }
     render(app, w);
     let app2 = app.clone();
@@ -341,9 +348,16 @@ fn act(app: &AppRef, w: &AppWindow, id: i32, action: &str) {
             }
         }
         // Also after a failure: the row may offer what no longer works.
-        load(&app2, w, false);
+        changed(&app2, w);
         crate::requests::title_changed(&app2, key.0, key.1);
+        crate::requests::reload_sheet(&app2, w, key);
     });
+    true
+}
+
+/// Whether request `id` is being changed.
+pub fn is_changing(id: u64) -> bool {
+    with(|l| l.is_changing(id))
 }
 
 // ----- Opening -----------------------------------------------------------------------------

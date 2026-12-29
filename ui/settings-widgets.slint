@@ -1305,13 +1305,21 @@ export component MenuButton inherits Rectangle {
                         height: 1px;
                         background: Theme.hairline;
                     }
-                    for f[i] in root.foot-shown ? root.foot : []: MenuRow {
-                        icon: f.icon;
-                        text: f.label;
-                        lit: keys.cursor == keys.foot-row + i;
-                        ringed: keys.keyed && keys.cursor == keys.foot-row + i;
-                        hovered => { keys.point(keys.foot-row + i); }
-                        picked => { root.choose-foot(f.value); }
+                    for f[i] in root.foot-shown ? root.foot : []: VerticalLayout {
+                        if f.danger && i > 0: Rectangle {
+                            height: 1px;
+                            background: Theme.hairline;
+                        }
+                        MenuRow {
+                            icon: f.icon;
+                            text: f.label;
+                            detail: f.detail;
+                            warns: f.danger;
+                            lit: keys.cursor == keys.foot-row + i;
+                            ringed: keys.keyed && keys.cursor == keys.foot-row + i;
+                            hovered => { keys.point(keys.foot-row + i); }
+                            picked => { root.choose-foot(f.value); }
+                        }
                     }
                     if root.entering: CustomEntry {
                         label: root.in-more ? root.more-label : root.text;
@@ -1397,20 +1405,32 @@ export component SyncButton inherits MenuButton {
 
 // What is set once for a title, if ever, on its page: an icon among the named
 // tools. A show's own say over the "Skip ..." settings, one row for each part
-// with its choices behind it, then Fix match. A movie has only what is under
-// the line.
+// with its choices behind it, then Fix match, Manage on Seerr and Delete from
+// server. A movie has only what is under the line.
 export component TitleOptionsButton inherits MenuButton {
     in property <string> key;    // the title's id
+    in property <string> title;
     in property <bool> is-series;
     in property <ShowSkips> skips;
     // A tracker is connected, so there is a match to fix.
     in property <bool> can-match;
-    // Fix match was picked, and if with the keyboard.
-    callback match-opened(bool);
-    foot: root.can-match ? [{ label: "Fix match", value: 0, icon: "search" }] : [];
+    // Seerr can know the title, and what waits for an answer there.
+    in property <bool> on-seerr;
+    in property <string> waiting;
+    // This account may delete it from the server.
+    in property <bool> can-delete;
+    // A row under the line opens a sheet, and if it was picked with the
+    // keyboard.
+    callback sheet-opened(bool);
+    property <MenuAction> match-row: { label: "Fix match", value: 0, icon: "search" };
+    property <MenuAction> seerr-row: { label: "Manage on Seerr", value: 1, icon: "list", detail: root.waiting };
+    property <MenuAction> delete-row: { label: "Delete from server", value: 2, icon: "trash", danger: true };
+    foot: root.can-delete
+        ? (root.can-match && root.on-seerr ? [root.match-row, root.seerr-row, root.delete-row] : root.can-match ? [root.match-row, root.delete-row] : root.on-seerr ? [root.seerr-row, root.delete-row] : [root.delete-row])
+        : root.can-match && root.on-seerr ? [root.match-row, root.seerr-row] : root.can-match ? [root.match-row] : root.on-seerr ? [root.seerr-row] : [];
     foot-picked(v) => {
-        root.match-opened(root.by-key);
-        AppState.match-open();
+        root.sheet-opened(root.by-key);
+        if v == 0 { AppState.match-open(); } else if v == 1 { AppState.manage-on-seerr(); } else { AppState.server-delete(root.key, root.title); }
     }
     extra-heading: "Set by you while watching";
     extra-removed(m) => { AppState.remove-mark(root.key, m.season, m.part); }
@@ -1485,10 +1505,14 @@ export component ConfirmButtons inherits FadeIn {
     in property <string> icon: "trash";
     in property <string> cancel-text: "Cancel";
     in property <bool> compact: true;
+    // Off until it may be confirmed.
+    in property <bool> enabled: true;
     callback confirmed();
     callback cancelled();
     // Keyboard focus on the action (a confirm opened from the keyboard).
     public function focus-key() { yes.focus-key(); }
+    // The same on Cancel, where the action is worth a second look.
+    public function focus-cancel() { no.focus-key(); }
     // Tab is on one of the two.
     out property <bool> has-focus: no.has-focus || yes.has-focus;
     property <bool> ready: false;
@@ -1511,6 +1535,7 @@ export component ConfirmButtons inherits FadeIn {
             icon: root.icon;
             kind: "danger";
             compact: root.compact;
+            enabled: root.enabled;
             clicked => { if root.ready { root.confirmed(); } }
         }
     }

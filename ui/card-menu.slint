@@ -16,7 +16,8 @@
 // Edit AniList or Simkl entry (cards of that service).
 // A series page's episode cards (`open-episode`) get both kinds of
 // Play, Mark watched,
-// Download, Mark watched up to here and Mark Season 2 watched instead.
+// Download, Mark watched up to here, Mark Season 2 watched and Delete from
+// server (where this account may) instead.
 // Play, Open and Request go straight to their AppState callbacks; the rest
 // go to Rust as `card-action` (src/card_menu.rs), which changes the cards
 // at once and takes it back if the server says no.
@@ -58,7 +59,7 @@ export component CardMenu inherits Rectangle {
     // What row 4 does: "add", "show" (it is in Downloads), or "" for
     // nothing.
     property <string> download;
-    // The ring's row (0..11 below), or -1 for none (opened by the pointer).
+    // The ring's row (0..12 below), or -1 for none (opened by the pointer).
     property <int> cur: -1;
     // Opened with the keyboard: the first row is ringed straight away.
     property <bool> by-key;
@@ -73,12 +74,13 @@ export component CardMenu inherits Rectangle {
     // 3 Add to / Remove from favourites, 4 Download / Show in Downloads,
     // 5 Remove from Continue Watching, 6 Open details for an episode (its
     // show), 7 Open details, 8 Request, 9 Edit its AniList or Simkl entry,
-    // 10 Mark watched up to here, 11 Mark the season watched / unwatched.
+    // 10 Mark watched up to here, 11 Mark the season watched / unwatched,
+    // 12 Delete from server (an episode on its series' page).
     pure function on(i: int) -> bool {
         return i == 0 ? root.playable && root.card.status != "current"
             : i == 1 ? root.playable && root.card.status != "current" && root.card.progress > 0 && !root.card.played
             : i == 4 ? root.download != "" && !AppState.offline
-            : root.on-page ? i == 2 || (i == 10 && root.behind) || (i == 11 && AppState.episodes.length > 1) || (i == 6 && !AppState.offline && !Prefs.episode-click-opens)
+            : root.on-page ? i == 2 || (i == 10 && root.behind) || (i == 11 && AppState.episodes.length > 1) || (i == 6 && !AppState.offline && !Prefs.episode-click-opens) || (i == 12 && AppState.details-can-delete && !AppState.offline)
             : i == 2 ? root.jellyfin && (root.marks-shows || root.card.kind != "series") && root.card.kind != "folder" && root.card.kind != "collection"
             : i == 3 ? (root.card.kind == "movie" || root.card.kind == "series" || root.card.kind == "collection") && !AppState.offline
             : i == 5 ? root.in-resume && root.playable && !AppState.offline
@@ -94,7 +96,7 @@ export component CardMenu inherits Rectangle {
         return i == 0 ? "play" : i == 1 ? "restart" : i == 2 ? "check-circle"
             : i == 3 ? (root.card.favourite ? "heart-filled" : "heart") : i == 4 ? "download" : i == 5 ? "close"
             : i == 6 ? "info" : i == 7 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "folder" : "info")
-            : i == 8 ? "plus" : i == 9 ? "edit" : i == 10 ? "list" : "stack";
+            : i == 8 ? "plus" : i == 9 ? "edit" : i == 10 ? "list" : i == 11 ? "stack" : "trash";
     }
     pure function label(i: int) -> string {
         return i == 0 ? (root.card.progress > 0 && !root.card.played ? "Resume from " + Format.started-percent(root.card.progress) + "%" : "Play")
@@ -108,18 +110,19 @@ export component CardMenu inherits Rectangle {
             : i == 8 ? "Request"
             : i == 9 ? "Edit " + AppState.entry-service-of(root.card.list-id) + " entry"
             : i == 10 ? "Mark watched up to here"
+            : i == 12 ? "Delete from server"
             : "Mark " + (root.season.character-count > 16 ? "this season" : root.season) + (root.season-played ? " unwatched" : " watched");
     }
     pure function count() -> int {
         return (root.on(0) ? 1 : 0) + (root.on(1) ? 1 : 0) + (root.on(2) ? 1 : 0) + (root.on(3) ? 1 : 0)
             + (root.on(4) ? 1 : 0) + (root.on(5) ? 1 : 0) + (root.on(6) ? 1 : 0) + (root.on(7) ? 1 : 0)
-            + (root.on(8) ? 1 : 0) + (root.on(9) ? 1 : 0) + (root.on(10) ? 1 : 0) + (root.on(11) ? 1 : 0);
+            + (root.on(8) ? 1 : 0) + (root.on(9) ? 1 : 0) + (root.on(10) ? 1 : 0) + (root.on(11) ? 1 : 0) + (root.on(12) ? 1 : 0);
     }
     pure function first() -> int {
-        return root.on(0) ? 0 : root.on(1) ? 1 : root.on(2) ? 2 : root.on(3) ? 3 : root.on(4) ? 4 : root.on(5) ? 5 : root.on(6) ? 6 : root.on(7) ? 7 : root.on(8) ? 8 : root.on(9) ? 9 : root.on(10) ? 10 : root.on(11) ? 11 : -1;
+        return root.on(0) ? 0 : root.on(1) ? 1 : root.on(2) ? 2 : root.on(3) ? 3 : root.on(4) ? 4 : root.on(5) ? 5 : root.on(6) ? 6 : root.on(7) ? 7 : root.on(8) ? 8 : root.on(9) ? 9 : root.on(10) ? 10 : root.on(11) ? 11 : root.on(12) ? 12 : -1;
     }
     pure function last() -> int {
-        return root.on(11) ? 11 : root.on(10) ? 10 : root.on(9) ? 9 : root.on(8) ? 8 : root.on(7) ? 7 : root.on(6) ? 6 : root.on(5) ? 5 : root.on(4) ? 4 : root.on(3) ? 3 : root.on(2) ? 2 : root.on(1) ? 1 : root.on(0) ? 0 : -1;
+        return root.on(12) ? 12 : root.on(11) ? 11 : root.on(10) ? 10 : root.on(9) ? 9 : root.on(8) ? 8 : root.on(7) ? 7 : root.on(6) ? 6 : root.on(5) ? 5 : root.on(4) ? 4 : root.on(3) ? 3 : root.on(2) ? 2 : root.on(1) ? 1 : root.on(0) ? 0 : -1;
     }
     function step(down: bool) {
         if root.cur < 0 {
@@ -127,20 +130,21 @@ export component CardMenu inherits Rectangle {
             return;
         }
         let i = root.cur;
-        // Twelve rows at most: try each in turn, wrapping round.
-        let n1 = Math.mod(i + (down ? 1 : 11), 12);
-        let n2 = Math.mod(i + (down ? 2 : 10), 12);
-        let n3 = Math.mod(i + (down ? 3 : 9), 12);
-        let n4 = Math.mod(i + (down ? 4 : 8), 12);
-        let n5 = Math.mod(i + (down ? 5 : 7), 12);
-        let n6 = Math.mod(i + (down ? 6 : 6), 12);
-        let n7 = Math.mod(i + (down ? 7 : 5), 12);
-        let n8 = Math.mod(i + (down ? 8 : 4), 12);
-        let n9 = Math.mod(i + (down ? 9 : 3), 12);
-        let n10 = Math.mod(i + (down ? 10 : 2), 12);
-        let n11 = Math.mod(i + (down ? 11 : 1), 12);
+        // Thirteen rows at most: try each in turn, wrapping round.
+        let n1 = Math.mod(i + (down ? 1 : 12), 13);
+        let n2 = Math.mod(i + (down ? 2 : 11), 13);
+        let n3 = Math.mod(i + (down ? 3 : 10), 13);
+        let n4 = Math.mod(i + (down ? 4 : 9), 13);
+        let n5 = Math.mod(i + (down ? 5 : 8), 13);
+        let n6 = Math.mod(i + (down ? 6 : 7), 13);
+        let n7 = Math.mod(i + (down ? 7 : 6), 13);
+        let n8 = Math.mod(i + (down ? 8 : 5), 13);
+        let n9 = Math.mod(i + (down ? 9 : 4), 13);
+        let n10 = Math.mod(i + (down ? 10 : 3), 13);
+        let n11 = Math.mod(i + (down ? 11 : 2), 13);
+        let n12 = Math.mod(i + (down ? 12 : 1), 13);
         root.cur = root.on(n1) ? n1 : root.on(n2) ? n2 : root.on(n3) ? n3 : root.on(n4) ? n4 : root.on(n5) ? n5
-            : root.on(n6) ? n6 : root.on(n7) ? n7 : root.on(n8) ? n8 : root.on(n9) ? n9 : root.on(n10) ? n10 : root.on(n11) ? n11 : i;
+            : root.on(n6) ? n6 : root.on(n7) ? n7 : root.on(n8) ? n8 : root.on(n9) ? n9 : root.on(n10) ? n10 : root.on(n11) ? n11 : root.on(n12) ? n12 : i;
     }
 
     // Opens the menu for card `c` with its top left at (x, y) in window
@@ -223,6 +227,8 @@ export component CardMenu inherits Rectangle {
             AppState.mark-up-to(c.id);
         } else if i == 11 {
             AppState.mark-open-season();
+        } else if i == 12 {
+            AppState.server-delete(c.id, "this episode");
         }
     }
 
@@ -295,13 +301,14 @@ export component CardMenu inherits Rectangle {
                         overflow: elide;
                     }
                 }
-                for i in 12: Rectangle {
+                for i in 13: Rectangle {
                     height: root.on(i) ? 36px : 0px;
                     visible: root.on(i);
                     MenuRow {
                         width: parent.width;
                         icon: root.icon(i);
                         text: root.label(i);
+                        warns: i == 12;
                         lit: root.cur == i;
                         ringed: root.by-key && root.cur == i;
                         hovered => { root.cur = i; }

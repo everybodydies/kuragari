@@ -369,6 +369,10 @@ pub struct Details {
     pub may_stand: bool,
     #[uniffi(default = None)]
     pub trailer: Option<Trailer>,
+    /// Whether this account may delete it from the server:
+    /// [`Kuragari::server_delete_choices`].
+    #[uniffi(default = false)]
+    pub can_delete: bool,
 }
 
 /// Where a title's trailer is.
@@ -851,6 +855,7 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
         versions,
         may_stand,
         trailer: bonus::trailer(&item).map(Into::into),
+        can_delete: item.can_delete && matches!(item.kind, ItemKind::Movie | ItemKind::Series),
         next_episode: next_up.map(|e| e.id),
         kind: cards::kind_str(item.kind).into(),
         played: item.played(),

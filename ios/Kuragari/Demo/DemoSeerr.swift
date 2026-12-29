@@ -8,6 +8,7 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
     private var seerrState: Seerr?
     private var onlyMine = false
     private var deleted: Set<UInt64> = []
+    private var approved: Set<UInt64> = []
     private var undoing: (offer: UInt64, id: String)?
 
     override func startSeerr(listener: SeerrListener) throws { seerrListener = listener }
@@ -96,6 +97,14 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
             let here = stand == .inLibrary || partial && n < 3
             return SeerrSeason(number: UInt32(n), name: "Season \(n)", detail: "\(n + 6) episodes · \(2018 + n)", status: here ? "In library" : "", stand: here ? .inLibrary : .missing, canRequest: !here, ticked: n == (entry != nil ? 3 : partial ? 3 : 1))
         }
+        var rows = seasons.map { SeerrWindowRow(season: $0.canRequest ? $0.number : nil, name: $0.name, detail: $0.detail, status: $0.status, request: nil) }
+        // Requests with each kind of button, unless they were deleted.
+        let asked = [("In library", "by you", false, false), ("Waiting", "by \(kind == .worst ? names[3] : "Sam")", !approved.contains(1), false), ("Failed", "by Mia", false, true)]
+        for (n, (status, by, waits, failed)) in asked.enumerated() where !deleted.contains(UInt64(n)) && (film ? stand == .inLibrary : partial) {
+            let request = SeerrWindowRequest(id: UInt64(n), canAnswer: waits, canRetry: failed && !approved.contains(UInt64(n)), canDelete: true, deleteNote: "Delete this request? Its files stay on the server.")
+            let row = SeerrWindowRow(season: nil, name: film ? "Requested \(by)" : "Season \(n + 1)", detail: film ? "" : by, status: approved.contains(UInt64(n)) ? "On its way" : status, request: request)
+            if film { rows.append(row) } else { rows[n] = row }
+        }
         return SeerrTitle(
             id: id, title: names[number % names.count], meta: film ? "2025 · 1 h 52 min · ★ 7.9 · Drama" : "2024 · 4 seasons · ★ 8.4 · Drama, Mystery",
             genres: film ? "Drama" : "Drama, Mystery",
@@ -105,14 +114,15 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
             },
             trailerUrl: number % 4 == 3 ? nil : "https://www.youtube.com", streams: number % 3 == 2 ? "" : kind == .worst ? "On Paramount Plus Apple TV Channel, Amazon Prime Video with Ads and 14 more" : "On Netflix and Disney Plus",
             stand: stand,
-            libraryId: partial || stand == .inLibrary ? "s\(number)" : nil, canRequest: film ? stand == .missing : stand != .inLibrary, note: entry == nil || film ? "" : "Cour 2 belongs to Season 3 on Seerr, which can only be requested as a whole.", seasons: seasons,
+            libraryId: partial || stand == .inLibrary ? "s\(number)" : nil, canRequest: film ? stand == .missing : stand != .inLibrary, note: entry == nil || film ? "" : "Cour 2 belongs to Season 3 on Seerr, which can only be requested as a whole.", seasons: seasons, rows: rows,
             qualities: qualities, qualityNote: "Usually HD-1080p."
         )
     }
 
-    override func missingSeasons(seriesId: String) async throws -> MissingSeasons? {
+    override func libraryOnSeerr(itemId: String) async throws -> LibraryOnSeerr? {
         try await answer()
-        return seerr().settings.inLibrary ? MissingSeasons(id: "tv:4", label: "Request 2 missing seasons") : nil
+        if itemId.hasPrefix("m") { return LibraryOnSeerr(id: "movie:60", missing: "", waiting: "") }
+        return LibraryOnSeerr(id: "tv:4", missing: seerr().settings.inLibrary ? "Request 2 missing seasons" : "", waiting: "1 waiting")
     }
 
     override func requestTitle(id: String, title: String, seasons: [UInt32], quality: SeerrQuality?, undoSeconds: UInt32, entry: String?) throws {
@@ -160,6 +170,12 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
         if change == .delete { deleted.insert(id) }
         seerrListener?.requestsChanged()
         seerrListener?.said(message: change == .delete ? "Deleted the request" : "Done", error: false, offer: nil, group: .requests)
+    }
+
+    override func changeTitleRequest(titleId: String, name: String, id: UInt64, change: RequestChange) async {
+        try? await Task.sleep(for: .milliseconds(400))
+        if change == .approve || change == .retry { approved.insert(id) } else { deleted.insert(id) }
+        seerrListener?.said(message: change == .approve ? "Approved \(name)" : "Done", error: false, offer: nil, group: .requests)
     }
 
     override func requestedItem(id: UInt64) async -> String? {

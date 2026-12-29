@@ -427,10 +427,10 @@ async fn a_show_lists_what_is_missing_and_leads_to_the_library() {
     // Its qualities didn't load, so there is only the default.
     assert_eq!(title.qualities.iter().map(|q| q.profile).collect::<Vec<_>>(), [0]);
 
-    let missing = app.missing_seasons("s9".into()).await.expect("missing");
-    assert_eq!(missing, Some(MissingSeasons { id: "tv:1399".into(), label: "Request 1 missing season".into() }));
+    let on_seerr = |missing: &str| Ok(Some(LibraryOnSeerr { id: "tv:1399".into(), missing: missing.into(), waiting: String::new() }));
+    assert_eq!(app.library_on_seerr("s9".into()).await, on_seerr("Request 1 missing season"));
     app.set_seerr_settings(SeerrSettings { in_library: false, seasons: 3, ..Default::default() }).unwrap();
-    assert_eq!(app.missing_seasons("s9".into()).await, Ok(None));
+    assert_eq!(app.library_on_seerr("s9".into()).await, on_seerr(""));
     assert!(app.seerr_title("tv:1399".into(), String::new(), None).await.unwrap().seasons.iter().all(|s| !s.ticked));
 
     // Looking at a show again sends its request first.
@@ -474,6 +474,32 @@ async fn requests_are_listed_and_can_be_deleted() {
     assert!(app.seerr_requests().rows.is_empty());
     assert!(app.seerr().changes > before);
     app.change_request(99, RequestChange::Approve).await;
+}
+
+#[tokio::test]
+async fn a_request_is_answered_from_its_titles_window() {
+    let server = seerr_server().await;
+    let mut show = show("Thrones");
+    let request = |status| json!({ "id": 3, "status": status, "createdAt": "2026-12-20T18:04:05.000Z", "seasons": [{ "seasonNumber": 2 }], "requestedBy": { "id": 7, "displayName": "Sam" } });
+    show["mediaInfo"]["requests"] = json!([request(1)]);
+    Mock::given(path("/api/v1/tv/1399")).respond_with(ResponseTemplate::new(200).set_body_json(&show)).up_to_n_times(1).mount(&server).await;
+    show["mediaInfo"]["requests"] = json!([request(2)]);
+    answer(&server, "GET", "/api/v1/tv/1399", show).await;
+    answer(&server, "POST", "/api/v1/request/3/approve", json!({})).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+
+    let open = async || app.seerr_title("tv:1399".into(), String::new(), None).await.expect("title").rows;
+    let rows = open().await;
+    let told: Vec<_> = rows.iter().map(|r| (r.season, r.name.as_str(), r.detail.as_str(), r.status.as_str())).collect();
+    assert_eq!(told[1], (None, "Season 2", "by Sam", "Waiting"));
+    assert!(rows[0].request.is_none() && rows[1].request.as_ref().is_some_and(|r| r.id == 3 && r.can_answer));
+    // The list of requests was never read, and needn't be.
+    app.change_title_request("tv:1399".into(), "Thrones".into(), 3, RequestChange::Approve).await;
+    assert_eq!(ear.words(), ["Approved Thrones"]);
+    let after = open().await;
+    assert_eq!((after[1].status.as_str(), after[1].request.as_ref().map(|r| (r.can_answer, r.can_delete))), ("Requested", Some((false, true))));
 }
 
 #[tokio::test]
@@ -615,4 +641,20 @@ async fn a_season_is_requested_without_the_others() {
     assert_eq!(app.seerr().requested, ["al:9", "tv:7", "tv:7/1", "tv:7/2"]);
     app.take_offer(ear.last_offer().id);
     assert_eq!(app.seerr().requested, ["tv:7/1"], "Undo takes back only what it added");
+}
+
+#[tokio::test]
+async fn a_movies_failed_request_is_in_the_way_of_another() {
+    let server = seerr_server().await;
+    let of = |status: u32, is_4k: bool| json!({ "id": 7, "status": status, "is4k": is_4k, "type": "movie", "requestedBy": { "id": 1 } });
+    let movie = |id: u32, request: Value| json!({ "id": id, "title": "Big", "mediaInfo": { "status": 1, "requests": [request] } });
+    answer(&server, "GET", "/api/v1/movie/1", movie(1, of(4, false))).await;
+    answer(&server, "GET", "/api/v1/movie/2", movie(2, of(4, true))).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    let failed = app.seerr_title("movie:1".into(), String::new(), None).await.expect("title");
+    assert!(!failed.can_request && failed.rows[0].request.is_some());
+    assert_eq!(failed.note, "It was requested before, and that failed. It can be sent again.");
+    assert!(app.seerr_title("movie:2".into(), String::new(), None).await.expect("title").can_request);
 }

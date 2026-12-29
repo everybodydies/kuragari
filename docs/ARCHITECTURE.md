@@ -145,8 +145,11 @@ romaji, or converted if it is all in katakana, as nothing else can be converted
 without guessing (`romanized`). For Seerr:
 search results, where a title stands, seasons and qualities to pick, and the
 requests waiting to be sent (`requests`), the list of all requests and what the
-account may do with them (`request_list`), and the Trending, Popular and Coming
-Soon rows (`discover`). No window,
+account may do with them (`request_list`), the seasons and requests of one title
+(`request_window`), and the Trending, Popular and Coming
+Soon rows (`discover`). `server_delete` words the question before something is deleted from
+the server, and does it: through Seerr for a whole title that Radarr or Sonarr has,
+else in Jellyfin, whose permission counts either way. No window,
 settings or storage: the caller passes in what it has. The desktop turns
 `CardData` into its Slint `Card` with `ToCard` (`src/library/cards.rs`).
 
@@ -275,6 +278,9 @@ the question. `Shelf::ask_shows` asks for a round, and
 what plays (`InPlay`), what was marked in the last 10 seconds (`Held`), and
 everything while the shows' settings can't be read. The desktop app asks after
 a rule is changed and can take it back; here `cleanup_question` asks before.
+
+`server_delete.rs` keeps what was confirmed to be deleted from the server until its
+Undo is over. When iOS is about to suspend the app, `finish_server_deletes` sends it.
 
 `seerr.rs` is the `Host` of the Seerr connection (`kuragari_core::seerr_link`), and keeps the requests
 that wait for their Undo, and the list of requests. When iOS is
@@ -594,6 +600,7 @@ is damaged (`rescue`):
 | `watched.rs` | Marking a season, a whole series or everything up to an episode watched or unwatched, with an Undo that restores each episode. Which episodes that is, is in `kuragari_core::marking`. Marking and Undo, for one title too (`card_menu.rs`, `library/details.rs`), are in `kuragari_core::marking::change`: on the server, for the rewatch, for Simkl and AniList and for the downloads. Both apps use it, each as its `Host`, and one change waits for the other (`marking_turn`). What offers Undo is each app's own. While Undo is offered, `downloads::Hold` keeps the marks and any cleanup from the show's downloads. The show is on a saved list, from which the sync worker (`take_marks`) then tells them. |
 | `request_list.rs` | The Requests tab in Downloads: Seerr's requests with their titles and status, and answering, retrying or deleting them as far as the account may. Shows `kuragari_core::request_list`. `count` asks how many wait for this account's answer, for the rail: after each load or change, and with each look for news (`notify.rs`). |
 | `requests.rs` | The `Host` of the Seerr connection, request results in search, the request sheet (seasons, quality). What they say comes from `kuragari_core::requests`. Connecting, saving the sign-in, checking it at every start and forgetting it are in `kuragari_core::seerr_link`, the same in both apps: each hears of a change through `Host::seerr_changed`. A request that Seerr doesn't take, or that can't reach it, is given up: the cards go back, and a toast says so with Try again. Nothing is kept to be sent later (older versions did; `saved::open` drops what they left). `seerr_link::follow` notices when it goes away and when it is back (see [When a service can't be reached](#when-a-service-cant-be-reached)). |
+| `server_delete.rs` | The Delete from server sheet, and the Undo that has to be over before anything is sent. What goes, its words and through which server are in `kuragari_core::server_delete`. |
 | `person.rs` | A cast member's page: their titles in the library, and through Seerr their roles and the titles to request. Who is in a cast, finding someone on Seerr and the cards are in `kuragari_core::people`, shared with the iPhone app. |
 | `everywhere.rs` | What became known of a title (requested, on another list, another score), told to every place that shows it. A new place that keeps titles is added here. |
 | `titles.rs` | The page of a title the library lacks, opened from a Seerr cover: on AniList (handed to `lists/page.rs`), from Simkl's catalog, or with Seerr's details. Which comes first follows where My list shows anime from (`lists::anime_on`). |

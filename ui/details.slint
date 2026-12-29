@@ -89,7 +89,7 @@ export component DetailsScreen inherits Rectangle {
             return true;
         }
         if (text == "m" || text == "M") && AppState.match-available {
-            root.match-by-key = true;
+            root.options-by-key = true;
             AppState.match-open();
             return true;
         }
@@ -234,11 +234,13 @@ export component DetailsScreen inherits Rectangle {
     public function focus-rate() {
         if root.rate-by-key { root.rate-refocus += 1; }
     }
-    // The same for Fix match (M, or Enter in the options menu).
-    property <int> match-refocus: 0;
-    property <bool> match-by-key: false;
-    public function focus-match() {
-        if root.match-by-key { root.match-refocus += 1; }
+    // The same for the options menu, whose rows open Fix match (also M) and the
+    // window for the title on Seerr.
+    property <int> options-refocus: 0;
+    property <bool> options-by-key: false;
+    public function focus-options() {
+        if root.options-by-key { root.options-refocus += 1; }
+        root.options-by-key = false;
     }
     // And for the list editor (E, or Enter on AniList's pill).
     property <int> entry-refocus: 0;
@@ -847,8 +849,8 @@ export component DetailsScreen inherits Rectangle {
                                             download-request: root.download-request;
                                             mark-request: root.mark-request;
                                             ask => { root.ask(false); }
-                                            match-refocus: root.match-refocus;
-                                            match-opened(by-key) => { root.match-by-key = by-key; }
+                                            options-refocus: root.options-refocus;
+                                            sheet-opened(by-key) => { root.options-by-key = by-key; }
                                         }
                                     }
                                     if r == root.row-d && root.confirm: ConfirmTools {

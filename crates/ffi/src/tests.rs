@@ -21,6 +21,7 @@ mod news;
 mod people;
 mod player;
 mod rewatch;
+mod server_delete;
 mod skipping;
 mod together;
 mod shared_log;

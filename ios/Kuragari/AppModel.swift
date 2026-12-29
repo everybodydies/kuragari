@@ -48,6 +48,7 @@ final class AppModel {
     let tracking: TrackingModel
     let seerr: SeerrModel
     let downloads: DownloadsModel
+    let deletes: ServerDeletes
     let together: TogetherModel
     let ahead = PagesAhead()
     /// Counts sign-ins and sign-outs, so an answer from before one is told
@@ -123,7 +124,9 @@ final class AppModel {
         seerr = SeerrModel(toasts: toasts)
         downloads = DownloadsModel(toasts: toasts)
         together = TogetherModel(toasts: toasts)
+        deletes = ServerDeletes(toasts: toasts)
         downloads.app = self
+        deletes.app = self
         together.app = self
         ahead.app = self
     }

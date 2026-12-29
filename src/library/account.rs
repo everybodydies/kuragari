@@ -334,6 +334,7 @@ fn show_own(app: &AppRef, w: &AppWindow) {
 /// own: the next one may be somebody else's.
 pub(super) fn leave_account(app: &AppRef, w: &AppWindow) {
     app.set_jf(None);
+    crate::server_delete::signed_out(app, w);
     crate::downloads::hold_signed_out(app, w);
     update_recent_searches(app, w, |_| {});
     // Responses for the old account must not fill the screens any more.

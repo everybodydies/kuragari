@@ -946,3 +946,22 @@ async fn only_requests_that_may_change_something_count_as_changes() {
     let _ = client.clone().mark_played("m1").await;
     assert_eq!(client.changes(), 2, "clones count together");
 }
+
+#[tokio::test]
+async fn an_item_is_deleted_only_with_an_id() {
+    let (server, client) = signed_in().await;
+    for (id, answer) in [("gone", 204), ("kept", 401)] {
+        Mock::given(method("DELETE"))
+            .and(path(format!("/Items/{id}")))
+            .respond_with(ResponseTemplate::new(answer))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    client.delete_item("gone").await.unwrap();
+    // Not allowed to delete isn't signed out.
+    assert!(matches!(client.delete_item("kept").await, Err(Error::Forbidden(_))));
+    for none in ["", " "] {
+        assert!(client.delete_item(none).await.is_err());
+    }
+}

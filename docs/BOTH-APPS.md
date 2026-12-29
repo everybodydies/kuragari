@@ -60,6 +60,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Load a page again by hand | Yes, with `F5`, on Home, libraries, the Calendar, Lists and Requests | Yes, by pulling it down; on a title's or person's page that closes it, and they load again by themselves |
 | Banner on Home moves on by itself | Yes, every 8 seconds | Yes, every 8 seconds; not while a finger is on it, with Reduce Motion, VoiceOver or Switch Control |
 | Remove from Continue Watching | Yes | Yes |
+| Delete a movie, show, season or episode from the server, if your Jellyfin account may. It asks first, a whole show for its name too, and Undo stops it for 10 seconds. With Seerr connected as someone who manages requests, a whole title leaves Sonarr or Radarr as well | Yes, in the menu behind the sliders button of the title's page, and in an episode's menu there | Yes, in the "…" of the title's page, and in an episode's menu there |
 | Favourites | Yes, a heart on the title's page | Yes, in the "…" of the title's page |
 | Mark an episode, season or show watched, or unwatched again, which keeps when and how often it was played | Yes, episodes also on the Downloaded side of a show's page | Yes, episodes also in the list of downloaded ones |
 | Mark one season watched or unwatched from the show's page, also once all of them are watched | Yes | Yes |
@@ -211,6 +212,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Searching for a season or part by its own name finds the show under "Request" | Yes | Yes |
 | Search says how many titles it leaves out under "Request" for being in your library, with Show and Hide | Yes | Yes |
 | Missing seasons on a show's page | Yes | Yes, in the menu of the season's name |
+| A title's window on Seerr, also for one in your library: request more of its seasons, and see who asked for the others. Approve, decline, retry or delete those requests, as far as your account may | Yes, with "Manage on Seerr" in the title's menu | Yes, with "Manage on Seerr" in the "…" of the title's page |
 | List of requests: approve, decline, retry, delete, and only your own | Yes | Yes |
 | How many requests wait for your answer | Yes, on Downloads in the rail, where the Requests tab is | Yes, on Home's Requests button |
 | A request that can't reach Seerr says that it wasn't sent, with Try again | Yes | Yes |

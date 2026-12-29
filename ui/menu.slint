@@ -100,6 +100,7 @@ export component MenuRow inherits Rectangle {
     in property <bool> lit;
     in property <bool> ringed;      // reached with the keyboard
     in property <bool> danger;      // the last step of a delete
+    in property <bool> warns;       // leads to a delete, which asks first
     in property <bool> title;       // Back, named after the list it is over
     callback picked();
     callback hovered();
@@ -126,7 +127,7 @@ export component MenuRow inherits Rectangle {
                 name: root.icon;
                 size: 16px;
                 weight: 2px;
-                color: root.danger ? Theme.danger : root.lit ? Theme.text : Theme.text-secondary;
+                color: root.danger || root.warns ? Theme.danger : root.lit ? Theme.text : Theme.text-secondary;
             }
             if root.icon == "" && root.checked: Icon { name: "check"; size: 16px; color: Theme.accent; }
         }
@@ -136,7 +137,7 @@ export component MenuRow inherits Rectangle {
             spacing: 2px;
             Text {
                 text: root.text;
-                color: root.danger ? Theme.danger : root.enabled ? Theme.text : Theme.text-secondary;
+                color: root.danger || root.warns ? Theme.danger : root.enabled ? Theme.text : Theme.text-secondary;
                 font-size: Theme.size-body;
                 font-weight: root.title ? 600 : 500;
                 vertical-alignment: center;

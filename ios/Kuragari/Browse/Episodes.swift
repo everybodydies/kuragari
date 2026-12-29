@@ -863,6 +863,7 @@ struct EpisodeMenu: View {
     @Binding var isRead: Bool
 
     @Environment(AppModel.self) private var app
+    @Environment(\.deletedEpisode) private var deleted
 
     var body: some View {
         if !episode.missing {
@@ -880,6 +881,11 @@ struct EpisodeMenu: View {
         if mark != nil || !episode.missing { DownloadActions(id: episode.id, mark: mark) }
         if !episode.overview.isEmpty, !app.hides(episode) {
             Button("Episode Details", systemImage: "info.circle") { isRead = true }
+        }
+        if let deleted, !episode.missing {
+            Section {
+                Button("Delete from Server…", systemImage: "trash", role: .destructive) { deleted.wrappedValue = ServerDeletePick(id: episode.id) }
+            }
         }
     }
 }

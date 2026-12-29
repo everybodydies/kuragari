@@ -183,6 +183,17 @@ pub struct SearchResult {
     pub jellyfin_id: Option<String>,
 }
 
+/// A version of a title that Radarr or Sonarr has, for
+/// [`crate::Client::delete_files`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Managed {
+    /// Seerr's own number for the title.
+    pub media_id: u64,
+    pub is_4k: bool,
+    /// The Jellyfin item it is, once Seerr found it there.
+    pub jellyfin_id: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MovieDetails {
     pub tmdb_id: u64,
@@ -199,6 +210,10 @@ pub struct MovieDetails {
     pub imdb_id: Option<String>,
     pub status: MediaStatus,
     pub requested: bool,
+    /// All requests for it, also old ones and those for 4K.
+    pub requests: Vec<MediaRequest>,
+    /// What Radarr or Sonarr has of it.
+    pub managed: Vec<Managed>,
     /// The TMDB collection (franchise) the movie belongs to.
     pub collection: Option<CollectionRef>,
     pub cast: Vec<CastRef>,
@@ -295,6 +310,10 @@ pub struct TvDetails {
     pub streams: Vec<Streams>,
     pub status: MediaStatus,
     pub requested: bool,
+    /// All requests for it, also old ones and those for 4K.
+    pub requests: Vec<MediaRequest>,
+    /// What Radarr or Sonarr has of it.
+    pub managed: Vec<Managed>,
     /// Seerr treats it as anime (TMDB's "anime" keyword), so Sonarr's anime
     /// quality applies.
     pub anime: bool,
@@ -535,18 +554,27 @@ pub(crate) struct WireCastRef {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct WireMediaInfo {
+    pub id: Option<f64>,
     pub status: Option<f64>,
     pub tvdb_id: Option<f64>,
     /// Not in the published schema: the item id on a Jellyfin media server.
     pub jellyfin_media_id: Option<String>,
     /// Not in the published schema: its number on the Radarr or Sonarr that has it.
     pub external_service_id: Option<f64>,
+    // The same for the version in 4K.
+    pub jellyfin_media_id4k: Option<String>,
+    pub external_service_id4k: Option<f64>,
     pub requests: Option<Vec<WireRequest>>,
+    // Not in the published schema either: how much is there in 4K, and what
+    // Radarr's or Sonarr's queue has.
+    pub status4k: Option<f64>,
+    pub download_status: Option<Vec<Value>>,
+    pub download_status4k: Option<Vec<Value>>,
     /// Not in the published schema, but returned by the server: per-season availability.
     pub seasons: Option<Vec<WireSeasonStatus>>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct WireSeasonStatus {
     pub season_number: Option<f64>,
@@ -561,6 +589,9 @@ pub(crate) struct WireRequest {
     pub status: Option<f64>,
     pub is4k: Option<bool>,
     pub seasons: Option<Vec<WireSeasonStatus>>,
+    /// Read loosely, as only some of the answers with a request need them.
+    pub created_at: Value,
+    pub requested_by: Value,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -797,6 +828,55 @@ impl WireMediaInfo {
         }
     }
 
+    /// The versions that Radarr or Sonarr has. Seerr keeps the number there of
+    /// one that was removed again.
+    fn managed(&self) -> Vec<Managed> {
+        let Some(media_id) = id_of(self.id) else { return Vec::new() };
+        let version = |is_4k, status: Option<f64>, service: Option<f64>, jellyfin_id: &Option<String>| {
+            let status = id_of(status).map(MediaStatus::from_code).unwrap_or_default();
+            (service.is_some() && status != MediaStatus::Deleted)
+                .then(|| Managed { media_id, is_4k, jellyfin_id: jellyfin_id.clone().and_then(|id| non_empty(Some(id))) })
+        };
+        [
+            version(false, self.status, self.external_service_id, &self.jellyfin_media_id),
+            version(true, self.status4k, self.external_service_id4k, &self.jellyfin_media_id4k),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    /// Every request for the title, whatever became of it.
+    fn all_requests(&self, media_type: MediaType, tmdb_id: u64) -> Vec<MediaRequest> {
+        let kind = match media_type {
+            MediaType::Movie => "movie",
+            MediaType::Tv => "tv",
+        };
+        let read = |r: &WireRequest| {
+            let media = WireRequestMedia {
+                tmdb_id: Some(tmdb_id as f64),
+                media_type: Some(kind.into()),
+                status: self.status,
+                status4k: self.status4k,
+                jellyfin_media_id: self.jellyfin_media_id.clone(),
+                download_status: self.download_status.clone(),
+                download_status4k: self.download_status4k.clone(),
+            };
+            let request = WireMediaRequest {
+                id: r.id,
+                status: r.status,
+                kind: None,
+                is_4k: r.is4k,
+                media: Some(media),
+                seasons: r.seasons.clone(),
+                created_at: r.created_at.as_str().map(str::to_string),
+                requested_by: serde_json::from_value(r.requested_by.clone()).ok(),
+            };
+            request.into_request()
+        };
+        self.requests.iter().flatten().filter_map(read).collect()
+    }
+
     pub fn season_status(&self, n: u32) -> MediaStatus {
         self.season_code(n, |s| s.status)
     }
@@ -950,8 +1030,11 @@ impl WireMovieDetails {
     pub fn into_details(self, fallback_id: u64) -> MovieDetails {
         let (status, requested) = status_pair(self.media_info.as_ref());
         let release_date = non_empty(self.release_date);
+        let tmdb_id = id_of(self.id).unwrap_or(fallback_id);
         MovieDetails {
-            tmdb_id: id_of(self.id).unwrap_or(fallback_id),
+            managed: self.media_info.as_ref().map(WireMediaInfo::managed).unwrap_or_default(),
+            requests: self.media_info.as_ref().map(|m| m.all_requests(MediaType::Movie, tmdb_id)).unwrap_or_default(),
+            tmdb_id,
             title: non_empty(self.title).or(non_empty(self.original_title)).unwrap_or_default(),
             year: year_of(release_date.as_deref()),
             release_date,
@@ -1026,8 +1109,11 @@ impl WireTvDetails {
         let anime = self.keywords.iter().flatten().any(|k| id_of(k.id) == Some(ANIME_KEYWORD));
         // Seerr keeps the number of a show that was removed again.
         let in_sonarr = status != MediaStatus::Deleted && mi.is_some_and(|m| m.external_service_id.is_some());
+        let tmdb_id = id_of(self.id).unwrap_or(fallback_id);
         TvDetails {
-            tmdb_id: id_of(self.id).unwrap_or(fallback_id),
+            managed: mi.map(WireMediaInfo::managed).unwrap_or_default(),
+            requests: mi.map(|m| m.all_requests(MediaType::Tv, tmdb_id)).unwrap_or_default(),
+            tmdb_id,
             name: non_empty(self.name).or(non_empty(self.original_name)).unwrap_or_default(),
             year: year_of(first_air_date.as_deref()),
             first_air_date,

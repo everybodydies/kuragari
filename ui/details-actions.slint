@@ -253,11 +253,13 @@ export component ToolActions inherits HorizontalLayout {
     in property <int> mark-request: 0;
     // Marking watched asks first (DetailsScreen.confirm).
     callback ask();
-    // Fix match was opened, and if with the keyboard; bumped when it closes.
-    callback match-opened(bool);
-    in property <int> match-refocus: 0;
+    // The options menu opened a sheet, and if with the keyboard; bumped when
+    // it closes.
+    callback sheet-opened(bool);
+    in property <int> options-refocus: 0;
     spacing: 10px;
     alignment: start;
+    property <bool> on-seerr: AppState.seerr.connected && AppState.on-seerr;
     property <string> dl: AppState.details.download-state;
     property <bool> dl-running: root.dl == "downloading" || root.dl == "queued" || root.dl == "no-space" || root.dl == "paused";
     // The server has another file now: the button is for that one.
@@ -352,13 +354,17 @@ export component ToolActions inherits HorizontalLayout {
         clicked => { AppState.play-trailer(); }
     }
     if AppState.details.kind == "series" || AppState.details.kind == "movie": FavouriteButton { tip-side: root.tip-side; }
-    if AppState.details.kind == "series" || AppState.match-available: TitleOptionsButton {
+    if AppState.details.kind == "series" || AppState.match-available || root.on-seerr || AppState.details-can-delete: TitleOptionsButton {
         tip-side: root.tip-side;
         key: AppState.details.id;
+        title: AppState.details.title;
+        can-delete: AppState.details-can-delete;
         is-series: AppState.details.kind == "series";
         can-match: AppState.match-available;
-        refocus: root.match-refocus;
-        match-opened(by-key) => { root.match-opened(by-key); }
+        on-seerr: root.on-seerr;
+        waiting: AppState.on-seerr-waiting;
+        refocus: root.options-refocus;
+        sheet-opened(by-key) => { root.sheet-opened(by-key); }
         skips: AppState.details-skips;
         extra: AppState.details-marks;
     }

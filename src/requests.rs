@@ -11,15 +11,17 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use kuragari_core::again::{Passes, said};
+use kuragari_core::again::{Again, Passes, said};
 use kuragari_core::lists::{EntryId, Sources, Target, Wanted, Wish, page_on_seerr, plain_name};
+use kuragari_core::request_list::{Action, Key};
+use kuragari_core::request_window::{self, WindowRow};
 use kuragari_core::requests::{
-    Held, MIN_QUERY_CHARS, Qualities, QualityFor, REQUESTED, Request, SearchRow, SeasonRow, hidden_note,
+    Held, MIN_QUERY_CHARS, Qualities, QualityFor, REQUESTED, Request, SearchRow, hidden_note,
     instead_note, load_error_text, media_type_str, quality_options, search_rows, season_rows_for, status_of,
 };
 pub use kuragari_core::requests::{problem, request_error_text, seerr_name};
 use kuragari_core::seerr_link::{self, Host, Link, News, State};
-use seerr::{Error, MediaType, Quality};
+use seerr::{Error, MediaType, Quality, User};
 use slint::{ComponentHandle, Model, SharedString};
 use store::secrets::Secrets;
 use tokio::runtime::Handle;
@@ -47,6 +49,7 @@ struct Waiting {
     media_type: &'static str,
     title: String,
     entry: Option<Wanted>,
+    manages: bool,
 }
 
 /// My list looks titles up first, so a second one can be ready while the first
@@ -104,12 +107,16 @@ struct Sheet {
     title: String,
     /// The entry of AniList's or Simkl's it was opened from.
     entry: Option<Wanted>,
+    /// Which season of the show that is.
+    wish: Option<Wish>,
+    /// A movie that is there: the sheet lists its requests.
+    manages: bool,
 }
 
 impl Sheet {
     fn new(generation: u64, tmdb_id: i32, media_type: MediaType, title: String, entry: Option<Wanted>) -> Self {
         let quality = QualityFor { media_type, anime: false, in_sonarr: false, failed: false };
-        Sheet { generation, tmdb_id, quality, title, entry }
+        Sheet { generation, tmdb_id, quality, title, entry, wish: None, manages: false }
     }
 
     fn media_type(&self) -> MediaType {
@@ -120,6 +127,18 @@ impl Sheet {
 /// The connected Seerr client, for the details page.
 pub fn seerr_client() -> Option<seerr::Client> {
     LINK.client()
+}
+
+/// How many of `requests` wait for an answer from the connected account:
+/// "1 waiting", empty for none.
+pub fn waiting_label(requests: &[seerr::MediaRequest]) -> String {
+    let user = LINK.signed_in().and_then(|(_, user)| user);
+    request_window::waiting_label(request_window::waiting(requests, user.as_ref()))
+}
+
+/// Whether the connected account answers other people's requests.
+pub fn answers_requests() -> bool {
+    LINK.signed_in().and_then(|(_, user)| user).is_some_and(|u| u.can_manage_requests())
 }
 
 /// Opens the title of the page `id` on Seerr in the browser, or Seerr's
@@ -190,6 +209,10 @@ pub fn init(app: &AppRef, w: &AppWindow) {
                 close_sheet(&app, &w);
             }
         });
+    }
+    {
+        let app = app.clone();
+        st.on_seerr_sheet_act(move |id, action| sheet_act(&app, id, &action));
     }
     {
         let app = app.clone();
@@ -521,14 +544,19 @@ pub fn title_changed(app: &AppRef, media_type: MediaType, tmdb_id: u64) {
             Ok((status, requested, seasons)) => {
                 let (code, label) = status_of(status, requested);
                 crate::everywhere::requested(w, id, media_type_str(media_type), code, label, &Seasons::All(&seasons));
-                if media_type == MediaType::Tv {
-                    crate::extras::refresh_missing_seasons(&app2, id);
+                match media_type {
+                    MediaType::Tv => crate::extras::refresh_missing_seasons(&app2, id),
+                    MediaType::Movie => crate::extras::refresh_movie_requests(&app2, id),
                 }
             }
             Err(e) => log::info!("seerr status of {tmdb_id}: {e}"),
         }
     });
 }
+
+/// For [`season_rows`]: no season is ticked at first.
+const NONE_TICKED: u8 = 3;
+const NO_SEASONS: &str = "Seerr has no seasons of this show yet.";
 
 /// How long quitting waits for a request whose Undo offer it ended.
 const QUIT_SEND: std::time::Duration = std::time::Duration::from_secs(8);
@@ -551,7 +579,12 @@ fn request(app: &AppRef, tmdb_id: i32, media_type: String) {
 /// not to ask or there is only one quality. Also used by the details page (collection films, missing seasons) and
 /// Home's Seerr rows.
 pub fn open_request(app: &AppRef, tmdb_id: i32, media_type: &str, title: String) {
-    open_for(app, tmdb_id, media_type, title, None);
+    open_for(app, tmdb_id, media_type, title, None, false);
+}
+
+/// The same window for a title in the library, for the requests there are.
+pub fn open_library_title(app: &AppRef, tmdb_id: i32, media_type: &str, title: String) {
+    open_for(app, tmdb_id, media_type, title, None, true);
 }
 
 /// The same for an entry of AniList's or Simkl's whose title Seerr has: the
@@ -559,11 +592,13 @@ pub fn open_request(app: &AppRef, tmdb_id: i32, media_type: &str, title: String)
 pub fn open_entry(app: &AppRef, entry: Wanted, name: Option<String>) {
     if let Target::Tmdb { media_type, id, .. } = entry.target {
         let title = name.unwrap_or_else(|| entry.title.clone());
-        open_for(app, id, media_type, title, Some(entry));
+        open_for(app, id, media_type, title, Some(entry), false);
     }
 }
 
-fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: Option<Wanted>) {
+/// `manages`: from a title in the library, for the requests there are. That
+/// makes a difference for a movie, which has nothing to request then.
+fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: Option<Wanted>, manages: bool) {
     let Some(w) = app.ui.upgrade() else { return };
     let Some(c) = seerr_client() else {
         app.toast("Connect Seerr in Settings to request titles", true);
@@ -580,7 +615,7 @@ fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: 
     // One sheet at a time: the title the user is reading isn't swapped.
     let asks = match media_type {
         "tv" => Some("tv"),
-        "movie" if !is_held(tmdb_id, "movie") && asks_quality() => Some("movie"),
+        "movie" if manages || !is_held(tmdb_id, "movie") && asks_quality() => Some("movie"),
         _ => None,
     };
     let open = SHEET.lock().ok().and_then(|s| s.as_ref().map(|s| (s.tmdb_id, media_type_str(s.media_type()))));
@@ -592,11 +627,12 @@ fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: 
         if let Ok(mut waiting) = WAITING.lock()
             && !waiting.iter().any(|w| w.tmdb_id == tmdb_id && w.media_type == kind)
         {
-            waiting.push_back(Waiting { tmdb_id, media_type: kind, title, entry });
+            waiting.push_back(Waiting { tmdb_id, media_type: kind, title, entry, manages });
         }
         return;
     }
     match media_type {
+        "movie" if manages => open_movie_requests(app, &w, c, tmdb_id, title),
         // Asked for already, from a card that didn't know.
         "movie" if is_held(tmdb_id, "movie") => crate::everywhere::requested(&w, tmdb_id, "movie", REQUESTED.0, REQUESTED.1, &Seasons::All(&[])),
         "movie" if asks_quality() => open_movie_sheet(app, &w, c, tmdb_id, title, entry),
@@ -814,6 +850,7 @@ fn reset_sheet(w: &AppWindow, title: &str, movie: bool) {
     let st = w.global::<AppState>();
     st.set_seerr_sheet_title(title.into());
     st.set_seerr_sheet_movie(movie);
+    st.set_seerr_sheet_manages(false);
     set_sheet_rows(w, Vec::new());
     st.set_seerr_sheet_busy(false);
     st.set_seerr_sheet_error("".into());
@@ -832,6 +869,149 @@ fn open_movie_sheet(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32,
     }
     load_qualities(app, c, generation, MediaType::Movie);
     w.global::<AppState>().set_seerr_sheet_open(true);
+}
+
+/// The requests of a movie in the library.
+fn open_movie_requests(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title: String) {
+    let Ok(id) = u64::try_from(tmdb_id) else { return };
+    let generation = SHEET_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    reset_sheet(w, &title, true);
+    let st = w.global::<AppState>();
+    st.set_seerr_sheet_manages(true);
+    // Nothing to pick.
+    st.set_seerr_sheet_qualities(model(Vec::new()));
+    st.set_seerr_sheet_loading(true);
+    if let Ok(mut s) = SHEET.lock() {
+        *s = Some(Sheet { manages: true, ..Sheet::new(generation, tmdb_id, MediaType::Movie, title.clone(), None) });
+    }
+    st.set_seerr_sheet_open(true);
+    load_movie_requests(app, c, generation, id, title);
+}
+
+fn load_movie_requests(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title: String) {
+    again::begin(app, Part::Seasons);
+    let (app2, c2) = (app.clone(), c.clone());
+    let load = async move {
+        let (details, user) = tokio::join!(c.movie_details(id), account(&c));
+        Ok((details?, user))
+    };
+    app.spawn(load, move |w, result: Result<_, Error>| {
+        if SHEET_GEN.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        let missed = result.as_ref().err().and_then(Passes::again);
+        let title2 = title.clone();
+        again::settle(&app2, Part::Seasons, missed, move |app, _| {
+            if SHEET_GEN.load(Ordering::SeqCst) == generation {
+                load_movie_requests(app, c2.clone(), generation, id, title2.clone());
+            }
+        });
+        match result {
+            Ok((details, user)) => {
+                let rows = request_window::movie_rows(&details.requests, user.as_ref());
+                let note = if rows.is_empty() { request_window::movie_note(details.status) } else { "" };
+                loaded(w, rows, note.into());
+            }
+            Err(e) => not_loaded(&app2, w, title, &e, missed),
+        }
+    });
+}
+
+/// Who the key acts as, for what the sheet's requests offer. Asked every time,
+/// as in the list of requests: what the account may do can change in Seerr.
+async fn account(c: &seerr::Client) -> Option<User> {
+    let known = LINK.signed_in().and_then(|(_, user)| user);
+    c.me().await.inspect_err(|e| log::warn!("seerr account: {e}")).ok().or(known)
+}
+
+/// The open sheet's rows are in.
+fn loaded(w: &AppWindow, rows: Vec<WindowRow>, note: String) {
+    set_sheet_rows(w, rows.into_iter().map(to_season).collect());
+    let st = w.global::<AppState>();
+    st.set_seerr_sheet_note(note.into());
+    st.set_seerr_sheet_error("".into());
+    st.set_seerr_sheet_load_failed(false);
+    st.set_seerr_sheet_loading(false);
+}
+
+/// The open sheet's rows didn't load: it says why, and offers Try again.
+fn not_loaded(app: &AppRef, w: &AppWindow, title: String, e: &Error, missed: Option<Again>) {
+    if e.is_unknown_title() {
+        close_sheet(app, w);
+        not_found(app, title);
+        return;
+    }
+    log::warn!("seerr details of {title}: {e}");
+    let st = w.global::<AppState>();
+    // Search only helps while it asks Seerr.
+    let can_search = matches!(e, Error::Api { .. }) && in_search(w);
+    st.set_seerr_sheet_error(said(&load_error_text(e, can_search, crate::library::THIS_DEVICE), missed).into());
+    st.set_seerr_sheet_can_search(can_search);
+    st.set_seerr_sheet_load_failed(true);
+    st.set_seerr_sheet_loading(false);
+}
+
+/// A button of one of the sheet's requests.
+fn sheet_act(app: &AppRef, id: i32, action: &str) {
+    let (Some(w), Ok(request), Some(action)) = (app.ui.upgrade(), u64::try_from(id), Action::parse(action)) else { return };
+    let Some(sheet) = SHEET.lock().ok().and_then(|s| s.clone()) else { return };
+    let Ok(tmdb_id) = u64::try_from(sheet.tmdb_id) else { return };
+    if crate::request_list::change(app, &w, request, (sheet.media_type(), tmdb_id), sheet.title, action) {
+        let rows = w.global::<AppState>().get_seerr_sheet_seasons();
+        update_rows(&rows, |r| r.request == id, |r| r.busy = true);
+    }
+}
+
+/// A request for the title `key` was changed: if its sheet is open, the rows
+/// follow. What was ticked stays so.
+pub fn reload_sheet(app: &AppRef, w: &AppWindow, key: Key) {
+    let is_open = |s: &Sheet| (s.media_type(), u64::try_from(s.tmdb_id)) == (key.0, Ok(key.1));
+    let Some(sheet) = SHEET.lock().ok().and_then(|s| s.clone()).filter(is_open) else { return };
+    // One that loads has the change in it, or its Try again will.
+    let st = w.global::<AppState>();
+    let Some(c) = seerr_client().filter(|_| !st.get_seerr_sheet_loading() && !st.get_seerr_sheet_load_failed()) else { return };
+    let app2 = app.clone();
+    let load = async move {
+        let user = account(&c).await;
+        Ok(match key.0 {
+            MediaType::Movie => (Vec::new(), c.movie_details(key.1).await?.requests, user),
+            MediaType::Tv => {
+                let d = c.tv_details(key.1).await?;
+                (d.seasons, d.requests, user)
+            }
+        })
+    };
+    app.spawn(load, move |w, result: Result<_, Error>| {
+        if SHEET_GEN.load(Ordering::SeqCst) != sheet.generation {
+            return;
+        }
+        let st = w.global::<AppState>();
+        let before = st.get_seerr_sheet_seasons();
+        match result {
+            Ok((seasons, requests, user)) => {
+                let rows = match key.0 {
+                    MediaType::Movie => request_window::movie_rows(&requests, user.as_ref()),
+                    MediaType::Tv => {
+                        let ticked = |n: i32| before.iter().any(|b| b.requestable && b.selected && b.number == n);
+                        let (mut seasons_now, note) = season_rows_for(&seasons, NONE_TICKED, "", sheet.wish.as_ref());
+                        st.set_seerr_sheet_note(note.into());
+                        seasons_now.iter_mut().for_each(|s| s.selected = s.requestable && ticked(s.number));
+                        request_window::show_rows(seasons_now, &seasons, &requests, user.as_ref())
+                    }
+                };
+                // The movie's last request is gone.
+                if rows.is_empty() && key.0 == MediaType::Movie {
+                    close_sheet(&app2, w);
+                    return;
+                }
+                set_sheet_rows(w, rows.into_iter().map(to_season).collect());
+            }
+            Err(e) => {
+                log::warn!("seerr rows of {}: {e}", sheet.title);
+                update_rows(&before, |r| r.busy, |r| r.busy = r.request > 0 && crate::request_list::is_changing(r.request as u64));
+            }
+        }
+    });
 }
 
 /// Shows the qualities last loaded in the open sheet, and loads them again
@@ -939,12 +1119,13 @@ fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title:
     let (app2, app3, c2) = (app.clone(), app.clone(), c.clone());
     let entry2 = entry.clone();
     let load = async move {
-        let details = c.tv_details(id).await?;
+        let (details, user) = tokio::join!(c.tv_details(id), account(&c));
+        let details = details?;
         let wish = match &entry {
             Some(entry) => Sources::of(&app3, c).await.wish(entry, &details).await,
             None => None,
         };
-        Ok((details, wish))
+        Ok((details, wish, user))
     };
     app.spawn(load, move |w, result: Result<_, Error>| {
         if SHEET_GEN.load(Ordering::SeqCst) != generation {
@@ -959,7 +1140,7 @@ fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title:
             }
         });
         match result {
-            Ok((details, wish)) => {
+            Ok((details, wish, user)) => {
                 // The card may call it something else (AniList's name for
                 // one season): from here on it's the show Seerr will get.
                 let title = seerr_name(&details.name, title);
@@ -970,6 +1151,7 @@ fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title:
                     s.title = title.clone();
                     s.quality.anime = details.anime;
                     s.quality.in_sonarr = details.in_sonarr;
+                    s.wish = wish.clone();
                 }
                 show_qualities(w, MediaType::Tv);
                 let today = kuragari_core::dates::today().to_string();
@@ -982,32 +1164,10 @@ fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title:
                     }
                     crate::titles::placed(entry, id, of);
                 }
-                // The note says why, beside the seasons.
-                if note.is_empty() && !rows.iter().any(|r| r.requestable) {
-                    close_sheet(&app2, w);
-                    app2.toast_info(format!("Every season of {title} is already requested or available"));
-                    return;
-                }
-                set_sheet_rows(w, rows.into_iter().map(to_season).collect());
-                st.set_seerr_sheet_note(note.into());
-                st.set_seerr_sheet_error("".into());
-                st.set_seerr_sheet_load_failed(false);
-                st.set_seerr_sheet_loading(false);
+                let note = if rows.is_empty() && note.is_empty() { NO_SEASONS.into() } else { note };
+                loaded(w, request_window::show_rows(rows, &details.seasons, &details.requests, user.as_ref()), note);
             }
-            Err(e) if e.is_unknown_title() => {
-                close_sheet(&app2, w);
-                not_found(&app2, title);
-            }
-            Err(e) => {
-                // Keep the sheet, say why in a plain sentence, offer Try again.
-                log::warn!("seerr seasons of {title}: {e}");
-                // Search only helps while it asks Seerr.
-                let can_search = matches!(e, Error::Api { .. }) && in_search(w);
-                st.set_seerr_sheet_error(said(&load_error_text(&e, can_search, crate::library::THIS_DEVICE), missed).into());
-                st.set_seerr_sheet_can_search(can_search);
-                st.set_seerr_sheet_load_failed(true);
-                st.set_seerr_sheet_loading(false);
-            }
+            Err(e) => not_loaded(&app2, w, title, &e, missed),
         }
     });
 }
@@ -1036,8 +1196,8 @@ fn open_next(app: &AppRef) {
             return;
         }
         let next = WAITING.lock().ok().and_then(|mut q| q.pop_front());
-        if let Some(Waiting { tmdb_id, media_type, title, entry }) = next {
-            open_for(&app, tmdb_id, media_type, title, entry);
+        if let Some(Waiting { tmdb_id, media_type, title, entry, manages }) = next {
+            open_for(&app, tmdb_id, media_type, title, entry, manages);
             // It may need no sheet after all; then the next one is up.
             if SHEET.lock().is_ok_and(|s| s.is_none()) {
                 open_next(&app);
@@ -1058,7 +1218,11 @@ fn retry_sheet(app: &AppRef) {
         app.toast("Connect Seerr in Settings to request titles", true);
         return;
     };
-    open_sheet(app, &w, c, sheet.tmdb_id, sheet.title, sheet.entry);
+    if sheet.manages {
+        open_movie_requests(app, &w, c, sheet.tmdb_id, sheet.title);
+    } else {
+        open_sheet(app, &w, c, sheet.tmdb_id, sheet.title, sheet.entry);
+    }
 }
 
 /// Fills the picker's rows, the counts, and the indexes the arrow keys step
@@ -1071,6 +1235,7 @@ fn set_sheet_rows(w: &AppWindow, rows: Vec<SeerrSeason>) {
     st.set_seerr_sheet_live_rank(model(rank));
     st.set_seerr_sheet_selected(rows.iter().filter(|r| r.requestable && r.selected).count() as i32);
     st.set_seerr_sheet_requestable(requestable);
+    st.set_seerr_sheet_has_requests(rows.iter().any(|r| r.request > 0));
     st.set_seerr_sheet_seasons(model(rows));
 }
 
@@ -1145,15 +1310,24 @@ fn sheet_submit(app: &AppRef) {
     hold_request(app, &w, asked);
 }
 
-/// The Slint row of a season.
-fn to_season(s: SeasonRow) -> SeerrSeason {
+/// The Slint row of a season or request.
+fn to_season(s: WindowRow) -> SeerrSeason {
+    let request = s.request.as_ref();
+    let id = request.map(|r| r.id).unwrap_or_default();
     SeerrSeason {
         number: s.number,
         name: s.name.into(),
         detail: s.detail.into(),
+        status: s.status.into(),
         status_label: s.status_label.into(),
         requestable: s.requestable,
         selected: s.selected,
+        request: i32::try_from(id).unwrap_or_default(),
+        can_answer: request.is_some_and(|r| r.can_answer),
+        can_retry: request.is_some_and(|r| r.can_retry),
+        can_delete: request.is_some_and(|r| r.can_delete),
+        delete_note: request.map(|r| r.delete_note.as_str()).unwrap_or_default().into(),
+        busy: id > 0 && crate::request_list::is_changing(id),
     }
 }
 

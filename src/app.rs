@@ -130,6 +130,22 @@ impl Nav {
         true
     }
 
+    /// Takes out the pages under the one that shows, and those to go forward
+    /// to, that are `gone`.
+    fn drop_gone(&mut self, gone: impl Fn(&Route) -> bool) {
+        let top = self.stack.pop();
+        self.stack.retain(|r| !gone(r));
+        // Opened from one that is gone, and on again: one Back is enough.
+        self.stack.dedup();
+        if let Some(top) = top {
+            if self.stack.last() == Some(&top) {
+                self.stack.pop();
+            }
+            self.stack.push(top);
+        }
+        self.ahead.retain(|r| !gone(r));
+    }
+
     /// Skips the pages that are `gone`.
     fn forward(&mut self, gone: impl Fn(&Route) -> bool) -> Option<Route> {
         while self.ahead.pop_if(|r| gone(r)).is_some() {}
@@ -641,6 +657,14 @@ impl App {
         top
     }
 
+    /// The pages that are `gone` aren't come back to. The one that shows stays.
+    pub fn drop_gone(&self, w: &AppWindow, gone: impl Fn(&Route) -> bool) {
+        if let Ok(mut nav) = self.nav.lock() {
+            nav.drop_gone(gone);
+            w.global::<AppState>().set_can_go_back(nav.stack.len() > 1);
+        }
+    }
+
     /// Returns to the page last left with `pop`, if no other was opened
     /// since, skipping those that are `gone`. Returns its route.
     pub fn forward(&self, w: &AppWindow, gone: impl Fn(&Route) -> bool) -> Option<Route> {
@@ -911,6 +935,23 @@ mod tests {
 
     fn details(id: &str) -> Route {
         Route::Details { id: id.into() }
+    }
+
+    #[test]
+    fn a_page_whose_title_was_deleted_isnt_come_back_to() {
+        let gone = |r: &Route| *r == details("gone");
+        let mut nav = Nav::new(Route::Home);
+        for route in [details("show"), details("gone"), details("show"), details("gone"), details("other")] {
+            nav.push(route);
+        }
+        nav.back();
+        nav.drop_gone(gone);
+        // The one that shows stays until it is left.
+        assert_eq!(nav.stack, [Route::Home, details("show"), details("gone")]);
+        assert_eq!(nav.back(), details("show"));
+        assert_eq!(nav.ahead, [details("other"), details("gone")]);
+        nav.drop_gone(gone);
+        assert_eq!(nav.ahead, [details("other")]);
     }
 
     #[test]

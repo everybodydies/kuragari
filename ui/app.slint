@@ -31,6 +31,7 @@ import { SkipParts } from "skip-parts.slint";
 import { RequestSheet } from "request-sheet.slint";
 import { RateSheet } from "rate-sheet.slint";
 import { EntrySheet } from "entry-sheet.slint";
+import { ServerDeleteSheet } from "server-delete-sheet.slint";
 import { MatchSheet } from "match-sheet.slint";
 import { RateOffer } from "rate-offer.slint";
 import { FinishedCard } from "finished-card.slint";
@@ -111,7 +112,18 @@ export component AppWindow inherits Window {
     // Same for the Seerr season picker.
     property <bool> seerr-sheet-open: AppState.seerr-sheet-open;
     changed seerr-sheet-open => {
-        if !seerr-sheet-open { root.focus-for-screen(); }
+        if !seerr-sheet-open {
+            root.focus-for-screen();
+            if AppState.screen == Screen.details { details.focus-options(); }
+        }
+    }
+    // Same for Delete from server.
+    property <bool> server-delete-open: AppState.server-delete-open;
+    changed server-delete-open => {
+        if !server-delete-open {
+            root.focus-for-screen();
+            if AppState.screen == Screen.details { details.focus-options(); }
+        }
     }
     // Same for the Rate sheet.
     property <bool> rate-sheet-open: AppState.rate-sheet-open;
@@ -139,7 +151,7 @@ export component AppWindow inherits Window {
         if !match-sheet-open {
             root.focus-for-screen();
             // Back to the button that opened it.
-            if AppState.screen == Screen.details { details.focus-match(); }
+            if AppState.screen == Screen.details { details.focus-options(); }
         }
     }
     // And when Seerr connects or disconnects: the field or button on its card
@@ -184,7 +196,8 @@ export component AppWindow inherits Window {
     // A sheet covers the page.
     public pure function sheet-showing() -> bool {
         return KeysSheet.open || SyncPlay.sheet-open
-            || AppState.seerr-sheet-open || AppState.rate-sheet-open || AppState.entry-open || AppState.match-sheet-open;
+            || AppState.seerr-sheet-open || AppState.rate-sheet-open || AppState.entry-open || AppState.match-sheet-open
+            || AppState.server-delete-open;
     }
 
     function focus-sheet() {
@@ -194,6 +207,7 @@ export component AppWindow inherits Window {
         else if AppState.entry-open { entry-sheet.take-focus(); }
         else if AppState.rate-sheet-open { rate-sheet.take-focus(); }
         else if AppState.seerr-sheet-open { request-sheet.take-focus(); }
+        else if AppState.server-delete-open { server-delete-sheet.take-focus(); }
     }
 
     // The mouse's back button (src/mouse.rs). Unlike Esc it goes back at once:
@@ -1004,6 +1018,7 @@ export component AppWindow inherits Window {
         request-sheet := RequestSheet { }
         rate-sheet := RateSheet { }
         entry-sheet := EntrySheet { }
+        server-delete-sheet := ServerDeleteSheet { }
         match-sheet := MatchSheet { }
         together-sheet := WatchTogetherSheet { }
         shortcuts-sheet := ShortcutsSheet { }

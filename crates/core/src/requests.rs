@@ -481,14 +481,19 @@ fn tick_at_first(rows: &mut [SeasonRow], seasons: &[SeasonInfo], which: u8, toda
     }
 }
 
+/// "10 episodes", empty for none.
+pub(crate) fn episodes_text(n: u32) -> String {
+    match n {
+        0 => String::new(),
+        1 => "1 episode".into(),
+        n => format!("{} episodes", crate::lists::about::thousands(n)),
+    }
+}
+
 fn season_row(s: &SeasonInfo) -> Option<SeasonRow> {
     let number = i32::try_from(s.season_number).ok()?;
     let name = if s.name.trim().is_empty() { format!("Season {}", s.season_number) } else { s.name.clone() };
-    let mut detail = match s.episode_count {
-        0 => String::new(),
-        1 => "1 episode".to_string(),
-        n => format!("{} episodes", crate::lists::about::thousands(n)),
-    };
+    let mut detail = episodes_text(s.episode_count);
     if let Some(year) = s.air_date.as_deref().and_then(|d| d.get(..4)).filter(|y| y.chars().all(|c| c.is_ascii_digit())) {
         if !detail.is_empty() {
             detail.push_str(" · ");

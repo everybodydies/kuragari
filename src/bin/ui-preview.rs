@@ -25,10 +25,13 @@
 //! person, person-loading, person-error, person-empty (nothing by them), person-seerr-error,
 //! person-noseerr (library only), person-worst (long names, many titles),
 //! signin-unreachable, startup-error (its own small window).
-//! Env: PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie|insonarr|noquality|worst|movie-worst|notyet|part|unclear|nothing opens the
+//! Env: PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie|insonarr|noquality|worst|movie-worst|notyet|part|unclear|nothing
+//! |requests|own|requests-worst|movie-requests|movie-none (with requests to answer) opens the
 //! Seerr request sheet (PREVIEW_SEERR_TITLE="…" names its show or movie).
 //! PREVIEW_MATCH=open|picked|fixed|skip|searching|none|error opens the Fix match sheet
 //! on a details screen.
+//! PREVIEW_SERVER_DELETE=show|movie|loading|error|worst opens Delete from server on a
+//! details screen, and =menu only lists it and Manage on Seerr in the options menu.
 //! PREVIEW_PLAYER_ERROR=file shows player-error for a file that can't be opened.
 //! PREVIEW_HOME_LOAD=<ms> plays Home's load sequence; PREVIEW_HOME_REFRESHING=1
 //! shows its reload indicator. PREVIEW_REDUCE_MOTION=1 turns Reduce motion on;
@@ -5492,6 +5495,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    set_server_delete(&app, !screen.starts_with("anime") && !screen.starts_with("title"));
+
     // Fix match via env var: PREVIEW_MATCH=open, picked, fixed, skip,
     // searching, none, error.
     let mode = std::env::var("PREVIEW_MATCH").unwrap_or_default();
@@ -5626,10 +5631,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Seerr season sheet via env var: PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie
     // |notyet|part|unclear|nothing (what it says of the season it was opened for)
+    // |requests|own|requests-worst|movie-requests|movie-none (the requests there are, and their buttons)
     // |insonarr (a show whose quality Sonarr keeps)|noquality (no choices)|worst|movie-worst (many, long names).
     if let Ok(mode) = std::env::var("PREVIEW_SEERR_SHEET") {
         let mk = |n: i32, name: &str, detail: &str, label: &str, req: bool, sel: bool| SeerrSeason {
             number: n, name: s(name), detail: s(detail), status_label: s(label), requestable: req, selected: sel,
+            status: s(if label.contains("library") { "available" } else { "approved" }), ..Default::default()
         };
         st.set_seerr_sheet_title(s(&std::env::var("PREVIEW_SEERR_TITLE").unwrap_or("Low Country".into())));
         st.set_seerr_sheet_seasons(model(vec![
@@ -5680,6 +5687,108 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_seerr_sheet_requestable(rows.iter().filter(|r| r.requestable).count() as i32);
             st.set_seerr_sheet_selected(rows.iter().filter(|r| r.requestable && r.selected).count() as i32);
             st.set_seerr_sheet_seasons(model(rows.iter().map(|r| mk(r.number, &r.name, &r.detail, r.status_label, r.requestable, r.selected)).collect()));
+        }
+        // The requests there are, with each kind of button: as someone who
+        // manages them, or who made one (`own`).
+        if matches!(mode.as_str(), "requests" | "requests-worst" | "own" | "movie-requests" | "movie-none") {
+            use seerr::{MediaRequest, MediaStatus as M, MediaType, RequestStatus as R};
+            let film = mode.starts_with("movie");
+            let worst = mode == "requests-worst";
+            let season = |n: u32, status, requested| seerr::SeasonInfo {
+                season_number: n,
+                name: if worst && n == 4 { "Season 4: The One with the Very Long Name That Never Ends".into() } else { format!("Season {n}") },
+                episode_count: 7 + n,
+                air_date: Some(format!("{}-10-04", 2018 + n)),
+                poster_path: None,
+                status,
+                status_4k: M::Unknown,
+                requested,
+            };
+            let ask = |id: u64, by: &str, status, seasons: &[u32]| MediaRequest {
+                id,
+                status,
+                media_type: if film { MediaType::Movie } else { MediaType::Tv },
+                tmdb_id: 1,
+                is_4k: id >= 90,
+                media_status: M::PartiallyAvailable,
+                media_status_4k: M::Unknown,
+                seasons: seasons.to_vec(),
+                seasons_done: 0,
+                created_at: None,
+                requested_by: Some(seerr::Requester { id: if by == "me" { 1 } else { 2 }, name: by.into() }),
+                jellyfin_id: None,
+                download: None,
+            };
+            let user = seerr::User { id: 1, display_name: "me".into(), email: None, permissions: if mode == "own" { 32 } else { 2 } };
+            let sam = if worst { "Maximiliana Featherstonehaugh-Cholmondeley" } else { "Sam" };
+            let rows = if film {
+                let asked = [ask(1, "me", R::Completed, &[]), ask(90, sam, R::PendingApproval, &[])];
+                kuragari_core::request_window::movie_rows(if mode == "movie-none" { &[] } else { &asked }, Some(&user))
+            } else {
+                let mut seasons =
+                    vec![season(1, M::Available, false), season(2, M::Unknown, true), season(3, M::Unknown, false), season(4, M::Unknown, false)];
+                let mut asked = vec![ask(1, "me", R::Completed, &[1]), ask(2, if mode == "own" { "me" } else { sam }, R::PendingApproval, &[2])];
+                if worst {
+                    seasons.extend((5..=30).map(|n| season(n, if n % 3 == 0 { M::Unknown } else { M::Processing }, n % 3 != 0)));
+                    asked.extend([ask(3, sam, R::Failed, &[4]), ask(4, sam, R::Approved, &[5, 7, 8]), ask(5, "me", R::Approved, &[10, 11]), ask(90, sam, R::PendingApproval, &[1, 2, 3])]);
+                }
+                let ticks = kuragari_core::requests::season_rows(&seasons, 1, "2026-12-28");
+                kuragari_core::request_window::show_rows(ticks, &seasons, &asked, Some(&user))
+            };
+            let rows: Vec<SeerrSeason> = rows
+                .into_iter()
+                .map(|r| {
+                    let q = r.request.as_ref();
+                    SeerrSeason {
+                        number: r.number,
+                        name: s(&r.name),
+                        detail: s(&r.detail),
+                        status: s(r.status),
+                        status_label: s(&r.status_label),
+                        requestable: r.requestable,
+                        selected: r.selected,
+                        request: q.map_or(0, |q| q.id as i32),
+                        can_answer: q.is_some_and(|q| q.can_answer),
+                        can_retry: q.is_some_and(|q| q.can_retry),
+                        can_delete: q.is_some_and(|q| q.can_delete),
+                        delete_note: s(q.map_or("", |q| &q.delete_note)),
+                        busy: false,
+                    }
+                })
+                .collect();
+            let live: Vec<i32> = (0..rows.len() as i32).filter(|i| rows[*i as usize].requestable).collect();
+            st.set_seerr_sheet_live_rank(model((0..rows.len() as i32).map(|i| live.iter().filter(|l| **l < i).count() as i32).collect()));
+            st.set_seerr_sheet_requestable(live.len() as i32);
+            st.set_seerr_sheet_live(model(live));
+            st.set_seerr_sheet_selected(rows.iter().filter(|r| r.selected).count() as i32);
+            st.set_seerr_sheet_has_requests(rows.iter().any(|r| r.request > 0));
+            st.set_seerr_sheet_manages(film);
+            if mode == "movie-none" {
+                st.set_seerr_sheet_note(s(kuragari_core::request_window::movie_note(M::Available)));
+            }
+            if film {
+                st.set_seerr_sheet_qualities(model(Vec::new()));
+            }
+            st.set_seerr_sheet_seasons(model(rows));
+            let w = app.as_weak();
+            st.on_seerr_sheet_act(move |id, action| {
+                let w = w.unwrap();
+                let rows = w.global::<AppState>().get_seerr_sheet_seasons();
+                change_request_row(&rows, id, |r| r.busy = true);
+                let (w, action) = (w.as_weak(), action.to_string());
+                slint::Timer::single_shot(std::time::Duration::from_millis(900), move || {
+                    let rows = w.unwrap().global::<AppState>().get_seerr_sheet_seasons();
+                    change_request_row(&rows, id, |r| {
+                        r.busy = false;
+                        (r.can_answer, r.can_retry) = (false, false);
+                        if matches!(action.as_str(), "delete" | "decline") {
+                            (r.can_delete, r.request) = (false, 0);
+                        } else {
+                            (r.status, r.status_label) = ("approved".into(), "On its way".into());
+                        }
+                    });
+                });
+            });
         }
         if mode == "insonarr" {
             st.set_seerr_sheet_quality_kept(true);
@@ -7114,4 +7223,72 @@ fn bench(app: &AppWindow, ms: u64) -> slint::Timer {
         });
     });
     timer
+}
+
+/// Changes the request sheet's row of request `id`.
+/// PREVIEW_SERVER_DELETE: the options menu's entry and its sheet, whose Delete
+/// only closes it.
+fn set_server_delete(app: &AppWindow, in_library: bool) {
+    let st = app.global::<AppState>();
+    let mode = std::env::var("PREVIEW_SERVER_DELETE").unwrap_or_default();
+    st.set_details_can_delete(!mode.is_empty() && in_library);
+    st.set_on_seerr(!mode.is_empty() && in_library);
+    if mode == "menu" {
+        st.set_on_seerr_waiting(s("1 waiting"));
+    }
+    let name = match mode.as_str() {
+        "worst" => "The Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Beyond the Unmapped Sea – Director's Cut 完全版",
+        "movie" => "Big Buck Bunny",
+        _ => "Meridian",
+    };
+    let seasons = if mode == "worst" { 38 } else { 4 };
+    let everyone = "The files are deleted for everyone who uses this server.";
+    let again = "If Sonarr looks after the show, it may download it again.";
+    // Question, text, button, name to type.
+    let words = move |i: i32| match (mode.as_str(), i) {
+        ("movie", _) => (name.to_string(), format!("2 versions, 11.4 GB. {everyone} The movie also leaves Radarr, so it isn't downloaded again."), "Delete movie".to_string(), ""),
+        ("worst", 0) => (name.to_string(), format!("1,204 episodes, 3127.4 GB. {everyone} {again}"), "Delete 1,204 episodes".into(), name),
+        (_, 0) => (name.to_string(), format!("48 episodes, 61.0 GB. {everyone} The show also leaves Sonarr, so it isn't downloaded again."), "Delete 48 episodes".into(), name),
+        (_, i) => (format!("Season {i} of {name}"), format!("12 episodes, 15.2 GB. {everyone} {again}"), "Delete 12 episodes".into(), ""),
+    };
+    let mode = std::env::var("PREVIEW_SERVER_DELETE").unwrap_or_default();
+    let pick = move |st: &AppState, i: i32| {
+        let (what, text, button, to_type) = words(i);
+        st.set_server_delete_choice(i);
+        st.set_server_delete_question(s(&format!("Delete {what} from the server?")));
+        st.set_server_delete_text(s(&text));
+        st.set_server_delete_button(s(&button));
+        st.set_server_delete_to_type(s(to_type));
+    };
+    if mode != "movie" {
+        let label = |i| if i == 0 { "Whole show".to_string() } else { format!("Season {i}") };
+        st.set_server_delete_choices(model((0..=seasons).map(|i| Opt { label: s(&label(i)), value: i, ..Default::default() }).collect()));
+    }
+    pick(&st, 0);
+    st.set_server_delete_loading(mode == "loading");
+    if mode == "error" {
+        st.set_server_delete_error(s("Couldn't read what is on the server: the server can't be reached."));
+    }
+    st.set_server_delete_open(!mode.is_empty() && mode != "menu");
+    let w = app.as_weak();
+    st.on_server_delete_pick(move |i| pick(&w.unwrap().global::<AppState>(), i));
+    let w = app.as_weak();
+    st.on_server_delete(move |_, _| w.unwrap().global::<AppState>().set_server_delete_open(true));
+    let w = app.as_weak();
+    st.on_server_delete_close(move || w.unwrap().global::<AppState>().set_server_delete_open(false));
+    let w = app.as_weak();
+    st.on_server_delete_confirm(move || {
+        eprintln!("server-delete");
+        w.unwrap().global::<AppState>().set_server_delete_open(false);
+    });
+    st.on_server_delete_is_typed(|name, typed| kuragari_core::server_delete::is_typed(&name, &typed));
+}
+
+fn change_request_row(rows: &slint::ModelRc<SeerrSeason>, id: i32, change: impl Fn(&mut SeerrSeason)) {
+    for i in 0..rows.row_count() {
+        if let Some(mut row) = rows.row_data(i).filter(|r| r.request == id) {
+            change(&mut row);
+            rows.set_row_data(i, row);
+        }
+    }
 }

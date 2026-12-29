@@ -361,6 +361,7 @@ impl Inner {
     /// sign-in saves its own meanwhile.
     fn forget_account(&self, _session: &mut Session) -> Result<()> {
         self.drop_offer();
+        self.drop_deletes();
         self.set_libraries(Vec::new());
         self.forget_home();
         if let Err(e) = self.store.delete(ACCOUNT_KEY) {

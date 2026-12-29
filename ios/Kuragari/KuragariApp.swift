@@ -46,6 +46,7 @@ struct KuragariApp: App {
                         app.sayDamage()
                     case .background:
                         app.seerr.leave()
+                        app.deletes.leave()
                         app.downloads.leave()
                     default: break
                     }

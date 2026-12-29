@@ -268,6 +268,10 @@ impl List {
         self.busy.insert(id)
     }
 
+    pub fn is_changing(&self, id: u64) -> bool {
+        self.busy.contains(&id)
+    }
+
     /// The change to a request was answered.
     pub fn end(&mut self, id: u64) {
         self.busy.remove(&id);
@@ -322,7 +326,7 @@ fn media_of(r: &MediaRequest) -> MediaStatus {
 
 /// Where a request stands: a code for the row's icon and colour, and the
 /// line itself.
-fn status_of(r: &MediaRequest, title: Option<&Title>) -> (&'static str, String) {
+pub(crate) fn status_of(r: &MediaRequest, title: Option<&Title>) -> (&'static str, String) {
     match r.status {
         RequestStatus::PendingApproval => return ("waiting", "Waiting for approval".into()),
         RequestStatus::Declined => return ("declined", "Declined".into()),
@@ -357,7 +361,7 @@ fn status_of(r: &MediaRequest, title: Option<&Title>) -> (&'static str, String) 
 }
 
 /// "Season 2", "Seasons 1 to 4", "Seasons 1, 3 and 5", "7 seasons".
-fn seasons_text(seasons: &[u32]) -> String {
+pub(crate) fn seasons_text(seasons: &[u32]) -> String {
     let mut n = seasons.to_vec();
     n.sort_unstable();
     n.dedup();
@@ -381,7 +385,7 @@ fn seasons_text(seasons: &[u32]) -> String {
 }
 
 /// What deleting the request doesn't do, for its confirm.
-fn delete_note(code: &str, t: MediaType) -> String {
+pub(crate) fn delete_note(code: &str, t: MediaType) -> String {
     let after = match code {
         "downloading" => format!("The download carries on in {}.", arr(t)),
         "approved" | "partial" => format!("{} keeps the title, so it can still download.", arr(t)),
@@ -396,11 +400,26 @@ fn day_of(created: &str) -> Option<crate::dates::Date> {
     crate::dates::day_here(created)
 }
 
+/// What an account may do with a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Allowed {
+    pub answer: bool,
+    pub retry: bool,
+    pub delete: bool,
+}
+
+impl Allowed {
+    /// `mine`: the account made it. `manage`: it may manage everyone's.
+    pub fn of(r: &MediaRequest, mine: bool, manage: bool) -> Self {
+        let waiting = r.status == RequestStatus::PendingApproval;
+        Allowed { answer: manage && waiting, retry: manage && r.status == RequestStatus::Failed, delete: manage || (mine && waiting) }
+    }
+}
+
 fn row_of(r: &MediaRequest, title: Option<&Title>, user: Option<&User>, today: crate::dates::Date) -> Row {
     let (code, status) = status_of(r, title);
     let mine = user.zip(r.requested_by.as_ref()).is_some_and(|(u, by)| u.id == by.id);
-    let manage = user.is_some_and(User::can_manage_requests);
-    let waiting = r.status == RequestStatus::PendingApproval;
+    let may = Allowed::of(r, mine, user.is_some_and(User::can_manage_requests));
     let by = r.requested_by.as_ref().filter(|_| !mine).map(|b| format!("by {}", b.name)).unwrap_or_default();
     let meta = [
         title.and_then(|t| t.year).map(|y| y.to_string()).unwrap_or_default(),
@@ -422,9 +441,9 @@ fn row_of(r: &MediaRequest, title: Option<&Title>, user: Option<&User>, today: c
         status: code,
         status_text: status,
         progress: r.download.filter(|_| code == "downloading"),
-        can_answer: manage && waiting,
-        can_retry: manage && r.status == RequestStatus::Failed,
-        can_delete: manage || (mine && waiting),
+        can_answer: may.answer,
+        can_retry: may.retry,
+        can_delete: may.delete,
         delete_note: delete_note(code, r.media_type),
         busy: false,
     }
@@ -461,7 +480,7 @@ fn add(list: &mut Vec<MediaRequest>, page: Vec<MediaRequest>) {
     }
 }
 
-fn title_of(name: String, year: Option<i32>, poster: Option<String>, seasons: &[SeasonInfo]) -> Title {
+pub(crate) fn title_of(name: String, year: Option<i32>, poster: Option<String>, seasons: &[SeasonInfo]) -> Title {
     let with = |of: fn(&SeasonInfo) -> MediaStatus| {
         let which = |status| seasons.iter().filter(|s| of(s) == status).map(|s| s.season_number).collect();
         Seasons { there: which(MediaStatus::Available), begun: which(MediaStatus::PartiallyAvailable) }

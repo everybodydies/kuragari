@@ -249,6 +249,11 @@ final class SeerrModel {
         Task { await rust.changeRequest(id: request.id, change: change) }
     }
 
+    /// The same from the sheet of a title. Ends when the title can be read again.
+    func change(_ title: SeerrTitle, _ request: SeerrWindowRequest, _ change: RequestChange) async {
+        await rust?.changeTitleRequest(titleId: title.id, name: title.title, id: request.id, change: change)
+    }
+
     private func say(_ error: any Error) { toasts.say(Self.message(of: error), error: true) }
 
     static func message(of error: any Error) -> String {

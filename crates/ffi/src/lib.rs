@@ -35,6 +35,7 @@ mod playback;
 mod player;
 mod search_sections;
 mod seerr;
+mod server_delete;
 mod settings_search;
 mod shared_log;
 mod skipping;
@@ -116,6 +117,9 @@ struct Inner {
     browsing: Mutex<Option<(String, LibraryFilters)>>,
     calendar: Mutex<calendar::Desk>,
     marks: Mutex<marking::Desk>,
+    deletes: Mutex<server_delete::Desk>,
+    /// Signals that something to delete was undone or sent.
+    deletes_moved: tokio::sync::Notify,
     together: Mutex<together::Desk>,
     /// The connection to the server while watching together.
     line: kuragari_core::together::line::Line,
@@ -235,6 +239,8 @@ impl Kuragari {
             telling_seerr: Mutex::default(),
             browsing: Mutex::default(),
             marks: Mutex::default(),
+            deletes: Mutex::default(),
+            deletes_moved: tokio::sync::Notify::new(),
             together: Mutex::default(),
             line: Default::default(),
             libraries: Mutex::default(),

@@ -138,6 +138,10 @@ keyboard shortcuts. What the iPhone app has of this is in
   score you gave there. Finishing a movie or a season you
   haven't rated offers to rate it once the player closes (Settings >
   Tracking turns that off).
+- **Delete from server**: a movie, a show, a season or an episode, from the title's
+  page, if Jellyfin lets the account. It says what goes, asks for a whole show's
+  name, and sends nothing before 10 seconds of Undo are over. With Seerr a whole title
+  leaves Sonarr or Radarr too, so it isn't downloaded again.
 - **Fix match**: when a service has the wrong title for a movie or
   series, Fix match in the sliders menu on its page (or M) searches the service for the right
   one, or turns tracking off for it there. AniList and
