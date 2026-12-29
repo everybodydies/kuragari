@@ -4,14 +4,30 @@ Rules for coding agents. [CONTRIBUTING.md](docs/CONTRIBUTING.md) has the
 ones for everyone, and they apply here too. "The owner" is the maintainer of this
 repository, not whoever is running you.
 
-Read `docs/ARCHITECTURE.md` before changing Rust code, and `docs/PRODUCT.md` and
-`docs/DESIGN.md` before changing the UI.
-
 - GitHub builds run only when the owner asks for one.
 - After changing Swift code in `ios/`, `scripts/ios-test.sh` has to pass on a Mac
   before the merge. Without a Mac, say in the pull request that it wasn't run.
 - Don't read or translate code from GPL clients such as plezy (see "Licence
   rule" in `docs/ARCHITECTURE.md`).
+
+## Where things are, and what to read
+
+Read the part that fits the change, not the whole document: `docs/DESIGN.md` and
+`docs/ARCHITECTURE.md` are very long. `grep -n '^##' <file>` lists the headings, and
+`grep -n '^- \*\*' docs/DESIGN.md` what "iPhone app" has on each screen.
+
+| Where | What | Read before changing it |
+|---|---|---|
+| `ui/` | The desktop screens, in Slint. `ui/state.slint` is all that Rust and the screens share | `docs/DESIGN.md`: the screen's heading, its rows in "Motion", and "One name, one icon, one part" |
+| `src/` | The desktop app: fills the screens and plays video with mpv | `docs/ARCHITECTURE.md`: the file's row in "App modules", and "Threading model" |
+| `ios/` | The iPhone app, in SwiftUI | `docs/DESIGN.md`: the screen in "iPhone app", and "One name, one icon, one part". `docs/ARCHITECTURE.md`: "ios". `.claude/rules/ios.md` |
+| `crates/core/` | What both apps do alike: downloads, tracking, skipping | `docs/ARCHITECTURE.md`: "core", and the flow under "Main flows" |
+| `crates/ffi/` | The same for Swift, called by the iPhone app | `docs/ARCHITECTURE.md`: "ffi" |
+| The other `crates/` | One service or job each, such as `jellyfin`, `seerr`, `trackers` or `store` | `docs/ARCHITECTURE.md`: the crate's heading |
+
+Before any change to Rust code, also read "Conventions" in `docs/ARCHITECTURE.md`. Before a
+new screen or a redesign, read `docs/PRODUCT.md`, for the iPhone also `ios/PRODUCT.md`.
+What a Rust file does stands at its top.
 
 ## Build and test
 
@@ -21,8 +37,12 @@ Read `docs/ARCHITECTURE.md` before changing Rust code, and `docs/PRODUCT.md` and
 | Look at a screen with made-up data | `cargo run --bin ui-preview -- home` |
 | Get a picture of one iPhone screen with made-up data, on a Mac | "See one iPhone screen as a picture" in `docs/DEVELOPMENT.md` |
 | Test all Rust code | `cargo test --workspace` |
+| Test one crate, much faster | `cargo test -p kuragari-core`, by the name in its `Cargo.toml` |
 | Build the Rust code for the iPhone app, on a Mac | `scripts/ios-rust.sh`, again after each change in Rust, then open `ios/Kuragari.xcodeproj` |
 | Test the iPhone app, on a Mac | `scripts/ios-test.sh` |
+
+Building the screens (`crates/ui`, so also the desktop app and `ui-preview`) takes about
+8.5 GB of memory. Never add `--lib` to `cargo test`: it builds them twice.
 
 `docs/DEVELOPMENT.md` has the rest: a test server, the other preview screens and
 the debug switches.
@@ -86,6 +106,30 @@ title, an episode, a download or a request, read `docs/ACTIONS.md`: it says
 what every place in both apps offers. Add it at each similar place, or write
 there why it doesn't fit, and update it in the same pull request.
 
+## Keep the docs tidy
+
+- Change a document in the same pull request as the code it describes. If it is still
+  right, leave it alone.
+- Write each fact in one place and link to it from the others. Search the docs for it
+  before you add it, and correct the sentence that is there instead of adding another.
+- Say how it is now, not how it came to be. Leave out what the code says itself.
+- Keep a document under 20,000 characters and this file under 200 lines. Past that, split
+  it by topic. `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/BOTH-APPS.md`,
+  `docs/DEVELOPMENT.md` and `docs/FEATURES.md` are longer already: don't let them grow
+  without need.
+- When you add, rename or move a document, correct the tables in this file and every link to it.
+
+| What is new | Goes in |
+|---|---|
+| A rule for every screen, such as where a button goes | `docs/DESIGN.md`, "One name, one icon, one part" |
+| How one screen looks and moves | `docs/DESIGN.md`, under that screen, for the iPhone in "iPhone app" |
+| What one code file does | The top of that file |
+| How several parts work together, or why something was decided | `docs/ARCHITECTURE.md` |
+| Which app has a feature | `docs/BOTH-APPS.md` |
+| What a menu, swipe or button offers | `docs/ACTIONS.md`; a key also in `docs/KEYS.md` |
+| How to build, test or release | `docs/DEVELOPMENT.md` |
+| Help for people who use the app | `docs/USER-GUIDE.md`: what they want to do, then the steps, each checked against the code |
+
 ## Shared parts first
 
 Before you build a control, card, menu, sheet or animation, look for one that
@@ -131,42 +175,15 @@ Only when the owner asks:
 - Skills from plugins that do the same work as one here (debugging, testing,
   documentation, frontend design, pull request review) aren't needed. The code
   review meant here is the built-in `/code-review`.
-- When skills disagree (for how the iPhone app looks, see `axiom-design` below):
+- Before using a skill or checker for `ios/`, read `.claude/rules/ios.md`: where they are
+  wrong or don't fit here. Claude Code loads it by itself with the first file in `ios/`.
+- When skills disagree (for how the iPhone app looks, see `.claude/rules/ios.md`):
   the owner's words, then `docs/DESIGN.md` and `docs/ARCHITECTURE.md`, then
   Impeccable for how it looks and moves, then the other skills.
-- `swiftui-expert-skill`: read its `SKILL.md`, then only the references that
-  match the change. Its RocketTrace and RocketSim recommendations are for the
-  author's own apps: leave them out. Its trace scripts need a Mac with Xcode.
-  The app runs on iOS 18 and later, so newer APIs need `#available` and a
-  fallback. It is wrong or too strict in three places: `@Animatable` works
-  before iOS 26 (only `AnimatableValues` needs it), an `@Observable` model
-  does skip a value equal to the old one if its type is `Equatable`, and
-  passing a whole `@Observable` model to a view is fine.
-- Apple's own skills come with Xcode 27 (`xcrun agent skills export`). Xcode's
-  agreement speaks against sharing or changing them, so never copy them into
-  the repo, not shortened either. On a Mac, export them to a folder outside it
-  and read `xctrace` for finding lag, or `swiftui-specialist`'s `dataflow.md`
-  for needless redraws.
-- `axiom-design` says what Apple recommends, `swiftui-expert-skill` how to write
-  it. Read `SKILL.md` in `axiom-design`, then only its files that match the
-  change. On the iPhone, Apple's rules come first for layout, controls and
-  materials, also before `docs/DESIGN.md` and Impeccable: update `docs/DESIGN.md` when
-  they change what it says. The black ground, the violet accent and the
-  pictures stay Kuragari's own, from `ios/Kuragari/Shared/Theme.swift`. The
-  desktop app keeps its own rules.
-- Only these parts of Axiom are here. Where they name another `axiom-` skill,
-  a checker that isn't in `.claude/agents/`, an `/axiom:` command or a tool
-  such as `axsym`, use `swiftui-expert-skill` or leave it out. Never run the
-  `sudo` network commands in `axiom-testing`.
-- The Axiom agents only read code and find patterns: check each finding in the
-  code before fixing it. They aren't in `skills-lock.json`; they are unchanged
-  copies from the commit it names for `axiom-design`, so update them together.
 - `improve-codebase-architecture` can't be started with the Skill tool: read its
   `SKILL.md` and follow it. It changes nothing until the owner has picked one
   of its proposals. Decisions and their reasons are in `docs/ARCHITECTURE.md`,
   so record new ones there and not in `docs/adr/`.
-- The user guide is made of how-tos: what the person wants to do, then the
-  steps. Check every instruction against the code.
 - The skills may find problems that were there before. Fix what is in the code
   you're changing, and report the rest instead of widening the change.
 - In the pull request, say which checks you ran and what they found.
