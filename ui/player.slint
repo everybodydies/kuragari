@@ -2287,7 +2287,14 @@ export component PlayerOverlay inherits Rectangle {
         y: root.height - self.height - self.lift + self.drop;
         // A part can have a long name: what is beside it stays in the window.
         property <length> beside: (cancel.open ? cancel.width + Theme.sp-2 : 0px) + (back.open ? back.width + Theme.sp-2 : 0px);
-        width: Math.min(skip-row.preferred-width, root.width - 2 * Theme.sp-5 - self.beside);
+        property <length> space: root.width - 2 * Theme.sp-5 - self.beside;
+        width: Math.min(skip-row.preferred-width, self.space);
+        // The name doesn't fit, even once the card is as wide as it gets.
+        // Set by a handler, as the words' own width depends on it.
+        property <bool> too-long: skip-row.preferred-width > self.space;
+        property <bool> cut: false;
+        init => { self.cut = self.too-long; }
+        changed too-long => { self.cut = self.too-long; }
         animate width { duration: skip-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
         skip-shown := Settled { open: skip.open; }
         height: 44px;
@@ -2332,7 +2339,9 @@ export component PlayerOverlay inherits Rectangle {
                         font-size: Theme.size-body;
                         font-weight: 600;
                         vertical-alignment: center;
-                        overflow: elide;
+                        // No dots while the card is only still widening.
+                        min-width: 0px;
+                        overflow: skip.cut ? elide : clip;
                     }
                     skip-end := Text {
                         text: skip.shown-done ? " · Go back" : skip.shown-left > 0 ? " in " + skip.shown-left + " s" : "";

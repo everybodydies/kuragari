@@ -91,7 +91,9 @@ struct SeerrTitleView: View {
                         Label(stand.label.titleCased, systemImage: stand.symbol)
                             .font(.headline)
                             .foregroundStyle(stand.isAsked ? Theme.accent : .white)
-                            .transition(.opacity)
+                            // Once the lines under it have made room, or it
+                            // would lie over them.
+                            .transition(.asymmetric(insertion: .opacity.animation(Theme.appear.delay(0.15)), removal: .opacity.animation(.easeOut(duration: 0.1))))
                     }
                     if let title {
                         VStack(spacing: 2) {
@@ -193,6 +195,8 @@ struct SeerrTitleView: View {
                 Label(stand == .missing ? "Request" : "Request More", systemImage: "plus").contentTransition(.opacity)
             }
             .buttonStyle(PlayButtonStyle())
+            // Otherwise the new words stand where the button is going, half out of it.
+            .geometryGroup()
             .transition(.opacity)
         } else if let item = title?.libraryId {
             NavigationLink(value: library(item)) { Label("Open in Library", systemImage: "square.stack") }

@@ -29,6 +29,7 @@ struct HomeView: View {
     /// Scrolled past the banner, or at all without one.
     @State private var scrolled = false
     @State private var spinner = SpinnerRoom()
+    @State private var motion = PageMotion()
 
     private static let hasBadges = if #available(iOS 26, *) { true } else { false }
 
@@ -63,7 +64,14 @@ struct HomeView: View {
                 }
                 .overlay { placeholder }
                 .clearsFinishedCard()
+                .onScrollPhaseChange { _, phase in motion.goes(on: phase) }
+                // Gone with the finger still on it, it isn't told of the end.
+                .onDisappear { motion.goes(on: .idle) }
                 .pullsToRefresh {
+                    // The page swings back after this without a finger on it,
+                    // long before the banner's next turn.
+                    motion.refreshes = true
+                    defer { motion.refreshes = false }
                     async let seerr: Void = app.seerr.loadRows(app, again: true)
                     async let week: Void = loadAiring(again: true)
                     await load()
@@ -201,7 +209,7 @@ struct HomeView: View {
         if home.heroes.isEmpty || !app.homeSettings.banner {
             Color.clear.frame(height: room.safeAreaInsets.top)
         } else {
-            HeroPager(heroes: home.heroes, height: heroHeight(room), sides: room.safeAreaInsets, spinner: spinner, zoom: zoom, isAway: scrolled || !path.isEmpty || chooses || showsSettings)
+            HeroPager(heroes: home.heroes, height: heroHeight(room), sides: room.safeAreaInsets, spinner: spinner, motion: motion, zoom: zoom, isAway: scrolled || !path.isEmpty || chooses || showsSettings)
                 // On its side, the picture goes under the iPhone's rounded ends.
                 .padding(.leading, -room.safeAreaInsets.leading)
                 .padding(.trailing, -room.safeAreaInsets.trailing)
@@ -404,6 +412,7 @@ private struct HeroPager: View {
     /// What to keep the text clear of.
     let sides: EdgeInsets
     let spinner: SpinnerRoom
+    let motion: PageMotion
     let zoom: Namespace.ID
     /// Something else is over it, or it is scrolled away.
     let isAway: Bool
@@ -447,7 +456,7 @@ private struct HeroPager: View {
             .scrollTargetLayout()
         }
         .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $current)
+        .modifier(HeroPlace(current: $current))
         .defaultScrollAnchor(anchor)
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
@@ -474,10 +483,40 @@ private struct HeroPager: View {
                 }
             }
         }
-        .background { if !ends { HeroTurns(current: $current, pages: pages, isAway: isAway, touch: touch) } }
+        .background { if !ends { HeroTurns(current: $current, pages: pages, isAway: isAway, touch: touch, motion: motion) } }
         .background { HeroesAhead(heroes: heroes, current: $current, start: start) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Go on watching")
+    }
+}
+
+/// Goes to the page that shows. On its own: if the banner itself read `current`,
+/// all of it would be drawn again in the middle of a turn, and the old page be
+/// gone before it has slid away.
+private struct HeroPlace: ViewModifier {
+    @Binding var current: Int?
+
+    func body(content: Content) -> some View { content.scrollPosition(id: $current) }
+}
+
+/// What the page under the banner does. On its own, as the finger's.
+@Observable
+private final class PageMotion {
+    /// It is scrolled or pulled, or glides on after that.
+    private(set) var scrolls = false
+    /// It was pulled to load again, and that isn't done.
+    var refreshes = false
+    @ObservationIgnored private var end: Task<Void, Never>?
+
+    func goes(on phase: ScrollPhase) {
+        end?.cancel()
+        scrolls = phase != .idle
+        guard scrolls, phase != .tracking, phase != .interacting else { return }
+        // Should iOS ever not say that a glide stopped, it did by then.
+        end = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { self?.scrolls = false }
+        }
     }
 }
 
@@ -538,6 +577,7 @@ private struct HeroTurns: View {
     let pages: Int
     let isAway: Bool
     let touch: HeroTouch
+    let motion: PageMotion
 
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
@@ -553,7 +593,8 @@ private struct HeroTurns: View {
     }
 
     private var runs: Bool {
-        !isAway && !touch.isOn && !reduceMotion && phase == .active
+        // Turning while the page moves, it would go two ways at once.
+        !isAway && !touch.isOn && !motion.scrolls && !motion.refreshes && !reduceMotion && phase == .active
             && app.tab == .home && app.playing == nil && !app.together.shows
     }
 

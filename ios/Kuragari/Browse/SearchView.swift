@@ -304,6 +304,7 @@ struct SearchView: View {
             }
             // The old answer stays, dimmed, until the new one is in.
             .dims(found.words != words)
+            .transition(.opacity)
         } else if libraryWaits {
             waiting("In Your Library")
         }
@@ -459,7 +460,8 @@ struct SearchView: View {
         guard !Task.isCancelled else { return }
         // An answer that it isn't there can take long.
         if found?.words != words, rust.serverIsAway() { searchDownloads(words, rust) }
-        await loading.load(app, animation: nil, wants: { words == self.words }) { try await $0.search(text: words) } show: { cards in
+        // The first ones take the place of the blocks; later ones, that of others.
+        await loading.load(app, animation: found == nil ? Theme.appear : nil, wants: { words == self.words }) { try await $0.search(text: words) } show: { cards in
             found = (words, cards.unique)
             isOffline = false
         } failed: { error in

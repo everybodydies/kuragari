@@ -16,8 +16,9 @@ final class ListOpener {
     /// The one to request, which Seerr is asked for.
     fileprivate(set) var asked: ListCard?
 
-    func open(_ card: Card, entry: String, _ size: CGSize) {
-        found = FoundPick(card, entry: entry, size: size)
+    /// `source`: the card that was tapped.
+    func open(_ card: Card, entry: String, _ size: CGSize, source: String) {
+        found = FoundPick(card, entry: entry, size: size, source: source)
     }
 
     /// Shows what to request of it, once it is known which one it is on Seerr.
@@ -134,7 +135,7 @@ struct ListTitleCard: View {
     }
 
     private var missing: some View {
-        Button { opener.open(one.card, entry: one.entry, size) } label: {
+        Button { opener.open(one.card, entry: one.entry, size, source: source) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 CardPicture(card: one.card, size: size, inLibrary: stand == .inLibrary, scores: scores)
                     .overlay {
@@ -142,6 +143,7 @@ struct ListTitleCard: View {
                     }
                     .animation(Theme.appear, value: stand)
                     .animation(Theme.appear, value: isAsking)
+                    .matchedTransitionSource(id: source, in: zoom) { $0.clipShape(.rect(cornerRadius: Theme.artRadius)) }
                 CardText(title: one.card.title, subtitle: one.card.subtitle, notes: CardNotes(stand: stand, scores: scores), tall: tall)
             }
             .frame(width: size.width, alignment: .leading)

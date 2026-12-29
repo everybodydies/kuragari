@@ -12,7 +12,7 @@ private nonisolated final class Seasons: Demo, @unchecked Sendable {
         let gate = Gate()
         state.withLock {
             $0.gates[season] = gate
-            if fails { $0.failing.insert(season) }
+            if fails { $0.failing.insert(season) } else { $0.failing.remove(season) }
         }
         return gate
     }
@@ -150,6 +150,40 @@ struct LoadingTests {
         #expect(seasons.problem == nil)
         #expect(seasons.missed == nil)
         #expect(seasons.list(of: "2")?.season == "2")
+    }
+
+    /// It would come and go over the rows with each try, and move them.
+    @Test func whyASeasonFailedShowsUntilTheNextAnswer() async throws {
+        let server = Seasons(.usual)
+        let (app, seasons) = (AppModel(rust: server), SeasonsModel())
+        await seasons.load("1", of: "show", app)
+        let fails = server.hold("1", fails: true)
+        fails.open()
+        await seasons.load("1", of: "show", app)
+        #expect(seasons.problem != nil)
+        let gate = server.hold("1", fails: false)
+        let again = Task { await seasons.load("1", of: "show", app) }
+        try await eventually("it is asked for again") { gate.isWaitedFor }
+        #expect(seasons.problem != nil)
+        gate.open()
+        await again.value
+        #expect(seasons.problem == nil)
+    }
+
+    @Test func whyASeasonFailedIsGoneOnAnother() async throws {
+        let server = Seasons(.usual)
+        let (app, seasons) = (AppModel(rust: server), SeasonsModel())
+        await seasons.load("1", of: "show", app)
+        let fails = server.hold("2", fails: true)
+        fails.open()
+        await seasons.load("2", of: "show", app)
+        #expect(seasons.problem != nil)
+        let gate = server.hold("1", fails: false)
+        let back = Task { await seasons.load("1", of: "show", app) }
+        try await eventually("the first is asked for again") { gate.isWaitedFor }
+        #expect(seasons.problem == nil)
+        gate.open()
+        await back.value
     }
 
     @Test func anExpiredSignInOpensTheSignIn() async throws {

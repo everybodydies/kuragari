@@ -11,6 +11,8 @@ final class SeasonsModel {
     private var watched: [String: Set<String>] = [:]
     /// The last season that was in.
     private var shown: String?
+    /// The last season that was asked for, which `problem` is about.
+    @ObservationIgnored private var asked: String?
     private let loading = Loading()
     var problem: String? { loading.problem }
     var missed: Again? { loading.missed }
@@ -41,7 +43,10 @@ final class SeasonsModel {
     /// `quietly`: nobody asked, so what shows stays until there is more.
     func load(_ season: String?, of show: String, _ app: AppModel, quietly: Bool = false) async {
         guard let season else { return }
-        if !quietly { loading.clear() }
+        // Asked again for what shows, the message stays until the answer is in:
+        // the rows would jump up under it, and back down if that fails too.
+        if !quietly { if asked == season, episodes[season] != nil { loading.startOver() } else { loading.clear() } }
+        asked = season
         open(season, app)
         if episodes[season] != nil { shown = season }
         let key = app.ahead.key(season)
@@ -461,13 +466,15 @@ struct SeasonView: View {
         .sheet(isPresented: $isSetting) { ShowDownloadsSheet(key: route.show, title: route.title) }
         // Not only at the top: the list opens further down.
         .barAtTop {
-            if hasAll, hasDownloads, !app.downloads.isSelecting {
-                EpisodesSwitch(showsAll: Binding { showsAll } set: { pick($0) }).padding(.bottom, 8)
+            if hasAll, hasDownloads {
+                EpisodesSwitch(showsAll: Binding { showsAll } set: { pick($0) })
+                    // Not gone while several are selected: the list would jump
+                    // as it goes and comes.
+                    .disabled(app.downloads.isSelecting)
+                    .padding(.bottom, 8)
             }
         }
         .animation(Theme.appear, value: hasDownloads)
-        // As the bars that selecting several brings.
-        .animation(Theme.move, value: app.downloads.isSelecting)
         // The last one was deleted: all episodes show in their place, and stay
         // when the next one is downloaded from there.
         .onChange(of: hasDownloads) {

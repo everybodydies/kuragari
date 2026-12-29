@@ -94,10 +94,32 @@ private struct EntrySheet: View {
         @Bindable var model = model
         if !page.stands.isEmpty { stands(page.stands) }
         Section {
-            Picker("List", selection: Binding { model.form.status } set: { model.pick($0, moves: !reduceMotion) }) {
-                // Not on one yet.
-                if !page.statuses.contains(where: { $0.key == model.form.status }) { Text("None").tag(model.form.status) }
-                ForEach(page.statuses, id: \.key) { Text($0.name).tag($0.key) }
+            if textSize.isAccessibilitySize {
+                // A picker keeps one line, which would cut a longer name short.
+                let chosen = page.statuses.first { $0.key == model.form.status }?.name ?? "None"
+                Menu {
+                    lists(page).pickerStyle(.inline).labelsHidden()
+                } label: {
+                    LabeledContent("List") {
+                        HStack(spacing: 8) {
+                            Text(chosen).multilineTextAlignment(.leading)
+                            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                        }
+                        .foregroundStyle(Theme.accent)
+                    }
+                    .foregroundStyle(Theme.text)
+                }
+                .accessibilityLabel("List")
+                .accessibilityValue(chosen)
+            } else {
+                LabeledContent("List") {
+                    lists(page)
+                        .labelsHidden()
+                        // While its room grows, a longer name would be cut short.
+                        .fixedSize(horizontal: true, vertical: false)
+                        // As high as the row is without it.
+                        .padding(.vertical, -6)
+                }
             }
             if !page.movie {
                 CountRow(name: "Episodes Watched", detail: page.total > 0 ? "of \(page.total)" : "", count: $model.form.progress, most: page.total, field: .progress, typing: $typing)
@@ -125,6 +147,15 @@ private struct EntrySheet: View {
                         Button("Remove from List", role: .destructive) { model.remove(app) }
                     }
             }
+        }
+    }
+
+    /// Named by its row, or VoiceOver would say that twice.
+    private func lists(_ page: EntryPage) -> some View {
+        Picker("", selection: Binding { model.form.status } set: { model.pick($0, moves: !reduceMotion) }) {
+            // Not on one yet.
+            if !page.statuses.contains(where: { $0.key == model.form.status }) { Text("None").tag(model.form.status) }
+            ForEach(page.statuses, id: \.key) { Text($0.name).tag($0.key) }
         }
     }
 

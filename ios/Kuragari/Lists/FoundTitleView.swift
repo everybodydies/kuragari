@@ -9,14 +9,17 @@ struct FoundPick: Hashable {
     var subtitle = ""
     /// The card's, already loaded, to show until the page has its own.
     var picture: Route.Picture?
+    /// Which card was tapped, for the page to grow out of.
+    var source = ""
 }
 
 extension FoundPick {
     /// `size`: the card's picture's.
-    init(_ card: Card, entry: String, size: CGSize) {
+    init(_ card: Card, entry: String, size: CGSize, source: String) {
         self.init(
             entry: entry, title: card.title, subtitle: card.subtitle,
-            picture: card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) }
+            picture: card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) },
+            source: source
         )
     }
 }
@@ -31,6 +34,8 @@ struct FoundTitleView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .subheadline) private var scaled = 1.0
+    /// Its own: the same title can be open twice, one page over the other.
+    @State private var number = UUID()
     @State private var title: FoundTitle?
     @State private var loading = Loading()
     /// Where it stands on the services, `nil` until they were asked.
@@ -202,7 +207,7 @@ struct FoundTitleView: View {
         if !cards.isEmpty {
             SideScroller(title: heading) {
                 ForEach(cards, id: \.entry) { one in
-                    ListTitleCard(one: one, size: app.look.cardSize.poster(grow: scaled), source: "\(heading) \(pick.entry) \(one.entry)", zoom: zoom, opener: opener)
+                    ListTitleCard(one: one, size: app.look.cardSize.poster(grow: scaled), source: "\(heading) \(number) \(one.entry)", zoom: zoom, opener: opener)
                 }
             }
         }

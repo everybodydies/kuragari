@@ -94,11 +94,12 @@ final class EntryModel {
             } catch {
                 failed = AppModel.message(of: error)
             }
-            isSending = false
             guard let failed else {
+                // Still busy, or all of it would light up again as the sheet goes.
                 isDone = true
                 return
             }
+            isSending = false
             if isClosed {
                 app.toasts.say(failed, error: true)
             } else {

@@ -74,7 +74,10 @@ private struct PageSwitch: View {
                         }
                         // It goes with the word, or that would run into it. With
                         // Reduce Motion the word jumps, so it is gone at once.
-                        .transition(reduceMotion ? .asymmetric(insertion: .opacity, removal: .identity) : .opacity.combined(with: .offset(x: aside)))
+                        .transition(
+                            reduceMotion ? .asymmetric(insertion: .opacity, removal: .identity)
+                                : .opacity.combined(with: .offset(x: aside)).combined(with: AnyTransition(GoesUntouched()))
+                        )
                     } else {
                         Color.clear.allowsHitTesting(false)
                     }
@@ -83,6 +86,12 @@ private struct PageSwitch: View {
             .animation(Theme.appear, value: picked)
         }
     }
+}
+
+/// On its way out it takes no taps: the menu of the part before would open
+/// instead of that part.
+private struct GoesUntouched: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View { content.allowsHitTesting(phase != .didDisappear) }
 }
 
 /// The system's control, with the word of the part that shows moved to the left.
@@ -224,10 +233,13 @@ private struct SmallSwitch: View {
             Button { app.parts.wished = part } label: { Color.clear.contentShape(.rect) }
                 .buttonStyle(Pressing { if $0 { pressed = part } else if pressed == part { pressed = nil } })
                 .accessibilityLabel(part.name)
+                .transition(.identity)
         } else if let choice {
             ChoiceMenu(choice: choice, part: part.name) { Color.clear }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isSelected)
+                // Gone at once, or it would open instead of its part.
+                .transition(.identity)
         } else {
             Color.clear
                 .accessibilityElement()

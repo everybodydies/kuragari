@@ -27,6 +27,10 @@ struct DetailsView: View {
     @State private var saving = 0
     /// One of them is the title's own watched mark.
     @State private var marksHere = false
+    /// When a show's tick was tapped, and when it changed for that: the lines
+    /// over the buttons come and go with it, and move Play to where the tick was.
+    @State private var tickedAt: ContinuousClock.Instant?
+    @State private var movedAt: ContinuousClock.Instant?
     /// Where it stands on Simkl and AniList.
     @State private var tracked: TitleTracking?
     /// What everyone gives it on AniList and Simkl.
@@ -201,6 +205,10 @@ struct DetailsView: View {
         .sheet(isPresented: $setsSkips) { SkipSheet(series: details?.id ?? route.id, title: details?.title ?? route.title) }
         .sheet(isPresented: $setsDownloads) { ShowDownloadsSheet(key: details?.id ?? route.id, title: details?.title ?? route.title) }
         .onChange(of: matched?.id) { if matched != nil { rematched = true } }
+        .onChange(of: details?.played) {
+            if let tickedAt, tickedAt.duration(to: .now) < .seconds(5) { movedAt = .now }
+            tickedAt = nil
+        }
         .sheet(item: $matched) { FixMatchSheet(pick: $0, services: app.tracking.matchedServices) }
         .sheet(item: $asksSeasons) { RequestSheet(pick: $0) }
         .sheet(item: $deleted) { ServerDeleteSheet(pick: $0) }
@@ -379,6 +387,9 @@ struct DetailsView: View {
                             let facts = details.genres.isEmpty || !details.meta.hasSuffix(details.genres) ? details.meta : String(details.meta.dropLast(details.genres.count))
                             let ends = facts.trimmingCharacters(in: CharacterSet(charactersIn: " ·"))
                             FactsLine(facts: ends, averages: averages, isStale: !isCurrent, basedOn: basedOn)
+                                // On a line of their own, the scores show as the
+                                // genres make room, not under them.
+                                .clipped()
                             if facts != details.meta { Text(details.genres) }
                         }
                         .font(.subheadline)
@@ -503,12 +514,16 @@ struct DetailsView: View {
         VStack(spacing: 14) {
             if details?.canPlay ?? true {
                 let progress = details?.progress ?? route.progress ?? 0
-                Button { app.play(details.map { $0.opened?.id ?? $0.id } ?? route.id) } label: {
+                Button {
+                    // The second of two taps on the tick, not one on Play.
+                    if let movedAt, movedAt.duration(to: .now) < .seconds(0.6) { return }
+                    app.play(details.map { $0.opened?.id ?? $0.id } ?? route.id)
+                } label: {
                     PlayLabel(title: details.map(playLabel) ?? (progress > 0 ? "Resume" : "Play"), progress: progress).contentTransition(.opacity)
-                        // Otherwise a new "Resume" stands where the button is going, half out of it.
-                        .geometryGroup()
                 }
                 .buttonStyle(PlayButtonStyle())
+                // Otherwise a new "Resume" stands where the button is going, half out of it.
+                .geometryGroup()
                 // Not known yet if it can: only its place.
                 .opacity(details == nil && route.progress == nil ? 0 : 1)
                 .allowsHitTesting(details != nil || route.progress != nil)
@@ -528,6 +543,8 @@ struct DetailsView: View {
                 }
             }
             .symbolButtons()
+            // The same for a new star.
+            .geometryGroup()
             if let versions = details?.versions { VersionMenu(versions: versions, pick: pickVersion).transition(.opacity) }
             // A show's are said over its downloads.
             if let details, details.kind == "movie", let newer = app.downloads.page?.marks[details.id]?.newer, !newer.isEmpty {
@@ -549,9 +566,15 @@ struct DetailsView: View {
         if details.kind == "series", details.seasons.count > 1 {
             Menu {
                 Section {
-                    Button("All Seasons") { Task { await app.markEpisodes(of: details.id, !details.played) } }
+                    Button("All Seasons") {
+                        tickedAt = .now
+                        Task { await app.markEpisodes(of: details.id, !details.played) }
+                    }
                     ForEach(details.seasons, id: \.id) { one in
-                        Button { Task { await app.markSeason(one.id, of: details.id, !one.played) } } label: {
+                        Button {
+                            tickedAt = .now
+                            Task { await app.markSeason(one.id, of: details.id, !one.played) }
+                        } label: {
                             Text(one.name)
                             // Said once over them when it is all of them.
                             if !details.played {
@@ -575,6 +598,7 @@ struct DetailsView: View {
                 if let question = AppModel.question(id: details.id, kind: details.kind, played: played, started: details.canRestart) {
                     app.question = question
                 } else if details.kind == "series" {
+                    tickedAt = .now
                     Task { await app.markEpisodes(of: details.id, played) }
                 } else {
                     setPlayed(played)

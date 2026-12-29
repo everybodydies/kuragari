@@ -45,6 +45,11 @@ struct LibraryView: View {
     /// Where each is scrolled to while another one shows.
     @State private var places: [Part: KeptPlace] = [.library: KeptPlace(), .lists: KeptPlace(), .discover: KeptPlace()]
     @Environment(\.coveredByCard) private var covered
+    @Environment(\.displayScale) private var scale
+    /// As `PosterGrid` has them.
+    @ScaledMetric(relativeTo: .subheadline) private var grow = 1.0
+    /// Of the posters' page, with what the bars cover.
+    @State private var height: CGFloat = 0
     @State private var wholeBar = WholeBar()
     @State private var switchHeight: CGFloat = 0
     @AppStorage("library.shows") private var picked = Part.library
@@ -323,6 +328,9 @@ struct LibraryView: View {
             }
         }
         .animation(Theme.appear, value: going == nil)
+        // Whoever scrolls by hand meanwhile isn't thrown to the letter.
+        .onScrollPhaseChange { _, phase in if phase == .interacting, going != nil { going = nil } }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, new in height = new }
         .tellsNearEnd($nearEnd)
         .overlay { placeholder }
         .pullsToRefresh { await reload() }
@@ -520,13 +528,30 @@ struct LibraryView: View {
             guard !Task.isCancelled, asked == wanted else { return }
             if !all.contains(where: { $0.id == place.id }) {
                 app.toasts.say("Nothing here starts with \(going.letter)", error: false, about: .latest("letter"))
-            } else if await laidOut() {
-                page.scrollTo(place.id, anchor: .top)
+            } else {
+                async let isLaidOut = laidOut()
+                await gatherPosters(around: place.id, in: all)
+                if await isLaidOut, !Task.isCancelled, asked == wanted { page.scrollTo(place.id, anchor: .top) }
             }
         } catch {
             guard !Task.isCancelled, asked == wanted else { return }
             if let why = app.failure(error, asked: session) { app.toasts.say("Couldn't go to \(going.letter): \(why)", error: true) }
         }
+    }
+}
+
+private extension LibraryView {
+    /// Has the posters there that the page lands on, or it would cut to a
+    /// screen of empty ones. Not for long: with a slow server they come in there.
+    func gatherPosters(around id: String, in cards: [Card]) async {
+        guard let at = cards.firstIndex(where: { $0.id == id }) else { return }
+        let grid = GridSize(width: GridSize.lastWidth, least: app.look.cardSize.least(grow: grow))
+        // From the start of its row, and at the end of the list the last ones.
+        let most = grid.columns * Int((height / grid.poster.height).rounded(.up))
+        let end = min(at / grid.columns * grid.columns + most, cards.count)
+        await ArtworkLoader.shared.gather(
+            cards[max(end - most, 0) ..< end].compactMap(\.imageUrl), pixels: Int(grid.poster.height * scale), most: .seconds(1)
+        )
     }
 }
 

@@ -58,7 +58,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Home, an open library, title or person and the Calendar load again by themselves when you watch or mark something on another device, or once offline progress has synced | Yes, and when a notification for new episodes comes; after a pause on the other device once the window comes to the front | Yes; after a pause on the other device once the app is opened again |
 | A Home row that can't be loaded stays as it was, with a strip that says so | Yes | Yes |
 | Load a page again by hand | Yes, with `F5`, on Home, libraries, the Calendar, Lists and Requests | Yes, by pulling it down; on a title's or person's page that closes it, and they load again by themselves |
-| Banner on Home moves on by itself | Yes, every 8 seconds | Yes, every 8 seconds; not while a finger is on it, with Reduce Motion, VoiceOver or Switch Control |
+| Banner on Home moves on by itself | Yes, every 8 seconds | Yes, every 8 seconds; not while a finger is on it or the page moves, with Reduce Motion, VoiceOver or Switch Control |
 | Remove from Continue Watching | Yes | Yes |
 | Delete a movie, show, season or episode from the server, if your Jellyfin account may. It asks first, a whole show for its name too, and Undo stops it for 10 seconds. With Seerr connected as someone who manages requests, a whole title leaves Sonarr or Radarr as well | Yes, in the menu behind the sliders button of the title's page, and in an episode's menu there | Yes, in the "…" of the title's page, and in an episode's menu there |
 | Favourites | Yes, a heart on the title's page | Yes, in the "…" of the title's page |

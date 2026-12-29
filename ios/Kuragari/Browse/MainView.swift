@@ -90,7 +90,10 @@ extension View {
             SeerrTitleView(pick: pick, zoom: zoom)
                 .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
         }
-        .navigationDestination(for: FoundPick.self) { FoundTitleView(pick: $0, zoom: zoom) }
+        .navigationDestination(for: FoundPick.self) { pick in
+            FoundTitleView(pick: pick, zoom: zoom)
+                .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
+        }
         .opensCatalogues(zoom: zoom)
         .navigationDestination(for: RequestsRoute.self) { _ in RequestsView() }
         .navigationDestination(for: SeasonRoute.self) { SeasonView(route: $0) }

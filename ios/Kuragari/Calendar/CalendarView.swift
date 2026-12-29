@@ -22,6 +22,10 @@ struct CalendarView: View {
     @State private var lists = 0
     /// The last of them that got to its place.
     @State private var settled = 0
+    /// What was loaded before the page was opened is on it.
+    @State private var hasLooked = false
+    /// The first list is at its place.
+    @State private var stands = false
     /// Counts loads, so further weeks are asked for again after one.
     @State private var loads = 0
     @State private var returns = 0
@@ -136,7 +140,7 @@ struct CalendarView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { room = $0 }
                     // Pushed up, it would go over the week.
                     .clipShape(OpenShape(open: .bottom))
-                } else if loading.problem == nil {
+                } else if hasLooked, loading.problem == nil {
                     // Taller than a small screen, it goes on below it.
                     CalendarSkeleton().frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                         .transition(.opacity.animation(Theme.appear))
@@ -164,6 +168,12 @@ struct CalendarView: View {
             .sheet(isPresented: $showsSettings) { SettingsView(account: account) }
         }
         .environment(\.openPages, $path)
+        // Before it is drawn, or the placeholders would show for a moment.
+        .onAppear {
+            guard !hasLooked else { return }
+            show()
+            hasLooked = true
+        }
         .onSecondTap(.calendar, $path) { if let page { go(to: page.today) } }
         .task(id: wanted) { await load() }
         .keepsTrying(loading.missed) { await load() }
@@ -227,8 +237,11 @@ struct CalendarView: View {
             guard settled != lists else { return }
             settled = lists
             if let place { top.scrollTo(id: place, anchor: .top) }
+            stands = true
         }
         .pullsToRefresh { await load(again: true) }
+        // The first one would show days before today until then.
+        .animation(Theme.appear) { $0.opacity(stands ? 1 : 0) }
         .opacity(isEmpty ? 0 : 1)
         .accessibilityHidden(isEmpty)
         .overlay { if isEmpty { nothing(page) } }
@@ -565,9 +578,9 @@ struct CalendarView: View {
     /// Something that isn't in the library.
     private func open(_ entry: CalendarEntry) {
         if entry.card.kind == "request" {
-            pick = SeerrPick(entry.card, size: CalendarEntry.poster, isAsked: entry.status == "requested")
+            pick = SeerrPick(entry.card, size: CalendarEntry.poster, source: entry.key, isAsked: entry.status == "requested")
         } else {
-            opener.open(entry.card, entry: entry.card.id, CalendarEntry.poster)
+            opener.open(entry.card, entry: entry.card.id, CalendarEntry.poster, source: entry.key)
         }
     }
 }

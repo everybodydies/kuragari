@@ -119,6 +119,33 @@ final class ArtworkLoader {
         return image
     }
 
+    /// Loads them all, and returns once they are there, or after `most`. What
+    /// is on its way by then goes on for whoever shows it.
+    func gather(_ addresses: [String], pixels: Int, most: Duration) async {
+        let coming = Coming(left: addresses.count)
+        let tasks = addresses.map { address in
+            Task {
+                _ = await image(address, pixels: pixels)
+                coming.left -= 1
+            }
+        }
+        let end = ContinuousClock.now + most
+        while coming.left > 0, !Task.isCancelled, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(20)) }
+        guard coming.left > 0 else { return }
+        let isWanted = !Task.isCancelled
+        Task {
+            // Those that show wait for theirs themselves by then. The others
+            // leave the line to them.
+            if isWanted { try? await Task.sleep(for: .milliseconds(500)) }
+            tasks.forEach { $0.cancel() }
+        }
+    }
+
+    private final class Coming {
+        var left: Int
+        init(left: Int) { self.left = left }
+    }
+
     private func wait(for one: Loading, _ key: String) async -> UIImage? {
         await withTaskCancellationHandler {
             await one.task.value

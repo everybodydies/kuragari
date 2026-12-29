@@ -1990,7 +1990,7 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   only the "…". How far a title is stands in Play itself, as in Apple's
   TV app.
   It grows out of the card that was tapped and shows its picture until
-  the server has answered. Home does so as the app starts, as it was last time.
+  the server has answered, and so does the page of a title from Seerr, AniList or Simkl. Home does so as the app starts, as it was last time.
   From Home's banner it opens whole on Wi-Fi, and the
   banner's picture and logo stay: neither changes into another on the way. The bar's title fades in once the big one is gone.
 - **Cards** have their words under the picture, in text: where a title stands and
@@ -2229,7 +2229,7 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   downloaded; everything else is as online, and without the server, what is
   downloaded still shows and plays.
   "See All" opens the season list. A switch between "Downloaded" and "All Episodes" stays under its title while
-  the list scrolls, and both sides keep to the same season and open at the next
+  the list scrolls, grey while several are selected, and both sides keep to the same season and open at the next
   episode. Both have a "…" with Select, Auto-download and Download Settings: "All
   Episodes" also has Download Season in it, "Downloaded" pausing, resuming and Delete Show.
   On both, a swipe to the right marks an episode watched or unwatched, one to the left
@@ -2308,7 +2308,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   within half a page, so two titles never stand side by side. All its pictures
   are loaded before they are swiped to. After 8 s it goes on by itself, slower
   than a swipe (`Theme.turn`). A finger on it holds it, and so does anything
-  over it; each new title gets its full 8 s. It stays put with Reduce Motion,
+  over it, and the page while it is scrolled, pulled or loads again, or the
+  banner would go two ways at once; each new title gets its full 8 s. It stays put with Reduce Motion,
   VoiceOver and Switch Control.
 - **What a tap does**: a card opens its page and an episode plays, unless
   Appearance says otherwise. What a tap doesn't do is in the card's menu.
@@ -2321,6 +2322,9 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   a soft shadow for bright pictures, and the banner reaches the top of the
   screen all the while. A page that grew out of a cover or photo (a title, a
   person) has none: pulling it down puts it back there, as iOS does.
+- **Library to a letter**: a spinner over the posters until those it lands on
+  are there (at most a second), so it never cuts to a screen of empty ones.
+  Scrolling by hand meanwhile calls it off.
 - **Search in a page** (`searchInBar`): the title bar stays while the field is
   used. If it hid, the page would drop and jump back as the search closes.
 - **Reduce Motion**: fades instead of slides, and nothing scales.

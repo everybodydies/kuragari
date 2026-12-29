@@ -63,6 +63,13 @@ final class Loading {
     /// The answer came, but for a part that may come later.
     func misses(_ again: Again?) { missed = again }
 
+    /// What is on its way isn't waited for any more, as the page is about to ask
+    /// for the same again. What is wrong shows until that is answered.
+    func startOver() {
+        settled = tries
+        if missed != nil { missed = nil }
+    }
+
     /// Nothing is wrong, and what is on its way isn't waited for any more: the
     /// page doesn't want it now, or is about to ask anew.
     func clear() {
