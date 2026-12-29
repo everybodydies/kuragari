@@ -26,6 +26,29 @@ extension Stand {
     var isAsked: Bool { self == .requested || self == .onItsWay }
 }
 
+/// Where a title stands, on its page: one of the lines under its name, and as
+/// large as those, or in the button that asks for more of it.
+struct StandLine: View {
+    let stand: Stand
+    /// Small, under the words of the white button that Request is.
+    var isOnButton = false
+
+    var body: some View {
+        // Not a Label, which leaves as much room after the symbol as a list needs.
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: stand.symbol).imageScale(.small).accessibilityHidden(true)
+            Text(stand.label.titleCased).lineLimit(isOnButton ? 1 : nil).minimumScaleFactor(isOnButton ? 0.6 : 1)
+        }
+        .font((isOnButton ? Font.caption : .subheadline).weight(.semibold))
+        .foregroundStyle(color)
+    }
+
+    /// The accent is too light to read on white.
+    private var color: Color {
+        if isOnButton { stand.isAsked ? Theme.brand : .black.opacity(0.65) } else { stand.isAsked ? Theme.accent : .white }
+    }
+}
+
 /// A title Seerr lists. One the library lacks opens what Seerr knows of it.
 struct SeerrCardView: View {
     let card: SeerrCard

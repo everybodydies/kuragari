@@ -6,7 +6,6 @@ struct FoundPick: Hashable {
     /// Its entry there: "al:21"
     let entry: String
     let title: String
-    var subtitle = ""
     /// The card's, already loaded, to show until the page has its own.
     var picture: Route.Picture?
     /// Which card was tapped, for the page to grow out of.
@@ -17,7 +16,7 @@ extension FoundPick {
     /// `size`: the card's picture's.
     init(_ card: Card, entry: String, size: CGSize, source: String) {
         self.init(
-            entry: entry, title: card.title, subtitle: card.subtitle,
+            entry: entry, title: card.title,
             picture: card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) },
             source: source
         )
@@ -149,12 +148,11 @@ struct FoundTitleView: View {
                 VStack(spacing: 6) {
                     TitleLogo(title: name, address: nil)
                         .frame(minHeight: TitleLogo.room.height, alignment: .bottom)
-                    // With a button in Play's place, that doesn't say it.
                     if stand.isAsked, title?.main.card.isMissing == true {
-                        Label(stand.label.titleCased, systemImage: stand.symbol)
-                            .font(.headline)
-                            .foregroundStyle(Theme.accent)
-                            .transition(.opacity)
+                        StandLine(stand: stand)
+                            // Once the lines under it have made room, or it
+                            // would lie over them.
+                            .transition(.asymmetric(insertion: .opacity.animation(Theme.appear.delay(0.15)), removal: .opacity.animation(.easeOut(duration: 0.1))))
                     }
                     if let title {
                         VStack(spacing: 2) {
@@ -165,8 +163,9 @@ struct FoundTitleView: View {
                         }
                         .transition(.opacity)
                     } else {
-                        // Its place, so the page doesn't move when it comes.
-                        Text("\(pick.subtitle)\n ")
+                        // Its place, so the page doesn't move when it comes. Without the
+                        // card's year, which would flicker as the facts take its place.
+                        Text(" \n ").accessibilityHidden(true)
                     }
                 }
                 .font(.subheadline)

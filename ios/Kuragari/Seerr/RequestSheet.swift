@@ -6,7 +6,6 @@ struct SeerrPick: Identifiable, Hashable {
     /// "movie:550"
     let id: String
     let title: String
-    var subtitle = ""
     /// The card's, already loaded, to show until the page has its own.
     var picture: Route.Picture?
     /// Which card was tapped, for the page to grow out of.
@@ -25,7 +24,7 @@ extension SeerrPick {
     /// `size`: the card's picture's.
     init(_ card: Card, size: CGSize? = nil, source: String = "", isAsked: Bool = false, entry: String? = nil) {
         self.init(
-            id: card.id, title: card.title, subtitle: card.subtitle,
+            id: card.id, title: card.title,
             picture: size.flatMap { size in card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) } }, source: source, isAsked: isAsked, entry: entry
         )
     }

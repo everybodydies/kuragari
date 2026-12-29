@@ -86,15 +86,6 @@ struct SeerrTitleView: View {
                 VStack(spacing: 6) {
                     TitleLogo(title: title?.title ?? pick.title, address: nil)
                         .frame(minHeight: TitleLogo.room.height, alignment: .bottom)
-                    // With a button in Play's place, that doesn't say it.
-                    if canRequest, !stand.label.isEmpty {
-                        Label(stand.label.titleCased, systemImage: stand.symbol)
-                            .font(.headline)
-                            .foregroundStyle(stand.isAsked ? Theme.accent : .white)
-                            // Once the lines under it have made room, or it
-                            // would lie over them.
-                            .transition(.asymmetric(insertion: .opacity.animation(Theme.appear.delay(0.15)), removal: .opacity.animation(.easeOut(duration: 0.1))))
-                    }
                     if let title {
                         VStack(spacing: 2) {
                             let facts = title.genres.isEmpty || !title.meta.hasSuffix(title.genres) ? title.meta : String(title.meta.dropLast(title.genres.count))
@@ -104,8 +95,9 @@ struct SeerrTitleView: View {
                         }
                         .transition(.opacity)
                     } else {
-                        // Its place, so the page doesn't move when it comes.
-                        Text("\(pick.subtitle)\n ")
+                        // Its place, so the page doesn't move when it comes. Without the
+                        // card's year, which would flicker as the facts take its place.
+                        Text(" \n ").accessibilityHidden(true)
                     }
                 }
                 .font(.subheadline)
@@ -167,9 +159,6 @@ struct SeerrTitleView: View {
             }
             // Its place, so the buttons don't move when it comes.
             if title == nil, pick.isFilm, !pick.isAsked { MenuLine(text: " ").hidden() }
-            if let note = title?.note, !note.isEmpty, !canRequest {
-                Text(note).font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-            }
             // Otherwise Request opens it.
             if !canRequest, let title, title.rows.contains(where: { $0.request != nil }) {
                 Button { asked = SeasonsPick() } label: { Label("Manage on Seerr", systemImage: "tray.full") }
@@ -181,6 +170,10 @@ struct SeerrTitleView: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .transition(.opacity)
             }
+            // Under all the buttons, so these stay together.
+            if let note = title?.note, !note.isEmpty, !canRequest {
+                Text(note).font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            }
         }
         .animation(Theme.appear, value: stand)
         // Narrower than the page, as Play is.
@@ -188,16 +181,31 @@ struct SeerrTitleView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// With where it stands under the words, and the plus beside both lines.
+    private var requestLabel: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "plus").accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(stand == .missing ? "Request" : "Request More")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.opacity)
+                if !stand.label.isEmpty { StandLine(stand: stand, isOnButton: true).transition(.opacity) }
+            }
+            .multilineTextAlignment(.leading)
+            // Two lines fit in the button's own height, until the text is very large.
+            .padding(.vertical, stand.label.isEmpty || textSize.isAccessibilitySize ? 0 : -7)
+        }
+    }
+
     /// In Play's place.
     @ViewBuilder private var main: some View {
         if canRequest, let title {
-            Button { request(title) } label: {
-                Label(stand == .missing ? "Request" : "Request More", systemImage: "plus").contentTransition(.opacity)
-            }
-            .buttonStyle(PlayButtonStyle())
-            // Otherwise the new words stand where the button is going, half out of it.
-            .geometryGroup()
-            .transition(.opacity)
+            Button { request(title) } label: { requestLabel }
+                .buttonStyle(PlayButtonStyle())
+                // Otherwise the new words stand where the button is going, half out of it.
+                .geometryGroup()
+                .transition(.opacity)
         } else if let item = title?.libraryId {
             NavigationLink(value: library(item)) { Label("Open in Library", systemImage: "square.stack") }
                 .buttonStyle(PlayButtonStyle())

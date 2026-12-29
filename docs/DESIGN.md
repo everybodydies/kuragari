@@ -2300,8 +2300,14 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   (in the accessibility sizes they are under it); for a film that
   is all, with the quality as a line under it, and for a show it opens a sheet with
   the seasons and the quality. A season's poster opens the same sheet with that
-  one ticked. Once nothing is left to ask for, where it stands takes the button's
-  place, or "Open in Library", which stands under Request while there is more to ask for. The
+  one ticked. While there is more to ask for, the button says "Request More"
+  with where the title stands in small words under that (`StandLine`), in the brand colour once
+  it was requested, and the plus beside both lines. A page from Lists, whose main button is about
+  the list by then, has it as a line under the title instead: as large as the facts, semibold,
+  in the accent. Once nothing is left to ask for, where it stands takes the button's
+  place, or "Open in Library", which stands under Request while there is more to ask for. A note, such as "Every season is
+  requested or in the library.", comes after all the buttons. Until the answer is there, the
+  facts' place stays empty. The
   list of requests is behind the tray at the top of Home. Approve and Decline
   are buttons there, and Approve a swipe too; deleting is a swipe or a long press, and asks first.
 - **Messages** show over the tab bar, over the keyboard
