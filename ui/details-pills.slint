@@ -2,7 +2,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, Airing, BasedOn, ServiceScore, TrackerLine } from "state.slint";
-import { FocusRing, Icon, KeyFocus, PressArea, Pressable, ServiceIcon, StarScore } from "components.slint";
+import { ControlText, FocusRing, Icon, KeyFocus, PressArea, Pressable, ServiceIcon, StarScore } from "components.slint";
 import { HoverTip } from "tooltip.slint";
 
 // A file-quality label beside the meta line: "4K", "Dolby Vision", "Atmos".
@@ -59,15 +59,26 @@ export component AverageScore inherits Rectangle {
 
 // What the title was made from, after the averages: an icon for its kind stands
 // for "based on", and the number behind it is that work's. Hovering says what
-// kind of work it is and names it.
+// kind of work it is and names it, a click opens the work's page on AniList.
 export component SourceScore inherits Rectangle {
     in property <BasedOn> source;
     property <string> score-text: root.source.score == "" ? "" : root.source.score + " out of 100 on AniList";
+    property <string> words: root.source.said + (root.score-text == "" ? "" : ", " + root.score-text);
+    property <bool> live: root.source.url != "";
+    property <color> ink: root.live && (touch.has-hover || fs.has-focus) ? Theme.text : Theme.text-secondary;
     width: row.preferred-width;
-    accessible-role: AccessibleRole.text;
-    accessible-label: root.source.said + (root.score-text == "" ? "" : ", " + root.score-text);
+    // Its role can't change, so each kind has its own element for it.
+    if root.live: Rectangle {
+        accessible-role: AccessibleRole.button;
+        accessible-label: root.words + ". Open on AniList";
+        accessible-action-default => { AppState.open-url(root.source.url); }
+    }
+    if !root.live: Rectangle {
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.words;
+    }
     row := HorizontalLayout {
-        Text {
+        lead := Text {
             text: " · ";
             color: Theme.text-secondary;
             font-size: Theme.size-caption;
@@ -77,19 +88,37 @@ export component SourceScore inherits Rectangle {
         }
         Rectangle {
             width: icon.width + (root.source.score == "" ? 0px : 4px);
-            icon := Icon { x: 0; name: root.source.icon == "light-novel" ? "quill" : root.source.icon == "work" ? "layers" : root.source.icon; size: 15px; weight: 1.9px; color: Theme.text-secondary; }
+            icon := Icon { x: 0; name: root.source.icon == "light-novel" ? "quill" : root.source.icon == "work" ? "layers" : root.source.icon; size: 15px; weight: 1.9px; color: root.ink; }
         }
-        Text {
+        ControlText {
             text: root.source.score;
-            color: Theme.text-secondary;
+            color: root.ink;
             font-size: Theme.size-caption;
             font-weight: 500;
             vertical-alignment: center;
             accessible-role: none;
         }
     }
-    touch := TouchArea { }
-    HoverTip { text: root.source.said; detail: root.score-text; shown: touch.has-hover; }
+    // Taller than the line, so it is easy to hit.
+    touch := TouchArea {
+        y: -6px;
+        height: root.height + 12px;
+        mouse-cursor: root.live ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { if root.live { AppState.open-url(root.source.url); } }
+    }
+    fs := KeyFocus {
+        enabled: root.live;
+        target-height: root.height;
+        activated => { AppState.open-url(root.source.url); }
+    }
+    if fs.has-focus: FocusRing { x: lead.width - self.gap; w: root.width - lead.width; h: root.height; radius: Theme.radius-small; }
+    HoverTip {
+        text: root.source.said;
+        detail: root.score-text;
+        shown: touch.has-hover || fs.has-focus;
+        focused: fs.has-focus;
+        pressed: touch.pressed;
+    }
 }
 
 // The room your scores take in a row of tracker pills, on top of what its

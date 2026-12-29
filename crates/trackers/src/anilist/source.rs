@@ -14,7 +14,7 @@ use crate::Result;
 macro_rules! source_fields {
     () => {
         "source(version: 3) sources: relations { edges { relationType(version: 2) node { \
-type format isAdult countryOfOrigin popularity averageScore title { romaji english native userPreferred } } } }"
+id type format isAdult countryOfOrigin popularity averageScore title { romaji english native userPreferred } } } }"
     };
 }
 pub(super) use source_fields;
@@ -29,6 +29,8 @@ pub struct Source {
 /// The manga or novel itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Work {
+    /// Its page on AniList.
+    pub url: String,
     pub title: String,
     /// `MediaFormat`: "MANGA", "NOVEL" or "ONE_SHOT".
     pub format: String,
@@ -65,6 +67,7 @@ fn best_work(anime: &Value, kind: &str) -> Option<Work> {
     let text = |name: &str| node[name].as_str().unwrap_or_default().to_owned();
     let title: Title = serde_json::from_value(node["title"].clone()).unwrap_or_default();
     Some(Work {
+        url: node["id"].as_u64().map(|id| format!("https://anilist.co/manga/{id}")).unwrap_or_default(),
         title: title.display()?.to_owned(),
         format: text("format"),
         country: text("countryOfOrigin"),
@@ -87,7 +90,7 @@ mod tests {
     use super::*;
 
     fn edge(relation: &str, format: &str, title: &str, popularity: u32, score: Option<u32>) -> Value {
-        json!({ "relationType": relation, "node": { "type": "MANGA", "format": format, "isAdult": false, "countryOfOrigin": "JP",
+        json!({ "relationType": relation, "node": { "id": popularity, "type": "MANGA", "format": format, "isAdult": false, "countryOfOrigin": "JP",
             "popularity": popularity, "averageScore": score, "title": { "userPreferred": title } } })
     }
 
@@ -111,6 +114,12 @@ mod tests {
         assert_eq!(title(read("LIGHT_NOVEL", &edges)), Some(("Novelisation".into(), Some(73))));
         // The only one there is, although AniList names another kind.
         assert_eq!(title(read("WEB_NOVEL", &edges[2..])), Some(("The manga".into(), Some(91))));
+    }
+
+    #[test]
+    fn the_work_has_its_page() {
+        let work = read("MANGA", &[edge("SOURCE", "MANGA", "The manga", 30013, None)]).and_then(|s| s.work);
+        assert_eq!(work.map(|w| w.url).as_deref(), Some("https://anilist.co/manga/30013"));
     }
 
     #[test]

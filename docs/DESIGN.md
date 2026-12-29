@@ -915,7 +915,9 @@ same grey: an icon for the kind of work and its own score, or without one the
 icon alone. The icons are comic panels for manga and comics, a quill for light
 and web novels, an open book for books, a gamepad for games and visual novels,
 and layers for anything else. The tooltip says the rest: "Based on the manga
-Frieren", with the score written out below. Under 540 px of info column it is
+Frieren", with the score written out below. If the work is known, icon and
+score turn white on hover, and a click or Enter opens its page on AniList; the
+tooltip doesn't say so. Under 540 px of info column it is
 left to the Details panel. An original story is named in that panel alone, where
 every title has the line "Based on", with the kind of work and its name.
 
@@ -2124,8 +2126,10 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   When the line is too long it gets a little smaller, then the averages take a
   second line. They dim while they are still about another season. Last comes what
   it was made from: an icon for the kind of work with its score, or alone without
-  one. They are the desktop's, as system symbols, with a closed book for the quill. A tap opens a small popover, where the desktop has its tooltip:
-  "Based on the manga Frieren". The details at the end of the page say it too.
+  one. They are the desktop's, as system symbols, with a closed book for the
+  quill. A tap opens a small popover, where the desktop has its tooltip: "Based
+  on the manga Frieren". If the work is known, it ends with "Open on AniList ↗"
+  in the accent, and a tap anywhere on it opens the work's page in the app. The details at the end of the page say it too.
 - **Motion** is the system's springs, without a bounce: 0.25 s for what comes and
   goes, 0.4 s for what moves, 0.2 s for a press. With Reduce Motion things only
   fade. A page is laid out from its first frame, with what the card knew and

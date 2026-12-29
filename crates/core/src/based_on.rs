@@ -25,6 +25,8 @@ pub struct BasedOn {
     pub score: String,
     /// The work's own title, or "".
     pub title: String,
+    /// The work's page on AniList, or "".
+    pub url: String,
 }
 
 /// As [`BasedOn::icon`], for a kind such as "Manga".
@@ -65,11 +67,11 @@ impl BasedOn {
     /// nothing, and the server's keywords may know more.
     pub fn of_anime(source: &Source) -> Option<BasedOn> {
         let kind = kind_of(source);
-        let (title, score) = match &source.work {
-            Some(Work { title, score, .. }) => (title.clone(), score.map(|s| score_text("AniList", s)).unwrap_or_default()),
+        let (title, score, url) = match &source.work {
+            Some(Work { title, score, url, .. }) => (title.clone(), score.map(|s| score_text("AniList", s)).unwrap_or_default(), url.clone()),
             None => Default::default(),
         };
-        (!kind.is_empty() && kind != "Other").then(|| BasedOn { icon: icon(&kind), kind, score, title })
+        (!kind.is_empty() && kind != "Other").then(|| BasedOn { icon: icon(&kind), kind, score, title, url })
     }
 
     /// What TMDB's keywords say of any title: "based on novel or book".
@@ -131,7 +133,7 @@ mod tests {
     use super::*;
 
     fn anime(kind: &str, work: Option<(&str, &str, Option<u32>)>) -> BasedOn {
-        let work = work.map(|(format, country, score)| Work { title: "Frieren".into(), format: format.into(), country: country.into(), score });
+        let work = work.map(|(format, country, score)| Work { url: "https://anilist.co/manga/1".into(), title: "Frieren".into(), format: format.into(), country: country.into(), score });
         BasedOn::of_anime(&Source { kind: kind.into(), work }).unwrap()
     }
 
@@ -141,6 +143,7 @@ mod tests {
         assert_eq!((manga.icon, manga.kind.as_str(), manga.score.as_str()), ("comic", "Manga", "87"));
         assert_eq!(manga.fact(), "Manga · ★ 87/100 on AniList · Frieren");
         assert_eq!(manga.said(), "Based on the manga Frieren");
+        assert_eq!((manga.url.as_str(), anime("MANGA", None).url.as_str()), ("https://anilist.co/manga/1", ""));
         assert_eq!(anime("MANGA", Some(("MANGA", "JP", None))).fact(), "Manga · Frieren");
     }
 

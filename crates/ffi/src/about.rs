@@ -43,11 +43,14 @@ pub struct BasedOn {
     pub said: String,
     /// Its line in the details.
     pub line: String,
+    /// The work's page on AniList, or "".
+    #[uniffi(default = "")]
+    pub url: String,
 }
 
 impl From<based_on::BasedOn> for BasedOn {
     fn from(b: based_on::BasedOn) -> Self {
-        BasedOn { said: b.said(), line: b.fact(), icon: b.icon.into(), kind: b.kind, score: b.score }
+        BasedOn { said: b.said(), line: b.fact(), icon: b.icon.into(), kind: b.kind, score: b.score, url: b.url }
     }
 }
 

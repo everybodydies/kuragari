@@ -2003,8 +2003,8 @@ fn fact(label: &str, value: &str) -> Fact {
 
 /// What a title was made from. `score` and `title`: "" when not known.
 fn source(kind: &str, score: &str, title: &str) -> BasedOn {
-    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into() };
-    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score) }
+    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into(), url: if title.is_empty() { String::new() } else { "https://anilist.co/manga/1".into() } };
+    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score), url: s(&b.url) }
 }
 
 /// The details page's extra sections, as the app fills them in.

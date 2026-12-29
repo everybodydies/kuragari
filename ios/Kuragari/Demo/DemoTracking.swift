@@ -87,7 +87,7 @@ nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
     var madeFrom: BasedOn {
         let (what, score) = kind == .worst ? ("Light novel", "100") : ("Manga", "87")
         let name = kind == .worst ? names[0] : "The Long Winter's Road"
-        return BasedOn(icon: kind == .worst ? "light-novel" : "comic", kind: what, score: score, said: "Based on the \(what.lowercased()) \(name)", line: "\(what) · ★ \(score)/100 on AniList · \(name)")
+        return BasedOn(icon: kind == .worst ? "light-novel" : "comic", kind: what, score: score, said: "Based on the \(what.lowercased()) \(name)", line: "\(what) · ★ \(score)/100 on AniList · \(name)", url: "https://anilist.co/manga/118586")
     }
 
     override func titleTracking(id: String, season: String?, shown _: [Standing]) async throws -> TitleTracking {

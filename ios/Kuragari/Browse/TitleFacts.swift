@@ -48,6 +48,9 @@ struct FactsLine: View {
     @ScaledMetric(relativeTo: .subheadline) private var icon = 12.0
     /// Here, as another of the layouts below may fit while it is open.
     @State private var tellsSource = false
+    /// The work's page, and the same while the popover is still closing.
+    @State private var web: WebPage?
+    @State private var next: WebPage?
 
     var body: some View {
         // One line with and without them, or its words would show twice while
@@ -79,6 +82,7 @@ struct FactsLine: View {
                     }
                 }
             }
+            .showsPage($web)
         }
     }
 
@@ -87,7 +91,7 @@ struct FactsLine: View {
     private var hasMore: Bool { !averages.isEmpty || isMade }
 
     @ViewBuilder private var source: some View {
-        if let basedOn, isMade { SourceScore(basedOn: basedOn, tells: $tellsSource).dims(isStale) }
+        if let basedOn, isMade { SourceScore(basedOn: basedOn, tells: $tellsSource, next: $next, web: $web).dims(isStale) }
     }
 
     private var line: some View {
@@ -119,10 +123,13 @@ struct FactsLine: View {
 }
 
 /// An icon for the kind of work with its score. A tap says what kind it is and
-/// names it, as hovering does on a computer.
+/// names it, as hovering does on a computer, and one on that opens its page.
 private struct SourceScore: View {
     let basedOn: BasedOn
     @Binding var tells: Bool
+    @Binding var next: WebPage?
+    @Binding var web: WebPage?
+    @Environment(AppModel.self) private var app
 
     private var icon: String {
         switch basedOn.icon {
@@ -136,7 +143,7 @@ private struct SourceScore: View {
     private var score: String? { basedOn.score.isEmpty ? nil : "\(basedOn.score) out of 100 on AniList" }
 
     var body: some View {
-        Button { tells = true } label: {
+        Button { (next, tells) = (nil, true) } label: {
             HStack(spacing: 4) {
                 Image(systemName: icon).font(.caption)
                 if !basedOn.score.isEmpty { Text(basedOn.score) }
@@ -149,21 +156,53 @@ private struct SourceScore: View {
         .padding(-12)
         .popover(isPresented: $tells) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(basedOn.said).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                    if let score { Text(score).font(.footnote).foregroundStyle(Theme.secondary) }
+                Group {
+                    if let page = WebPage(basedOn.url) {
+                        Button {
+                            next = page
+                            tells = false
+                        } label: { words(opens: true) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens it on AniList")
+                    } else {
+                        words(opens: false)
+                    }
                 }
                 // Not the one line and the centring of the page.
                 .lineLimit(nil)
                 .multilineTextAlignment(.leading)
-                // Its height is asked for at this width, or a long name is cut off.
-                .frame(width: 260, alignment: .leading)
-                .padding()
             }
             .scrollBounceBehavior(.basedOnSize)
             .presentationCompactAdaptation(.popover)
+            // Two can't show at once: the page comes once this is gone.
+            .onDisappear {
+                guard let page = next else { return }
+                app.tracking.opened(page)
+                (web, next) = (page, nil)
+            }
         }
         .accessibilityLabel([basedOn.said, score].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func words(opens: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(basedOn.said).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            if let score { Text(score).font(.footnote).foregroundStyle(Theme.secondary) }
+            if opens {
+                HStack(spacing: 4) {
+                    Text("Open on AniList")
+                    Image(systemName: "arrow.up.right").imageScale(.small)
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.top, 4)
+            }
+        }
+        // Its height is asked for at this width, or a long name is cut off.
+        .frame(width: 260, alignment: .leading)
+        .padding()
+        // All of it can be tapped.
+        .contentShape(Rectangle())
     }
 }
 

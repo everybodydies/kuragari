@@ -191,11 +191,12 @@ export struct ServiceScore {
 
 // What a title was made from: a manga with its score on AniList, or a book.
 export struct BasedOn {
-    icon: string,        // "book" | "game", "" for what only the details say
+    icon: string,        // "comic" | "light-novel" | "book" | "game" | "work", "" for what only the details say
     kind: string,        // "Manga", "Light novel", "Book"
     score: string,       // "87", out of 100 on AniList, or ""
     said: string,        // "Based on the manga Frieren", with an icon
     line: string,        // its line in the details
+    url: string,         // the work's page on AniList, or ""
 }
 
 // A day; a part that isn't known is 0.
