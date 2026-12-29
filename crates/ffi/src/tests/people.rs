@@ -18,6 +18,7 @@ impl SeerrListener for Deaf {
     fn said(&self, _: String, _: bool, _: Option<SeerrOffer>, _: Option<crate::MessageGroup>) {}
     fn offer_over(&self, _: u64) {}
     fn requests_changed(&self) {}
+    fn season_offered(&self, _: Option<crate::SeasonOffer>) {}
 }
 
 async fn seerr(app: &Arc<Kuragari>) -> MockServer {

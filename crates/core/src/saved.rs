@@ -8,7 +8,7 @@ use store::rescue::{self, Rescue};
 use store::secrets::Secrets;
 
 use crate::errors::log_failure;
-use crate::{downloads, elsewhere};
+use crate::{downloads, elsewhere, next_season};
 
 const DEVICE_ID: &str = "device_id";
 /// Requests that older versions kept for a Seerr that was away. They are
@@ -28,7 +28,7 @@ pub fn open(path: impl AsRef<Path>) -> store::Result<Store> {
 /// Takes out of an older copy what was only true then. It would be done a
 /// second time: updates are sent, files deleted.
 fn without_the_outdated(store: &Store) -> store::Result<()> {
-    for key in [elsewhere::KNOWN, elsewhere::HERE, elsewhere::LOOKED, downloads::TRASH_KEY, downloads::MARKS_KEY] {
+    for key in [elsewhere::KNOWN, elsewhere::HERE, elsewhere::LOOKED, downloads::TRASH_KEY, downloads::MARKS_KEY, next_season::WAITING] {
         store.delete(key)?;
     }
     // Progress made offline, which would move what was watched since back.
@@ -117,7 +117,7 @@ mod tests {
     fn only_the_copy_forgets_what_was_true_then() {
         let dir = tempfile::tempdir().unwrap();
         let (path, copy) = (dir.path().join("k.db"), dir.path().join("k.db.copy"));
-        let outdated = [elsewhere::KNOWN, elsewhere::HERE, elsewhere::LOOKED, downloads::TRASH_KEY, downloads::MARKS_KEY];
+        let outdated = [elsewhere::KNOWN, elsewhere::HERE, elsewhere::LOOKED, downloads::TRASH_KEY, downloads::MARKS_KEY, next_season::WAITING];
         for path in [&copy, &path] {
             let s = Store::open(path).unwrap();
             outdated.iter().chain(&["prefs"]).for_each(|key| s.set(key, &1).unwrap());

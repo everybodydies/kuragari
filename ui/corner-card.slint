@@ -1,0 +1,47 @@
+// A card at the bottom right of the page, over whatever is there: something
+// to answer that interrupts nothing. Only one shows at a time (ui/app.slint).
+
+import { Theme } from "theme.slint";
+
+export component CornerCard inherits Rectangle {
+    in property <bool> showing;
+    // It arrives after the page it lands on has risen in.
+    in property <bool> after-page: false;
+    in property <string> label;
+    in property <length> room-w;
+    in property <length> room-h;
+    property <duration> wait: root.showing && root.after-page ? Theme.ms(Theme.arrive) : 0ms;
+    // Clear of the toast (bottom centre, up to 560 px wide) when they
+    // would meet.
+    property <length> bottom: root.room-w < 1440px ? 104px : 24px;
+
+    width: Math.min(400px, root.room-w - Theme.rail-width - 32px);
+    x: root.room-w - self.width - (root.room-w < 760px ? 16px : 24px);
+    y: root.room-h - self.height - root.bottom + (root.showing ? 0px : Theme.travel(12px));
+    visible: self.opacity > 0.01;
+    opacity: root.showing ? 1 : 0;
+    animate opacity {
+        duration: Theme.fade(root.showing ? Theme.arrive : Theme.leave);
+        delay: root.wait;
+        easing: root.showing ? ease-out : ease-in;
+    }
+    animate y {
+        duration: Theme.ms(root.showing ? Theme.arrive : Theme.leave);
+        delay: root.wait;
+        easing: root.showing ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in;
+    }
+    border-radius: Theme.radius-panel;
+    background: Theme.surface-raised;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow-float;
+    accessible-role: groupbox;
+    accessible-label: root.label;
+
+    // Clicks on the card must not reach the page.
+    TouchArea { }
+
+    @children
+}

@@ -223,6 +223,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Open a title the library lacks on Seerr's own site, or Seerr's search for its name if it isn't found | Yes, with a button beside AniList and Simkl | Yes, in the menu of the page's Safari button |
 | Request with one click, or ask for the quality first | Yes | A film with one tap, its quality under the button; for a show the sheet with seasons and quality |
 | Choose which seasons are ticked at first, and whether Seerr shows in Search and on title pages | Yes | Yes |
+| Request the next season near the end of one, two episodes before the last or as many as you pick: asked, automatic or off | Yes, on the Up next card, then on a card once the player has closed | Yes, in a message as the episode ends, then on a card once the player has closed |
 
 ## Downloads
 

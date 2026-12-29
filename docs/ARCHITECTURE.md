@@ -213,6 +213,20 @@ Simkl's lists come without average scores: `scores` keeps them for 30 days and
 says which to ask for next. Each app keeps what it loaded and draws from that,
 so either service can fail or refresh alone.
 
+`next_season` offers to request a show's next season near the end of the one
+being watched. An app calls `look` once an episode is half over, so the answer
+is there by its end, and `finished` when it was watched. `over_the_end` and
+`on_the_page` are the two places that ask, each once; `answer` takes the answer.
+The library may number seasons otherwise than Seerr, so the episode is found
+there by the day it aired, and where that isn't certain nothing is asked. A
+finished episode is kept in the store until its next season is settled: there is
+none to request, it was answered with no, or Seerr has the request (the app says
+so with `sent` or `not_sent`). So a question or request that is cut short by
+closing the app, or by the server or Seerr being away, comes back with
+`look_at_waiting`. A season that was declined, sent or undone is saved for the
+account and never comes up again. Automatic still asks during a
+rewatch and for a season that was deleted.
+
 `season_of` says which season of a show on Seerr an entry is (`Of` in its
 `Target`), for the ticks in the request sheet and for "Requested", which is only
 for the seasons that were asked for. The anime lists come first
@@ -254,7 +268,9 @@ and notes them as finished here so that look passes over them. They wait 10
 seconds (`on_marked`), since the services have no undo, and unmarking takes
 back what isn't sent. `fix_match.rs` is one title's match on one service.
 After something is finished, `offer_rating` tells the listener what to rate, and
-`FinishedCard` asks.
+`FinishedCard` asks. `next_season.rs` offers the next season to request, first
+in a message like that of an Undo (`offer_next_season`, called by the player when the next
+episode is announced), then to `FinishedCard` as well (`season_offered`).
 
 `look_for_news` (`news.rs`) finds what to notify of. What was there before is
 saved, since iOS starts the app anew for most looks. `transfer.rs` has the
@@ -354,7 +370,7 @@ beside the library in its tab: `MyListModel` loads it and reads the page to
 show, and `EntryModel` is one title in the list editor. A debug build
 started with `-demo` (or `-demo worst`, `empty`, `offline`, `slow`) shows
 made-up titles and downloads without a server; `-demo-code` and `-demo-own` with it show the
-steps of signing in to the services, the second also Seerr's. `-demo-offer` asks for a rating, and with
+steps of signing in to the services, the second also Seerr's. `-demo-offer` asks for a rating, `-demo-season` for the next season, and with
 `-demo-downloads` the downloads move on (`Demo/`, a file for each area). Swift
 only overrides in a class, so each area is a subclass of the one before it, and
 what several of them need is in `DemoBase`. The demo has no Rust object behind
@@ -539,7 +555,7 @@ is damaged (`rescue`):
   can say so. What was only true when the copy was made is taken out
   (`saved::without_the_outdated`), or it would be done twice: updates for the
   trackers and offline progress that waited, what was watched at
-  the last look, and deletes waiting on an Undo. A new list of things to send or
+  the last look, episodes to ask Seerr for a next season about, and deletes waiting on an Undo. A new list of things to send or
   delete later belongs there too.
 - Files of downloads that the older list doesn't have stay on the disk.
 - When it can't be repaired, on a full disk for example, the app still starts if
@@ -588,6 +604,7 @@ is damaged (`rescue`):
 | `quit.rs` | The closing steps after the window (last report, saves that wait): once, after the event loop, or on macOS when ⌘Q, the Dock or logging out ends the app from inside it. |
 | `ring.rs` | Where the arrow keys, Page Up / Page Down and Home / End take the ring over a page's posters, for every page that has one. A page gives its grids and rows, top to bottom (`RingGrid`), and holds where the ring is (`RingSpot`); `ui/ring.slint` has the calls. What the first arrow key does, and what is above the first row, stays the page's own. |
 | `awake.rs` | Keeps the screen on while something plays (`wants_screen` in `player/poll.rs` decides). Linux: the screen saver service over D-Bus, and Wayland's idle inhibitor or X11's screen saver suspend. Windows: `SetThreadExecutionState`. macOS: an `NSProcessInfo` activity. |
+| `next_season.rs` | The offer to request a show's next season, on the Up next card and then on a card of its own (`ui/next-season-card.slint`). When and for what is `kuragari_core::next_season`'s work. |
 | `notify.rs` | System notifications: new episodes of shows you've started, Seerr requests that arrived, finished downloads, new versions. D-Bus on Linux, toasts on Windows, Notification Center on macOS; a toast in the app when the system takes none. A click opens the title. |
 | `updates.rs` | New versions of Kuragari: what GitHub's newest release is, when to ask and whether the user was told. |
 | `toasts.rs`, `toast_rows.rs` | Which toasts are up and in what order, how long each stays, which are about the same thing, and that an Undo offer is either undone or carried out, once. Without a window or a clock; `app.rs` tells it how much time went by, and `toast_rows.rs` brings the window's rows in line. The iPhone's own is `ios/Kuragari/Shared/Toast.swift`. |

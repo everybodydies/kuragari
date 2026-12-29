@@ -202,6 +202,15 @@ title is open. An episode's is in the menu of the show's page.
 Approve, Decline, Try again and Delete are buttons on the row, so it has no
 menu. `Delete` or `Backspace` asks to delete the one with the ring.
 
+## Questions while you watch
+
+| Question | Desktop | iPhone |
+|---|---|---|
+| Request the show's next season? | "Request" and "No thanks" on the Up next card, then on the card at the bottom right | "Request Season 3" on the message in the player, which goes away by itself, then "Request" and "No Thanks" on the card over the tab bar |
+
+Without a card over the end (no next episode, autoplay off, a Watch Together
+group) only the last card asks.
+
 ## Undo
 
 | What was done | Desktop | iPhone |
@@ -214,6 +223,7 @@ menu. `Delete` or `Backspace` asks to delete the one with the ring.
 | Changed a favourite | Yes | No: the same button puts it back |
 | Deleted downloads | Yes | Yes |
 | Sent a request | Yes, until it goes out | Yes, until it goes out |
+| Kuragari requested the next season by itself | Yes, until it goes out | Yes, until it goes out |
 
 ## Between the apps
 

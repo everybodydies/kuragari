@@ -11,7 +11,19 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
     private var approved: Set<UInt64> = []
     private var undoing: (offer: UInt64, id: String)?
 
-    override func startSeerr(listener: SeerrListener) throws { seerrListener = listener }
+    override func startSeerr(listener: SeerrListener) throws {
+        seerrListener = listener
+        guard ProcessInfo.processInfo.arguments.contains("-demo-season") else { return }
+        listener.seasonOffered(offer: SeasonOffer(
+            show: 50, season: 3, title: "Request Season 3 of \(names[kind == .worst ? 3 : 0])?", what: "2 episodes left in Season 2",
+            posterUrl: kind == .worst ? nil : "demo:3"
+        ))
+    }
+    override func undoLasts(seconds: UInt32) {}
+    override func answerSeason(show: Int32, season: UInt32, yes: Bool) {
+        seerrListener?.seasonOffered(offer: nil)
+        if yes { try? requestTitle(id: "tv:\(show)", title: "\(names[0]) Season \(season)", seasons: [season], quality: nil, undoSeconds: 6, entry: nil) }
+    }
     override func resumeSeerr() {}
     override func finishSeerr(seconds: UInt32) async {}
 
@@ -21,7 +33,7 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
         return Seerr(
             connected: on, busy: false,
             label: on ? isAway("Seerr") ?? "Connected to requests.example.com as \(kind == .worst ? names[3] : "mika") · Seerr 2.7.3" : "Not connected",
-            address: "", settings: SeerrSettings(inSearch: true, inLibrary: true, seasons: 1), requested: [], changes: 0, sent: 0
+            address: "", settings: SeerrSettings(inSearch: true, inLibrary: true, seasons: 1, nextSeason: 1, nextSeasonBefore: 2), requested: [], changes: 0, sent: 0
         )
     }
 

@@ -24,6 +24,8 @@ use kuragari_core::requests::{
     self, Held, MIN_QUERY_CHARS, Qualities, QualityFor, Request, media_type_str, missing_label, parse_id, problem,
     quality_options, request_error_text, search_rows, season_rows_for, seerr_name, status_of,
 };
+use crate::next_season::SeasonOffer;
+use kuragari_core::next_season::{self, Host as _, How, Next};
 use kuragari_core::seerr_link::{self, Host, Link, News, State};
 use serde::{Deserialize, Serialize};
 use store::secrets::Secrets;
@@ -52,11 +54,16 @@ pub struct SeerrSettings {
     /// The seasons ticked at first: 0 all, 1 the first missing one, 2 the
     /// newest, 3 none.
     pub seasons: u8,
+    /// The next season of a show, near the end of the one being watched:
+    /// 0 off, 1 ask, 2 request it at once.
+    pub next_season: u8,
+    /// So many episodes before the last.
+    pub next_season_before: u32,
 }
 
 impl Default for SeerrSettings {
     fn default() -> Self {
-        SeerrSettings { in_search: true, in_library: true, seasons: 0 }
+        SeerrSettings { in_search: true, in_library: true, seasons: 0, next_season: How::Ask.into(), next_season_before: next_season::BEFORE }
     }
 }
 
@@ -301,6 +308,9 @@ pub trait SeerrListener: Send + Sync {
     fn offer_over(&self, id: u64);
     /// [`Kuragari::seerr_requests`] says something new.
     fn requests_changed(&self);
+    /// Whether to request this season, once the player has closed. `None`: no
+    /// longer asked. Answered with [`Kuragari::answer_season`].
+    fn season_offered(&self, offer: Option<SeasonOffer>);
 }
 
 /// A request in the list. See `request_list::Row`.
@@ -378,11 +388,18 @@ impl Asked {
     fn title_id(&self) -> String {
         format!("{}:{}", self.req.media_type(), self.req.tmdb_id)
     }
+
+    /// None for a film.
+    fn seasons(&self) -> &[u32] {
+        self.req.seasons.as_deref().unwrap_or_default()
+    }
 }
 
 enum Offer {
     Undo(Asked),
     Retry(Asked),
+    /// A show's next season, not asked for yet.
+    Season(Next),
 }
 
 pub(crate) struct Desk {
@@ -395,6 +412,8 @@ pub(crate) struct Desk {
     held: Held,
     offers: HashMap<u64, Offer>,
     offered: u64,
+    /// In seconds, of an Undo that nobody asked for.
+    undo_lasts: u32,
     requested: HashSet<String>,
     /// Of a show by its id: the seasons, and entries on lists, that are asked
     /// for. Other seasons still can be.
@@ -432,6 +451,7 @@ impl Desk {
             held: Held::new(),
             offers: HashMap::new(),
             offered: 0,
+            undo_lasts: 6,
             requested: HashSet::new(),
             parts: HashMap::new(),
             list: List::default(),
@@ -444,11 +464,12 @@ impl Desk {
     fn offer(&mut self, offer: Offer) -> SeerrOffer {
         self.offered += 1;
         let label = match offer {
-            Offer::Undo(_) => "Undo",
-            Offer::Retry(_) => "Try again",
+            Offer::Undo(_) => "Undo".into(),
+            Offer::Retry(_) => "Try again".into(),
+            Offer::Season(ref next) => format!("Request Season {}", next.season),
         };
         self.offers.insert(self.offered, offer);
-        SeerrOffer { id: self.offered, label: label.into() }
+        SeerrOffer { id: self.offered, label }
     }
 
     /// The title is asked for, with these parts of it. Those that weren't.
@@ -523,6 +544,7 @@ impl Kuragari {
     }
 
     pub fn set_seerr_settings(&self, settings: SeerrSettings) -> Result<()> {
+        let rule = self.inner.next_season_rule();
         let saved = self.inner.store.set(SETTINGS_KEY, &settings);
         // Also after a failure, so the switch goes back.
         self.inner.show_seerr(|d| {
@@ -530,6 +552,10 @@ impl Kuragari {
                 d.shown.settings = settings;
             }
         });
+        // Asked by the new rule from now on.
+        if rule != self.inner.next_season_rule() {
+            next_season::clear(&self.inner);
+        }
         saved.map_err(|e| Error::failed(format!("Couldn't save this setting: {e}")))
     }
 
@@ -541,9 +567,12 @@ impl Kuragari {
             std::mem::take(&mut desk.unsaid)
         };
         for (message, error, offer, group) in unsaid {
+            // Its time may have run out meanwhile.
+            let offer = offer.filter(|o| self.inner.seerr().offers.contains_key(&o.id));
             self.inner.tell_seerr(message, error, offer, group);
         }
         self.inner.seerr_link.look_again();
+        next_season::look_at_waiting(&self.inner);
     }
 
     /// The app is about to be suspended: sends what is requested now, and
@@ -781,60 +810,7 @@ impl Kuragari {
         undo_seconds: u32,
         entry: Option<String>,
     ) -> Result<()> {
-        let (media_type, _, tmdb_id) = known_id(&id)?;
-        if media_type == MediaType::Tv && seasons.is_empty() {
-            return Err(Error::failed("Pick at least one season."));
-        }
-        let picked = quality.filter(|q| q.profile > 0);
-        let inner = &self.inner;
-        let base = inner.seerr_client()?.base_url().to_string();
-        let req = Request {
-            base,
-            tmdb_id,
-            title,
-            seasons: (media_type == MediaType::Tv).then_some(seasons),
-            quality: picked.as_ref().map(|q| Quality { server_id: q.server, profile_id: q.profile }),
-        };
-        // It is what was asked for, unless it is known to be another season.
-        let entry = entry.filter(|e| {
-            let of = EntryId::parse(e).and_then(|e| inner.target_of(e)).and_then(|t| t.of()).unwrap_or(Of::Unclear);
-            of == Of::Unclear || of.is_in(req.seasons.as_deref().unwrap_or_default())
-        });
-        let message = match &picked {
-            Some(q) => format!("Requested {} in {}", req.title, q.label),
-            None => format!("Requested {}", req.title),
-        };
-        let offer = {
-            let mut desk = inner.seerr();
-            let media_type = req.media_type();
-            if desk.held.sending(tmdb_id, media_type).is_some() {
-                // The same film can only be the same request.
-                return match req.seasons {
-                    None => Ok(()),
-                    Some(_) => Err(Error::failed(format!(
-                        "Your last request for {} is still on its way to Seerr. Try again in a moment.",
-                        req.title
-                    ))),
-                };
-            }
-            let before = desk.requested.contains(&id);
-            let seasons = req.seasons.iter().flatten().map(|n| season_id(&id, *n));
-            let parts = desk.ask(&id, seasons.chain(entry).collect());
-            let asked = Asked { before, parts, req };
-            desk.held.hold(&asked.req, false);
-            let offer = desk.offer(Offer::Undo(asked));
-            desk.held.set_offer(tmdb_id, media_type, offer.id);
-            offer
-        };
-        inner.show_seerr(|_| ());
-        let number = offer.id;
-        inner.say_seerr(message, false, Some(offer));
-        let inner = inner.clone();
-        self.inner.rt.spawn(async move {
-            tokio::time::sleep(Duration::from_secs(undo_seconds.into())).await;
-            inner.send_offered(number).await;
-        });
-        Ok(())
+        self.inner.request(id, title, seasons, quality, undo_seconds, entry)
     }
 
     /// The button of an offer was tapped.
@@ -844,9 +820,12 @@ impl Kuragari {
         match offer {
             Offer::Undo(asked) => {
                 inner.take_back(&asked);
+                next_season::sent(&**inner, asked.req.tmdb_id, asked.seasons());
+                next_season::look_at_waiting(inner);
                 inner.say_seerr(format!("{} won't be requested", asked.req.title), false, None);
             }
             Offer::Retry(asked) => inner.send_in_background(asked),
+            Offer::Season(next) => next_season::answer(inner, next.tmdb_id, next.season, true),
         }
     }
 
@@ -1200,6 +1179,12 @@ impl Host for Inner {
             (s.connected, s.busy, s.label, s.address) = (now.connected, now.busy, now.label, now.address);
         });
         self.set_away(Party::Seerr, now.away);
+        if news == News::Other {
+            next_season::clear(self);
+        }
+        if news != News::Looks {
+            next_season::look_at_waiting(self);
+        }
     }
 
     fn seerr_trouble(self: &Arc<Self>, message: String) {
@@ -1370,6 +1355,44 @@ impl Inner {
         }
     }
 
+    /// How long an Undo stays that nobody asked for.
+    pub(crate) fn undo_lasts(&self, seconds: u32) {
+        self.seerr().undo_lasts = seconds;
+    }
+
+    pub(crate) fn offer_season(&self, offer: Option<SeasonOffer>) {
+        if let Some(l) = self.seerr_listener() {
+            l.season_offered(offer);
+        }
+    }
+
+    /// Offers `next` in a message that says `why`.
+    pub(crate) fn say_season(&self, why: String, next: Next) {
+        let offer = self.seerr().offer(Offer::Season(next));
+        self.say_seerr(why, false, Some(offer));
+    }
+
+    /// Requests a season as its question said.
+    pub(crate) fn request_season(self: &Arc<Self>, next: &Next) {
+        let undo_seconds = self.seerr().undo_lasts;
+        let id = format!("tv:{}", next.tmdb_id);
+        if let Err(e) = self.request(id, next.title(), vec![next.season], None, undo_seconds, None) {
+            // Without a question, nobody waits for it.
+            if next.asks {
+                next_season::not_sent(&**self, next.tmdb_id, &[next.season]);
+                self.say_seerr(e.to_string(), true, None);
+            } else {
+                next_season::later(&**self, next);
+            }
+        }
+    }
+
+    /// A request didn't get to Seerr.
+    fn failed_to_ask(&self, asked: &Asked) {
+        self.take_back(asked);
+        next_season::not_sent(self, asked.req.tmdb_id, asked.seasons());
+    }
+
     /// A request that is no longer wanted: nothing of it stays.
     fn take_back(&self, asked: &Asked) {
         self.show_seerr(|d| {
@@ -1390,12 +1413,69 @@ impl Inner {
         let offers = std::mem::take(&mut self.seerr().offers);
         for (id, offer) in offers {
             if let Offer::Undo(asked) = &offer {
-                self.take_back(asked);
+                self.failed_to_ask(asked);
             }
             if let Some(l) = self.seerr_listener() {
                 l.offer_over(id);
             }
         }
+    }
+
+    /// See [`Kuragari::request_title`].
+    fn request(self: &Arc<Self>, id: String, title: String, seasons: Vec<u32>, quality: Option<SeerrQuality>, undo_seconds: u32, entry: Option<String>) -> Result<()> {
+        let (media_type, _, tmdb_id) = known_id(&id)?;
+        if media_type == MediaType::Tv && seasons.is_empty() {
+            return Err(Error::failed("Pick at least one season."));
+        }
+        let picked = quality.filter(|q| q.profile > 0);
+        let base = self.seerr_client()?.base_url().to_string();
+        let req = Request {
+            base,
+            tmdb_id,
+            title,
+            seasons: (media_type == MediaType::Tv).then_some(seasons),
+            quality: picked.as_ref().map(|q| Quality { server_id: q.server, profile_id: q.profile }),
+        };
+        // It is what was asked for, unless it is known to be another season.
+        let entry = entry.filter(|e| {
+            let of = EntryId::parse(e).and_then(|e| self.target_of(e)).and_then(|t| t.of()).unwrap_or(Of::Unclear);
+            of == Of::Unclear || of.is_in(req.seasons.as_deref().unwrap_or_default())
+        });
+        let message = match &picked {
+            Some(q) => format!("Requested {} in {}", req.title, q.label),
+            None => format!("Requested {}", req.title),
+        };
+        let offer = {
+            let mut desk = self.seerr();
+            let media_type = req.media_type();
+            if desk.held.sending(tmdb_id, media_type).is_some() {
+                // The same film can only be the same request.
+                return match req.seasons {
+                    None => Ok(()),
+                    Some(_) => Err(Error::failed(format!(
+                        "Your last request for {} is still on its way to Seerr. Try again in a moment.",
+                        req.title
+                    ))),
+                };
+            }
+            let before = desk.requested.contains(&id);
+            let seasons = req.seasons.iter().flatten().map(|n| season_id(&id, *n));
+            let parts = desk.ask(&id, seasons.chain(entry).collect());
+            let asked = Asked { before, parts, req };
+            desk.held.hold(&asked.req, false);
+            let offer = desk.offer(Offer::Undo(asked));
+            desk.held.set_offer(tmdb_id, media_type, offer.id);
+            offer
+        };
+        self.show_seerr(|_| ());
+        let number = offer.id;
+        self.say_seerr(message, false, Some(offer));
+        let inner = self.clone();
+        self.rt.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(undo_seconds.into())).await;
+            inner.send_offered(number).await;
+        });
+        Ok(())
     }
 
     /// The Undo offer is over: the request goes to Seerr.
@@ -1436,26 +1516,27 @@ impl Inner {
     async fn send(self: Arc<Self>, asked: Asked) {
         let req = &asked.req;
         let Some(client) = self.connection_to(&req.base) else {
-            self.take_back(&asked);
+            self.failed_to_ask(&asked);
             self.say_seerr(format!("{} wasn't requested: Seerr isn't connected", req.title), true, None);
             return;
         };
         match req.send(&client).await {
             Ok(()) => {}
             // Disconnected meanwhile.
-            Err(_) if self.connection_to(&req.base).is_none() => return self.take_back(&asked),
+            Err(_) if self.connection_to(&req.base).is_none() => return self.failed_to_ask(&asked),
             Err(e @ (SeerrError::AlreadyRequested(_) | SeerrError::NothingToRequest(_))) => {
                 self.say_seerr(request_error_text(&req.title, &e), false, None);
             }
             Err(e) => {
                 log::warn!("seerr: a request failed: {e}");
-                self.take_back(&asked);
+                self.failed_to_ask(&asked);
                 let (message, offer) = if e.is_unknown_title() {
                     (format!("Couldn't find {} on Seerr", req.title), None)
                 } else {
                     (request_error_text(&req.title, &e), Some(self.seerr().offer(Offer::Retry(asked.clone()))))
                 };
                 self.say_seerr(message, true, offer);
+                next_season::look_at_waiting(&self);
                 return;
             }
         }
@@ -1463,6 +1544,8 @@ impl Inner {
             d.held.release(req.tmdb_id, req.media_type());
             d.shown.sent += 1;
         });
+        next_season::sent(&*self, req.tmdb_id, asked.seasons());
+        next_season::look_at_waiting(&self);
         self.answered.notify_waiters();
         if self.seerr().list.is_used() {
             log_failure("reading the requests again", self.load_requests(false).await);

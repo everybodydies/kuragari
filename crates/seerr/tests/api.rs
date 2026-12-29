@@ -203,6 +203,8 @@ async fn tv_details_with_season_status() {
     // Season 3's only request was declined, so it can be requested again.
     assert_eq!((d.seasons[3].status, d.seasons[3].requested, d.seasons[3].episode_count), (MediaStatus::Unknown, false, 10));
     assert_eq!(d.requestable_seasons(), vec![3]);
+    let requests: Vec<_> = d.requests.iter().map(|r| (r.id, r.status, r.seasons.as_slice())).collect();
+    assert_eq!(requests, [(7, RequestStatus::Approved, &[2][..]), (8, RequestStatus::Declined, &[3])]);
     assert!(d.anime && d.in_sonarr);
     assert_eq!(d.keywords, ["anime", "based on manga"]);
 }

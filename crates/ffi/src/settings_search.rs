@@ -179,6 +179,8 @@ const INDEX: &[(P, &str, There, &str)] = &[
     (P::Seerr, "In Search", There::Seerr, "request results show hide"),
     (P::Seerr, "Missing Seasons on a Show's Page", There::Seerr, "request show hide"),
     (P::Seerr, "Seasons Ticked at First", There::Seerr, "request select default"),
+    (P::Seerr, "Request Next Season", There::Seerr, "automatic ask while watching off"),
+    (P::Seerr, "When to Ask", There::Seerr, "next season request episodes before the last"),
     (P::About, "Version", Always, "about update number"),
     (P::About, "Report a Problem", Always, "bug issue help feedback github"),
     (P::About, "Share Log", Always, "logs crash error diagnostics debug send bug report"),

@@ -112,6 +112,8 @@ struct File {
     seerr_in_library: bool,
     seerr_in_search: bool,
     request_seasons: u8,
+    request_next_season: u8,
+    request_next_season_before: u32,
     /// On from the start here, and off on a computer, whose file isn't to
     /// turn it off.
     iphone_download_not_on_cellular: bool,
@@ -195,6 +197,7 @@ impl Settings for File {
             (&mut self.accent, 5),
             (&mut self.card_size, 2),
             (&mut self.request_seasons, 3),
+            (&mut self.request_next_season, 2),
             (&mut self.delete_watched, 3),
         ] {
             *choice = (*choice).min(last);
@@ -211,6 +214,7 @@ impl Settings for File {
             (&mut self.sub_border_size, 0, 20),
             (&mut self.sub_position, 0, 150),
             (&mut self.watched_percent, 50, 100),
+            (&mut self.request_next_season_before, 0, 99),
             (&mut self.download_quality, 0, 200),
             (&mut self.download_limit, 0, 100_000),
             (&mut self.download_concurrency, 1, 4),
@@ -501,6 +505,8 @@ impl File {
             seerr_in_library: seerr.in_library,
             seerr_in_search: seerr.in_search,
             request_seasons: seerr.seasons,
+            request_next_season: seerr.next_season,
+            request_next_season_before: seerr.next_season_before,
             iphone_download_not_on_cellular: d.not_on_cellular,
             download_quality: d.quality,
             download_limit: d.limit_gb,
@@ -649,6 +655,8 @@ impl Kuragari {
             in_search: f.seerr_in_search,
             in_library: f.seerr_in_library,
             seasons: f.request_seasons,
+            next_season: f.request_next_season,
+            next_season_before: f.request_next_season_before,
         })?;
         let downloads = DownloadSettings {
             not_on_cellular: f.iphone_download_not_on_cellular,

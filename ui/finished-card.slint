@@ -7,15 +7,16 @@
 import { Theme } from "theme.slint";
 import { AppState, Screen } from "state.slint";
 import { Prefs } from "prefs.slint";
+import { CornerCard } from "corner-card.slint";
 import { ConfirmButtons } from "settings-widgets.slint";
 
 export component FinishedCard inherits Rectangle {
-    in property <bool> in-player;
-    property <bool> open: AppState.finished-open && !root.in-player && Prefs.delete-when-rated
+    // The player is open, or another card is in its place.
+    in property <bool> waits;
+    property <bool> open: AppState.finished-open && !root.waits && Prefs.delete-when-rated
         && !AppState.tracked && AppState.screen != Screen.signin;
     // The rating offer's place (ui/rate-offer.slint), which needs a tracker:
-    // the two never show together. Clear of the toast where they would meet.
-    property <length> bottom: root.width < 1440px ? 104px : 24px;
+    // the two never show together.
     // It went with Tab on one of its buttons: the screen gets the focus back.
     callback return-focus();
     property <bool> focused: false;
@@ -36,27 +37,12 @@ export component FinishedCard inherits Rectangle {
         }
     }
 
-    card := Rectangle {
-        width: Math.min(400px, root.width - Theme.rail-width - 32px);
+    CornerCard {
+        showing: root.entered;
+        room-w: root.width;
+        room-h: root.height;
+        label: AppState.finished-title;
         height: layout.preferred-height;
-        x: root.width - self.width - (root.width < 760px ? 16px : 24px);
-        y: root.height - self.height - root.bottom + (root.entered ? 0px : Theme.travel(12px));
-        visible: self.opacity > 0.01;
-        opacity: root.entered ? 1 : 0;
-        animate opacity { duration: Theme.fade(root.entered ? Theme.arrive : Theme.leave); easing: root.entered ? ease-out : ease-in; }
-        animate y { duration: Theme.ms(root.entered ? Theme.arrive : Theme.leave); easing: root.entered ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in; }
-        border-radius: Theme.radius-panel;
-        background: Theme.surface-raised;
-        border-width: 1px;
-        border-color: Theme.hairline;
-        drop-shadow-blur: 24px;
-        drop-shadow-offset-y: 8px;
-        drop-shadow-color: Theme.shadow-float;
-        accessible-role: groupbox;
-        accessible-label: AppState.finished-title;
-
-        // Clicks don't reach the page under it.
-        TouchArea { }
 
         layout := VerticalLayout {
             y: 0;

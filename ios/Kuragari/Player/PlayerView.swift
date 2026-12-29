@@ -175,6 +175,7 @@ struct PlayerView: View {
             // when the next one starts at once.
             if phase == .ending || phase == .ended, panel != .following || phase == .ended && model.countdown == 0 { panel = nil }
         }
+        .onChange(of: model.showsNext) { _, shows in if shows { model.offerNextSeason() } }
         // The question after going back leads there too.
         .onChange(of: model.marking != nil) { _, marks in
             if marks { panel = .marking } else if panel == .marking { panel = nil }

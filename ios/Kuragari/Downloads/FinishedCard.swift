@@ -1,7 +1,8 @@
 import KuragariKit
 import SwiftUI
 
-/// What is asked after finishing something: to rate it, or "Finished with
+/// What is asked after finishing something: to request the show's next season
+/// (nobody answered the message in the player), to rate it, or "Finished with
 /// Meridian?" once a show or season is watched and no service hears of it
 /// (Settings, Delete when completed). A card over the tab bar, not a sheet: it
 /// can turn up during something else, and stays until it is answered.
@@ -12,6 +13,8 @@ struct FinishedCard: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rated: RatingOffer?
+    /// It was asked here: starting something else is a no.
+    @State private var asked: SeasonOffer?
     /// What the iPhone itself takes at the bottom, 0 with a Home button.
     @State private var edge: CGFloat = 34
 
@@ -20,15 +23,18 @@ struct FinishedCard: View {
 
     /// Not under the player, where it would come and go unseen.
     private var isFree: Bool { app.playing == nil && !app.downloads.isSelecting }
-    private var offer: RatingOffer? { isFree ? app.tracking.offer : nil }
-    private var question: FinishedQuestion? { isFree && offer == nil ? app.downloads.finished : nil }
-    private var title: String? { offer.map { "Rate \($0.title)" } ?? question?.title }
+    private var season: SeasonOffer? { isFree ? app.seerr.season : nil }
+    private var offer: RatingOffer? { isFree && season == nil ? app.tracking.offer : nil }
+    private var question: FinishedQuestion? { isFree && season == nil && offer == nil ? app.downloads.finished : nil }
+    private var title: String? { season?.title ?? offer.map { "Rate \($0.title)" } ?? question?.title }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             if let title {
                 Group {
-                    if let offer {
+                    if let season {
+                        SeasonCard(offer: season)
+                    } else if let offer {
                         OfferCard(offer: offer) { rated = offer }
                     } else if let question {
                         QuestionCard(question: question)
@@ -52,6 +58,12 @@ struct FinishedCard: View {
             RateSheet(title: offer.title, rating: offer.rating, outOfHundred: app.tracking.state?.ratesOutOfHundred == true, offered: true) { app.tracking.endOffer() }
         }
         .onDisappear { app.tracking.endOffer() }
+        .onChange(of: season, initial: true) { _, season in if let season { asked = season } }
+        .onChange(of: app.playing != nil) { _, plays in
+            guard plays, let asked else { return }
+            if app.seerr.season == asked { app.seerr.answer(asked, yes: false) }
+            self.asked = nil
+        }
         .onChange(of: title) { _, title in
             if title == nil { covered = 0 }
             if let title { AccessibilityNotification.Announcement("\(title) You can answer above the tab bar.").post() }
@@ -108,6 +120,22 @@ private struct QuestionCard: View {
                 Text("Delete \(DownloadChoice.episodes(question.count))")
             }
             .buttonStyle(SecondaryButtonStyle())
+        }
+    }
+}
+
+private struct SeasonCard: View {
+    let offer: SeasonOffer
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        AskingCard(title: offer.title, text: offer.what, poster: offer.posterUrl) {
+            Button("No Thanks") { app.seerr.answer(offer, yes: false) }
+                .buttonStyle(SecondaryButtonStyle())
+        } other: {
+            Button("Request") { app.seerr.answer(offer, yes: true) }
+                .buttonStyle(PrimaryButtonStyle())
         }
     }
 }

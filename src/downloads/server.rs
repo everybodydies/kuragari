@@ -141,6 +141,7 @@ fn server_changed(app: &AppRef, w: &AppWindow, now: Server, was_away: bool) {
             }
             // What else waits for it, such as the libraries in the rail.
             crate::again::hurry();
+            kuragari_core::next_season::look_at_waiting(app);
         }
         _ => {}
     }

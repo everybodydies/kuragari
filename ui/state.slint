@@ -1098,6 +1098,17 @@ export global AppState {
     // "Watch credits" (or preview) goes back to them. "" = it didn't.
     in property <string> up-next-skipped: "";
     callback up-next-watch-skipped();
+    // "Request season 3?" on the card, for a season that isn't on the server
+    // yet; 0 asks nothing. Unanswered, it comes back as the card below once the
+    // player has closed (ui/next-season-card.slint).
+    in property <int> up-next-season: 0;
+    callback up-next-answer(bool);
+    in property <bool> next-season-open: false;
+    in property <string> next-season-title: "";      // "Request season 3 of Meridian?"
+    in property <string> next-season-what: "";       // "2 episodes left in season 2"
+    in property <image> next-season-poster;
+    in property <bool> next-season-has-poster: false;
+    callback next-season-answer(bool);
     // Moving to another episode: the video dips to dark until the next
     // file has loaded, and the title line fades through it.
     in property <bool> player-dip: false;

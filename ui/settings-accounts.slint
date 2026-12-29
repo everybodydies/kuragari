@@ -6,7 +6,7 @@ import { AppState, ServiceStatus } from "state.slint";
 import { Button, FormLabel, Icon, Spinner, TextField } from "components.slint";
 import { ApprovalCode } from "approval-code.slint";
 import { Prefs } from "prefs.slint";
-import { ChoiceRow, ConfirmButtons, FadeIn, FlashTint, SettingsSearch, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSections, Switch, TextLink, ToggleRow } from "settings-widgets.slint";
+import { ChoiceRow, ConfirmButtons, FadeIn, FlashTint, SettingsSearch, RowDivider, SegmentRow, SettingRow, SettingsGroup, SettingsPage, SettingsSections, Switch, TextLink, ToggleRow } from "settings-widgets.slint";
 
 // A card with a header row (mark, name, status) and a body.
 component ServiceCard inherits Rectangle {
@@ -591,7 +591,9 @@ component SeerrCard inherits ServiceCard {
         && (SettingsSearch.flash == "Show missing titles in the library"
             || SettingsSearch.flash == "Show Seerr results in search"
             || SettingsSearch.flash == "Seasons ticked at first"
-            || SettingsSearch.flash == "Ask for the quality of movies");
+            || SettingsSearch.flash == "Ask for the quality of movies"
+            || SettingsSearch.flash == "Request the next season"
+            || SettingsSearch.flash == "When to ask");
     action-text: AppState.seerr.connected ? "Disconnect" : "";
     action-warning: "To connect again you need its address and API key.";
     action => { AppState.seerr-disconnect(); }
@@ -1020,6 +1022,40 @@ export component RequestsPage inherits SettingsPage {
                 : "Movies are requested at once, in Seerr's default quality.";
             checked <=> Prefs.request-ask-quality;
             toggled => { Prefs.changed(); }
+        }
+    }
+
+    if AppState.seerr.connected: SettingsGroup {
+        title: "While you watch";
+        SegmentRow {
+            title: "Request the next season";
+            description: "Near the end of a season, if it isn't on your server yet.";
+            options: [
+                { label: "Off", value: 0 },
+                { label: "Ask", value: 1 },
+                { label: "Automatic", value: 2 },
+            ];
+            value <=> Prefs.request-next-season;
+            picked => { Prefs.changed(); }
+        }
+        if Prefs.request-next-season != 0: RowDivider { }
+        if Prefs.request-next-season != 0: FadeIn {
+            ChoiceRow {
+                title: "When to ask";
+                description: "How many episodes are left then. In a short season, after the first episode.";
+                options: [
+                    { label: "The last episode", value: 0 },
+                    { label: "1 before the last", value: 1 },
+                    { label: "2 before the last", value: 2 },
+                    { label: "3 before the last", value: 3 },
+                    { label: "5 before the last", value: 5 },
+                ];
+                custom: true;
+                custom-min: 0;
+                custom-unit: "before the last";
+                value <=> Prefs.request-next-season-before;
+                picked => { Prefs.changed(); }
+            }
         }
     }
 }

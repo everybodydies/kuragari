@@ -51,6 +51,7 @@ pub(crate) use up_next::*;
 
 use kuragari_core::cut_short::{self, CutShort};
 use kuragari_core::marks::{self, Mark, SeasonMarks, ShowMarks, clock, marks_of};
+use kuragari_core::next_season;
 use kuragari_core::play::{READS_BEFORE, neighbours, reads_before, settle_stream, stream_options};
 use kuragari_core::progress::eof_is_end;
 use kuragari_core::skipping::Skipping;

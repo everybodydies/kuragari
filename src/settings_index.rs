@@ -177,6 +177,8 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::REQUESTS, "Show Seerr results in search", "Titles you can request, below the ones in your library.", "request hide requests"),
     (section::REQUESTS, "Seasons ticked at first", "When you request a show. You can change them before it goes to Seerr.", "seerr season picker default select requests"),
     (section::REQUESTS, "Ask for the quality of movies", "Before each movie request.", "seerr request profile radarr 4k 1080p requests"),
+    (section::REQUESTS, "Request the next season", "Near the end of a season, if it isn't on your server yet.", "seerr automatic ask while watching requests"),
+    (section::REQUESTS, "When to ask", "How many episodes are left then. In a short season, after the first episode.", "seerr next season episodes before last requests"),
     // Advanced
     (section::ADVANCED, "mpv options", "One option=value per line, applied over the other settings.", "config custom"),
     (section::ADVANCED, "Export settings", "Saves every setting, in all sections, to a file. Sign-ins, the download folder and the audio output aren't in it.", "backup back up save share move transfer computer json"),
@@ -298,7 +300,7 @@ mod tests {
     fn every_setting_can_be_found() {
         // Parts of a row that opens, the names over groups whose settings are
         // all found by their own titles, and steps of connecting.
-        const LEFT_OUT: [&str; 28] = [
+        const LEFT_OUT: [&str; 29] = [
             "Audio",
             "Backup",
             "Cards and episodes",
@@ -327,6 +329,7 @@ mod tests {
             "What to keep downloaded",
             "When to show them",
             "When you request",
+            "While you watch",
         ];
         // Rows that say what is missing, and who is thanked.
         const NOT_SETTINGS: [&str; 9] =

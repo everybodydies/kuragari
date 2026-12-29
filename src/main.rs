@@ -62,6 +62,7 @@ mod lists;
 mod log_file;
 mod matches;
 mod mouse;
+mod next_season;
 mod notify;
 mod now_playing;
 mod old_name;
@@ -219,6 +220,7 @@ fn run() -> anyhow::Result<()> {
     airing::init(&app);
     calendar::init(&app, &window);
     ratings::init(&app, &window);
+    next_season::init(&app, &window);
     matches::init(&app, &window);
     server_delete::init(&app, &window);
     rewatch::init(&app, &window);

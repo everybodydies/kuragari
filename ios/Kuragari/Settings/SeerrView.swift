@@ -69,11 +69,35 @@ struct SeerrView: View {
             Text("You can change them before each request.")
         }
         Section {
+            Picker("Request Next Season", selection: Binding(get: { state.settings.nextSeason }, set: { new in app.seerr.set { $0.nextSeason = new } })) {
+                Text("Off").tag(UInt8(0))
+                Text("Ask").tag(UInt8(1))
+                Text("Automatic").tag(UInt8(2))
+            }
+            .id("Request Next Season")
+            if state.settings.nextSeason != 0 {
+                Picker("When to Ask", selection: Binding(get: { state.settings.nextSeasonBefore }, set: { new in app.seerr.set { $0.nextSeasonBefore = new } })) {
+                    ForEach(Self.before(state.settings.nextSeasonBefore), id: \.self) { count in
+                        Text(count == 0 ? "The Last Episode" : "\(count) Before the Last").tag(count)
+                    }
+                }
+                .id("When to Ask")
+            }
+        } header: {
+            Text("While You Watch")
+        } footer: {
+            Text("Once the episode is over, if the next season isn't on your server or requested yet. In a short season, after the first episode.")
+        }
+        Section {
             Button("Disconnect", role: .destructive) { asksToDisconnect = true }.foregroundStyle(Theme.danger)
         } footer: {
             Text("Posters and details of titles from Seerr come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
         }
     }
+
+    /// How many episodes before the last to choose from. A settings file can
+    /// have another number.
+    private static func before(_ now: UInt32) -> [UInt32] { Set(0 ... 5).union([now]).sorted() }
 
     private func toggle(_ title: String, _ on: Bool, _ change: @escaping (inout SeerrSettings, Bool) -> Void) -> some View {
         Toggle(title, isOn: Binding(get: { on }, set: { new in app.seerr.set { change(&$0, new) } })).id(title)

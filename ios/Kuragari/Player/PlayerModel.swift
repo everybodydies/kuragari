@@ -1322,6 +1322,10 @@ final class PlayerModel: Identifiable {
         return phase == .ended || endsIn != nil || offer == .next && countdown != nil
     }
 
+    /// Asks in a message whether to request the show's next season, if this is
+    /// near enough to the end of its own.
+    func offerNextSeason() { playback?.offerNextSeason() }
+
     /// Seconds until the next episode starts by itself, `nil`: it doesn't.
     var countdown: Int? {
         guard settings.autoplayNext, sitting.sleep != .atEnd else { return nil }

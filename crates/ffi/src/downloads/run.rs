@@ -415,6 +415,9 @@ impl Desk {
             // Being asked says nothing yet.
             let Ok(now) = server.wait_for(|s| *s != Server::Asked).await.map(|s| *s) else { return };
             self.inner.set_away(Party::Jellyfin, now == Server::Away);
+            if now != Server::Away {
+                kuragari_core::next_season::look_at_waiting(&self.inner);
+            }
             if server.changed().await.is_err() {
                 return;
             }

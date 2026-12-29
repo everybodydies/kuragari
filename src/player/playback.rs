@@ -788,6 +788,23 @@ pub(super) fn rewind_and_play(mpv: &Mpv, rewind: u32) -> bool {
     watch::send(mpv, &["set", "pause", "no"])
 }
 
+/// Whether it was watched before this time.
+fn seen(app: &AppRef, item: &Item) -> bool {
+    crate::downloads::is_played(app, &item.id).unwrap_or_else(|| item.played())
+}
+
+/// Whether it is part of a rewatch.
+fn watched_again(app: &AppRef, item: &Item) -> bool {
+    item.series_id.as_deref().is_some_and(|id| crate::rewatch::is_active(app, id))
+}
+
+/// Finds out in time whether there is a season to ask for by the end.
+pub(super) fn look_for_next_season(app: &AppRef, session: &Session) {
+    if session.started && session.position * 2.0 > eof_duration(session) {
+        next_season::look(app, &session.item, || seen(app, &session.item) || watched_again(app, &session.item));
+    }
+}
+
 /// Reports the end of `session`. `finished`: it counts as watched.
 pub(super) fn finish(app: &AppRef, mut session: Session, finished: bool) {
     // Closed while another audio track was on its way.
@@ -795,7 +812,7 @@ pub(super) fn finish(app: &AppRef, mut session: Session, finished: bool) {
     let item_id = session.item.id.clone();
     // Whether the download keeps the progress until the server has it.
     let local = session.local && !crate::downloads::is_anothers(app, &item_id);
-    let seen_before = crate::downloads::is_played(app, &item_id).unwrap_or_else(|| session.item.played());
+    let seen_before = seen(app, &session.item);
     if finished && session.started {
         crate::downloads::finished::mark_now(&item_id);
     }
@@ -891,6 +908,7 @@ pub(super) fn finish(app: &AppRef, mut session: Session, finished: bool) {
     cut_short::closed(&app.store, &mut session.cut_short);
     if finished && session.started {
         crate::ratings::offer(app, &session.item);
+        next_season::finished(app, &session.item, seen_before || watched_again(app, &session.item));
         crate::downloads::finished::note(app, &session.item, seen_before);
         crate::tracking::on_finished(app, session.item);
     } else if session.started {

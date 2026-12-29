@@ -114,6 +114,7 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
     override func report(position _: Double, duration _: Double, paused _: Bool, audio _: Int32?, subtitle _: Int32?) {}
     override func wentBack(position _: Double) {}
     override func parts() -> Parts? { nil }
+    override func offerNextSeason() {}
     override func partAhead(position _: Double) -> String? { nil }
     override func jumpAhead(position _: Double) -> Segment? { answers.moving }
 }

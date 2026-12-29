@@ -70,6 +70,7 @@ pub fn restore_session(app: &AppRef, w: &AppWindow) {
                     show_own(&app, w);
                     crate::downloads::wake_sync();
                     crate::tracking::jellyfin_reachable(&app);
+                    kuragari_core::next_season::look_at_waiting(&app);
                     crate::syncplay::listen(&app);
                     super::last_home::show(&app, w);
                     load_home(&app, w);
@@ -231,6 +232,7 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
                         show_own(&app, w);
                         crate::downloads::wake_sync();
                         crate::tracking::jellyfin_reachable(&app);
+                        kuragari_core::next_season::look_at_waiting(&app);
                         crate::syncplay::listen(&app);
                         st.set_password("".into());
                         st.set_username(account.user_name.as_str().into());
@@ -349,6 +351,7 @@ pub(super) fn leave_account(app: &AppRef, w: &AppWindow) {
     HOME_LOADED_AT.with(|t| t.borrow_mut().clear());
     super::last_home::forget(app);
     super::ahead::forget();
+    kuragari_core::next_season::forget(app);
     forget_libraries(w);
     st.set_has_hero(false);
     st.set_heroes(model(Vec::new()));

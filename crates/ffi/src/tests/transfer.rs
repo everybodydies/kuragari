@@ -49,7 +49,7 @@ fn change_all(app: &Kuragari) {
     app.set_library_tracked(TrackingService::Simkl, "films".into(), false).expect("library");
     app.set_library_tracked(TrackingService::AniList, "anime".into(), false).expect("library");
     app.set_library_tracked(TrackingService::MyAnimeList, "anime".into(), false).expect("library");
-    app.set_seerr_settings(SeerrSettings { in_search: false, in_library: false, seasons: 2 }).expect("seerr");
+    app.set_seerr_settings(SeerrSettings { in_search: false, in_library: false, seasons: 2, next_season: 2, next_season_before: 4 }).expect("seerr");
     app.set_simkl_rewatches(true).expect("rewatches");
     app.set_discover_row("anilist:season".into(), false).expect("row");
     app.inner.arrange_search(|a| a.order = vec!["services".into(), "library".into()]).expect("sections");

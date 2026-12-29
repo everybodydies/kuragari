@@ -164,6 +164,17 @@ pub(super) fn clear_up_next(w: &AppWindow) {
     st.set_up_next_at_credits(false);
     st.set_up_next_ending(false);
     st.set_up_next_skipped("".into());
+    crate::next_season::leave_the_end(w);
+}
+
+/// Asks for the show's next season on the up-next card, if it is up and
+/// there is one to ask for.
+pub fn show_next_season(app: &AppRef, w: &AppWindow) {
+    if UP_NEXT.with(|u| u.borrow().is_none()) {
+        return;
+    }
+    let id = SESSION.with(|s| s.borrow().as_ref().map(|s| s.item.id.clone())).or_else(|| LAST_ENDED.with(|l| l.borrow().clone()));
+    crate::next_season::show_over_the_end(app, w, id.as_deref().unwrap_or_default());
 }
 
 /// Pausing stops the up-next countdown: the card stays, and the next
@@ -337,4 +348,5 @@ pub(super) fn start_up_next(
         })
     });
     load_up_next_image(app, &next);
+    show_next_season(app, w);
 }

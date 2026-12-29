@@ -174,7 +174,9 @@ Set `PREVIEW_SHORTCUTS=1` to open the keyboard shortcuts sheet over any screen,
 setting.
 Set `PREVIEW_RATE=rated`, `sheet`, `sheet-rated` or `none` on a details
 screen or downloads-show for the Rate button and sheet, `offer`,
-`offer-100` or `offer-movie` on any screen for the card after finishing, and
+`offer-100` or `offer-movie` on any screen for the card after finishing,
+`PREVIEW_SEASON=1` (or `long`) for the one that asks for the next season (on
+player-upnext the question on that card), and
 `PREVIEW_SHOW_INFO=none` for a downloaded show whose details aren't known.
 `downloads-show` (`-offline`) is the series page on its Downloaded side; `details-series`
 starts on All episodes (`PREVIEW_DOWNLOADS=none` for a show without downloads).
@@ -295,6 +297,7 @@ src/lists/          Discover's rows and Browse for both services, anime
 src/titles.rs       the page of a title from Seerr, filled by Simkl or Seerr
 src/ratings.rs      the Rate button and sheet (details, downloaded shows), the offer after finishing
 src/matches.rs      the details page's Fix match sheet
+src/next_season.rs  the offer to request the next season while watching
 src/match_fixes.rs  tracker matches corrected by hand
 src/requests.rs     Seerr sign-in, search and requests
 src/calendar.rs     Calendar: AniList airing, Jellyfin upcoming and Seerr

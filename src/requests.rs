@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use kuragari_core::again::{Again, Passes, said};
 use kuragari_core::lists::{EntryId, Sources, Target, Wanted, Wish, page_on_seerr, plain_name};
+use kuragari_core::next_season::{self, Next};
 use kuragari_core::request_list::{Action, Key};
 use kuragari_core::request_window::{self, WindowRow};
 use kuragari_core::requests::{
@@ -269,8 +270,13 @@ impl Host for App {
                         show_address(w, &now);
                     }
                     set_enabled(&app, w, now.connected);
+                    next_season::clear(&app);
+                    next_season::look_at_waiting(&app);
                 }
-                News::Back => again::hurry(),
+                News::Back => {
+                    again::hurry();
+                    next_season::look_at_waiting(&app);
+                }
             }
         });
     }
@@ -656,6 +662,27 @@ fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: 
     }
 }
 
+/// Requests one season, as its question said (`crate::next_season`).
+pub fn request_season(app: &AppRef, w: &AppWindow, next: Next) {
+    let Some(c) = seerr_client() else {
+        next_season::later(&**app, &next);
+        return;
+    };
+    // Another request for the show is on its way. The sheet waits for that,
+    // and then shows what is left to ask for.
+    if held(next.tmdb_id, "tv").is_some() {
+        if next.asks {
+            next_season::not_sent(&**app, next.tmdb_id, &[next.season]);
+            open_for(app, next.tmdb_id, "tv", next.show, None, false);
+        } else {
+            next_season::later(&**app, &next);
+        }
+        return;
+    }
+    let title = next.title();
+    hold_request(app, w, Asked::new(w, &c, next.tmdb_id, title, Some(vec![next.season]), None, None));
+}
+
 /// Says Seerr doesn't have `title`, and offers to look for it in Search,
 /// where the name can be changed (unless Settings keeps Seerr out of Search).
 pub fn not_found(app: &AppRef, title: String) {
@@ -728,6 +755,8 @@ fn hold_request(app: &AppRef, w: &AppWindow, asked: Asked) {
         move |app, w| {
             held_requests().release(tmdb_id, media_type);
             undo.show_before(w);
+            next_season::sent(&**app, tmdb_id, undo.req.seasons.as_deref().unwrap_or_default());
+            next_season::look_at_waiting(app);
             app.toast_info(format!("{} won't be requested", undo.req.title));
         },
         // Off the UI thread, or on it at quit: blocks until it's sent, so
@@ -769,6 +798,14 @@ async fn send(app: &AppRef, asked: Asked) {
 /// cards, toast and open picker follow.
 fn sent(app: &AppRef, w: &AppWindow, asked: Asked, result: Option<Result<(), Error>>) {
     let req = &asked.req;
+    let seasons = req.seasons.as_deref().unwrap_or_default();
+    if matches!(result, Some(Ok(()) | Err(Error::AlreadyRequested(_) | Error::NothingToRequest(_)))) {
+        next_season::sent(&**app, req.tmdb_id, seasons);
+    } else {
+        next_season::not_sent(&**app, req.tmdb_id, seasons);
+    }
+    // One of this show may have waited for it.
+    next_season::look_at_waiting(app);
     match result {
         None => {
             asked.show_before(w);

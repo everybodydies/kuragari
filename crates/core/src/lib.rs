@@ -41,6 +41,7 @@ pub mod matches;
 pub mod messages;
 pub mod my_list;
 pub mod news;
+pub mod next_season;
 pub mod people;
 pub mod play;
 pub mod progress;

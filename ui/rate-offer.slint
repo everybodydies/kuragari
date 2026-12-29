@@ -9,6 +9,7 @@ import { Theme } from "theme.slint";
 import { AppState } from "state.slint";
 import { Prefs } from "prefs.slint";
 import { ControlText, FocusRing, IconButton, KeyFocus } from "components.slint";
+import { CornerCard } from "corner-card.slint";
 import { RateWords, ScoreStep } from "rate-sheet.slint";
 
 export component RateOffer inherits Rectangle {
@@ -35,40 +36,14 @@ export component RateOffer inherits Rectangle {
     }
     property <int> hover: 0;       // 0 to 100
     property <bool> hundred: Prefs.rating-scale == 100;
-    // Clear of the toast (bottom centre, up to 560 px wide) when they
-    // would meet.
-    property <length> bottom: root.width < 1440px ? 104px : 24px;
 
-    card := Rectangle {
-        width: Math.min(400px, root.width - Theme.rail-width - 32px);
+    CornerCard {
+        showing: root.showing;
+        after-page: true;
+        room-w: root.width;
+        room-h: root.height;
+        label: "Rate " + AppState.rate-offer-title + ". " + AppState.rate-offer-what;
         height: layout.preferred-height;
-        x: root.width - self.width - (root.width < 760px ? 16px : 24px);
-        y: root.height - self.height - root.bottom + (root.showing ? 0px : Theme.travel(12px));
-        visible: self.opacity > 0.01;
-        opacity: root.showing ? 1 : 0;
-        // Arrives after the page it lands on has risen in.
-        animate opacity {
-            duration: root.showing ? Theme.fade(Theme.arrive) : Theme.sheet-out;
-            delay: root.showing ? Theme.ms(Theme.arrive) : 0ms;
-            easing: root.showing ? ease-out : ease-in;
-        }
-        animate y {
-            duration: Theme.ms(root.showing ? Theme.arrive : Theme.leave);
-            delay: root.showing ? Theme.ms(Theme.arrive) : 0ms;
-            easing: root.showing ? cubic-bezier(0.22, 1, 0.36, 1) : ease-in;
-        }
-        border-radius: Theme.radius-panel;
-        background: Theme.surface-raised;
-        border-width: 1px;
-        border-color: Theme.hairline;
-        drop-shadow-blur: 24px;
-        drop-shadow-offset-y: 8px;
-        drop-shadow-color: Theme.shadow-float;
-        accessible-role: groupbox;
-        accessible-label: "Rate " + AppState.rate-offer-title + ". " + AppState.rate-offer-what;
-
-        // Clicks on the card must not reach the page.
-        TouchArea { }
 
         layout := HorizontalLayout {
             y: 0;

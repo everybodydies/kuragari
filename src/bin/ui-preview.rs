@@ -88,6 +88,8 @@
 //! in the dip to dark between episodes).
 //! PREVIEW_REWATCH_ASK=seasons, one or worst asks "Start a rewatch?" on player
 //! (with ",<ms>" after it from then on).
+//! PREVIEW_SEASON=1 (or long) asks for the next season, on player-upnext and
+//! as the card on a page.
 //! PREVIEW_KEYS=o opens the playback settings, q the queue (then down, enter...);
 //! PREVIEW_QUEUE=last, loading or failed changes what the queue has, worst fills
 //! the queue and settings with the longest and oddest values;
@@ -4969,6 +4971,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     st.set_up_next_ending(true);
                     st.set_up_next_note(s(""));
                 }
+                // PREVIEW_SEASON=1: the card asks for the next season too.
+                if std::env::var("PREVIEW_SEASON").is_ok() {
+                    st.set_up_next_season(3);
+                }
+                let w = app.as_weak();
+                st.on_up_next_answer(move |_| w.unwrap().global::<AppState>().set_up_next_season(0));
                 // PREVIEW_CREDITS=1: the card over the credits ("Watch credits").
                 if std::env::var("PREVIEW_CREDITS").is_ok() {
                     st.set_up_next_at_credits(true);
@@ -5485,6 +5493,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         let w = app.as_weak();
         st.on_rate_offer_dismiss(move || w.unwrap().global::<AppState>().set_rate_offer_ready(false));
+    }
+    // PREVIEW_SEASON=1 (or long): the card that asks for the next season.
+    let season = std::env::var("PREVIEW_SEASON").unwrap_or_default();
+    let show = if season == "long" { "The Cartographer's Daughter and the Long Way Home Across the Drowned Provinces of the North" } else { "Meridian" };
+    st.set_next_season_title(s(&format!("Request season 3 of {show}?")));
+    st.set_next_season_what(s("2 episodes left in season 2"));
+    st.set_next_season_has_poster(season != "long");
+    st.set_next_season_poster(poster(3));
+    st.set_next_season_open(!season.is_empty());
+    {
+        let w = app.as_weak();
+        st.on_next_season_answer(move |_| w.unwrap().global::<AppState>().set_next_season_open(false));
     }
     {
         let w = app.as_weak();

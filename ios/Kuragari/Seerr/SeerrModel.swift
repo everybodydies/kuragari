@@ -21,6 +21,8 @@ final class SeerrModel {
     /// They were read a moment ago, and have changed since.
     @ObservationIgnored private var isResting = false
     @ObservationIgnored private var isStale = false
+    /// The next season of what was just watched, to request or not.
+    private(set) var season: SeasonOffer?
     /// How many of everyone's requests wait for this account's answer.
     private(set) var waiting = 0
 
@@ -45,6 +47,7 @@ final class SeerrModel {
             for await one in heard { self?.hear(one) }
         }
         do {
+            rust.undoLasts(seconds: Toasts.offerSeconds)
             try rust.startSeerr(listener: Listener(heard: listener))
         } catch {
             toasts.say("Seerr couldn't start.", error: true)
@@ -64,12 +67,16 @@ final class SeerrModel {
             }, group: group)
         case let .offerOver(id): toasts.end(offer: id)
         case .requests: readSoon()
+        case let .season(offer): season = offer
         }
     }
 
     /// The app is in front again.
     func resume() {
-        if listening != nil { rust?.resumeSeerr() }
+        guard listening != nil else { return }
+        // VoiceOver may be on now.
+        rust?.undoLasts(seconds: Toasts.offerSeconds)
+        rust?.resumeSeerr()
     }
 
     /// The app is about to be suspended. What was just requested still goes
@@ -198,6 +205,12 @@ final class SeerrModel {
         }
     }
 
+    /// It isn't asked about again either way.
+    func answer(_ offer: SeasonOffer, yes: Bool) {
+        season = nil
+        rust?.answerSeason(show: offer.show, season: offer.season, yes: yes)
+    }
+
     // MARK: The list of requests
 
     /// At once, but not again for each of the titles that come in one by one.
@@ -267,6 +280,7 @@ private nonisolated enum Heard: Sendable {
     case said(String, error: Bool, offer: SeerrOffer?, group: MessageGroup?)
     case offerOver(UInt64)
     case requests
+    case season(SeasonOffer?)
 }
 
 /// Hears the Rust side on its threads and passes it on in order.
@@ -281,4 +295,5 @@ private nonisolated final class Listener: SeerrListener {
     }
     func offerOver(id: UInt64) { heard.yield(.offerOver(id)) }
     func requestsChanged() { heard.yield(.requests) }
+    func seasonOffered(offer: SeasonOffer?) { heard.yield(.season(offer)) }
 }

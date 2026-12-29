@@ -159,6 +159,8 @@ export global Prefs {
     // ----- Seerr requests -----
     in-out property <int> request-seasons: 0;      // ticked at first: 0 all, 1 first missing, 2 newest, 3 none
     in-out property <bool> request-ask-quality: true;  // movies: choose the quality before each request
+    in-out property <int> request-next-season: 1;  // while watching: 0 off, 1 ask, 2 automatic
+    in-out property <int> request-next-season-before: 2;  // so many episodes before the last
 
     // ----- Downloads -----
     in-out property <string> download-dir: "";          // empty = download-dir-default

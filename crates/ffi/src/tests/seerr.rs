@@ -17,6 +17,7 @@ struct Ear {
     now: Mutex<Option<Seerr>>,
     said: Mutex<Vec<(String, bool, Option<SeerrOffer>)>>,
     over: Mutex<Vec<u64>>,
+    season: Mutex<Option<SeasonOffer>>,
 }
 
 impl SeerrListener for Ear {
@@ -33,6 +34,10 @@ impl SeerrListener for Ear {
     }
 
     fn requests_changed(&self) {}
+
+    fn season_offered(&self, offer: Option<SeasonOffer>) {
+        *self.season.lock().unwrap() = offer;
+    }
 }
 
 impl Ear {
@@ -641,6 +646,78 @@ async fn a_season_is_requested_without_the_others() {
     assert_eq!(app.seerr().requested, ["al:9", "tv:7", "tv:7/1", "tv:7/2"]);
     app.take_offer(ear.last_offer().id);
     assert_eq!(app.seerr().requested, ["tv:7/1"], "Undo takes back only what it added");
+}
+
+/// Episode 9 of 10 of a show whose second season isn't on the server, half
+/// watched.
+async fn near_the_end(next_season: u8) -> (MockServer, MockServer, Arc<Kuragari>, Arc<Ear>, Arc<crate::Playback>) {
+    let (server, app) = signed_in().await;
+    for at in ["", "/Progress", "/Stopped"] {
+        answer(&server, "POST", &format!("/Sessions/Playing{at}"), json!({})).await;
+    }
+    answer(&server, "GET", "/Items/nine", json!({
+        "Id": "nine", "Name": "Nine", "Type": "Episode", "SeriesId": "show", "SeriesName": "Dusk", "RunTimeTicks": 6_000_000_000i64,
+        "ParentIndexNumber": 1, "IndexNumber": 9, "PremiereDate": "2026-02-26T00:00:00Z"
+    }))
+    .await;
+    answer(&server, "POST", "/Items/nine/PlaybackInfo", json!({
+        "PlaySessionId": "ps", "MediaSources": [{ "Id": "nine", "SupportsDirectPlay": true, "Container": "mkv", "MediaStreams": [{ "Index": 0, "Type": "Video" }] }]
+    }))
+    .await;
+    answer(&server, "GET", "/Items/show", json!({
+        "Id": "show", "Name": "Dusk", "Type": "Series", "ProviderIds": { "Tmdb": "50" }, "ImageTags": { "Primary": "p1" }
+    }))
+    .await;
+    answer(&server, "GET", "/Shows/show/Seasons", json!({ "Items": [{ "Id": "s1", "Type": "Season", "IndexNumber": 1 }] })).await;
+    let seerr = seerr_server().await;
+    takes_requests(&seerr).await;
+    answer(&seerr, "GET", "/api/v1/tv/50", json!({ "id": 50, "name": "Dusk", "seasons": [
+        { "seasonNumber": 1, "episodeCount": 10, "airDate": "2026-01-01" }, { "seasonNumber": 2, "episodeCount": 8, "airDate": "2026-06-01" }
+    ] }))
+    .await;
+    answer(&seerr, "GET", "/api/v1/tv/50/season/1", json!({ "episodes": [
+        { "episodeNumber": 9, "airDate": "2026-02-26" }, { "episodeNumber": 10, "airDate": "2026-03-05" }
+    ] }))
+    .await;
+    let ear = connect(&app, &seerr).await;
+    app.set_seerr_settings(SeerrSettings { next_season, ..Default::default() }).unwrap();
+    let playback = app.play("nine".into(), true).await.expect("play");
+    playback.clone().report(400.0, 600.0, false, None, None);
+    (server, seerr, app, ear, playback)
+}
+
+#[tokio::test]
+async fn the_next_season_is_offered_over_the_end_and_then_on_a_card() {
+    let (_server, seerr, app, ear, playback) = near_the_end(1).await;
+    until("the message", async || {
+        playback.offer_next_season();
+        !ear.words().is_empty()
+    })
+    .await;
+    assert_eq!(ear.words(), ["1 episode left in Season 1"]);
+    assert_eq!(ear.last_offer().label, "Request Season 2");
+    playback.stop(600.0, 600.0).await.expect("stop");
+    let card = ear.season.lock().unwrap().clone().expect("a card");
+    assert_eq!((card.show, card.season, card.title.as_str()), (50, 2, "Request Season 2 of Dusk?"));
+    assert!(card.poster_url.is_some_and(|url| url.contains("p1")));
+
+    app.undo_lasts(0);
+    app.take_offer(ear.last_offer().id);
+    assert_eq!(*ear.season.lock().unwrap(), None);
+    until("sending", async || !requests_to(&seerr).await.is_empty()).await;
+    app.answer_season(50, 2, true);
+    assert_eq!(requests_to(&seerr).await, [json!({ "mediaType": "tv", "mediaId": 50, "seasons": [2] })]);
+    assert!(ear.words().contains(&"Requested Dusk Season 2".into()));
+}
+
+#[tokio::test]
+async fn automatic_requests_the_next_season_with_undo() {
+    let (_server, _seerr, app, ear, playback) = near_the_end(2).await;
+    playback.stop(600.0, 600.0).await.expect("stop");
+    until("the request", async || !ear.words().is_empty()).await;
+    assert_eq!((ear.words(), ear.last_offer().label.as_str()), (vec!["Requested Dusk Season 2".to_string()], "Undo"));
+    assert_eq!(app.seerr().requested, ["tv:50", "tv:50/2"]);
+    assert_eq!(*ear.season.lock().unwrap(), None);
 }
 
 #[tokio::test]

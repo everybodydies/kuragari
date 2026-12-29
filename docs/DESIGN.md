@@ -276,6 +276,7 @@ page keep times of their own: each is one moment, not a habit.
 | Filter menu | Moves as every pop-up menu. Chips change colour in 110 ms; a check pops in from 60 % (240 ms) as its label makes room; the count badge pops the same way, and when the last filter comes off it fades and shrinks with its slot as the button's width eases (240 ms) as its label changes. "Show all" opens the chip block over 240 ms and the extra chips fade in a row at a time |
 | Sheets (request seasons, Watch Together, Rate, Fix match, keyboard shortcuts) | The scrim fades; the panel fades in, rises 12 px and settles from 98 % (240 ms in, out quint), and drops back out in 140 ms (ease-in). When its content changes (seasons or groups arrive, joining or leaving a group, an error, going offline) the panel eases to its new height (240 ms, out quint) while the new content fades in (180 ms); a field above it stays put |
 | Rating offer | 400 ms after the page it lands on: fades in (400 ms) and rises 12 px (400 ms, out quint); leaves in 140 ms (ease-in). Reduce motion: the fade only |
+| Next season card | As the rating offer, which waits for it |
 | Finished card | "Finished with Meridian?", in the rating offer's place, only without a tracking service: fades in and rises 12 px (400 ms, out quint), out in 140 ms. Not a sheet: it takes no focus, stays until answered and waits while the player is open. Delete ignores clicks for its first 400 ms |
 | Offline strip | Fades in and rises 8 px (180 / 240 ms) when it appears; when the server is back it fades (140 ms, ease-in) while its height folds away (240 ms, out quint), so the page closes up instead of jumping. The title swaps to "Trying your server…" with a 110 ms cross-fade |
 | Pop-up menus (`MenuPanel`: card actions, Downloads, choice lists, Auto-download, Sort and filter, the date picker) | Fade in and rise 8 px, 180 ms out quint (`Theme.menu-in`); fade out over 140 ms, ease-in (`Theme.sheet-out`), however they are closed: Esc, a pick or a click outside. Reduce motion: the fade only. A menu on its way out takes no more picks. Rows fade their fill in 110 ms |
@@ -1286,6 +1287,14 @@ track" sits bottom left, Cancel and "Use this title" bottom right. Keys:
 typing searches after 600 ms, Up / Down pick, Enter saves, Esc closes. A
 title that is turned off keeps its tracker pill, reading "Not tracked".
 
+When nobody answered that on the Up next card, it is asked once more on the page
+the player closes onto, in the rating offer's place and before it
+(`ui/next-season-card.slint`): the poster, "Request season 3 of Meridian?", "2
+episodes left in season 2", "Request" (primary) and "No thanks" (ghost). Playing
+something else is a no. Either answer is for good. "Automatic" asks nothing: the
+Undo toast of a request comes up instead. The cards in that corner share one
+frame (`ui/corner-card.slint`) and show one at a time.
+
 Finishing a movie or a season that a connected tracker has no score for
 brings up an offer card (`ui/rate-offer.slint`) on the page the player
 closes onto: bottom right, 400 px, `surface-raised`, with the poster
@@ -1790,6 +1799,11 @@ premiering in the library, and Seerr requests on their release dates.
   ended ("Marked watched on Simkl").
   With "No countdown after the end" on, neither brings it up: the next one
   starts at once, and there is no way back to skipped credits.
+- "Request season 3?" stands on the Up next card under a hairline, above the
+  trackers' line, when a season that isn't on the server is worth asking for
+  (Settings > Seerr > While you watch): "No thanks" (ghost) and "Request"
+  (secondary, as "Play now" stays the card's one primary). The countdown runs
+  on. It comes up over one episode of a season only.
 - Up next at the credits: when the server marks the credits and "Skip
   credits" is "Show a skip button", the card comes up as they start, in
   the skip button's place (never both), with its countdown; Play now or
@@ -2079,6 +2093,11 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   Play to catch up." after a call or the sleep timer. There is no Up next card,
   and the speed stays normal. Outside a group the video pauses while the sheet
   covers it, and goes on after.
+- **The next season to request** is a message at the top of the player as the
+  next episode is announced, "2 episodes left in Season 2" with "Request Season
+  3", for as long as an Undo. The next episode's card stays as it is. Left alone,
+  a card over the tab bar asks once more after closing the player, in the
+  rating's place and before it, with "No Thanks" and "Request".
 - **Settings** is a sheet with the system's grouped lists on black. Its search
   lists each setting with the page it is on, which a tap opens at that setting. Each
   service has a page of its own: what it does, one way to connect, and only

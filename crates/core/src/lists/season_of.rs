@@ -449,7 +449,7 @@ fn day(text: Option<&str>) -> Option<Date> {
 }
 
 /// The last season that had started by `at`.
-fn season_on(seasons: &[SeasonInfo], at: Date) -> Option<u32> {
+pub(crate) fn season_on(seasons: &[SeasonInfo], at: Date) -> Option<u32> {
     let started = seasons.iter().filter(|s| s.season_number > 0).filter_map(|s| Some((day(s.air_date.as_deref())?, s.season_number)));
     started.filter(|(d, _)| dates::days_between(at, *d) <= DAYS_OFF).max().map(|(_, n)| n)
 }

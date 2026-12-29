@@ -15,6 +15,7 @@ use kuragari_core::downloads::{Account, LocalPlayback};
 use kuragari_core::elsewhere;
 use kuragari_core::errors::{log_failure, sentence};
 use kuragari_core::facts;
+use kuragari_core::next_season;
 use kuragari_core::play::{
     READS_BEFORE, is_gone, neighbours, playable, player_titles, reads_before, resume_position, send_resume_point,
     settle_stream, stream_options, with_audio,
@@ -765,6 +766,7 @@ impl Playback {
             return;
         }
         self.note(position, false);
+        self.look_for_next_season(position, self.length(duration));
         let past = self.is_past(&state, position, duration);
         cut_short::follow(&self.inner.store, &mut state.cut_short, past, || {
             Some(CutShort::now(&self.item, &self.start.media_source, self.account.clone()?))
@@ -837,6 +839,7 @@ impl Playback {
         // Simkl and AniList needn't wait for the server.
         if watched {
             self.inner.offer_rating(&self.item);
+            next_season::finished(&self.inner, &self.item, self.is_again());
             kuragari_core::tracking::on_finished(&self.inner, self.item.clone());
         } else {
             elsewhere::stopped_here(&self.inner, &self.item);

@@ -58,6 +58,10 @@ paste it.
 In Seerr, copy the API key from Settings > General. In Kuragari, enter it with the
 server's address in Settings > Seerr. Overseerr and Jellyseerr work too.
 
+**Have the next season in time:** near the end of a season Kuragari asks whether to
+request the next one. In Settings > Seerr, under **While you watch**, set it to
+**Automatic** or **Off**, and pick how many episodes before the last.
+
 ## Answer or delete a request
 
 1. Open the title. If the library has it, open the menu behind the sliders button (on

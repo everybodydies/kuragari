@@ -167,7 +167,9 @@ keyboard shortcuts. What the iPhone app has of this is in
   the title on your Seerr's own site, or its search if it isn't found. The Requests tab in Downloads lists
   every request with where it stands, and lets you delete, retry, approve or
   decline them as far as your Seerr account may. A request made while Seerr is
-  away is kept and goes out once it is back.
+  away is kept and goes out once it is back. Two episodes before the end of a
+  season, or as many as you pick, Kuragari offers to request the next one if it
+  isn't on your server, or requests it by itself.
 - **Downloads**: download movies, episodes or whole seasons and watch them
   offline; progress made offline syncs back when the server answers (on the
   iPhone also while the app is closed, when iOS lets it), also when
@@ -263,7 +265,8 @@ settings take a value of your own under "Custom…".
 - *Tracking*: the sign-ins to AniList, MyAnimeList and Simkl, whether what you watched elsewhere is
   synced, ratings, and which service hears about which library.
 - *Seerr*: its sign-in, where its titles show (the library, search),
-  and what is picked when you request.
+  what is picked when you request, and whether the next season is requested
+  while you watch.
 - *Advanced*: extra mpv options (one `option=value` per line), export your
   settings to a file and import them on another computer (without sign-ins),
   clear the image cache, reset settings, the log and debug logging.

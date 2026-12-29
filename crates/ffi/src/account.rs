@@ -128,6 +128,7 @@ impl Kuragari {
             .await?;
             out.end_group();
             out.hold_downloads();
+            kuragari_core::next_season::forget(&out);
             if let Some(client) = client {
                 tokio::spawn(log_out(client));
             }
@@ -352,6 +353,7 @@ impl Inner {
         })
         .await;
         self.end_group();
+        kuragari_core::next_season::forget(self);
         if let Err(e) = forgotten {
             log::warn!("forgetting an expired session: {e}");
         }

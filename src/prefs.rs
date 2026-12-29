@@ -14,6 +14,7 @@ use slint::{ComponentHandle, SharedString};
 
 use kuragari_core::messages::MessageGroup;
 use kuragari_core::my_list::AnimeOn;
+use kuragari_core::next_season::{self, How};
 use kuragari_core::skips::{ShowSkips, Skips};
 use kuragari_core::subtitles::{self, SubtitleStyle, clean_langs};
 
@@ -182,6 +183,11 @@ pub struct Prefs {
     /// Ask for the quality before each movie request. Off: a movie is
     /// requested at once, in Seerr's default quality.
     pub request_ask_quality: bool,
+    /// The next season of a show, near the end of the one being watched:
+    /// 0 off, 1 ask, 2 automatic (`kuragari_core::next_season::How`).
+    pub request_next_season: u8,
+    /// So many episodes before the last.
+    pub request_next_season_before: u32,
     // Downloads
     /// Empty: the default folder (Videos/Kuragari).
     pub download_dir: String,
@@ -321,6 +327,8 @@ impl Default for Prefs {
             seerr_in_search: true,
             request_seasons: 0,
             request_ask_quality: true,
+            request_next_season: How::Ask.into(),
+            request_next_season_before: next_season::BEFORE,
             download_dir: String::new(),
             download_quality: 0,
             download_limit: 0,
@@ -402,6 +410,7 @@ impl Prefs {
             (&mut self.accent, 5),
             (&mut self.card_size, 2),
             (&mut self.request_seasons, 3),
+            (&mut self.request_next_season, 2),
             (&mut self.delete_watched, 3),
         ] {
             *choice = (*choice).min(last);
@@ -419,6 +428,7 @@ impl Prefs {
             (&mut self.sub_border_size, 0, 20),
             (&mut self.sub_position, 0, 150),
             (&mut self.watched_percent, 50, 100),
+            (&mut self.request_next_season_before, 0, 99),
             (&mut self.download_quality, 0, 200),
             (&mut self.download_limit, 0, 100_000),
             (&mut self.download_concurrency, 1, 4),
@@ -694,6 +704,7 @@ enum Effect {
     SearchSections,
     SeerrInLibrary,
     SeerrInSearch,
+    NextSeason,
     TrackersSwitched,
     AnimeSwitched,
     /// The pages kept of titles say something else now.
@@ -725,6 +736,7 @@ fn effects(old: &Prefs, new: &Prefs) -> Vec<Effect> {
         (SearchSections, differ!(search_sections, search_split)),
         (SeerrInLibrary, differ!(seerr_in_library)),
         (SeerrInSearch, differ!(seerr_in_search)),
+        (NextSeason, differ!(request_next_season, request_next_season_before)),
         // A film's Rewatch button goes by them, and the page below Settings
         // says where its title stands.
         (TrackersSwitched, differ!(anime_on, simkl_rewatches, simkl_enabled, anilist_enabled, mal_enabled)),
@@ -771,6 +783,7 @@ impl Effect {
                 crate::person::follow_settings(app, w);
             }
             Effect::SeerrInSearch => crate::library::refresh_search(app, w),
+            Effect::NextSeason => next_season::clear(app),
             Effect::AnimeSwitched => crate::lists::anime_switched(w),
             Effect::TitlePages => crate::titles::expire(),
             Effect::TrackersSwitched => crate::extras::trackers_switched(app, w),
@@ -1411,6 +1424,8 @@ fn to_ui(w: &AppWindow, p: &Prefs) {
     u.set_ask_rating(p.ask_rating);
     u.set_request_seasons(i(p.request_seasons));
     u.set_request_ask_quality(p.request_ask_quality);
+    u.set_request_next_season(i(p.request_next_season));
+    u.set_request_next_season_before(i(p.request_next_season_before));
     u.set_download_dir(s(&p.download_dir));
     u.set_download_quality(i(p.download_quality));
     u.set_download_limit(i(p.download_limit));
@@ -1525,6 +1540,8 @@ fn from_ui(w: &AppWindow, old: &Prefs) -> Prefs {
         untracked_libraries: old.untracked_libraries.clone(),
         request_seasons: u8_of(u.get_request_seasons()),
         request_ask_quality: u.get_request_ask_quality(),
+        request_next_season: u8_of(u.get_request_next_season()),
+        request_next_season_before: u32_of(u.get_request_next_season_before()),
         download_dir: u.get_download_dir().trim().to_string(),
         download_quality: u32_of(u.get_download_quality()),
         download_limit: u32_of(u.get_download_limit()),

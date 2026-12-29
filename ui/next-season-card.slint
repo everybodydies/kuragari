@@ -1,0 +1,106 @@
+// "Request season 3 of Meridian?": what the up-next card asked near the end of
+// the season and nobody answered, once more on the page the player closed
+// onto. It interrupts nothing, and playing something else is a no as well.
+// Rust decides when (src/next_season.rs); Settings > Seerr turns it off.
+
+import { Theme } from "theme.slint";
+import { AppState } from "state.slint";
+import { Button } from "components.slint";
+import { CornerCard } from "corner-card.slint";
+
+export component NextSeasonCard inherits Rectangle {
+    // A page is on screen (not the player or sign-in).
+    in property <bool> allowed;
+    in property <bool> in-player;
+    out property <bool> showing: AppState.next-season-open && root.allowed;
+    // One of its buttons has keyboard focus.
+    out property <bool> focused: no.has-focus || yes.has-focus;
+    // It has been on screen: starting something else answers it.
+    property <bool> seen: false;
+    changed showing => { if root.showing { root.seen = true; } }
+    changed in-player => {
+        if root.in-player && root.seen {
+            root.seen = false;
+            AppState.next-season-answer(false);
+        }
+    }
+    function answer(yes: bool) {
+        if !root.showing { return; }
+        root.seen = false;
+        AppState.next-season-answer(yes);
+    }
+
+    CornerCard {
+        showing: root.showing;
+        after-page: true;
+        room-w: root.width;
+        room-h: root.height;
+        label: AppState.next-season-title + " " + AppState.next-season-what;
+        height: layout.preferred-height;
+
+        layout := HorizontalLayout {
+            y: 0;
+            height: self.preferred-height;
+            padding: Theme.sp-4;
+            spacing: Theme.sp-4;
+            if AppState.next-season-has-poster: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 56px;
+                    height: 84px;
+                    border-radius: Theme.radius-small;
+                    clip: true;
+                    background: Theme.surface;
+                    Image {
+                        width: 100%;
+                        height: 100%;
+                        source: AppState.next-season-poster;
+                        image-fit: cover;
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: Theme.sp-3;
+                VerticalLayout {
+                    spacing: Theme.sp-1;
+                    Text {
+                        text: AppState.next-season-title;
+                        color: Theme.text;
+                        font-size: Theme.size-headline;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: 3 * 20px;
+                    }
+                    Text {
+                        text: AppState.next-season-what;
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        font-weight: 500;
+                        overflow: elide;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    alignment: start;
+                    yes := Button {
+                        kind: "primary";
+                        text: "Request";
+                        compact: true;
+                        enabled: root.showing;
+                        clicked => { root.answer(true); }
+                    }
+                    no := Button {
+                        kind: "ghost";
+                        text: "No thanks";
+                        compact: true;
+                        enabled: root.showing;
+                        clicked => { root.answer(false); }
+                    }
+                }
+            }
+        }
+    }
+}

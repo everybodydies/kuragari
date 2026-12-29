@@ -148,6 +148,7 @@ fn poll(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) {
         if paused_now {
             pause_cancels(w);
         }
+        SESSION.with(|s| s.borrow().iter().for_each(|s| look_for_next_season(app, s)));
         // An open menu hides the skip button, so its countdown waits too.
         let menu_open = w.global::<PlayOpts>().get_menu_open();
         follow_parts(w, mpv, t, paused);

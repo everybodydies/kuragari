@@ -35,6 +35,7 @@ import { ServerDeleteSheet } from "server-delete-sheet.slint";
 import { MatchSheet } from "match-sheet.slint";
 import { RateOffer } from "rate-offer.slint";
 import { FinishedCard } from "finished-card.slint";
+import { NextSeasonCard } from "next-season-card.slint";
 import { SyncPlay, WatchTogetherSheet } from "watch-together.slint";
 import { KeysSheet, ShortcutsSheet } from "shortcuts-sheet.slint";
 import { KeyLayout } from "key-cap.slint";
@@ -165,7 +166,11 @@ export component AppWindow inherits Window {
     changed seerr-connected => {
         if AppState.screen == Screen.settings && !root.sheet-showing() { root.focus-for-screen(); }
     }
-    // And when the rating offer goes with focus on it.
+    // And when the offer to request a season or to rate goes with focus on it.
+    property <bool> next-season-showing: next-season.showing;
+    changed next-season-showing => {
+        if !next-season-showing && next-season.focused { root.focus-for-screen(); }
+    }
     property <bool> offer-showing: offer.showing;
     changed offer-showing => {
         if !offer-showing && offer.focused && !AppState.rate-sheet-open { root.focus-for-screen(); }
@@ -1017,13 +1022,18 @@ export component AppWindow inherits Window {
             step-chapter(forward) => { root.step-chapter(forward); }
         }
 
-        offer := RateOffer {
+        // One card at a time.
+        next-season := NextSeasonCard {
             allowed: root.shell-visible;
+            in-player: root.in-player;
+        }
+        offer := RateOffer {
+            allowed: root.shell-visible && !next-season.showing;
             in-player: root.in-player;
         }
         // Under the sheets. In the player it waits until you leave.
         FinishedCard {
-            in-player: root.in-player;
+            waits: root.in-player || next-season.showing;
             return-focus => { root.focus-for-screen(); }
         }
 

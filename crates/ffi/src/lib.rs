@@ -25,6 +25,7 @@ mod lists;
 mod look;
 mod messages;
 mod news;
+mod next_season;
 mod parts;
 mod home;
 mod marking;
@@ -74,6 +75,7 @@ pub use shared_log::*;
 pub use look::*;
 pub use messages::*;
 pub use news::*;
+pub use next_season::SeasonOffer;
 pub use parts::*;
 pub use beside::*;
 pub use home::*;
@@ -146,6 +148,7 @@ struct Inner {
     /// Locked while [`SeerrListener`] hears of a change.
     telling_seerr: Mutex<()>,
     seerr_link: kuragari_core::seerr_link::Link,
+    next_seasons: kuragari_core::next_season::NextSeasons,
     /// Signals that Seerr has answered a request.
     answered: tokio::sync::Notify,
     desk: Mutex<tracking::Desk>,
@@ -248,6 +251,7 @@ impl Kuragari {
             home_sent: Mutex::default(),
             marking_turn: tokio::sync::Mutex::default(),
             seerr_link: Default::default(),
+            next_seasons: Default::default(),
             answered: tokio::sync::Notify::new(),
             desk: Mutex::new(tracking::Desk::new(&store)),
             telling: Mutex::default(),
