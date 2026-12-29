@@ -58,7 +58,7 @@ corner 12px 9
 corner 13px 3
 corner 14px 3
 corner 16px 1
-corner 1px 7
+corner 1px 5
 corner 20px 1
 corner 23px 1
 corner 24px 1
@@ -72,7 +72,7 @@ corner 6px 17
 corner 7px 5
 corner 8px 11
 corner 9px 2
-curve cubic-bezier(0.22,1,0.36,1) 111
+curve cubic-bezier(0.22,1,0.36,1) 108
 curve cubic-bezier(0.22,1.2,0.36,1) 1
 curve cubic-bezier(0.3,0,0.7,1) 1
 curve cubic-bezier(0.33,0,0.2,1) 1

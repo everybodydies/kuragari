@@ -117,6 +117,7 @@ export component DownloadMenu inherits Rectangle {
             panel-y: root.absolute-position.y + root.at-y;
             panel-width: root.panel-width;
             panel-height: body.preferred-height;
+            page: root.asking + 1;
             closing <=> root.closing;
             closed => {
                 popup.close();

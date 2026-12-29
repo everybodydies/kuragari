@@ -689,6 +689,7 @@ export component ChoiceRow inherits SettingRow {
                 panel-x: button.absolute-position.x + button.width - self.panel-width;
                 panel-y: button.absolute-position.y + button.height + 4px;
                 label: root.title;
+                page: root.entering ? 1 : 0;
                 closing <=> root.closing;
                 closed => {
                     popup.close();
@@ -1052,6 +1053,9 @@ export component MenuButton inherits Rectangle {
             panel-width: Math.max(root.width, root.menu-width);
             panel-height: menu.preferred-height;
             label: root.text;
+            // 0 the first list, then those behind it, and below 0 the number
+            // field of each.
+            page: (root.in-more ? root.page + 1 : 0) * (root.entering ? -1 : 1) - (root.entering ? 1 : 0);
             closing <=> root.closing;
             closed => {
                 popup.close();

@@ -38,6 +38,9 @@ export component MenuPanel inherits Rectangle {
     in property <length> panel-height;
     out property <length> fits: Math.min(root.panel-height, Viewport.height - 16px);
     in property <string> label;
+    // Which of its lists shows, for a menu whose rows give way to others: the
+    // new ones rise into place, and it eases to their height.
+    in property <int> page: 0;
     in-out property <bool> closing;
     callback closed();
 
@@ -55,17 +58,47 @@ export component MenuPanel inherits Rectangle {
             if event.kind == PointerEventKind.down { root.closing = true; }
         }
     }
+    changed page => {
+        root.turned = true;
+        root.settled = false;
+        // As in the panel's `init`.
+        let rise = rows.rise;
+        let opacity = rows.opacity;
+    }
+    // Off for a moment when it opens and on a new page: it moves from there.
+    // Not at once, or a first frame that is slow to draw uses up the time.
+    property <bool> shown: false;
+    property <bool> settled: true;
+    // The height eases once there was another page: the first one's rows
+    // must not grow it as it opens.
+    property <bool> turned: false;
+    Timer {
+        interval: 16ms;
+        running: !root.shown || !root.settled;
+        triggered => {
+            root.shown = true;
+            root.settled = true;
+        }
+    }
     panel := Rectangle {
-        property <bool> shown: false;
-        init => { self.shown = true; }
+        // How far it still has to rise. Not an animated `y`, which would also
+        // glide when the panel gets another height near the window's edge.
+        property <length> rise: root.shown ? 0px : Theme.menu-rise;
+        animate rise { duration: Theme.ms(Theme.menu-in); easing: ease-out-quint; }
+        // Without a first value there is nothing to animate from, and it
+        // would only get one when it is drawn.
+        init => {
+            let rise = self.rise;
+            let opacity = self.opacity;
+        }
         x: Math.max(8px, Math.min(root.panel-x, root.width - self.width - 8px));
-        y: Math.max(8px, Math.min(root.panel-y, root.height - self.height - 8px)) + (self.shown ? 0px : Theme.menu-rise);
+        y: Math.max(8px, Math.min(root.panel-y, root.height - self.height - 8px)) + self.rise;
         width: root.panel-width;
         height: root.fits;
+        animate height { duration: root.turned ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
         // In: fades and rises (with Reduce motion it only fades). Out: fades.
-        opacity: self.shown && !root.closing ? 1 : 0;
-        animate opacity { duration: root.closing ? Theme.sheet-out : Theme.fade(Theme.menu-in); easing: root.closing ? ease-in : cubic-bezier(0.22, 1, 0.36, 1); }
-        animate y { duration: self.shown ? Theme.ms(Theme.menu-in) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        opacity: root.shown && !root.closing ? 1 : 0;
+        animate opacity { duration: root.closing ? Theme.sheet-out : Theme.fade(Theme.menu-in); easing: root.closing ? ease-in : ease-out-quint; }
         border-radius: Theme.radius-panel;
         background: Theme.glass-strong;
         border-width: 1px;
@@ -79,7 +112,17 @@ export component MenuPanel inherits Rectangle {
 
         // Clicks between the rows stay here.
         TouchArea { }
-        @children
+        // The rows of a new page rise a little and brighten, as new words in a
+        // toast do. From nothing, the panel would blink empty.
+        rows := Rectangle {
+            property <length> rise: root.settled ? 0px : Theme.travel(4px);
+            animate rise { duration: root.settled ? Theme.ms(Theme.menu-in) : 0ms; easing: ease-out-quint; }
+            y: self.rise;
+            height: root.fits;
+            opacity: root.settled ? 1 : 0.4;
+            animate opacity { duration: root.settled ? Theme.fade(Theme.menu-in) : 0ms; easing: ease-out-quint; }
+            @children
+        }
         // While it fades out nothing in it can be picked.
         if root.closing: TouchArea { }
     }
