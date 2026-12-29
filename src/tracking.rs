@@ -232,6 +232,10 @@ fn set_status(app: &AppRef, w: &AppWindow, service: Service, connected: bool, bu
         if was_connected || !lists.connected() {
             crate::lists::signed_out(app, w, lists);
         }
+        // The open page keeps what a silent service said: not from this account.
+        if was_connected {
+            crate::extras::trackers_switched(app, w);
+        }
     }
     crate::titles::expire();
     crate::lists::services_changed(app, w);

@@ -247,6 +247,9 @@ pub(crate) fn load_saved(app: &AppRef, w: &AppWindow, item: &Item, next: Option<
 /// once, then its trackers. Returns this load's generation.
 fn show_item(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) -> u64 {
     let generation = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    // Loaded again, as after a mark: a tracker that doesn't answer now keeps
+    // its line, or its pill would go and come back.
+    let reloaded = open().is_some_and(|o| o.id == item.id && same_season(o.next_up.as_deref(), next_up.as_ref()));
     let series = item.kind == ItemKind::Series;
     let remaining = (!series).then(|| remaining_secs(item)).flatten();
     if let Ok(mut o) = OPEN.lock() {
@@ -274,8 +277,15 @@ fn show_item(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) ->
         });
     }
     st.set_facts(model(if series { to_facts(series_facts(item, None)) } else { file_facts(item) }));
-    load_trackers(app, generation, item, next_up, false);
+    load_trackers(app, generation, item, next_up, reloaded);
     generation
+}
+
+/// Whether the tracker lines are still about the same season, which can have
+/// entries of its own: marking its last episode moves on to the next one.
+fn same_season(before: Option<&Item>, now: Option<&Item>) -> bool {
+    let season = |e: Option<&Item>| e.and_then(|e| e.parent_index_number);
+    season(before).zip(season(now)).is_none_or(|(a, b)| a == b)
 }
 
 fn load_similar(app: &AppRef, generation: u64, client: Client, id: String) {
@@ -395,7 +405,7 @@ fn load_trackers(app: &AppRef, generation: u64, item: &Item, next_up: Option<Ite
             let rows = tracker_rows(&shown, stands, keep);
             if film && crate::tracking::counts_again(rows.iter().map(|l| (l.service.as_str(), l.state.as_str())), on, &crate::prefs::get().rules()) {
                 crate::rewatch::offer_film(w);
-            } else if movie && !keep {
+            } else if movie {
                 crate::rewatch::offer(w, Vec::new());
             }
             match lines.iter().find(|l| l.service == "AniList").map(|l| (crate::lists::anilist_id(&l.entry), l.scope.clone())) {
@@ -991,6 +1001,16 @@ mod tests {
         assert_eq!(l.answered(sent), Some(false));
         let sent = l.begin(true);
         assert_eq!(l.answered(sent), Some(true));
+    }
+
+    #[test]
+    fn lines_are_kept_only_within_a_season() {
+        let of = |season: i32| -> Item { serde_json::from_value(serde_json::json!({ "Id": "e", "Type": "Episode", "ParentIndexNumber": season })).unwrap() };
+        let (one, two) = (of(1), of(2));
+        assert!(same_season(Some(&one), Some(&of(1))), "the next episode");
+        assert!(!same_season(Some(&one), Some(&two)), "the next season");
+        assert!(same_season(Some(&one), None), "all watched");
+        assert!(same_season(None, None), "a movie");
     }
 
     #[test]
