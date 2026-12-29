@@ -236,23 +236,24 @@ fn end_early(app: &AppRef, at: CardAt) {
 
 /// Whether the up-next countdown waits. Over the credits the episode still
 /// plays: pausing it holds the countdown, so it can't end the episode while
-/// paused. An open menu hides the card, and what's hidden mustn't act.
-pub(super) fn countdown_held(at_credits: bool, paused: bool, menu_open: bool) -> bool {
-    menu_open || (at_credits && paused)
+/// paused. An open menu or the seek bar's preview hides the card (`aside`),
+/// and what's hidden mustn't act.
+pub(super) fn countdown_held(at_credits: bool, paused: bool, aside: bool) -> bool {
+    aside || (at_credits && paused)
 }
 
 /// Whether a countdown still comes once the episode has ended. Only two things
 /// bring one up: an automatic skip that ended it (`skipped`), for the way back
-/// to what it passed, and an open menu, which hid the card over the last
-/// seconds.
-pub(super) fn counts_after_end(p: &Prefs, skipped: bool, menu_open: bool) -> bool {
-    p.up_next_countdown > 0 && !p.up_next_only_while_playing && (skipped || menu_open)
+/// to what it passed, and a menu or the seek bar's preview, which hid the card
+/// over the last seconds.
+pub(super) fn counts_after_end(p: &Prefs, skipped: bool, aside: bool) -> bool {
+    p.up_next_countdown > 0 && !p.up_next_only_while_playing && (skipped || aside)
 }
 
 /// The episode has ended: plays `next` straight away, from where it was left,
 /// unless [`counts_after_end`] says otherwise.
 pub(super) fn after_the_end(app: &AppRef, w: &AppWindow, next: Item, skipped: Option<SkippedEnd>) {
-    if counts_after_end(&prefs::get(), skipped.is_some(), w.global::<PlayOpts>().get_menu_open()) {
+    if counts_after_end(&prefs::get(), skipped.is_some(), w.global::<PlayOpts>().get_cards_aside()) {
         start_up_next(app, w, next, CardAt::Ended, skipped);
         return;
     }
@@ -307,12 +308,12 @@ pub(super) fn start_up_next(
     let app2 = app.clone();
     let tick = move || {
         let Some(w) = app2.ui.upgrade() else { return };
-        let menu_open = w.global::<PlayOpts>().get_menu_open();
+        let aside = w.global::<PlayOpts>().get_cards_aside();
         let paused = SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.paused));
         let due = UP_NEXT.with(|u| {
             let mut u = u.borrow_mut();
             let up = u.as_mut()?;
-            if countdown_held(up.at == CardAt::Credits, paused, menu_open) {
+            if countdown_held(up.at == CardAt::Credits, paused, aside) {
                 return None;
             }
             up.seconds_left = up.seconds_left.saturating_sub(1);

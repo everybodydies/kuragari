@@ -66,6 +66,9 @@ export global PlayOpts {
     in property <string> queue-more: "";      // "12 more episodes after these"
     in-out property <bool> queue-open: false;
     in-out property <bool> menu-open: false;  // any of the player's menus
+    // The Skip and Up next cards made room, for a menu or the seek bar's
+    // preview: their countdowns wait.
+    in-out property <bool> cards-aside: false;
     callback queue-opened();                  // load the stills
     callback queue-play(string);
 

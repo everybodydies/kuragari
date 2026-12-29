@@ -80,9 +80,10 @@ in [motion.md](motion.md).
 - Menus open above their button with right edges lined up, and take the
   arrow keys, Tab and Enter while open. The Skip and Up next cards step
   aside for any open menu and their countdowns wait; the Up next list says
-  so. A list taller than the window has room for scrolls. Under 680 px the
-  audio and subtitle lists stack, or, in windows under 520 px high, sit side
-  by side, narrower.
+  so. They do the same once the seek bar's preview touches them, until the
+  pointer leaves the bar; Enter or Esc brings them back first. A list taller
+  than the window has room for scrolls. Under 680 px the audio and subtitle
+  lists stack, or, in windows under 520 px high, sit side by side, narrower.
 - One HUD pill at a time for transient changes. Volume, speed and the
   audio and subtitle track show at the top centre; jumps show at the
   bottom centre, 20 px over the controls: keyboard jumps as

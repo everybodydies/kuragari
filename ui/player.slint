@@ -441,6 +441,9 @@ component SeekBar inherits Rectangle {
     property <length> thumb-h: root.thumb ? root.thumb-w * AppState.trickplay-h / Math.max(1, AppState.trickplay-w) : 0px;
     // The hover preview's height: the time row, under the frame if any.
     out property <length> preview-height: 28px + (root.thumb ? root.thumb-h + 4px : 0px);
+    // Where it is on the bar: over the pointer, or at the bar's end.
+    out property <length> preview-width;
+    out property <length> preview-x: Math.clamp(root.width * root.preview-fraction - root.preview-width / 2, 0, root.width - root.preview-width);
     property <float> hover-fraction: Math.clamp(touch.mouse-x / Math.max(1px, root.width), 0, 1);
     property <float> preview-fraction: root.dragging ? root.drag-fraction : root.hover-fraction;
     property <float> preview-time: root.preview-fraction * root.duration;
@@ -549,8 +552,10 @@ component SeekBar inherits Rectangle {
         move-in: 160ms;
         fade-out: 80ms;
         width: Math.max(hover-layout.preferred-width, root.thumb ? root.thumb-w + 8px : 0px);
+        init => { root.preview-width = self.width; }
+        changed width => { root.preview-width = self.width; }
         height: root.preview-height;
-        x: Math.clamp(root.width * root.preview-fraction - self.width / 2, 0, root.width - self.width);
+        x: root.preview-x;
         y: -self.height - 8px + self.drop;
         border-radius: 8px;
         background: Theme.glass-strong;
@@ -918,8 +923,32 @@ export component PlayerOverlay inherits Rectangle {
     // 0 = no menu, 1 = audio & subtitles, 3 = speed, 4 = playback
     // settings, 5 = queue
     out property <int> menu: 0;
-    // Holds the countdowns of the Skip and Up next cards, hidden meanwhile.
+    // Something else is in the place of the Skip and Up next cards. Holds
+    // their countdowns, as they are hidden meanwhile.
+    property <bool> cards-aside: root.menu != 0 || root.corner-hidden;
+    changed cards-aside => { PlayOpts.cards-aside = root.cards-aside; }
     changed menu => { PlayOpts.menu-open = root.menu != 0; }
+
+    // The seek bar's preview, where it is in the player.
+    property <length> preview-left: seek-bar.absolute-position.x - root.absolute-position.x + seek-bar.preview-x;
+    property <length> preview-right: root.preview-left + seek-bar.preview-width;
+    // It touches what is in the corner over the bar: that fades out, and
+    // comes back once the pointer has left the bar, so it doesn't come and go
+    // as the pointer moves along.
+    property <bool> corner-hidden: false;
+    // Asked back with a key: it stays until the pointer has left the bar.
+    property <bool> corner-asked: false;
+    property <bool> corner-pointed: seek-bar.active && (skip.live != "" || up.live != "" || where-box.live);
+    property <length> corner-left: up.live != "" ? up.x : where-box.live ? where-box.x
+        : back.open ? back.x : cancel.open ? cancel.x : skip.x;
+    property <bool> corner-touched: root.corner-pointed && root.preview-right + Theme.sp-2 > root.corner-left;
+    changed corner-touched => { if self.corner-touched && !self.corner-asked { root.corner-hidden = true; } }
+    changed corner-pointed => {
+        if !self.corner-pointed {
+            root.corner-hidden = false;
+            root.corner-asked = false;
+        }
+    }
     // Keyboard cursor in the open menu: column 0 audio / 1 subtitles (or
     // the speed list), row within it.
     property <int> menu-col: 0;
@@ -1121,6 +1150,15 @@ export component PlayerOverlay inherits Rectangle {
     // isn't showing, the first press only brings it up.
     public function shows-skip-first() -> bool {
         if skip.open || !AppState.skip-ahead { return false; }
+        root.poke();
+        return true;
+    }
+
+    // The same for Enter and Esc on a card that made room for the preview.
+    public function shows-corner-first() -> bool {
+        if !root.corner-hidden || root.menu != 0 { return false; }
+        root.corner-hidden = false;
+        root.corner-asked = true;
         root.poke();
         return true;
     }
@@ -1655,7 +1693,10 @@ export component PlayerOverlay inherits Rectangle {
     jump-hud := HudPill {
         property <length> gap: Theme.sp-3;
         property <length> right: self.x + self.width + self.gap;
-        property <length> over-preview: seek-bar.active ? 104px + seek-bar.preview-height : 0px;
+        // Up only while it would touch the preview.
+        property <bool> hits-preview: seek-bar.active && root.preview-left < self.x + self.width + Theme.sp-2
+            && root.preview-right + Theme.sp-2 > self.x;
+        property <length> over-preview: self.hits-preview ? 104px + seek-bar.preview-height : 0px;
         // Where the Skip and Up next cards come to rest, not where they are
         // on the way there, so the pill moves with them.
         property <length> card-lift: root.controls-visible ? 124px : 40px;
@@ -2277,8 +2318,8 @@ export component PlayerOverlay inherits Rectangle {
         // Left alone for as long as Settings say, it only shows with the
         // controls. Enter still skips.
         property <bool> away: AppState.skip-old && !root.controls-visible && !skip-touch.has-hover && !skip-kf.has-focus;
-        // Out of the way of an open menu; Rust holds its countdown meanwhile.
-        open: self.live != "" && root.menu == 0 && !self.away;
+        // Out of the way of an open menu or the preview; Rust holds its countdown meanwhile.
+        open: self.live != "" && !root.cards-aside && !self.away;
         rise: 12px;
         fade-in: 200ms;
         move-in: 300ms;
@@ -2395,7 +2436,8 @@ export component PlayerOverlay inherits Rectangle {
     // After going back from a part skipped where it isn't. In the place of
     // the skip button, which comes after it.
     where-box := FloatPanel {
-        open: SkipParts.asking >= 0 && !root.marking && AppState.up-next-title == "" && root.menu == 0;
+        property <bool> live: SkipParts.asking >= 0 && !root.marking && AppState.up-next-title == "";
+        open: self.live && !root.cards-aside;
         changed open => { if !self.open && PlayerFocus.count == 0 { root.release-focus(); } }
         x: root.width - self.width - Theme.sp-5;
         y: root.height - self.height - skip.lift + self.drop;
@@ -2509,8 +2551,8 @@ export component PlayerOverlay inherits Rectangle {
             duration: Theme.ms(root.controls-visible ? 240ms : 320ms);
             easing: root.controls-visible ? ease-out-quint : ease-in-out;
         }
-        // Out of the way of an open menu; Rust holds its countdown meanwhile.
-        open: self.live != "" && root.menu == 0;
+        // Out of the way of an open menu or the preview; Rust holds its countdown meanwhile.
+        open: self.live != "" && !root.cards-aside;
         rise: 16px;
         fade-in: 240ms;
         move-in: 420ms;

@@ -149,10 +149,10 @@ fn poll(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) {
             pause_cancels(w);
         }
         SESSION.with(|s| s.borrow().iter().for_each(|s| look_for_next_season(app, s)));
-        // An open menu hides the skip button, so its countdown waits too.
-        let menu_open = w.global::<PlayOpts>().get_menu_open();
+        // The skip button isn't showing, so its countdown waits too.
+        let aside = w.global::<PlayOpts>().get_cards_aside();
         follow_parts(w, mpv, t, paused);
-        update_segments(app, w, mpv, t, paused || buffering || menu_open);
+        update_segments(app, w, mpv, t, paused || buffering || aside);
     }
     // It asks mpv, which may be waiting for this thread to draw.
     if !seeking {
