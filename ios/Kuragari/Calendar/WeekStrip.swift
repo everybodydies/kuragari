@@ -27,6 +27,7 @@ struct WeekStrip: View {
                     }
                     .padding(.horizontal, 8)
                     .containerRelativeFrame(.horizontal)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { swipe.page = $0 }
                 }
             }
             .scrollTargetLayout()
@@ -34,7 +35,6 @@ struct WeekStrip: View {
         // Not paging: turned sideways, a page is wider than a week.
         .scrollTargetBehavior(OneWeek(swipe: swipe, weeks: weeks.map(\.id), still: week))
         .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x + $0.contentInsets.leading }) { swipe.offset = $1 }
-        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.width }) { swipe.length = $1 }
         .scrollPosition(id: $shown)
         .scrollIndicators(.hidden)
         .fixedSize(horizontal: false, vertical: true)
@@ -66,9 +66,7 @@ struct WeekStrip: View {
 
     /// iOS stops it halfway when its tab is tapped again.
     private func settle() {
-        guard let week, let place = weeks.firstIndex(where: { $0.id == week }), swipe.length > 0 else { return }
-        let width = swipe.length / CGFloat(weeks.count)
-        guard abs(swipe.offset - CGFloat(place) * width) > 1 else { return }
+        guard let week, let place = weeks.firstIndex(where: { $0.id == week }), swipe.page > 0, abs(swipe.offset - CGFloat(place) * swipe.page) > 1 else { return }
         // It may still say it is there.
         shown = nil
         Task { withAnimation(reduceMotion ? nil : Theme.move) { shown = week } }
@@ -84,8 +82,9 @@ struct WeekStrip: View {
     var on = false
     /// Not a state: it changes with every frame.
     var offset: CGFloat = 0
-    /// Of all weeks together.
-    var length: CGFloat = 0
+    /// How wide one week is. Not told from the width of all: as weeks are
+    /// added, that is still the one of the weeks before.
+    var page: CGFloat = 0
     var week: Int32?
 }
 
@@ -100,9 +99,8 @@ private struct OneWeek: ScrollTargetBehavior {
     private static let flick: CGFloat = 0.2
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        guard !weeks.isEmpty else { return }
-        let width = context.contentSize.width / CGFloat(weeks.count)
-        guard width > 0 else { return }
+        let width = swipe.page
+        guard !weeks.isEmpty, width > 0 else { return }
         guard swipe.on else {
             if let still = place(still) { target.rect.origin.x = still * width }
             return
