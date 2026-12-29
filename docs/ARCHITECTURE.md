@@ -140,7 +140,9 @@ more than one file (`versions`), offline downloads (`downloads`), and which
 failures can pass and how long to wait before asking again (`again`, see
 [Asking again](#asking-again-what-a-page-couldnt-load)). How a title matches
 what was typed, and how AniList's and Simkl's results become one list, is in
-`title_search`. For Seerr:
+`title_search`. How a Japanese title is read, below it in Latin letters: AniList's
+romaji, or converted if it is all in katakana, as nothing else can be converted
+without guessing (`romanized`). For Seerr:
 search results, where a title stands, seasons and qualities to pick, and the
 requests waiting to be sent (`requests`), the list of all requests and what the
 account may do with them (`request_list`), and the Trending, Popular and Coming

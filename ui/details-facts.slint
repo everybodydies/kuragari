@@ -209,7 +209,7 @@ export component FactsGrid inherits Rectangle {
         width: root.col-w;
         height: root.row-h;
         accessible-role: AccessibleRole.text;
-        accessible-label: f.label + ": " + (Prefs.hide-spoilers ? f.safe-value : f.value);
+        accessible-label: f.label + ": " + (Prefs.hide-spoilers ? f.safe-value : f.value) + (f.below != "" ? ", " + f.below : "");
         Rectangle { y: 0; height: 1px; background: Theme.row-border; }
         Text {
             x: 0;
@@ -219,7 +219,7 @@ export component FactsGrid inherits Rectangle {
             font-size: Theme.size-small;
             font-weight: 500;
         }
-        Text {
+        first := Text {
             x: 0;
             y: 33px;
             width: parent.width;
@@ -228,13 +228,23 @@ export component FactsGrid inherits Rectangle {
             font-size: Theme.size-body;
             line-height-factor: 1.35;
             wrap: word-wrap;
-            max-lines: 2;
+            max-lines: f.below != "" ? 1 : 2;
             overflow: elide;
         }
-        if f.full != "": tip-area := TouchArea {
+        second := Text {
+            x: 0;
+            y: first.y + first.height;
+            width: parent.width;
+            text: f.below;
+            color: Theme.text;
+            font-size: Theme.size-body;
+            line-height-factor: 1.35;
+            overflow: elide;
+        }
+        if f.full != "" || (f.below != "" && Math.max(first.preferred-width, second.preferred-width) > self.width): tip-area := TouchArea {
             HoverTip {
                 text: f.label;
-                detail: f.full;
+                detail: f.full != "" ? f.full : f.value + "\n" + f.below;
                 shown: tip-area.has-hover;
             }
         }

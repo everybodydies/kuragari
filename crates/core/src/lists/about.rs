@@ -7,6 +7,7 @@ use trackers::simkl::{Catalog, TitlePage};
 use super::{EntryId, is_movie};
 use crate::cards::format_duration;
 use crate::dates;
+use crate::romanized::{japanese, other_titles};
 use crate::tracking::score_text;
 
 /// The page's text and links, ready to show.
@@ -169,11 +170,8 @@ pub fn of_anilist(p: &AnimePage) -> About {
     ];
 
     let title = m.title.display().unwrap_or_default();
-    let other_titles: Vec<&str> = [&m.title.romaji, &m.title.english, &m.title.native]
-        .into_iter()
-        .filter_map(|t| t.as_deref())
-        .filter(|t| !t.is_empty() && *t != title)
-        .collect();
+    let names: Vec<&str> = [&m.title.romaji, &m.title.english, &m.title.native].into_iter().filter_map(|t| t.as_deref()).collect();
+    let also = other_titles(title, &names, m.title.native.as_deref(), m.title.romaji.as_deref(), 4);
     let aired = match (m.start_date.as_ref().and_then(date), p.end_date.as_ref().and_then(date)) {
         (Some(from), Some(to)) if from != to => Some(format!("{from} to {to}")),
         (Some(from), None) if m.status.as_deref() == Some("RELEASING") => Some(format!("Since {from}")),
@@ -189,7 +187,7 @@ pub fn of_anilist(p: &AnimePage) -> About {
         ("Episode length", minutes.filter(|_| !m.is_movie())),
         ("Based on", p.source.as_deref().map(|s| if s == "ORIGINAL" { "Original story".to_owned() } else { plain(s) })),
         (score_on, score.map(|s| format!("{s}/{most}")).map(|s| if p.popularity > 0 { format!("{s} · on {} lists", thousands(p.popularity)) } else { s })),
-        ("Also known as", Some(other_titles.join(" · "))),
+        ("Also known as", Some(also)),
         ("Tags", Some(p.tags.iter().take(5).cloned().collect::<Vec<_>>().join(", "))),
     ];
     About {
@@ -219,6 +217,10 @@ pub fn of_simkl(p: &TitlePage, next: Option<String>, genres_apart: bool) -> Abou
         (Some(from), _) if p.status.as_deref() == Some("airing") => Some(format!("Since {from}")),
         (from, _) => from,
     };
+    let names: Vec<&str> = p.other_titles.iter().map(String::as_str).collect();
+    // Films and shows from anywhere have a Japanese name on Simkl.
+    let original = japanese(&names).filter(|_| p.catalog == Catalog::Anime);
+    let also = other_titles(&p.title, &names, original, None, 4);
     About {
         service: "Simkl",
         genres: if genres_apart { p.genres.clone() } else { Vec::new() },
@@ -254,7 +256,7 @@ pub fn of_simkl(p: &TitlePage, next: Option<String>, genres_apart: bool) -> Abou
                     n => format!("{s} · {} votes", thousands(n)),
                 }),
             ),
-            ("Also known as", Some(p.other_titles.iter().take(4).cloned().collect::<Vec<_>>().join(" · "))),
+            ("Also known as", Some(also)),
         ]),
         trailer: p.trailer.as_deref().map(|y| format!("https://www.youtube.com/watch?v={y}")).unwrap_or_default(),
         ..About::default()

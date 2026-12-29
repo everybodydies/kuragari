@@ -173,6 +173,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | AniList scores out of 100, MyAnimeList's and Simkl's out of 10 | Yes | Yes |
 | Your own score on covers | Yes | Yes |
 | Average score on each service among the facts on a title's page | Yes, except on a downloaded show's page | Yes |
+| How a Japanese title is read, in Latin letters below it among the facts on a title's page: from AniList, or converted if it is all in katakana | Yes | Yes |
 | People you follow on AniList, on an anime's page | Yes | Yes |
 | Offer to rate what you finished | Yes | Yes |
 | Fix match | Yes | Yes, in the "…" of a title, and in plain sight when Simkl doesn't know it |

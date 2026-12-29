@@ -747,7 +747,11 @@ fn file_facts(item: &Item) -> Vec<Fact> {
 }
 
 pub(crate) fn to_facts(f: Vec<(String, String)>) -> Vec<Fact> {
-    f.into_iter().map(|(l, v)| Fact { label: l.into(), safe_value: v.as_str().into(), value: v.into(), ..Default::default() }).collect()
+    let fact = |(label, text): (String, String)| {
+        let (value, below) = text.split_once('\n').unwrap_or((&text, ""));
+        Fact { label: label.into(), safe_value: value.into(), value: value.into(), below: below.into(), ..Default::default() }
+    };
+    f.into_iter().map(fact).collect()
 }
 
 // ----- Series: Seerr and the episode's file ----------------------------------------

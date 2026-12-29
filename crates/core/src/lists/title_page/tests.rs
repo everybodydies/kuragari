@@ -171,3 +171,12 @@ async fn a_title_that_is_gone_says_so() {
     let (page, again) = s.read(EntryId::Simkl(Catalog::Movie, 5)).await;
     assert_eq!((page.unwrap_err().as_str(), again), ("Simkl no longer has this title.", false));
 }
+
+#[tokio::test]
+async fn a_japanese_title_says_how_it_is_read() {
+    let s = services().await;
+    let media = json!({ "id": 7, "format": "TV", "title": { "romaji": "Spirit Circle", "english": "Spirit Circle", "native": "スピリットサークル", "userPreferred": "Spirit Circle" } });
+    Mock::given(method("POST")).respond_with(answer(json!({ "data": { "Media": media } }))).mount(&s.servers[0]).await;
+    let about = s.read(EntryId::AniList(7)).await.0.unwrap().about;
+    assert!(about.facts.contains(&("Also known as".into(), "スピリットサークル\nSupirittosākuru".into())), "{:?}", about.facts);
+}

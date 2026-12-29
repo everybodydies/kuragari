@@ -15,7 +15,7 @@ use super::picks::{Matcher, Pick, cards, list_add, status};
 use super::*;
 use crate::extras::Face;
 use crate::hop::{self, FromAniList, ToSimkl};
-use crate::{Anime, AnimeLink, Card, Fact, TrackerLine};
+use crate::{Anime, AnimeLink, Card, TrackerLine};
 
 /// How long a kept page is shown before it is read again.
 const TTL: Duration = Duration::from_secs(30 * 60);
@@ -349,7 +349,7 @@ fn render(app: &AppRef, w: &AppWindow, id: u64) {
         st.set_details(d);
         st.set_anime(anime(k, seerr));
         st.set_tracker_lines(model(tracker_lines(k)));
-        st.set_facts(model(k.about.facts.iter().map(|(l, v)| Fact { label: l.as_str().into(), safe_value: v.as_str().into(), value: v.as_str().into(), ..Default::default() }).collect()));
+        st.set_facts(model(crate::extras::to_facts(k.about.facts.clone())));
         let (related, mut datas) = cards(&k.related, seerr);
         let (recommended, more) = cards(&k.recommended, seerr);
         datas.extend(more);

@@ -6,6 +6,7 @@ use seerr::TvDetails;
 
 use crate::cards::join;
 use crate::downloads::format_bytes;
+use crate::romanized::with_reading;
 
 // ----- File quality ----------------------------------------------------------------
 
@@ -283,6 +284,11 @@ fn ratings(item: &Item) -> Option<String> {
     Some(format!("{critics:.0}% from critics"))
 }
 
+/// With how it is read below it, see [`with_reading`].
+fn original_title(item: &Item) -> Option<String> {
+    item.original_title.as_deref().filter(|t| *t != item.name).map(|t| with_reading(t, &item.name))
+}
+
 pub fn movie_facts(item: &Item) -> Vec<(String, String)> {
     let mut f: Vec<(String, String)> = Vec::new();
     let mut put = |label: &str, value: Option<String>| {
@@ -293,7 +299,7 @@ pub fn movie_facts(item: &Item) -> Vec<(String, String)> {
     put("Released", date_of(item.premiere_date.as_deref()).map(dates::long));
     put("Studio", Some(studios(item)));
     put("Ratings", ratings(item));
-    put("Original title", item.original_title.clone().filter(|t| *t != item.name));
+    put("Original title", original_title(item));
     let source = item.media_sources.first();
     let streams: &[MediaStream] = source.map(|s| s.media_streams.as_slice()).unwrap_or(&item.media_streams);
     put("Video", video_stream(streams).map(video_fact));
@@ -382,7 +388,7 @@ pub fn series_facts(item: &Item, tv: Option<&TvDetails>) -> Vec<(String, String)
     let network = Some(studios(item)).filter(|s| !s.is_empty()).or_else(|| tv.map(|t| t.networks.iter().take(2).cloned().collect::<Vec<_>>().join(", ")));
     put("Network", network);
     put("Ratings", ratings(item));
-    put("Original title", item.original_title.clone().filter(|t| *t != item.name));
+    put("Original title", original_title(item));
     f
 }
 

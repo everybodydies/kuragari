@@ -3267,7 +3267,7 @@ fn set_title(st: &AppState, title: &str, request: &str, look: &str) {
     } else if seerr {
         vec![fact("Network", "Northlight"), fact("First aired", "2 Apr 2024"), fact("Next episode", "S3 · E4 · Slack Water · Tue 29 Dec"), fact("Episodes", "3 seasons · 36 episodes"), fact("Genres", "Drama, Mystery"), fact("Score on TMDB", "★ 7.9")]
     } else if worst {
-        vec![fact("Genres", "Action, Adventure, Comedy, Drama, Ecchi, Educational, Fantasy, Gag Humor, Gore, Harem, Historical, Isekai, Martial Arts"), fact("Score on Simkl", "★ 10.0 · 1 vote"), fact("Also known as", "とても長い題名のアニメーション作品 · Очень длинное название · عنوان طويل جدا · The Lamplighters' Union Unabridged")]
+        vec![fact("Genres", "Action, Adventure, Comedy, Drama, Ecchi, Educational, Fantasy, Gag Humor, Gore, Harem, Historical, Isekai, Martial Arts"), fact("Score on Simkl", "★ 10.0 · 1 vote"), Fact { below: s("Raito Gādian Yunion · Очень длинное название · عنوان طويل جدا · The Lamplighters' Union"), ..fact("Also known as", "ライトガーディアン・ユニオン ザ・コンプリートストーリー") }]
     } else {
         vec![fact("Network", "Northlight"), fact("Aired", "Since 3 Oct 2026"), fact("Next episode", "S1 · E12 · Slack Water · Tue 29 Dec"), fact("Episode length", "52 min"), fact("Genres", "Adventure, Drama, Fantasy"), fact("Score on Simkl", "★ 8.4 · 1,850 votes"), fact("Also known as", "The Kites · Los cometas")]
     }));
@@ -3384,7 +3384,7 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
         fact("Episode length", "24 min"),
         fact("Based on", "Light novel"),
         fact("Score on AniList", "★ 84/100 · on 81,234 lists"),
-        fact("Also known as", "Hi no Tako Ryodan · 火の凧旅団"),
+        Fact { below: s("Hi no Tako Ryodan"), ..fact("Also known as", "火の凧旅団") },
         fact("Tags", "Found family, Coming of age, Military, Flight, Tragedy"),
     ]));
 }

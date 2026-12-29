@@ -49,6 +49,7 @@ pub mod request_list;
 pub mod requests;
 pub mod reuse;
 pub mod rewatch;
+pub mod romanized;
 pub mod saved;
 pub mod search_sections;
 pub mod seerr_link;
