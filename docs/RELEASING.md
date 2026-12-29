@@ -15,10 +15,12 @@ which number comes next, is in [DEVELOPMENT.md](DEVELOPMENT.md#versions-and-chan
    missing. Update the licenses with `scripts/licenses.sh`, and look for security fixes in
    what the Linux download bundles (see [The Linux
    download](DEVELOPMENT.md#the-linux-download)).
-4. Once that is merged, tag the commit `v0.10.0`, push the tag, and start the
+4. Run `scripts/docs-check.py --old`, and read the documents at the top of its list next to
+   their code: those are the likeliest to be out of date.
+5. Once that is merged, tag the commit `v0.10.0`, push the tag, and start the
    build on it (see [GitHub builds](DEVELOPMENT.md#github-builds)). The text goes onto the
    Releases page by itself.
-5. Add the iPhone app, as [below](#release-the-iphone-app). Not for 0.9.0: the iPhone app
+6. Add the iPhone app, as [below](#release-the-iphone-app). Not for 0.9.0: the iPhone app
    follows later.
 
 A beta has a tag such as `v0.10.0-beta.1`, with the same number in `Cargo.toml`,
