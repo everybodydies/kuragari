@@ -171,9 +171,9 @@ export global Prefs {
     in-out property <bool> download-not-on-cellular: false; // hold downloads on cellular and metered connections
     in property <bool> cellular-unknown: false;         // on, but the system doesn't say what the connection is
     // Watched downloads: 0 keep, 1 delete right away, 2 delete after
-    // delete-watched-days, 3 keep the last keep-watched of each show.
+    // delete-watched-hours, 3 keep the last keep-watched of each show.
     in-out property <int> delete-watched: 0;
-    in-out property <int> delete-watched-days: 7;
+    in-out property <int> delete-watched-hours: 168;
     in-out property <int> keep-watched: 2;
     in-out property <bool> delete-when-rated: false;   // Completed and rated on AniList / Simkl: delete
     in-out property <bool> stop-sync-on-delete: true;  // deleting a whole show turns off its auto-download

@@ -545,7 +545,9 @@ its unit and Set, focused, in the same popup, with the allowed range on a line
 below; a number that doesn't fit turns the border and line `danger` and
 Set stays off. Enter sets, Esc closes without a change. The button then
 reads the number ("45 seconds") and the list's last row is checked as
-"Custom (45 seconds)". `ChoiceRow` and `MenuButton` share `CustomEntry`.
+"Custom (45 seconds)". Where a number can be in two units (hours or days),
+`Segments` take the unit's place; the number stays when the unit changes, and
+whole days always read as days. `ChoiceRow` and `MenuButton` share `CustomEntry`.
 
 Credits (Settings > General, `CreditRow`): a setting row per service with what
 it does, an accent link and its logo at the right, white and without a

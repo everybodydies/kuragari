@@ -258,10 +258,10 @@ pub(super) fn fill_rules(w: &AppWindow) {
     let on_list = watching::shows();
     let open = st.get_details().id.to_string();
     let r = rules.get(&open).cloned().unwrap_or_default();
-    let (mode, days, keep) = r.cleanup.unwrap_or(global).parts(global);
+    let (mode, hours, keep) = r.cleanup.unwrap_or(global).parts(global);
     let quality_of = |r: &ShowRule| r.quality.map_or(-1, |q| q as i32);
     st.set_download_show_cleanup_mode(if r.cleanup.is_some() { mode } else { -1 });
-    st.set_download_show_cleanup_days(days);
+    st.set_download_show_cleanup_hours(hours);
     st.set_download_show_cleanup_keep(keep);
     st.set_download_show_cleanup_default(global.describe().into());
     st.set_watching_status(watching::status(crate::tracking::Service::AniList).into());

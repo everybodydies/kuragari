@@ -349,6 +349,16 @@ mod tests {
     }
 
     #[test]
+    fn days_from_a_file_without_hours_count() {
+        let now = Prefs { delete_watched: 2, delete_watched_days: 1, delete_watched_hours: 6, ..Prefs::default() };
+        assert_eq!(now.cleanup(), Cleanup::AfterHours(6));
+        let after = |days: u32| plan(&now, &settings(json!({ "delete_watched_days": days })));
+        assert_eq!(after(7).new.cleanup(), Cleanup::AfterDays(7));
+        let unusable = after(9999);
+        assert_eq!((unusable.new.cleanup(), unusable.changes), (Cleanup::AfterHours(6), 0));
+    }
+
+    #[test]
     fn the_question_counts_and_names_mpv_options() {
         let now = Prefs::default();
         let one = plan(&now, &settings(json!({ "skip_small": 5 })));

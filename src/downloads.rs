@@ -265,10 +265,10 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         };
         said(app, what, waiting.unwrap_or(0));
     });
-    on!(on_set_show_cleanup, |app, w, key, mode, days, keep| {
+    on!(on_set_show_cleanup, |app, w, key, mode, hours, keep| {
         let before = rule(&key).cleanup;
         set_rule(app, w, &key, "", |r| {
-            r.cleanup = (mode >= 0).then(|| Cleanup::from_parts(mode, days.max(1) as u32, keep.max(1) as u32));
+            r.cleanup = (mode >= 0).then(|| Cleanup::from_parts(mode, hours.max(1) as u32, keep.max(1) as u32));
         });
         cleanup_changed(app, w, Revert::Show(key.to_string(), before));
     });

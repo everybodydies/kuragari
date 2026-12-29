@@ -151,18 +151,21 @@ component ShowRules inherits SettingsGroup {
             : "This show only. Settings has the default for every show.";
         options: [{ label: "As in Settings", value: -1 }, { label: "Keep", value: 0 }, { label: "Delete right away", value: 1 }, { label: "Delete after a set time", value: 2 }, { label: "Keep the last few", value: 3 }];
         value: AppState.download-show-cleanup-mode;
-        picked(v) => { AppState.set-show-cleanup(root.key, v, AppState.download-show-cleanup-days, AppState.download-show-cleanup-keep); }
+        picked(v) => { AppState.set-show-cleanup(root.key, v, AppState.download-show-cleanup-hours, AppState.download-show-cleanup-keep); }
     }
     if AppState.download-show-cleanup-mode == 2: RowDivider { }
     if AppState.download-show-cleanup-mode == 2: ChoiceRow {
         title: "Delete after";
         description: "Counted from when an episode was watched.";
-        options: [{ label: "1 day", value: 1 }, { label: "3 days", value: 3 }, { label: "1 week", value: 7 }, { label: "2 weeks", value: 14 }, { label: "1 month", value: 30 }];
+        options: [{ label: "6 hours", value: 6 }, { label: "12 hours", value: 12 }, { label: "1 day", value: 24 }, { label: "3 days", value: 72 }, { label: "1 week", value: 168 }, { label: "2 weeks", value: 336 }, { label: "1 month", value: 720 }];
         custom: true;
-        custom-max: 365;
-        custom-unit: "days";
-        custom-one: "day";
-        value: AppState.download-show-cleanup-days;
+        custom-max: 8760;
+        custom-unit: "hours";
+        custom-one: "hour";
+        custom-group: 24;
+        custom-group-unit: "days";
+        custom-group-one: "day";
+        value: AppState.download-show-cleanup-hours;
         picked(v) => { AppState.set-show-cleanup(root.key, 2, v, AppState.download-show-cleanup-keep); }
     }
     if AppState.download-show-cleanup-mode == 3: RowDivider { }
@@ -174,7 +177,7 @@ component ShowRules inherits SettingsGroup {
         custom-unit: "episodes";
         custom-one: "episode";
         value: AppState.download-show-cleanup-keep;
-        picked(v) => { AppState.set-show-cleanup(root.key, 3, AppState.download-show-cleanup-days, v); }
+        picked(v) => { AppState.set-show-cleanup(root.key, 3, AppState.download-show-cleanup-hours, v); }
     }
     CleanupConfirm { scope: root.key; }
 }

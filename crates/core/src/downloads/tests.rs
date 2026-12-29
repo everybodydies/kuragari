@@ -818,6 +818,34 @@ fn cleanup_after_days() {
 }
 
 #[test]
+fn cleanup_after_hours() {
+    let now = 100 * DAY;
+    let hour = DAY / 24;
+    let list = [
+        episode("due", 1, 1, true, Some(now - 6 * hour)),
+        episode("not yet", 1, 2, true, Some(now - 6 * hour + 1)),
+        episode("unwatched", 1, 3, false, None),
+    ];
+    assert_eq!(due_for_cleanup(&list, now, |_| Cleanup::AfterHours(6)), ["due"]);
+}
+
+#[test]
+fn cleanup_hours_are_days_when_whole() {
+    for (hours, is, says, saved) in [
+        (1, Cleanup::AfterHours(1), "Delete 1 hour after watching", (1, 1)),
+        (36, Cleanup::AfterHours(36), "Delete 36 hours after watching", (2, 36)),
+        (24, Cleanup::AfterDays(1), "Delete 1 day after watching", (1, 0)),
+        (MAX_CLEANUP_HOURS, Cleanup::AfterDays(365), "Delete 365 days after watching", (365, 0)),
+    ] {
+        assert_eq!(Cleanup::after_hours(hours), is);
+        assert_eq!(is.describe(), says);
+        assert_eq!(cleanup_settings(hours), saved);
+        assert_eq!(cleanup_hours(saved.0, saved.1), hours);
+    }
+    assert_eq!(Cleanup::AfterHours(6).sentence(), "Watched episodes are deleted 6 hours after watching.");
+}
+
+#[test]
 fn cleanup_keeps_the_last_few_per_show() {
     let now = 100 * DAY;
     let mut other = episode("other", 1, 1, true, Some(now - 9 * DAY));
@@ -841,7 +869,7 @@ fn cleanup_keeps_the_last_few_per_show() {
 
 #[test]
 fn cleanup_modes_round_trip() {
-    for c in [Cleanup::Keep, Cleanup::RightAway, Cleanup::AfterDays(14), Cleanup::KeepLast(3)] {
+    for c in [Cleanup::Keep, Cleanup::RightAway, Cleanup::AfterDays(14), Cleanup::AfterHours(6), Cleanup::KeepLast(3)] {
         let (m, d, k) = c.parts(Cleanup::Keep);
         assert_eq!(Cleanup::from_parts(m, d as u32, k as u32), c);
     }

@@ -340,6 +340,95 @@ export component ToggleRow inherits SettingRow {
     }
 }
 
+// The choices of a SegmentRow, with a pill on the picked one.
+export component Segments inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <[Opt]> options;
+    in-out property <int> value;
+    callback picked(int);
+    in property <length> pitch: 100px;
+    // The width of the first one, for a longer name.
+    in property <length> lead: root.pitch;
+    // A menu with its own keyboard cursor has it on this one.
+    in property <bool> cursor: false;
+    in property <bool> enabled: true;
+    property <length> pad: 3px;
+    // Which one is picked.
+    property <int> at: root.options[0].value == root.value ? 0 : root.options[1].value == root.value ? 1
+        : root.options.length > 3 && root.options[3].value == root.value ? 3 : 2;
+    pure function left(i: int) -> length {
+        return root.pad + (i == 0 ? 0px : root.lead + (i - 1) * root.pitch);
+    }
+    // The one `by` further, if there is one.
+    public function step(by: int) {
+        root.pick(Math.clamp(root.at + by, 0, root.options.length - 1));
+    }
+    function pick(i: int) {
+        if i == root.at || !root.enabled { return; }
+        root.value = root.options[i].value;
+        root.picked(root.value);
+    }
+    width: root.lead + root.pitch * (root.options.length - 1) + 2 * root.pad;
+    height: 34px;
+    opacity: root.enabled ? 1 : 0.45;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    accessible-role: radio-group;
+    accessible-enabled: root.enabled;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    border-radius: Theme.radius-control;
+    background: Theme.fill-1;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    Rectangle {
+        x: root.left(root.at);
+        width: root.at == 0 ? root.lead : root.pitch;
+        height: root.height - 2 * root.pad;
+        border-radius: Theme.radius-small;
+        background: Theme.accent-soft;
+        animate x, width { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+    }
+    for o[i] in root.options: Rectangle {
+        x: root.left(i);
+        width: i == 0 ? root.lead : root.pitch;
+        height: root.height - 2 * root.pad;
+        border-radius: Theme.radius-small;
+        background: root.at == i ? transparent : Theme.row-fill(touch.pressed, touch.has-hover);
+        animate background { duration: Theme.fast; easing: ease-out; }
+        accessible-role: radio-button;
+        accessible-label: o.label;
+        accessible-checkable: true;
+        accessible-checked: root.at == i;
+        accessible-action-default => { root.pick(i); }
+        Text {
+            text: o.label;
+            color: root.at == i ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            animate color { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        }
+        touch := TouchArea {
+            // Also as tall as the track.
+            y: -root.pad;
+            height: root.height;
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { root.pick(i); }
+        }
+    }
+    fs := KeyFocus {
+        target-height: root.height;
+        activated => { root.pick(Math.mod(root.at + 1, root.options.length)); }
+        other-key(key) => {
+            if key != Key.LeftArrow && key != Key.RightArrow { return false; }
+            root.step(key == Key.LeftArrow ? -1 : 1);
+            return true;
+        }
+    }
+    if fs.has-focus || root.cursor: FocusRing { w: root.width; h: root.height; }
+}
+
 // "Custom…" in a choice list: a whole number typed into a field, its unit
 // and Set (or Enter), with what is allowed on a line below. The line turns
 // red when the number doesn't fit.
@@ -351,12 +440,20 @@ component CustomEntry inherits VerticalLayout {
     in property <int> min: 1;
     in property <int> max: 99;
     in property <string> initial;
+    // With these the number can also be given in groups of this many: hours
+    // or days. `min`, `max` and `set` stay in the single unit.
+    in property <int> group: 1;
+    in property <string> group-unit;
+    in-out property <bool> grouped: false;
     callback set(int);
 
+    property <int> times: root.grouped ? root.group : 1;
+    property <int> least: Math.ceil(root.min / root.times);
+    property <int> most: Math.floor(root.max / root.times);
     property <float> n: number.text.to-float();
-    property <bool> ok: number.text.is-float() && root.n >= root.min && root.n <= root.max && Math.round(root.n) == root.n;
+    property <bool> ok: number.text.is-float() && root.n >= root.least && root.n <= root.most && Math.round(root.n) == root.n;
     property <bool> wrong: number.text != "" && !root.ok;
-    property <string> help: (root.wrong ? "Enter a whole number from " + root.min + " to " + root.max + "." : root.min + " to " + root.max + ".")
+    property <string> help: (root.wrong ? "Enter a whole number from " + root.least + " to " + root.most + "." : root.least + " to " + root.most + ".")
         + (root.hint != "" ? " " + root.hint : "");
 
     padding: 6px;
@@ -379,9 +476,20 @@ component CustomEntry inherits VerticalLayout {
             text: root.initial;
             // Selected, so typing replaces the value there was.
             init => { self.focus-select-all(); }
-            accepted => { if root.ok { root.set(root.n); } }
+            accepted => { if root.ok { root.set(root.n * root.times); } }
         }
-        Text {
+        if root.group > 1: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Segments {
+                label: "Unit";
+                pitch: 56px;
+                options: [{ label: root.unit, value: 0 }, { label: root.group-unit, value: 1 }];
+                value: root.grouped ? 1 : 0;
+                picked(v) => { root.grouped = v == 1; }
+            }
+        }
+        if root.group == 1: Text {
             text: root.unit;
             color: Theme.text-secondary;
             font-size: Theme.size-body;
@@ -396,7 +504,7 @@ component CustomEntry inherits VerticalLayout {
                 kind: "primary";
                 compact: true;
                 enabled: root.ok;
-                clicked => { root.set(root.n); }
+                clicked => { root.set(root.n * root.times); }
             }
         }
     }
@@ -421,9 +529,16 @@ export component ChoiceRow inherits SettingRow {
     in property <string> custom-unit: "";    // "seconds"
     in property <string> custom-one: root.custom-unit;  // for 1: "second"
     in property <string> custom-hint: "";    // beside the range: "Normal is 55."
+    // A larger unit to give the number in as well, of this many: 24 for days
+    // beside hours. The value stays in `custom-unit`.
+    in property <int> custom-group: 1;
+    in property <string> custom-group-unit: "";    // "days"
+    in property <string> custom-group-one: root.custom-group-unit;  // for 1: "day"
+    property <bool> in-groups: root.custom-group > 1 && Math.mod(root.value, root.custom-group) == 0;
+    property <int> custom-number: root.in-groups ? root.value / root.custom-group : root.value;
     callback picked(int);
-    // The list's width, for choices with more to say.
-    in property <length> menu-width: 260px;
+    // The list's width, for choices with more to say. Two units need room.
+    in property <length> menu-width: root.custom-group > 1 ? 280px : 260px;
     // Narrower in the smallest windows, to leave the title room.
     property <length> button-w: Viewport.width < 560px ? 140px : 200px;
     control-width: root.button-w;
@@ -437,7 +552,8 @@ export component ChoiceRow inherits SettingRow {
         || root.is-option(3) || root.is-option(4) || root.is-option(5) || root.is-option(6)
         || root.is-option(7) || root.is-option(8) || root.is-option(9));
     property <string> custom-text: root.custom-unit == "" ? root.value
-        : root.value + " " + (root.value == 1 ? root.custom-one : root.custom-unit);
+        : root.custom-number + " " + (root.in-groups ? (root.custom-number == 1 ? root.custom-group-one : root.custom-group-unit)
+            : (root.custom-number == 1 ? root.custom-one : root.custom-unit));
     // "Custom…" was picked: the list gives way to the number field.
     property <bool> entering: false;
     property <bool> closing: false;
@@ -618,7 +734,10 @@ export component ChoiceRow inherits SettingRow {
                             hint: root.custom-hint;
                             min: root.custom-min;
                             max: root.custom-max;
-                            initial: root.custom-checked ? root.value : "";
+                            group: root.custom-group;
+                            group-unit: root.custom-group-unit;
+                            grouped: root.in-groups;
+                            initial: root.custom-checked ? root.custom-number : "";
                             set(v) => { root.pick(v); }
                         }
                     }
@@ -627,95 +746,6 @@ export component ChoiceRow inherits SettingRow {
             }
         }
     }
-}
-
-// The choices of a SegmentRow, with a pill on the picked one.
-export component Segments inherits Rectangle {
-    in property <string> label;
-    in property <string> description;
-    in property <[Opt]> options;
-    in-out property <int> value;
-    callback picked(int);
-    in property <length> pitch: 100px;
-    // The width of the first one, for a longer name.
-    in property <length> lead: root.pitch;
-    // A menu with its own keyboard cursor has it on this one.
-    in property <bool> cursor: false;
-    in property <bool> enabled: true;
-    property <length> pad: 3px;
-    // Which one is picked.
-    property <int> at: root.options[0].value == root.value ? 0 : root.options[1].value == root.value ? 1
-        : root.options.length > 3 && root.options[3].value == root.value ? 3 : 2;
-    pure function left(i: int) -> length {
-        return root.pad + (i == 0 ? 0px : root.lead + (i - 1) * root.pitch);
-    }
-    // The one `by` further, if there is one.
-    public function step(by: int) {
-        root.pick(Math.clamp(root.at + by, 0, root.options.length - 1));
-    }
-    function pick(i: int) {
-        if i == root.at || !root.enabled { return; }
-        root.value = root.options[i].value;
-        root.picked(root.value);
-    }
-    width: root.lead + root.pitch * (root.options.length - 1) + 2 * root.pad;
-    height: 34px;
-    opacity: root.enabled ? 1 : 0.45;
-    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
-    accessible-role: radio-group;
-    accessible-enabled: root.enabled;
-    accessible-label: root.label;
-    accessible-description: root.description;
-    border-radius: Theme.radius-control;
-    background: Theme.fill-1;
-    border-width: 1px;
-    border-color: Theme.hairline;
-    Rectangle {
-        x: root.left(root.at);
-        width: root.at == 0 ? root.lead : root.pitch;
-        height: root.height - 2 * root.pad;
-        border-radius: Theme.radius-small;
-        background: Theme.accent-soft;
-        animate x, width { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
-    }
-    for o[i] in root.options: Rectangle {
-        x: root.left(i);
-        width: i == 0 ? root.lead : root.pitch;
-        height: root.height - 2 * root.pad;
-        border-radius: Theme.radius-small;
-        background: root.at == i ? transparent : Theme.row-fill(touch.pressed, touch.has-hover);
-        animate background { duration: Theme.fast; easing: ease-out; }
-        accessible-role: radio-button;
-        accessible-label: o.label;
-        accessible-checkable: true;
-        accessible-checked: root.at == i;
-        accessible-action-default => { root.pick(i); }
-        Text {
-            text: o.label;
-            color: root.at == i ? Theme.accent : Theme.text-secondary;
-            font-size: Theme.size-caption;
-            font-weight: 500;
-            animate color { duration: Theme.fade(Theme.appear); easing: ease-out; }
-        }
-        touch := TouchArea {
-            // Also as tall as the track.
-            y: -root.pad;
-            height: root.height;
-            enabled: root.enabled;
-            mouse-cursor: pointer;
-            clicked => { root.pick(i); }
-        }
-    }
-    fs := KeyFocus {
-        target-height: root.height;
-        activated => { root.pick(Math.mod(root.at + 1, root.options.length)); }
-        other-key(key) => {
-            if key != Key.LeftArrow && key != Key.RightArrow { return false; }
-            root.step(key == Key.LeftArrow ? -1 : 1);
-            return true;
-        }
-    }
-    if fs.has-focus || root.cursor: FocusRing { w: root.width; h: root.height; }
 }
 
 // A setting with two or three short choices, all in sight. One Tab stop: Left

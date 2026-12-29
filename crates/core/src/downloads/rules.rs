@@ -12,35 +12,56 @@ pub enum Cleanup {
     RightAway,
     /// Delete this many days after watching.
     AfterDays(u32),
+    /// The same in hours, for what isn't whole days. Made by
+    /// [`after_hours`](Self::after_hours).
+    AfterHours(u32),
     /// Keep the most recently watched few of each show (of all movies).
     KeepLast(u32),
 }
 
 impl Cleanup {
+    /// Deleted this many hours after watching: in days if they are whole.
+    pub fn after_hours(hours: u32) -> Self {
+        match hours.max(1) {
+            h if h % 24 == 0 => Cleanup::AfterDays(h / 24),
+            h => Cleanup::AfterHours(h),
+        }
+    }
+
     /// From the Settings controls: mode 0 keep, 1 right away, 2 after
-    /// `days`, 3 keep the last `keep`.
-    pub fn from_parts(mode: i32, days: u32, keep: u32) -> Self {
+    /// `hours`, 3 keep the last `keep`.
+    pub fn from_parts(mode: i32, hours: u32, keep: u32) -> Self {
         match mode {
             1 => Cleanup::RightAway,
-            2 => Cleanup::AfterDays(days.max(1)),
+            2 => Cleanup::after_hours(hours),
             3 => Cleanup::KeepLast(keep.max(1)),
             _ => Cleanup::Keep,
         }
     }
 
-    /// (mode, days, keep) for the controls; `fallback` fills the value the
+    /// (mode, hours, keep) for the controls; `fallback` fills the value the
     /// mode doesn't use, so switching modes shows a sensible number.
     pub fn parts(self, fallback: Cleanup) -> (i32, i32, i32) {
-        let (_, d, k) = match fallback {
-            Cleanup::AfterDays(d) => (0, d, 2),
-            Cleanup::KeepLast(k) => (0, 7, k),
-            Cleanup::Keep | Cleanup::RightAway => (0, 7, 2),
+        let mode = match self {
+            Cleanup::Keep => 0,
+            Cleanup::RightAway => 1,
+            Cleanup::AfterDays(_) | Cleanup::AfterHours(_) => 2,
+            Cleanup::KeepLast(_) => 3,
         };
+        let hours = self.hours().or(fallback.hours()).unwrap_or(7 * 24);
+        let keep = match (self, fallback) {
+            (Cleanup::KeepLast(k), _) | (_, Cleanup::KeepLast(k)) => k,
+            _ => 2,
+        };
+        (mode, hours as i32, keep as i32)
+    }
+
+    /// How long after watching it deletes, if it goes by time.
+    fn hours(self) -> Option<u32> {
         match self {
-            Cleanup::Keep => (0, d as i32, k as i32),
-            Cleanup::RightAway => (1, d as i32, k as i32),
-            Cleanup::AfterDays(d) => (2, d as i32, k as i32),
-            Cleanup::KeepLast(k) => (3, d as i32, k as i32),
+            Cleanup::AfterDays(d) => Some(d.saturating_mul(24)),
+            Cleanup::AfterHours(h) => Some(h),
+            Cleanup::Keep | Cleanup::RightAway | Cleanup::KeepLast(_) => None,
         }
     }
 
@@ -50,6 +71,7 @@ impl Cleanup {
             Cleanup::Keep => "Watched episodes are kept.".into(),
             Cleanup::RightAway => "Watched episodes are deleted right away.".into(),
             Cleanup::AfterDays(d) => format!("Watched episodes are deleted {} after watching.", days_text(d)),
+            Cleanup::AfterHours(h) => format!("Watched episodes are deleted {} after watching.", hours_text(h)),
             Cleanup::KeepLast(1) => "Only the last watched episode is kept.".into(),
             Cleanup::KeepLast(n) => format!("Only the last {n} watched episodes are kept."),
         }
@@ -61,9 +83,29 @@ impl Cleanup {
             Cleanup::Keep => "Keep watched episodes".into(),
             Cleanup::RightAway => "Delete right after watching".into(),
             Cleanup::AfterDays(d) => format!("Delete {} after watching", days_text(d)),
+            Cleanup::AfterHours(h) => format!("Delete {} after watching", hours_text(h)),
             Cleanup::KeepLast(n) => format!("Keep the last {n}"),
         }
     }
+}
+
+/// The longest a watched download can be set to stay, in hours: 365 days.
+pub const MAX_CLEANUP_HOURS: u32 = 365 * 24;
+
+/// The time in hours from the settings `delete_watched_days` and
+/// `delete_watched_hours`. The hours count unless they are 0.
+pub fn cleanup_hours(days: u32, hours: u32) -> u32 {
+    if hours == 0 { days.saturating_mul(24) } else { hours }
+}
+
+/// Those two settings for a time in hours. What isn't whole days also has the
+/// days rounded up, for a Kuragari that doesn't know the hours.
+pub fn cleanup_settings(hours: u32) -> (u32, u32) {
+    (hours.div_ceil(24), if hours % 24 == 0 { 0 } else { hours })
+}
+
+fn hours_text(h: u32) -> String {
+    if h == 1 { "1 hour".into() } else { format!("{h} hours") }
 }
 
 fn days_text(d: u32) -> String {
@@ -160,6 +202,7 @@ pub fn due_for_cleanup(list: &[Entry], now: i64, cleanup_of: impl Fn(&Entry) -> 
             Cleanup::Keep => false,
             Cleanup::RightAway => true,
             Cleanup::AfterDays(d) => e.watched_at.unwrap_or(now) + i64::from(d) * DAY <= now,
+            Cleanup::AfterHours(h) => e.watched_at.unwrap_or(now) + i64::from(h) * DAY / 24 <= now,
             Cleanup::KeepLast(n) => {
                 // Newer: watched later, or the same time and further along.
                 let order = |x: &Entry| (x.watched_at.unwrap_or(now), season_of(&x.item), x.item.index_number.unwrap_or(0));

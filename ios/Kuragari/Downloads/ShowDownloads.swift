@@ -12,6 +12,7 @@ enum DownloadChoice {
         let all = qualities.map(\.0)
         return all.contains(picked) ? all : [0] + (all.dropFirst() + [picked]).sorted(by: >)
     }
+    static let hours: [UInt32] = [6, 12]
     static let days: [UInt32] = [1, 3, 7, 14, 30]
     static let counts: [UInt32] = [1, 2, 3, 5, 10]
 
@@ -30,8 +31,14 @@ enum DownloadChoice {
         case .keep: "Keep"
         case .rightAway: "Delete right away"
         case let .afterDays(days): "Delete after \(span(days))"
+        case let .afterHours(hours): "Delete after \(hours) \(hours == 1 ? "hour" : "hours")"
         case let .keepLast(count): count == 1 ? "Keep only the last one" : "Keep the last \(count)"
         }
+    }
+
+    /// In days if they are whole, as the menu has those.
+    static func afterHours(_ hours: UInt32) -> AfterWatching {
+        hours.isMultiple(of: 24) ? .afterDays(days: hours / 24) : .afterHours(hours: hours)
     }
 
     private static func span(_ days: UInt32) -> String {
@@ -63,6 +70,9 @@ struct AfterWatchingPicker: View {
 
     private var inSettings: String { "As in Settings (\(DownloadChoice.after(app.downloads.settings.afterWatching)))" }
 
+    private var hours: [UInt32] {
+        if case let .afterHours(hours)? = choice { DownloadChoice.hours.with(hours) } else { DownloadChoice.hours }
+    }
     private var days: [UInt32] {
         if case let .afterDays(days)? = choice { DownloadChoice.days.with(days) } else { DownloadChoice.days }
     }
@@ -77,6 +87,7 @@ struct AfterWatchingPicker: View {
 
     var body: some View {
         ChoiceRow(name: "After Watching", value: choice.map(DownloadChoice.after) ?? inSettings, picked: Binding(get: { choice }, set: choose), custom: [
+            CustomNumber(title: "Custom number of hours…", range: 1 ... 365 * 24, unit: "hours") { .some(DownloadChoice.afterHours($0)) },
             CustomNumber(title: "Custom number of days…", range: 1 ... 365, unit: "days") { .some(.afterDays(days: $0)) },
             CustomNumber(title: "Custom number to keep…", range: 1 ... 99, unit: show == nil ? "downloads" : "episodes") { .some(.keepLast(count: $0)) },
         ]) {
@@ -87,7 +98,10 @@ struct AfterWatchingPicker: View {
                 option(.keep)
                 option(.rightAway)
             }
-            Section { ForEach(days, id: \.self) { option(.afterDays(days: $0)) } }
+            Section {
+                ForEach(hours, id: \.self) { option(.afterHours(hours: $0)) }
+                ForEach(days, id: \.self) { option(.afterDays(days: $0)) }
+            }
             Section { ForEach(counts, id: \.self) { option(.keepLast(count: $0)) } }
         }
         .confirmationDialog("Delete watched downloads?", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), titleVisibility: .visible, presenting: asked) { asked in

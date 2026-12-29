@@ -39,7 +39,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
         let watched = switch showDownloads(key: key).afterWatching ?? downloadSettingsNow.afterWatching {
         case .keep: "are kept"
         case .rightAway: "are deleted right away"
-        case .afterDays, .keepLast: "are deleted later"
+        case .afterDays, .afterHours, .keepLast: "are deleted later"
         }
         guard let next else { return "\(title) auto-downloads with your Watching list, as in Settings" }
         return next == 0 ? "" : "Keeping the next \(next) unwatched episodes of \(title) downloaded. Watched episodes \(watched)."

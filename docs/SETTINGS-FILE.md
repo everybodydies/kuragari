@@ -52,6 +52,8 @@ the names of the other.
   how many there are before it imports.
 - A name Kuragari doesn't know is skipped, so a file from a newer version works
   as long as `format` is the same.
+- `delete_watched_hours` counts instead of `delete_watched_days`, unless it is 0. A
+  file that has only the days sets the hours to 0.
 - `download_not_on_cellular` counts only on a computer. The iPhone starts with it
   on and has its own, `iphone_download_not_on_cellular`.
 - Of `mpv_options`, only lines that change how videos look, sound or load are

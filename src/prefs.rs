@@ -198,10 +198,12 @@ pub struct Prefs {
     #[serde(skip_serializing)]
     pub delete_after_watching: bool,
     /// Watched downloads: 0 keep, 1 delete right away, 2 delete
-    /// `delete_watched_days` after watching, 3 keep the last `keep_watched`
+    /// `delete_watched_days` after watching (or `delete_watched_hours`, unless
+    /// 0), 3 keep the last `keep_watched`
     /// of each show. A show's own setting can override it.
     pub delete_watched: u8,
     pub delete_watched_days: u32,
+    pub delete_watched_hours: u32,
     pub keep_watched: u32,
     /// Delete a show's downloads once it is Completed and rated on AniList
     /// (per season) or Simkl (the whole show). With neither connected, ask
@@ -328,6 +330,7 @@ impl Default for Prefs {
             delete_after_watching: false,
             delete_watched: 0,
             delete_watched_days: 7,
+            delete_watched_hours: 0,
             keep_watched: 2,
             delete_when_rated: false,
             stop_sync_on_delete: true,
@@ -420,6 +423,7 @@ impl Prefs {
             (&mut self.download_limit, 0, 100_000),
             (&mut self.download_concurrency, 1, 4),
             (&mut self.delete_watched_days, 1, 365),
+            (&mut self.delete_watched_hours, 0, crate::downloads::MAX_CLEANUP_HOURS),
             (&mut self.keep_watched, 1, 99),
             (&mut self.auto_watching_per_show, 1, 99),
             (&mut self.auto_watching_total, 1, 999),
@@ -467,7 +471,11 @@ impl Prefs {
 
     /// What happens to watched downloads, unless a show says otherwise.
     pub fn cleanup(&self) -> crate::downloads::Cleanup {
-        crate::downloads::Cleanup::from_parts(self.delete_watched.into(), self.delete_watched_days, self.keep_watched)
+        crate::downloads::Cleanup::from_parts(self.delete_watched.into(), self.cleanup_hours(), self.keep_watched)
+    }
+
+    fn cleanup_hours(&self) -> u32 {
+        crate::downloads::cleanup_hours(self.delete_watched_days, self.delete_watched_hours)
     }
 
     /// Share of a video that counts as watched, 0..=1.
@@ -1137,9 +1145,9 @@ fn update(app: &AppRef, w: &AppWindow, custom_options: bool) {
 /// cancelled. Sets nothing off: that would ask about it again.
 pub fn set_cleanup(app: &AppRef, w: &AppWindow, c: crate::downloads::Cleanup) {
     let mut p = get();
-    let (mode, days, keep) = c.parts(p.cleanup());
+    let (mode, hours, keep) = c.parts(p.cleanup());
     p.delete_watched = u8_of(mode);
-    p.delete_watched_days = u32_of(days).max(1);
+    (p.delete_watched_days, p.delete_watched_hours) = crate::downloads::cleanup_settings(u32_of(hours).max(1));
     p.keep_watched = u32_of(keep).max(1);
     set_current(p.clone());
     save(app, &p);
@@ -1410,7 +1418,7 @@ fn to_ui(w: &AppWindow, p: &Prefs) {
     u.set_download_subtitles(p.download_subtitles);
     u.set_download_not_on_cellular(p.download_not_on_cellular);
     u.set_delete_watched(i(p.delete_watched));
-    u.set_delete_watched_days(i(p.delete_watched_days));
+    u.set_delete_watched_hours(i(p.cleanup_hours()));
     u.set_keep_watched(i(p.keep_watched));
     u.set_delete_when_rated(p.delete_when_rated);
     u.set_stop_sync_on_delete(p.stop_sync_on_delete);
@@ -1437,6 +1445,7 @@ fn to_ui(w: &AppWindow, p: &Prefs) {
 /// Reads the `Prefs` global. What isn't in it stays as in `old`.
 fn from_ui(w: &AppWindow, old: &Prefs) -> Prefs {
     let u = w.global::<UiPrefs>();
+    let (delete_watched_days, delete_watched_hours) = crate::downloads::cleanup_settings(u32_of(u.get_delete_watched_hours()));
     Prefs {
         autoplay_next: u.get_autoplay_next(),
         up_next_countdown: u32_of(u.get_up_next_countdown()),
@@ -1524,7 +1533,8 @@ fn from_ui(w: &AppWindow, old: &Prefs) -> Prefs {
         download_not_on_cellular: u.get_download_not_on_cellular(),
         delete_after_watching: old.delete_after_watching,
         delete_watched: u8_of(u.get_delete_watched()),
-        delete_watched_days: u32_of(u.get_delete_watched_days()),
+        delete_watched_days,
+        delete_watched_hours,
         keep_watched: u32_of(u.get_keep_watched()),
         delete_when_rated: u.get_delete_when_rated(),
         stop_sync_on_delete: u.get_stop_sync_on_delete(),

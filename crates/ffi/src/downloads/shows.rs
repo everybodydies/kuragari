@@ -32,6 +32,8 @@ pub enum AfterWatching {
     RightAway,
     /// Deleted this many days after watching.
     AfterDays { days: u32 },
+    /// The same in hours, for what isn't whole days.
+    AfterHours { hours: u32 },
     /// The last few watched of each show stay, and of all films together.
     KeepLast { count: u32 },
 }
@@ -42,6 +44,7 @@ impl From<AfterWatching> for Cleanup {
             AfterWatching::Keep => Cleanup::Keep,
             AfterWatching::RightAway => Cleanup::RightAway,
             AfterWatching::AfterDays { days } => Cleanup::AfterDays(days.max(1)),
+            AfterWatching::AfterHours { hours } => Cleanup::after_hours(hours),
             AfterWatching::KeepLast { count } => Cleanup::KeepLast(count.max(1)),
         }
     }
@@ -53,6 +56,7 @@ impl From<Cleanup> for AfterWatching {
             Cleanup::Keep => AfterWatching::Keep,
             Cleanup::RightAway => AfterWatching::RightAway,
             Cleanup::AfterDays(days) => AfterWatching::AfterDays { days },
+            Cleanup::AfterHours(hours) => AfterWatching::AfterHours { hours },
             Cleanup::KeepLast(count) => AfterWatching::KeepLast { count },
         }
     }

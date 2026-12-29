@@ -1171,8 +1171,8 @@ export global AppState {
     // The show's own download quality in Mbit/s: 0 original, -1 as in Settings.
     in-out property <int> details-quality: -1;
     callback set-show-quality(string, string, int);   // series id, title, quality
-    in property <int> download-show-cleanup-mode: -1; // -1 as in Settings, 0 keep, 1 right away, 2 after days, 3 keep last
-    in property <int> download-show-cleanup-days: 7;
+    in property <int> download-show-cleanup-mode: -1; // -1 as in Settings, 0 keep, 1 right away, 2 after hours, 3 keep last
+    in property <int> download-show-cleanup-hours: 168;
     in property <int> download-show-cleanup-keep: 2;
     in property <string> download-show-cleanup-default: "";   // what Settings says, "Delete 1 week after watching"
     // Auto-download of the Watching lists: "12 shows on your AniList list are …"
@@ -1205,7 +1205,7 @@ export global AppState {
     // for the Sync menu: "Watched episodes are kept."
     in property <string> details-cleanup: "";            // the Settings section shown
     callback set-show-sync(string, string, int);        // series id, title, episodes (0 = off, -1 as in Settings)
-    callback set-show-cleanup(string, int, int, int);   // series id, mode (-1 as in Settings), days, keep
+    callback set-show-cleanup(string, int, int, int);   // series id, mode (-1 as in Settings), hours, keep
     callback download-again(string);            // the newer file on the server, for the one there is
     callback download-resume(string);           // also retries a failed one
     callback downloads-pause-all();

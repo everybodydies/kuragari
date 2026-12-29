@@ -91,7 +91,7 @@ fn an_export_gives_another_iphone_the_same_settings() {
     let all = serde_json::from_str::<Value>(&made.text).expect("json");
     let same: Vec<_> = all["settings"].as_object().expect("settings").iter().filter(|(k, v)| untouched["settings"][k] == **v).map(|(k, _)| k).collect();
     // The number of a rule that doesn't count stays.
-    assert_eq!(same, ["delete_watched_days"]);
+    assert_eq!(same, ["delete_watched_days", "delete_watched_hours"]);
 
     let bytes = made.text.clone().into_bytes();
     let asked = there.ask_import("mine.json".into(), bytes.clone()).expect("read").expect("a question");
@@ -152,6 +152,21 @@ fn a_file_from_the_desktop_app_changes_what_the_iphone_has() {
     assert_eq!((app.look_settings().accent, p.subtitle_font.as_str()), (5, ""));
     let again = app.ask_import("pc.json".into(), desktop);
     assert!(again.unwrap_err().to_string().contains("Nothing in pc.json can be used here."));
+}
+
+#[test]
+fn hours_and_days_until_a_watched_download_goes_come_from_a_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (store, secrets) = fresh();
+    let (app, _phone) = start(&store, &secrets, dir.path());
+    let after = |settings: Value| {
+        app.import_settings("pc.json".into(), file(&settings)).expect("import");
+        app.download_settings().after_watching
+    };
+    let hours = json!({ "delete_watched": 2, "delete_watched_days": 1, "delete_watched_hours": 6 });
+    assert_eq!(after(hours), AfterWatching::AfterHours { hours: 6 });
+    // One from before there were hours.
+    assert_eq!(after(json!({ "delete_watched_days": 7 })), AfterWatching::AfterDays { days: 7 });
 }
 
 #[test]

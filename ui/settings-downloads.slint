@@ -153,12 +153,15 @@ export component DownloadsPage inherits SettingsPage {
             ChoiceRow {
                 title: "Delete after";
                 description: "Counted from when it was watched.";
-                options: [{ label: "1 day", value: 1 }, { label: "3 days", value: 3 }, { label: "1 week", value: 7 }, { label: "2 weeks", value: 14 }, { label: "1 month", value: 30 }];
+                options: [{ label: "6 hours", value: 6 }, { label: "12 hours", value: 12 }, { label: "1 day", value: 24 }, { label: "3 days", value: 72 }, { label: "1 week", value: 168 }, { label: "2 weeks", value: 336 }, { label: "1 month", value: 720 }];
                 custom: true;
-                custom-max: 365;
-                custom-unit: "days";
-                custom-one: "day";
-                value <=> Prefs.delete-watched-days;
+                custom-max: 8760;
+                custom-unit: "hours";
+                custom-one: "hour";
+                custom-group: 24;
+                custom-group-unit: "days";
+                custom-group-one: "day";
+                value <=> Prefs.delete-watched-hours;
                 picked => { Prefs.changed(); }
             }
         }

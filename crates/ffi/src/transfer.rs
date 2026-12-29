@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use kuragari_core::arrange::Arrangement;
-use kuragari_core::downloads::Cleanup;
+use kuragari_core::downloads::{Cleanup, MAX_CLEANUP_HOURS, cleanup_hours, cleanup_settings};
 use kuragari_core::language::{all_codes, languages};
 use kuragari_core::my_list::AnimeOn;
 use kuragari_core::settings_file::{self, MAX_BYTES, Plan, Settings};
@@ -122,6 +122,8 @@ struct File {
     prefer_downloads: bool,
     delete_watched: u8,
     delete_watched_days: u32,
+    /// Instead of the days, unless 0.
+    delete_watched_hours: u32,
     keep_watched: u32,
     delete_when_rated: bool,
     stop_sync_on_delete: bool,
@@ -142,7 +144,7 @@ struct File {
 }
 
 /// Those of [`File`] that are kept with the downloads.
-const DOWNLOADS: [&str; 18] = [
+const DOWNLOADS: [&str; 19] = [
     "iphone_download_not_on_cellular",
     "download_quality",
     "download_limit",
@@ -151,6 +153,7 @@ const DOWNLOADS: [&str; 18] = [
     "prefer_downloads",
     "delete_watched",
     "delete_watched_days",
+    "delete_watched_hours",
     "keep_watched",
     "delete_when_rated",
     "stop_sync_on_delete",
@@ -165,13 +168,13 @@ const DOWNLOADS: [&str; 18] = [
 
 impl File {
     fn cleanup(&self) -> Cleanup {
-        Cleanup::from_parts(self.delete_watched.into(), self.delete_watched_days, self.keep_watched)
+        Cleanup::from_parts(self.delete_watched.into(), cleanup_hours(self.delete_watched_days, self.delete_watched_hours), self.keep_watched)
     }
 
     fn set_cleanup(&mut self, cleanup: Cleanup) {
-        let (mode, days, keep) = cleanup.parts(Cleanup::Keep);
+        let (mode, hours, keep) = cleanup.parts(Cleanup::Keep);
         self.delete_watched = mode as u8;
-        self.delete_watched_days = days as u32;
+        (self.delete_watched_days, self.delete_watched_hours) = cleanup_settings(hours as u32);
         self.keep_watched = keep as u32;
     }
 }
@@ -212,6 +215,7 @@ impl Settings for File {
             (&mut self.download_limit, 0, 100_000),
             (&mut self.download_concurrency, 1, 4),
             (&mut self.delete_watched_days, 1, 365),
+            (&mut self.delete_watched_hours, 0, MAX_CLEANUP_HOURS),
             (&mut self.keep_watched, 1, 99),
             (&mut self.auto_watching_per_show, 1, 99),
             (&mut self.auto_watching_total, 1, 999),
@@ -505,6 +509,7 @@ impl File {
             prefer_downloads: d.plays_downloads,
             delete_watched: 0,
             delete_watched_days: 0,
+            delete_watched_hours: 0,
             keep_watched: 0,
             delete_when_rated: d.delete_when_rated,
             stop_sync_on_delete: d.stop_auto_on_delete,

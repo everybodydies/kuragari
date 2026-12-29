@@ -121,6 +121,11 @@ pub fn plan<S: Settings>(now: &S, file: &Map<String, Value>) -> Plan<S> {
         match usable::<S>(&before, key, value) {
             Some(v) => {
                 after.insert(key.clone(), v);
+                // From before there were hours: the ones set now would count
+                // instead of these days.
+                if key == "delete_watched_days" && !file.contains_key("delete_watched_hours") {
+                    after.insert("delete_watched_hours".into(), json!(0));
+                }
             }
             None => unusable += 1,
         }

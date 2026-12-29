@@ -252,7 +252,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Auto-download the Simkl Watching list | Yes, with its own switch | Yes, with its own switch |
 | Go on with the next season when one on those lists runs out | Yes, a setting, on by default | Yes, a setting, on by default |
 | Keep auto-download on when deleting a show | Yes, a setting | Yes, a setting |
-| Delete after watching, also per show | Yes | Yes |
+| Delete after watching, right away or after hours or days, also per show | Yes | Yes |
 | Keep a download while it plays again | Yes | Yes |
 | Delete when completed and rated, or ask without a tracking service | Yes | Yes |
 | Quality per show | Yes | Yes |

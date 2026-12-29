@@ -4993,7 +4993,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let sync = if on { 3 } else { 0 };
         st.set_details_sync(sync);
         st.set_download_show_cleanup_mode(if on { 3 } else { -1 });
-        st.set_download_show_cleanup_days(7);
+        st.set_download_show_cleanup_hours(7 * 24);
         st.set_download_show_cleanup_keep(2);
         st.set_download_show_cleanup_default(s("Delete 1 week after watching"));
         let note = if on { "Only the last 2 watched episodes are kept." } else { "Watched episodes are kept." };
