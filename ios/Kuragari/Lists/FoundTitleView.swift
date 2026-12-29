@@ -195,7 +195,7 @@ struct FoundTitleView: View {
             Section("Browse") {
                 ForEach(title.genreLinks, id: \.self) { link in Button(link.title) { browsed = link } }
             }
-        } label: { MenuLine(text: title.genres) }
+        } label: { MenuLine(text: title.genres, reach: 12) }
             .menuOrder(.fixed)
             .buttonStyle(CardButtonStyle())
             .accessibilityLabel("Genres: \(title.genres)")

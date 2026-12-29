@@ -63,7 +63,7 @@ async fn a_page_shows_again_by_either_entry() {
     keep(&k.inner);
     let page = k.found_page(ON_SIMKL.card_id()).await.unwrap();
     assert_eq!((page.main.entry.as_str(), page.main.card.title.as_str(), page.main.can_plan), ("al:1", "Harbour", true));
-    assert_eq!((page.genres.as_str(), page.cast[0].initials.as_str()), ("Action · Drama", "MS"));
+    assert_eq!((page.genres.as_str(), page.cast[0].initials.as_str()), ("Action, Drama", "MS"));
     // Each opens the catalogue narrowed to it. One it doesn't list opens nothing.
     let link = page.genre_links.last().unwrap().clone();
     assert_eq!((page.genre_links.len(), link.title.as_str()), (2, "Drama"));

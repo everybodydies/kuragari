@@ -69,7 +69,7 @@ nonisolated class DemoLists: DemoTracking, @unchecked Sendable {
         let genres = bare ? [] : hard ? ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery"] : ["Drama", "Mystery"]
         return FoundTitle(
             main: main, meta: bare ? "" : "2026 · TV · Airing · \(hard ? "1234" : "12") episodes · ★ \(onAniList ? "84" : "8.4")",
-            genres: genres.joined(separator: " · "),
+            genres: genres.joined(separator: ", "),
             genreLinks: genres.map { CatalogueLink(title: $0, service: onAniList ? "AniList" : "Simkl", key: "genre:\($0)") },
             overview: bare ? "" : hard ? String(repeating: story + " ", count: 8) : story, backdropUrl: bare ? nil : "demo:\(number)",
             cast: onAniList && !bare ? (1 ... (hard ? 18 : 6)).map(face) : [],

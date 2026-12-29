@@ -2314,7 +2314,9 @@ for: the letters beside a library, the week in the Calendar, the timeline.
 - **What a tap does**: a card opens its page and an episode plays, unless
   Appearance says otherwise. What a tap doesn't do is in the card's menu.
 - **Genres** on the page of a title the library lacks are one line that opens a
-  menu, as the file and the quality are, not a row of chips.
+  menu, as the file and the quality are, not a row of chips. With commas, as on
+  the other titles' pages. On two lines they stay centred: the arrows follow the
+  last word.
 - **Pull to refresh** (`pullsToRefresh`): iOS's own spinner. Only once the page
   is let go and rests under it does the page load, and only once what came in
   has settled does it go back up, so nothing jerks. What didn't change isn't

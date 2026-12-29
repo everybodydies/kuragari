@@ -39,7 +39,7 @@ pub struct FoundTitle {
     pub main: ListCard,
     /// "2020 · TV · 24 episodes · ★ 8.7"
     pub meta: String,
-    /// "Action · Drama"
+    /// "Action, Drama"
     pub genres: String,
     /// Those of them that can be browsed.
     pub genre_links: Vec<CatalogueLink>,
@@ -235,7 +235,7 @@ impl Inner {
         Some(FoundTitle {
             main: ListCard { url: about.url.clone(), service: about.service.into(), ..looks.card(&main) },
             meta: about.meta,
-            genres: about.genres.join(" · "),
+            genres: about.genres.join(", "),
             genre_links,
             overview: about.overview,
             backdrop_url: about.banner,

@@ -107,15 +107,18 @@ struct TitleBackdrop: View {
 /// A line under the main button that opens a menu: which file, which quality.
 struct MenuLine: View {
     let text: String
+    /// Room for a finger over and under the words, however many lines they take.
+    /// The menu can take it off again to stand close to the lines around it.
+    var reach = 0.0
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(text).multilineTextAlignment(.center)
-            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-        }
-        .font(.subheadline)
-        .foregroundStyle(Theme.secondary)
-        .frame(minHeight: 44)
-        .contentShape(.rect)
+        // The arrows follow the last word, so words on two lines stay centred.
+        Text("\(text)\u{a0}\(Text(Image(systemName: "chevron.up.chevron.down")).font(.caption))")
+            .multilineTextAlignment(.center)
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondary)
+            .padding(.vertical, reach)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
     }
 }
