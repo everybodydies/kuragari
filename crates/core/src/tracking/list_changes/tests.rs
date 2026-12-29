@@ -65,7 +65,7 @@ async fn a_change_waits_until_anilist_is_back() {
     anilist_has(&srv, json!({ "id": 9, "status": "CURRENT", "progress": 6, "score": 0, "notes": "Theirs" })).await;
     store.retry_now(None, store::unix_now()).unwrap();
     let r = run_pass(&t, &store).await;
-    assert_eq!(r.successes, [Success { item_id: "al:7".into(), label: "Frieren".into(), message: "Saved on AniList".into(), group: Some(MessageGroup::Lists) }]);
+    assert_eq!(r.successes, [Success { item_id: "al:7".into(), label: "Frieren".into(), message: Said::on(Service::AniList, "Saved", ""), group: Some(MessageGroup::Lists) }]);
     let vars = &sent_to(&srv, "SaveMediaListEntry").await[0]["variables"];
     assert_eq!(*vars, json!({ "id": 9, "mediaId": 7, "status": "PAUSED", "scoreRaw": 80 }), "only what the user changed");
     assert_eq!(kept_score(&store, &anilist_rate_key(Service::AniList, 7)), Some(80));
@@ -99,11 +99,11 @@ async fn removing_waits_too_but_not_over_a_new_episode() {
     anilist_has(&srv, json!({ "id": 9, "status": "CURRENT", "progress": 6 })).await;
     queue(&store, ListTitle::AniList(7), change(form(WATCHING, 5), None));
     let r = run_pass(&t, &store).await;
-    assert_eq!(r.successes[0].message, "Kept on AniList, because more of it was watched since");
+    assert_eq!(r.successes[0].message.full(), "Kept on AniList, because more of it was watched since");
     assert_eq!(r.successes[0].group, None, "it went another way than asked");
     queue(&store, ListTitle::AniList(7), change(form(WATCHING, 6), None));
     let r = run_pass(&t, &store).await;
-    assert_eq!(r.successes[0].message, "Removed from your AniList");
+    assert_eq!(r.successes[0].message.full(), "Removed from your AniList");
     assert_eq!(sent_to(&srv, "DeleteMediaListEntry").await.len(), 1);
 }
 
@@ -137,7 +137,7 @@ async fn simkl_hears_when_it_was_watched() {
     // The editor knew of more episodes than are out.
     queue(&store, show(5), change(form(WATCHING, 1), Some(form(COMPLETED, 4))));
     let r = run_pass(&t, &store).await;
-    assert_eq!(r.successes, [Success { item_id: "sk:tv:5".into(), label: "Frieren".into(), message: "Saved on Simkl".into(), group: Some(MessageGroup::Lists) }], "{:?}", r.errors);
+    assert_eq!(r.successes, [Success { item_id: "sk:tv:5".into(), label: "Frieren".into(), message: Said::on(Service::Simkl, "Saved", ""), group: Some(MessageGroup::Lists) }], "{:?}", r.errors);
     let marked = &sent_to(&srv, "/sync/history").await[0]["shows"][0]["seasons"][0]["episodes"];
     let day = |e: &Value| e["watched_at"].as_str().unwrap()[..10].to_owned();
     let marked: Vec<_> = marked.as_array().unwrap().iter().map(|e| (e["number"].as_u64().unwrap(), day(e))).collect();

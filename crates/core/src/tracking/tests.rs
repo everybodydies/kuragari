@@ -478,6 +478,33 @@ fn multi_episode_files() {
 }
 
 #[test]
+fn services_that_say_the_same_are_named_together() {
+    use Service::{AniList, MyAnimeList, Simkl};
+    let of = |said: &[Said]| {
+        let told = told_of(&said.iter().collect::<Vec<_>>());
+        let short: Vec<_> = told.iter().map(|t| (t.services.names(), t.short.clone())).collect();
+        (short, in_words(&told))
+    };
+    let is = |said: &[Said], short: &[(&str, &str)], full: &str| {
+        let short: Vec<_> = short.iter().map(|(on, what)| (on.to_string(), what.to_string())).collect();
+        assert_eq!(of(said), (short, full.to_owned()));
+    };
+    let watched = |s, episode| Said::watched(s, "Show S2E5", episode);
+    let simkl = watched(Simkl, None);
+    is(&[simkl.clone(), watched(AniList, Some(5)), watched(MyAnimeList, Some(5))], &[("AniList, MyAnimeList and Simkl", "Marked watched")], "Marked watched on AniList, MyAnimeList and Simkl");
+    // AniList has the whole show in one entry.
+    is(&[simkl.clone(), watched(AniList, Some(17))], &[("AniList and Simkl", "Marked watched"), ("AniList", "Ep 17")], "Marked watched on AniList and Simkl · Ep 17 on AniList");
+    is(&[watched(AniList, Some(17))], &[("AniList", "Marked watched · Ep 17")], "Marked watched on AniList: Ep 17");
+    is(&[watched(AniList, Some(17)), watched(MyAnimeList, Some(4))], &[("AniList and MyAnimeList", "Marked watched"), ("MyAnimeList", "Ep 4"), ("AniList", "Ep 17")], "Marked watched on AniList and MyAnimeList · Ep 4 on MyAnimeList · Ep 17 on AniList");
+    // What differs stays apart.
+    is(&[simkl, Said::on(AniList, "Completed", "")], &[("Simkl", "Marked watched"), ("AniList", "Completed")], "Marked watched on Simkl · Completed on AniList");
+    is(&[Said::removed(Simkl), Said::removed(AniList)], &[("AniList and Simkl", "Removed")], "Removed from your AniList and Simkl");
+    let shows = |label: &str, n| Said::watched(AniList, label, Some(n)) != Said::watched(AniList, label, None);
+    assert!(!shows("Show S1E5-6", 6) && !shows("Show E6", 6), "the label has it");
+    assert!(shows("Show S1E16", 6) && shows("Area 6", 6) && shows("", 6));
+}
+
+#[test]
 fn texts() {
     assert_eq!(sync_status_text(0, Some("x")), "");
     assert_eq!(sync_status_text(1, None), "1 update waiting to sync");
@@ -485,15 +512,17 @@ fn texts() {
         sync_status_text(3, Some("Couldn't reach Simkl.")),
         "3 updates waiting to sync · Couldn't reach Simkl."
     );
-    let sent = |id: &str, label: &str, message: &str, group| Success { item_id: id.into(), label: label.into(), message: message.into(), group };
+    let sent = |id: &str, label: &str, message: Said, group| Success { item_id: id.into(), label: label.into(), message, group };
     let (sync, lists) = (Some(MessageGroup::Sync), Some(MessageGroup::Lists));
-    let simkl = sent("a", "Show S1E5", "Marked watched on Simkl", sync);
-    let anilist = sent("a", "Show S1E5", "AniList progress: Ep 5", sync);
-    let one = "Show S1E5: Marked watched on Simkl · AniList progress: Ep 5";
+    let simkl = sent("a", "Show S1E5", Said::watched(Service::Simkl, "", None), sync);
+    let anilist = sent("a", "Show S1E5", Said::watched(Service::AniList, "Show S1E5", Some(5)), sync);
+    let one = "Show S1E5: Marked watched on AniList and Simkl";
     assert_eq!(success_toast(&[&simkl, &anilist]).as_deref(), Some(one));
     let note = one.trim_start_matches("Show S1E5: ").to_owned();
-    assert_eq!(news_of(&[&simkl, &anilist]), Some(News::Tracked { item_id: "a".into(), note, message: one.into(), group: sync, about: Some(About::synced(vec!["a".into()])) }));
-    let rated = sent("b", "B", "Rated", lists);
+    let told = told_of(&[&simkl.message, &anilist.message]);
+    assert_eq!(told.iter().map(|t| t.short.as_str()).collect::<Vec<_>>(), ["Marked watched"], "the logos name the services");
+    assert_eq!(news_of(&[&simkl, &anilist]), Some(News::Tracked { item_id: "a".into(), title: "Show S1E5".into(), told, note, message: one.into(), group: sync, about: Some(About::synced(vec!["a".into()])) }));
+    let rated = sent("b", "B", Said::on(Service::Simkl, "Rated 8/10", ""), lists);
     let two = "Synced 2 watched items to your trackers";
     assert_eq!(success_toast(&[&simkl, &rated]).as_deref(), Some(two));
     // No single switch is about both.
@@ -669,7 +698,7 @@ async fn worker_sends_and_retries() {
     assert!(r.sent);
     assert_eq!(
         success_toast(&r.successes.iter().collect::<Vec<_>>()).as_deref(),
-        Some("Frieren S1E5: Marked watched on Simkl · AniList progress: Ep 5")
+        Some("Frieren S1E5: Marked watched on AniList and Simkl")
     );
     assert_eq!(store.pending_count().unwrap(), 0);
     // Sent within 24 h: can't be queued again.
@@ -822,7 +851,7 @@ async fn worker_sends_rewatches_to_simkl() {
         assert!(store.enqueue("simkl", &format!("step{n}"), &job).unwrap());
         let r = run_pass(&t, &store).await;
         assert!(r.errors.is_empty(), "step {n}: {:?}", r.errors);
-        assert_eq!(r.successes.first().map(|s| s.message.as_str()), said, "step {n}");
+        assert_eq!(r.successes.first().map(|s| s.message.full()).as_deref(), said, "step {n}");
         assert_eq!(r.needs_pro, needs_pro, "step {n}");
         let got = srv.received_requests().await.unwrap();
         let ids = got.iter().filter(|r| r.url.path() == "/sync/history").map(|r| r.body_json::<serde_json::Value>().unwrap()["shows"][0]["rewatch_id"].as_u64());
@@ -1118,7 +1147,7 @@ async fn worker_sends_ratings_and_skips_later_entries() {
 
     let r = run_pass(&t, &store).await;
     assert!(r.errors.is_empty(), "{:?}", r.errors);
-    let mut msgs: Vec<_> = r.successes.iter().map(|s| format!("{}: {}", s.item_id, s.message)).collect();
+    let mut msgs: Vec<_> = r.successes.iter().map(|s| format!("{}: {}", s.item_id, s.message.full())).collect();
     msgs.sort();
     assert_eq!(
         msgs,
@@ -1283,6 +1312,35 @@ async fn an_unclear_answer_is_asked_again_one_by_one() {
     }
     let r = run_pass(&t, &store).await;
     assert_eq!((r.successes.len(), r.toasts.len()), (1, 1));
+}
+
+/// The message says what the list has now, not what was asked for.
+#[tokio::test]
+async fn an_episode_past_the_end_is_told_as_the_last() {
+    let srv = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_string_contains("SaveMediaListEntry"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": {"SaveMediaListEntry": {"id": 9, "mediaId": 101, "status": "CURRENT", "progress": 12}}
+        })))
+        .mount(&srv)
+        .await;
+    Mock::given(method("POST"))
+        .and(body_string_contains("Media(id"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": {"Media": {"id": 101, "episodes": 12, "format": "TV", "title": {}, "mediaListEntry":
+                {"id": 9, "mediaId": 101, "status": "CURRENT", "progress": 11}}}
+        })))
+        .mount(&srv)
+        .await;
+    let t = Tracker::new(srv.uri(), srv.uri(), nowhere());
+    t.set_anilist(Some(t.anilist_client("a.b.c")));
+    let store = store::Store::open_in_memory().unwrap();
+    let job = AniListJob { episode: 13, label: "Frieren S1E13".into(), ..anilist_job("ep") };
+    store.enqueue("anilist", "anilist:ep", &job).unwrap();
+    let r = run_pass(&t, &store).await;
+    let said = success_toast(&r.successes.iter().collect::<Vec<_>>());
+    assert_eq!(said.as_deref(), Some("Frieren S1E13: Marked watched on AniList: Ep 12"), "{:?}", r.errors);
 }
 
 /// Several episodes of a rewatch at once, the last among them.

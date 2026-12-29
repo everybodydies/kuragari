@@ -21,7 +21,7 @@ struct Lists(mpsc::Sender<()>);
 impl TrackingListener for Lists {
     fn rating_offered(&self, _: Option<crate::RatingOffer>) {}
     fn changed(&self, _: Tracking) {}
-    fn said(&self, _: String, _: bool, _: Option<crate::MessageGroup>, _: Option<crate::MessageAbout>) {}
+    fn said(&self, _: String, _: bool, _: Option<crate::MessageGroup>, _: Option<crate::MessageAbout>, _: Option<crate::ToldOf>) {}
     fn show_page(&self, _: String) {}
     fn standings_changed(&self) {}
     fn lists_changed(&self) {

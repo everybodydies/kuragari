@@ -15,6 +15,7 @@
 use std::time::Duration;
 
 use kuragari_core::messages::{About, MessageGroup};
+use kuragari_core::tracking::Told;
 
 /// How many are in the stack. The others wait behind it.
 pub const VISIBLE: usize = 3;
@@ -36,11 +37,20 @@ pub enum ToastKind {
     Error,
 }
 
+/// What the services were told about `title`, "" for one without a name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToldOf {
+    pub title: String,
+    pub told: Vec<Told>,
+}
+
 /// A toast to show. `A` is what its button does, `C` what an Undo offer makes
 /// final when Undo isn't pressed.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Toast<A, C> {
     pub message: String,
+    /// `message` in parts, where it is about one title on the services.
+    pub told: Option<ToldOf>,
     pub kind: ToastKind,
     pub button: Option<Button<A, C>>,
     /// It offers Undo for this long, with the countdown and Ctrl+Z.
@@ -70,6 +80,7 @@ pub struct Button<A, C> {
 pub struct Shown {
     pub number: u64,
     pub message: String,
+    pub told: Option<ToldOf>,
     pub kind: ToastKind,
     /// Empty without a button.
     pub label: String,
@@ -126,6 +137,8 @@ impl<A, C> Toasts<A, C> {
             && let Some(message) = now.take_in(was)
         {
             toast.message = message;
+            // It counts titles now.
+            toast.told = None;
         }
         let at = if toast.undo.is_some() { 0 } else { self.offers() };
         // In place, its words just change. A click may still be meant for
@@ -168,6 +181,7 @@ impl<A, C> Toasts<A, C> {
             .map(|up| Shown {
                 number: up.number,
                 message: up.toast.message.clone(),
+                told: up.toast.told.clone(),
                 kind: up.toast.kind,
                 label: up.toast.button.as_ref().map(|b| b.label.clone()).unwrap_or_default(),
                 undo: up.is_offer(),
@@ -244,12 +258,12 @@ mod tests {
     const SECOND: Duration = Duration::from_secs(1);
 
     fn notice(message: &str, kind: ToastKind) -> Toast<&'static str, &'static str> {
-        Toast { message: message.into(), kind, button: None, undo: None, group: None, about: None }
+        Toast { message: message.into(), told: None, kind, button: None, undo: None, group: None, about: None }
     }
 
     fn button(message: &str, action: &'static str, commit: Option<&'static str>) -> Toast<&'static str, &'static str> {
         let button = Some(Button { label: "Undo".into(), action, commit });
-        Toast { message: message.into(), kind: ToastKind::Success, button, undo: commit.map(|_| 8 * SECOND), group: None, about: None }
+        Toast { message: message.into(), told: None, kind: ToastKind::Success, button, undo: commit.map(|_| 8 * SECOND), group: None, about: None }
     }
 
     fn deleted(t: &mut T) -> u64 {
@@ -265,6 +279,21 @@ mod tests {
         (0..seconds * 10)
             .flat_map(|_| t.pass(SECOND / 10, false, false))
             .collect()
+    }
+
+    #[test]
+    fn logos_go_once_it_counts_titles() {
+        use kuragari_core::tracking::{Service, Services, Told};
+        let mut t = T::default();
+        let one = |item: &str| {
+            let told = Told { services: Services::of(|s| s == Service::Simkl), short: "Marked watched".into(), full: "Marked watched on Simkl".into() };
+            let about = Some(About::synced(vec![item.into()]));
+            Toast { told: Some(ToldOf { title: "S1E1".into(), told: vec![told] }), about, ..notice("S1E1: Marked watched on Simkl", ToastKind::Success) }
+        };
+        t.post(one("a"));
+        assert!(t.shown()[0].told.is_some());
+        t.post(one("b"));
+        assert_eq!((t.shown()[0].message.as_str(), &t.shown()[0].told), ("Synced 2 watched items to your trackers", &None));
     }
 
     #[test]
@@ -435,11 +464,11 @@ mod tests {
                         let button = Some(Button { label: "Undo".into(), action: offers, commit: Some(offers) });
                         offers += 1;
                         let about = (back > 2).then(|| About::latest("settings"));
-                        ends.extend(t.post(Toast { message: String::new(), kind: ToastKind::Success, button, undo: Some(6 * SECOND), group: None, about }).ended);
+                        ends.extend(t.post(Toast { message: String::new(), told: None, kind: ToastKind::Success, button, undo: Some(6 * SECOND), group: None, about }).ended);
                     }
                     2 | 3 => {
                         let kind = if step == 2 { ToastKind::Info } else { ToastKind::Error };
-                        ends.extend(t.post(Toast { message: back.to_string(), kind, button: None, undo: None, group: None, about: None }).ended);
+                        ends.extend(t.post(Toast { message: back.to_string(), told: None, kind, button: None, undo: None, group: None, about: None }).ended);
                     }
                     4 => ends.extend(t.press(number)),
                     5 => ends.extend(t.end(number)),

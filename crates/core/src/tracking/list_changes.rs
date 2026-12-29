@@ -77,15 +77,15 @@ pub(super) struct ListJob {
 }
 
 const WATCHED_SINCE: &str = "because more of it was watched since";
-const SAVED_ON_ANOTHER: &str = "Saved on Simkl, on another list because it isn't over yet";
+const ON_ANOTHER: &str = "on another list because it isn't over yet";
 
 /// Whether a message says that a change went another way than the user asked.
 pub(super) fn went_otherwise(message: &str) -> bool {
-    message == SAVED_ON_ANOTHER || message.ends_with(WATCHED_SINCE)
+    message.ends_with(ON_ANOTHER) || message.ends_with(WATCHED_SINCE)
 }
 
-fn kept_on(s: Service) -> String {
-    format!("Kept on {}, {WATCHED_SINCE}", s.name())
+fn kept_on(s: Service) -> Said {
+    Said::on(s, "Kept", &format!(", {WATCHED_SINCE}"))
 }
 
 pub(super) fn is_list_change(p: &serde_json::Value) -> bool {
@@ -119,7 +119,7 @@ pub async fn change_now(app: &Arc<impl Host>, s: Service, media_id: u64, label: 
         None => Err(SendError::NotSignedIn),
     };
     match sent {
-        Ok((_, kept)) if job.change.now.is_none() && kept.as_deref().is_some_and(went_otherwise) => Err(format!("{}.", kept.unwrap_or_default())),
+        Ok((_, kept)) if job.change.now.is_none() && kept.as_ref().is_some_and(|k| went_otherwise(&k.full())) => Err(format!("{}.", kept.map(|k| k.full()).unwrap_or_default())),
         Ok(_) => {
             drop_anilist_change(app, s, media_id);
             if job.change.now.is_none() {
@@ -270,7 +270,7 @@ pub(super) fn rated_since(store: &store::Store, service: Service, about: impl Fn
 }
 
 /// What came of a change, for the message about it.
-fn sent(job: ListJob, what: Option<String>) -> Result<(String, Option<String>), SendError> {
+fn sent(job: ListJob, what: Option<Said>) -> Result<(String, Option<Said>), SendError> {
     Ok((job.label, what))
 }
 
@@ -299,7 +299,7 @@ pub(super) async fn send_anilist_change(
     client: &anilist::Client,
     store: &store::Store,
     job: ListJob,
-) -> Result<(String, Option<String>), SendError> {
+) -> Result<(String, Option<Said>), SendError> {
     let Some(media_id) = job.title.anime_id() else { return Err(SendError::BadPayload("no anime".into())) };
     let media = client.entry(media_id).await.map_err(|e| failed(&job, e))?;
     let there = list_entry::form_of(media.entry.as_ref());
@@ -312,7 +312,7 @@ pub(super) async fn send_anilist_change(
         }
         client.delete_entry(entry.id).await.map_err(|e| failed(&job, e))?;
         t.lookups.forget_anilist_entries();
-        return sent(job, Some(format!("Removed from your {}", s.name())));
+        return sent(job, Some(Said::removed(s)));
     };
     if job.change.was.status >= 0 && media.entry.is_none() {
         return Err(refused(&job, "It is no longer on your list."));
@@ -334,13 +334,13 @@ pub(super) async fn send_anilist_change(
     }
     rewatch_edited(store, s, &entry);
     t.anilist_saved(s, &entry);
-    sent(job, Some(format!("Saved on {}", s.name())))
+    sent(job, Some(Said::on(s, "Saved", "")))
 }
 
 /// What Simkl took of a change, and the note that was in it.
 pub(super) struct SimklSent {
     pub(super) label: String,
-    pub(super) message: Option<String>,
+    pub(super) message: Option<Said>,
     pub(super) note: Option<(simkl::Catalog, u64, String)>,
 }
 
@@ -362,16 +362,16 @@ pub(super) async fn send_simkl_change(client: &simkl::Client, it: &store::Pendin
     // showed does as well: these go out only if the user changed them.
     let was = &job.change.was;
     let there = Form { score: was.score, notes: was.notes.clone(), ..list_entry::simkl::form_of(&known, None) };
-    let done = |label: &str, message: Option<&str>| SimklSent { label: label.to_owned(), message: message.map(str::to_owned), note: None };
+    let done = |label: &str, message: Option<Said>| SimklSent { label: label.to_owned(), message, note: None };
     let Some(to) = job.change.onto(&there) else {
         if known.progress.list.is_none() && known.watched() == 0 {
             return Ok(done(&job.label, None));
         }
         if job.change.watched_since(&there) {
-            return Ok(done(&job.label, Some(&kept_on(Service::Simkl))));
+            return Ok(done(&job.label, Some(kept_on(Service::Simkl))));
         }
         client.remove_entry(catalog, id).await.map_err(|e| failed(&job, e))?;
-        return Ok(done(&job.label, Some("Removed from your Simkl")));
+        return Ok(done(&job.label, Some(Said::removed(Service::Simkl))));
     };
     if was.status >= 0 && there.status < 0 {
         return Err(refused(&job, "It is no longer on your list."));
@@ -396,10 +396,11 @@ pub(super) async fn send_simkl_change(client: &simkl::Client, it: &store::Pendin
     let note = edit.note.clone();
     let asked = edit.list;
     let list = client.save_entry(catalog, id, &mut edit).await.map_err(|e| failed(&job, e))?;
-    let message = match (asked, list) {
-        (Some(asked), Some(list)) if asked != list => SAVED_ON_ANOTHER,
-        _ => "Saved on Simkl",
+    let more = match (asked, list) {
+        (Some(asked), Some(list)) if asked != list => format!(", {ON_ANOTHER}"),
+        _ => String::new(),
     };
+    let message = Said::on(Service::Simkl, "Saved", &more);
     Ok(SimklSent { note: note.map(|n| (catalog, id, n)), ..done(&job.label, Some(message)) })
 }
 

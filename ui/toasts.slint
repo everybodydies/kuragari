@@ -5,7 +5,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, ToastRow } from "state.slint";
-import { Button, Icon, IconButton } from "components.slint";
+import { Button, Icon, IconButton, ServiceNotes } from "components.slint";
 
 // One toast. Three kinds: success (check), a neutral notice (info, grey),
 // error (alert, red border). It can carry one action ("Try again"), wraps to
@@ -180,14 +180,23 @@ component ToastCard inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                Text {
-                    text: root.toast.message;
+                spacing: Theme.sp-1;
+                if root.toast.notes.length == 0 || root.toast.title != "": Text {
+                    text: root.toast.notes.length == 0 ? root.toast.message : root.toast.title;
                     color: Theme.text;
                     font-size: Theme.size-body;
                     font-weight: 500;
                     wrap: word-wrap;
                     overflow: elide;
-                    max-height: 4 * 22px;
+                    max-height: (root.toast.notes.length == 0 ? 4 : 2) * 22px;
+                }
+                if root.toast.notes.length > 0: ServiceNotes {
+                    notes: root.toast.notes;
+                    // Without the check, the close button and what is around them.
+                    room: Math.min(560px, root.room) - 94px;
+                    pointed: drag.has-hover && !root.covered && !root.toast.leaving;
+                    pointer-x: drag.absolute-position.x + drag.mouse-x;
+                    pointer-y: drag.absolute-position.y + drag.mouse-y;
                 }
             }
             if root.toast.action != "": VerticalLayout {

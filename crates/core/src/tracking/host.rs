@@ -137,8 +137,9 @@ pub enum News {
     RatingsForgotten,
     /// Updates arrived: pages that show where a title stands are behind.
     Sent,
-    /// An update of just `item_id` arrived. `message` is `note` with its name.
-    Tracked { item_id: String, note: String, message: String, group: Option<MessageGroup>, about: Option<About> },
+    /// An update of just `item_id` arrived. `message` is `note` with its name, `title`.
+    /// `told` is `note` in parts, one for each service, to show with their logos.
+    Tracked { item_id: String, title: String, told: Vec<Told>, note: String, message: String, group: Option<MessageGroup>, about: Option<About> },
     /// Updates of several titles arrived, or are on their way.
     Synced { message: String, group: Option<MessageGroup>, about: Option<About> },
     /// A note on Simkl changed, which the lists don't tell by themselves.

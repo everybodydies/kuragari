@@ -68,6 +68,7 @@
 //! PREVIEW_LIBRARY_REFRESHING=1 shows Library mid sort or filter change.
 //! PREVIEW_TOAST="…;…" shows toasts, the last one in front, and stops their
 //! time. One begins with ! for an error, ? for a notice, ^ for one with Undo,
+//! @ for what the services were told ("@Meridian S2E5|Simkl+AniList:Marked watched|AniList:Ep 17"),
 //! or !! for an error with the button in PREVIEW_TOAST_ACTION ("Try again");
 //! with =Search that opens Search for a title. PREVIEW_TOAST_LEFT=0.6 leaves
 //! Undo 60 % of its time. PREVIEW_TOASTS="1000:…;1500:…" shows each after
@@ -3424,7 +3425,8 @@ mod preview_toasts {
     use slint::{ComponentHandle, Timer, TimerMode};
 
     use kuragari_core::messages::About;
-    use super::toasts::{Button, Toast, ToastKind, Toasts};
+    use kuragari_core::tracking::{Services, Told};
+    use super::toasts::{Button, Toast, ToastKind, Toasts, ToldOf};
     use super::{AppState, AppWindow, toast_rows};
 
     const TICK: Duration = Duration::from_millis(100);
@@ -3433,6 +3435,13 @@ mod preview_toasts {
     thread_local! {
         static UP: RefCell<Toasts<(), ()>> = RefCell::default();
         static CLOCK: Timer = Timer::default();
+    }
+
+    /// "Simkl+AniList:Marked watched"
+    pub fn told(one: &str) -> Option<Told> {
+        let (names, short) = one.split_once(':')?;
+        let services = Services::of(|s| names.split('+').any(|n| n == s.name()));
+        services.any().then(|| Told { services, short: short.into(), full: format!("{short} on {}", services.names()) })
     }
 
     /// See PREVIEW_TOAST at the top for how `text` begins.
@@ -3450,8 +3459,17 @@ mod preview_toasts {
         } else {
             (ToastKind::Success, None, None, text)
         };
-        let about = message.contains("Marked watched on").then(|| About::synced(vec![message.to_owned()]));
-        UP.with_borrow_mut(|up| up.post(Toast { message: message.into(), kind, button, undo, group: None, about }));
+        let (message, told) = match message.strip_prefix('@').map(|m| m.split('|')) {
+            Some(mut parts) => {
+                let title = parts.next().unwrap_or_default().to_owned();
+                let told: Vec<Told> = parts.filter_map(told).collect();
+                let all = told.iter().map(|t| t.full.as_str()).collect::<Vec<_>>().join(" · ");
+                (format!("{title}: {all}"), Some(ToldOf { title, told }))
+            }
+            None => (message.to_owned(), None),
+        };
+        let about = message.contains("Marked watched on").then(|| About::synced(vec![message.clone()]));
+        UP.with_borrow_mut(|up| up.post(Toast { message, told, kind, button, undo, group: None, about }));
         show(w);
     }
 
@@ -4954,7 +4972,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 st.set_up_next_title(s(if app.global::<Prefs>().get_hide_spoilers() { "S2 · E6" } else { "S2 · E6 · Slack Tide" }));
                 st.set_up_next_seconds(4);
                 st.set_up_next_total(10);
-                st.set_up_next_note(s("Marked watched on Simkl · AniList progress: Ep 5"));
+                // PREVIEW_TOLD="Simkl+AniList:Marked watched|AniList:Ep 17": what its last line says.
+                let told = std::env::var("PREVIEW_TOLD").unwrap_or_else(|_| "Simkl+AniList:Marked watched".into());
+                let told: Vec<_> = told.split('|').filter_map(preview_toasts::told).collect();
+                st.set_up_next_notes(toast_rows::notes(&told));
+                st.set_up_next_note(s(&told.iter().map(|t| t.full.as_str()).collect::<Vec<_>>().join(" · ")));
                 let still = backdrop(5);
                 let hide = app.global::<Prefs>().get_hide_spoilers();
                 st.set_up_next_image(if hide { images::blurred(&still) } else { still });

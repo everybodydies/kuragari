@@ -4,6 +4,8 @@ import KuragariKit
 
 /// What every area of the demo starts from: which demo it is, and its titles.
 nonisolated class DemoBase: Kuragari, @unchecked Sendable {
+    /// Here, as marking a title is told too.
+    var trackingListener: TrackingListener?
     enum Kind: String { case usual, worst, empty, offline, slow }
 
     static let account = Account(serverUrl: "", serverName: "Living Room", userId: "", userName: "Demo", serverId: "")

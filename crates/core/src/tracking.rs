@@ -61,6 +61,7 @@ pub use host::*;
 pub use jobs::Service;
 pub use list_changes::*;
 pub use matching::*;
+pub use messages::Told;
 pub use ratings::*;
 pub use scrobble::*;
 pub use signin::*;

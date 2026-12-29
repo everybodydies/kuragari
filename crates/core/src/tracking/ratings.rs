@@ -641,18 +641,18 @@ pub fn rate(app: &Arc<impl Host>, item: &Item, targets: &[RatingTarget], score: 
     Ok(())
 }
 
-fn rated_message(service: &str, score: u8, scale: u8) -> String {
+fn rated_message(service: Service, score: u8, scale: u8) -> Said {
     if score == 0 {
-        format!("Rating cleared on {service}")
+        Said::on(service, "Rating cleared", "")
     } else {
-        format!("Rated {score}/{scale} on {service}")
+        Said::on(service, &format!("Rated {score}/{scale}"), "")
     }
 }
 
 pub(super) async fn send_simkl_rate(
     client: &simkl::Client,
     it: &store::PendingUpdate,
-) -> Result<(String, Option<String>), SendError> {
+) -> Result<(String, Option<Said>), SendError> {
     let job: RateJob<SimklRate> = it
         .payload_as()
         .map_err(|e| SendError::BadPayload(e.to_string()))?;
@@ -664,7 +664,7 @@ pub(super) async fn send_simkl_rate(
         client.rate(kind, &r.title, r.year, &r.ids, r.rating).await
     };
     match res {
-        Ok(RateResult::Saved { .. }) => Ok((job.label, Some(rated_message("Simkl", r.rating, 10)))),
+        Ok(RateResult::Saved { .. }) => Ok((job.label, Some(rated_message(Service::Simkl, r.rating, 10)))),
         Ok(RateResult::NotFound) => Err(SendError::Permanent(format!("Simkl couldn't find “{}” to rate", job.label))),
         Err(trackers::Error::InvalidInput(e)) => Err(SendError::BadPayload(e)),
         Err(e) => Err(SendError::Api(e)),
@@ -677,7 +677,7 @@ pub(super) async fn send_anilist_rate(
     client: &anilist::Client,
     store: &store::Store,
     it: &store::PendingUpdate,
-) -> Result<(String, Option<String>), SendError> {
+) -> Result<(String, Option<Said>), SendError> {
     let job: RateJob<AniListRate> = it
         .payload_as()
         .map_err(|e| SendError::BadPayload(e.to_string()))?;
@@ -707,7 +707,7 @@ pub(super) async fn send_anilist_rate(
         Ok(entry) => {
             t.anilist_saved(s, &entry);
             let (rated, of) = if s == Service::AniList { (r.score, 100) } else { (tens(r.score), 10) };
-            Ok((job.label, Some(rated_message(s.name(), rated, of))))
+            Ok((job.label, Some(rated_message(s, rated, of))))
         }
         // Nothing to clear: the entry is gone.
         Err(trackers::Error::NotFound(_)) if score.is_none() => {
@@ -727,7 +727,7 @@ pub(super) async fn send_complete(
     s: Service,
     client: &anilist::Client,
     it: &store::PendingUpdate,
-) -> Result<(String, Option<String>), SendError> {
+) -> Result<(String, Option<Said>), SendError> {
     let job: CompleteJob = it.payload_as().map_err(|e| SendError::BadPayload(e.to_string()))?;
     let media = match client.media_to_change(job.media_id).await {
         Ok(m) => m,
@@ -742,7 +742,7 @@ pub(super) async fn send_complete(
     match client.set_progress(job.media_id, total, None).await {
         Ok(SaveOutcome::Updated(entry)) => {
             t.anilist_saved(s, &entry);
-            Ok((job.label, Some(format!("Completed on {}", s.name()))))
+            Ok((job.label, Some(Said::on(s, "Completed", ""))))
         }
         Ok(SaveOutcome::Unchanged(_)) => Ok((job.label, None)),
         Err(e) => Err(SendError::Api(e)),

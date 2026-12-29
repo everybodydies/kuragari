@@ -5,10 +5,12 @@
 
 use std::rc::Rc;
 
-use slint::{ComponentHandle, Model, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+use kuragari_core::tracking::Told;
 
 use crate::toasts::{Shown, ToastKind};
-use crate::{AppState, AppWindow, Theme, ToastRow};
+use crate::{AppState, AppWindow, ServiceNote, Theme, ToastRow};
 
 /// Shows `up`, the front one first.
 pub fn show(w: &AppWindow, up: &[Shown]) {
@@ -25,12 +27,21 @@ pub fn show(w: &AppWindow, up: &[Shown]) {
     // The front one is drawn last, over the others.
     let mut at = 0;
     for (depth, toast) in up.iter().enumerate().rev() {
-        let new = row(toast, depth);
+        let mut new = row(toast, depth);
         let there = (0..rows.row_count()).find(|i| rows.row_data(*i).is_some_and(|r| r.number == new.number));
         match there {
             // The order only changes when one is new, so it is in its place.
             Some(i) => {
-                if rows.row_data(i).as_ref() != Some(&new) {
+                let old = rows.row_data(i);
+                if let Some(old) = &old
+                    && old.message == new.message
+                    && old.notes.row_count() == new.notes.row_count()
+                {
+                    // Two models are never equal, and new ones would draw its
+                    // logos anew.
+                    new.notes = old.notes.clone();
+                }
+                if old.as_ref() != Some(&new) {
                     rows.set_row_data(i, new);
                 }
                 at = i + 1;
@@ -79,10 +90,24 @@ fn sweep(w: &AppWindow, gone: &[i32]) {
     }
 }
 
+/// The rows of a `ServiceNotes`.
+pub fn notes(told: &[Told]) -> ModelRc<ServiceNote> {
+    let rows: Vec<ServiceNote> = told
+        .iter()
+        .map(|t| {
+            let services: Vec<SharedString> = t.services.iter().map(|s| s.name().into()).collect();
+            ServiceNote { services: ModelRc::from(Rc::new(VecModel::from(services))), text: t.short.as_str().into() }
+        })
+        .collect();
+    ModelRc::from(Rc::new(VecModel::from(rows)))
+}
+
 fn row(toast: &Shown, depth: usize) -> ToastRow {
     ToastRow {
         number: toast.number as i32,
         message: toast.message.as_str().into(),
+        title: toast.told.as_ref().map(|t| t.title.as_str()).unwrap_or_default().into(),
+        notes: toast.told.as_ref().map(|t| notes(&t.told)).unwrap_or_default(),
         error: toast.kind == ToastKind::Error,
         info: toast.kind == ToastKind::Info,
         action: toast.label.as_str().into(),

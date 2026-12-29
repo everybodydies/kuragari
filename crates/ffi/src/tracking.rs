@@ -47,6 +47,36 @@ impl From<TrackingService> for core::Service {
     }
 }
 
+impl From<core::Service> for TrackingService {
+    fn from(s: core::Service) -> Self {
+        match s {
+            core::Service::Simkl => Self::Simkl,
+            core::Service::AniList => Self::AniList,
+            core::Service::MyAnimeList => Self::MyAnimeList,
+        }
+    }
+}
+
+/// What the services were told about `title`, "" for one without a name.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ToldOf {
+    pub title: String,
+    pub told: Vec<Told>,
+}
+
+/// `text` stands beside the logos of `services`: "Marked watched".
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Told {
+    pub services: Vec<TrackingService>,
+    pub text: String,
+}
+
+impl From<core::Told> for Told {
+    fn from(t: core::Told) -> Self {
+        Told { services: t.services.iter().map(Into::into).collect(), text: t.short }
+    }
+}
+
 /// Which services have the user's anime. Films and shows are only on Simkl
 /// whatever this says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -131,7 +161,8 @@ pub trait TrackingListener: Send + Sync {
     fn changed(&self, tracking: Tracking);
     /// Something to say for a moment. `group`: the switch that turns it off.
     /// `about`: it takes the place of one about the same.
-    fn said(&self, message: String, error: bool, group: Option<MessageGroup>, about: Option<MessageAbout>);
+    /// `told`: `message` in parts, where it is about one title on the services.
+    fn said(&self, message: String, error: bool, group: Option<MessageGroup>, about: Option<MessageAbout>, told: Option<ToldOf>);
     /// Show this page, to sign in on.
     fn show_page(&self, url: String);
     /// Titles may stand elsewhere on the services than a page shows.
@@ -706,7 +737,7 @@ impl Inner {
     /// `group`: the switch that turns the message off.
     pub(crate) fn say(&self, message: impl Into<String>, error: bool, group: Option<MessageGroup>) {
         if let Some(l) = self.listener() {
-            l.said(message.into(), error, group, None);
+            l.said(message.into(), error, group, None, None);
         }
     }
 
@@ -783,9 +814,15 @@ impl Host for Inner {
             News::SimklClientForgotten => self.tracking(|t| t.simkl.client_id.clear()),
             News::Sync(text) => self.tracking(|t| t.waiting = text),
             // Below the video or on a page, it reads the same.
-            News::Tracked { message, group, about, .. } | News::Synced { message, group, about } => {
+            News::Tracked { title, told, message, group, about, .. } => {
                 if let Some(l) = self.listener() {
-                    l.said(message, false, group.map(Into::into), about.map(Into::into));
+                    let told = ToldOf { title, told: told.into_iter().map(Into::into).collect() };
+                    l.said(message, false, group.map(Into::into), about.map(Into::into), Some(told));
+                }
+            }
+            News::Synced { message, group, about } => {
+                if let Some(l) = self.listener() {
+                    l.said(message, false, group.map(Into::into), about.map(Into::into), None);
                 }
             }
             News::Sent => self.standings_changed(),

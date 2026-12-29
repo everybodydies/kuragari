@@ -17,6 +17,8 @@ final class Toasts {
         var error: Bool
         var offer: Offer?
         var about: MessageAbout?
+        /// `message` in parts, where it is about one title on the services.
+        var told: ToldOf?
     }
 
     /// A button on a message.
@@ -73,14 +75,20 @@ final class Toasts {
     /// `group`: the switch in Settings that turns the message off. Errors and
     /// what has a button show either way.
     /// `about`: it takes the place of one about the same that still shows.
-    func say(_ message: String, error: Bool, offer: Offer? = nil, group: MessageGroup? = nil, about: MessageAbout? = nil) {
+    /// `told`: shown in place of `message`, which VoiceOver still reads.
+    func say(
+        _ message: String, error: Bool, offer: Offer? = nil, group: MessageGroup? = nil, about: MessageAbout? = nil, told: ToldOf? = nil
+    ) {
         if !error, offer == nil, let group, !settings.shows(group) { return }
-        var (message, about) = (message, about)
+        var (message, about, told) = (message, about, told)
         let old = offer == nil ? all.firstIndex { isSame($0, message, error, about) } : nil
         if let old, let was = all[old].about, let now = about {
             let joined = joinMessages(before: was, new: now)
             about = joined.about
-            message = joined.message ?? message
+            if let several = joined.message {
+                // It counts titles now.
+                (message, told) = (several, nil)
+            }
         }
         UIAccessibility.say(offer.map { "\(message). There is a button to \($0.label.lowercased())." } ?? message)
 
@@ -89,12 +97,12 @@ final class Toasts {
         if let old, old == at {
             // In front of the others already: its words just change.
             id = all[old].id
-            (all[old].message, all[old].error, all[old].about) = (message, error, about)
+            (all[old].message, all[old].error, all[old].about, all[old].told) = (message, error, about, told)
         } else {
             if let old { remove(all[old].id) }
             count += 1
             id = count
-            all.insert(Toast(id: id, message: message, error: error, offer: offer, about: about), at: at)
+            all.insert(Toast(id: id, message: message, error: error, offer: offer, about: about, told: told), at: at)
         }
         if offer == nil {
             // From the start again.
@@ -330,7 +338,7 @@ private struct ToastView: View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             Label {
-                Text(toast.message).lineLimit(4)
+                if let told = toast.told { ToldLines(of: told) } else { Text(toast.message).lineLimit(4) }
             } icon: {
                 Image(systemName: toast.error ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(toast.error ? Theme.danger : Theme.accent)
@@ -390,6 +398,38 @@ private struct ToastView: View {
                     toasts.dismiss(toast.id)
                 }
             }
+    }
+}
+
+/// The title, and under it what the services were told, with their logos in
+/// place of their names: beside each other, or below where that is too wide.
+private struct ToldLines: View {
+    let of: ToldOf
+
+    @ScaledMetric(relativeTo: .subheadline) private var icon = 13
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !of.title.isEmpty { Text(of.title).lineLimit(2) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { lines(wrap: false) }
+                VStack(alignment: .leading, spacing: 2) { lines(wrap: true) }
+            }
+            .foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func lines(wrap: Bool) -> some View {
+        ForEach(Array(of.told.enumerated()), id: \.offset) { _, one in
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(spacing: 4) {
+                    ForEach(one.services, id: \.self) { Image($0.name).resizable().scaledToFit().frame(width: icon, height: icon) }
+                }
+                // Their middle at the middle of the capitals.
+                .alignmentGuide(.firstTextBaseline) { $0.height * 0.86 }
+                Text(one.text).lineLimit(wrap ? 3 : 1)
+            }
+        }
     }
 }
 

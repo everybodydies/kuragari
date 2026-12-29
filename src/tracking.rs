@@ -14,6 +14,7 @@ use slint::ComponentHandle;
 pub(crate) use kuragari_core::tracking::*;
 
 use crate::app::{App, AppRef, ToastKind};
+use crate::toasts::ToldOf;
 use crate::{AppState, AppWindow, Prefs as UiPrefs, ServiceStatus};
 
 /// Switches "Keep rewatches on Simkl" off again if the account has none. When
@@ -121,11 +122,11 @@ impl Host for App {
             News::RatingsForgotten => self.on_ui(|w| crate::ratings::clear(w, crate::ratings::Page::Finished)),
             News::Sent => trackers_changed(self),
             News::Synced { message, group, about } => self.toast_joined(group, about, message),
-            News::Tracked { item_id, note, message, group, about } => {
+            News::Tracked { item_id, title, told, note, message, group, about } => {
                 let app = self.clone();
                 self.on_ui(move |w| {
-                    if !crate::player::show_tracked(w, &item_id, &note) {
-                        app.toast_joined(group, about, message);
+                    if !crate::player::show_tracked(w, &item_id, &note, &told) {
+                        app.toast_told(group, about, message, ToldOf { title, told });
                     }
                 });
             }

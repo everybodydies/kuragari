@@ -5,8 +5,8 @@
 // queue menus are in player-menus.slint.
 
 import { Theme } from "theme.slint";
-import { AppState, Chapter, Track } from "state.slint";
-import { Button, ControlText, FocusRing, Format, Icon, IconButton, KeyFocus, MoreBelow, PressArea, Pressable, FloatingBack, ScrollIndicator, Spinner } from "components.slint";
+import { AppState, Chapter, ServiceNote, Track } from "state.slint";
+import { Button, ControlText, FocusRing, Format, Icon, IconButton, KeyFocus, MoreBelow, PressArea, Pressable, FloatingBack, ScrollIndicator, ServiceNotes, Spinner } from "components.slint";
 import { HoverTip } from "tooltip.slint";
 import { Prefs } from "prefs.slint";
 import { SyncPlay, GroupPill } from "watch-together.slint";
@@ -2450,6 +2450,7 @@ export component PlayerOverlay inherits Rectangle {
         property <string> c-title: AppState.up-next-title;
         property <string> c-note: AppState.up-next-note;
         property <int> c-season: AppState.up-next-season;
+        property <[ServiceNote]> c-notes: AppState.up-next-notes;
         property <bool> c-has-image: AppState.up-next-has-image;
         property <image> c-image: AppState.up-next-image;
         property <int> c-seconds: AppState.up-next-seconds;
@@ -2465,6 +2466,7 @@ export component PlayerOverlay inherits Rectangle {
                 self.c-title = AppState.up-next-title;
                 self.c-note = AppState.up-next-note;
                 self.c-season = AppState.up-next-season;
+                self.c-notes = AppState.up-next-notes;
                 self.c-has-image = AppState.up-next-has-image;
                 self.c-image = AppState.up-next-image;
                 self.c-seconds = AppState.up-next-seconds;
@@ -2511,7 +2513,7 @@ export component PlayerOverlay inherits Rectangle {
         animate height { duration: up-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
         up-shown := Settled { open: up.open; }
         clip: true;
-        TouchArea { }
+        up-touch := TouchArea { }
         up-col := VerticalLayout {
             padding: 12px;
             spacing: 10px;
@@ -2651,13 +2653,17 @@ export component PlayerOverlay inherits Rectangle {
                     width: 14px;
                     Icon { name: "check"; size: 14px; color: Theme.success; }
                 }
-                Text {
-                    text: up.c-note;
-                    color: Theme.text-secondary;
-                    font-size: Theme.size-small;
-                    vertical-alignment: center;
-                    overflow: elide;
+                ServiceNotes {
+                    notes: up.c-notes;
+                    size: Theme.size-small;
+                    // Without the check and the card's own edges.
+                    room: up.max-w - 46px;
+                    pointed: up-touch.has-hover && up.open;
+                    pointer-x: up-touch.absolute-position.x + up-touch.mouse-x;
+                    pointer-y: up-touch.absolute-position.y + up-touch.mouse-y;
                     horizontal-stretch: 1;
+                    accessible-role: text;
+                    accessible-label: up.c-note;
                 }
             }
         }

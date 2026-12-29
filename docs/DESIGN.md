@@ -614,6 +614,16 @@ alert, red border). Each has a close button, and one action may sit before it as
 a compact ghost button ("Try again"). Text wraps to four lines, at most 560 px
 wide. Screen readers read a toast as text, announced politely when it appears.
 
+What Simkl, AniList and MyAnimeList were told about a title has the title in the
+first line. Under it the services' logos stand in place of their names
+(`ServiceNotes`, on the iPhone `ToldLines`): 13 px, in `text-secondary` like the
+words beside them. Services that say the same share it: both logos, then "Marked
+watched". Where AniList or MyAnimeList counts an episode differently than the
+title above, its logo and number follow ("Ep 17"). What differs stands apart
+("Marked watched", "Completed"), beside each other or, where that is too wide,
+below. The logos' tooltips and screen readers say the names. Errors and the answers to a change made by hand are
+sentences and keep the names.
+
 - **The stack**: the newest is in front. Up to two more show 8 px of their upper
   edge each behind it, 24 px narrower per step and without their words; further
   ones wait unseen. Undo offers stay in front of everything else, since they are
@@ -1796,7 +1806,8 @@ premiering in the library, and Seerr requests on their release dates.
   skip (the way back to the credits), or under an open menu, which hid the
   card: the second button is "Stop watching" (Esc, leaves the player), and
   under a hairline comes the trackers' confirmation for the episode that just
-  ended ("Marked watched on Simkl").
+  ended, with the services' logos (`ServiceNotes`)
+  in place of their names.
   With "No countdown after the end" on, neither brings it up: the next one
   starts at once, and there is no way back to skipped credits.
 - "Request season 3?" stands on the Up next card under a hairline, above the

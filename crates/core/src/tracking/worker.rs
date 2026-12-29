@@ -12,7 +12,7 @@ const DEFAULT_RATE_PAUSE: Duration = Duration::from_secs(60);
 pub(super) struct Success {
     pub(super) item_id: String,
     pub(super) label: String,
-    pub(super) message: String,
+    pub(super) message: Said,
     /// The switch that turns the message off.
     pub(super) group: Option<MessageGroup>,
 }
@@ -99,7 +99,7 @@ impl Shares {
 
 /// What came of one entry: its label and a success message, or why it can
 /// never be sent.
-type Sent = Result<(String, Option<String>), String>;
+type Sent = Result<(String, Option<Said>), String>;
 
 /// The switch that turns off the `message` about an update that arrived.
 /// `None` when it went another way than asked, which always shows.
@@ -226,7 +226,7 @@ pub(super) async fn run_pass(t: &Tracker, store: &store::Store) -> PassReport {
                             report.sent = true;
                             let item_id = it.payload.get("item_id").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
                             if let Some(message) = msg {
-                                let group = group_of(&it.payload, &message);
+                                let group = group_of(&it.payload, &message.full());
                                 report.successes.push(Success { item_id, label, message, group });
                             }
                             store.mark_done(it.id)
@@ -321,7 +321,7 @@ async fn send_simkl(
     store: &store::Store,
     it: &store::PendingUpdate,
     report: &mut PassReport,
-) -> Result<(String, Option<String>), SendError> {
+) -> Result<(String, Option<Said>), SendError> {
     let client = t
         .clients
         .read()
@@ -352,8 +352,8 @@ async fn send_simkl(
         let r = send_simkl_rewatch(&client, store, &job.media, of).await;
         t.lookups.forget_simkl();
         let message = match r.map_err(SendError::Api)? {
-            Rewatched::Saved(_) => Some("Rewatch counted on Simkl".into()),
-            Rewatched::FirstWatch | Rewatched::Planned => Some("Marked watched on Simkl".into()),
+            Rewatched::Saved(_) => Some(Said::on(Service::Simkl, "Rewatch counted", "")),
+            Rewatched::FirstWatch | Rewatched::Planned => Some(Said::watched(Service::Simkl, "", None)),
             Rewatched::NeedsPro => {
                 report.needs_pro = true;
                 None
@@ -369,7 +369,7 @@ async fn send_simkl(
     let r = client.mark_watched(&job.media).await;
     t.lookups.forget_simkl();
     match r {
-        Ok(MarkResult::Added { .. }) => Ok((job.label, Some("Marked watched on Simkl".into()))),
+        Ok(MarkResult::Added { .. }) => Ok((job.label, Some(Said::watched(Service::Simkl, "", None)))),
         Ok(MarkResult::NotFound) => Err(no_match()),
         Err(e) => Err(SendError::Api(e)),
     }
@@ -422,7 +422,7 @@ async fn send_simkl_many(t: &Tracker, entries: &[Entry]) -> Result<Vec<Sent>, Se
         .into_iter()
         .zip(marked.found)
         .map(|(job, found)| match found {
-            true => Ok((job.label, Some("Marked watched on Simkl".into()))),
+            true => Ok((job.label, Some(Said::watched(Service::Simkl, "", None)))),
             false => Err(format!("Simkl couldn't find “{}”", job.label)),
         })
         .collect())
@@ -536,7 +536,7 @@ async fn send_anilist(
     if let Some(seen) = &mut job.rewatch {
         seen.last = jobs.iter().any(|j| j.rewatch.is_some_and(|r| r.last));
     }
-    let all = |msg: Option<String>| jobs.iter().map(|j| Ok((j.label.clone(), msg.clone()))).collect();
+    let all = |msg: Option<Said>| jobs.iter().map(|j| Ok((j.label.clone(), msg.clone()))).collect();
     if !job.movie && job.episode == 0 {
         return Err(SendError::BadPayload("episode 0".into()));
     }
@@ -550,15 +550,14 @@ async fn send_anilist(
     match r {
         Ok(SaveOutcome::Updated(entry)) => {
             let msg = if entry.status == Some(ListStatus::Completed) {
-                format!("Completed on {}", s.name())
+                Said::on(s, "Completed", "")
             } else if entry.status == Some(ListStatus::Repeating) {
-                format!("Rewatching on {}: Ep {}", s.name(), entry.progress.unwrap_or(job.episode))
+                Said::on(s, "Rewatching", &format!(": Ep {}", entry.progress.unwrap_or(job.episode)))
             } else {
-                format!(
-                    "{} progress: Ep {}",
-                    s.name(),
-                    entry.progress.unwrap_or(job.episode)
-                )
+                // An episode past the entry's end is saved as its last.
+                let there = |j: &AniListJob| entry.progress.map_or(j.episode, |n| n.min(j.episode));
+                let watched = |j: &AniListJob| Said::watched(s, &j.label, (!j.movie).then(|| there(j)));
+                return Ok(jobs.iter().map(|j| Ok((j.label.clone(), Some(watched(j))))).collect());
             };
             Ok(all(Some(msg)))
         }
@@ -589,8 +588,9 @@ pub(super) fn news_of(shown: &[&Success]) -> Option<News> {
     // The episode that just ended may confirm on the up-next card instead of
     // a toast.
     Some(if shown.iter().all(|s| s.item_id == first.item_id) {
-        let note = shown.iter().map(|s| s.message.as_str()).collect::<Vec<_>>().join(" · ");
-        News::Tracked { item_id: first.item_id.clone(), note, message, group, about }
+        let told = told_of(&shown.iter().map(|s| &s.message).collect::<Vec<_>>());
+        let note = in_words(&told);
+        News::Tracked { item_id: first.item_id.clone(), title: first.label.clone(), told, note, message, group, about }
     } else {
         News::Synced { message, group, about }
     })

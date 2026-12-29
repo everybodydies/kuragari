@@ -6,7 +6,6 @@ import KuragariKit
 nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
     private var signingIn: Bool { ProcessInfo.processInfo.arguments.contains("-demo-code") }
 
-    var trackingListener: TrackingListener?
     var anime = AnimePlaces(simkl: true, aniList: true, myAnimeList: true, together: true)
     var rewatches = false
 

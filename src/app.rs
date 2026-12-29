@@ -17,7 +17,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::images::ImageLoader;
 pub use crate::toasts::ToastKind;
-use crate::toasts::{Button, Posted, Toast, Toasts};
+use crate::toasts::{Button, Posted, Toast, Toasts, ToldOf};
 use crate::{AppState, AppWindow, Screen};
 
 /// Where the user is. Kept as a stack for the back button.
@@ -368,6 +368,11 @@ impl App {
         self.show_toast(Toast { group, about, ..plain(message, ToastKind::Success) });
     }
 
+    /// [`App::toast_joined`] with the services' logos in place of their names.
+    pub fn toast_told(self: &Arc<Self>, group: Option<MessageGroup>, about: Option<About>, message: impl Into<String>, told: ToldOf) {
+        self.show_toast(Toast { group, about, told: Some(told), ..plain(message, ToastKind::Success) });
+    }
+
     /// A toast about how things stand with `what` now ("Back online"): it
     /// takes the place of the one that said how they stood before, also of an
     /// error.
@@ -705,7 +710,7 @@ fn settle(nav: &mut Vec<Route>, from: &str, to: &str) {
 type AppToast = Toast<ToastAction, Commit>;
 
 fn plain(message: impl Into<String>, kind: ToastKind) -> AppToast {
-    Toast { message: message.into(), kind, button: None, undo: None, group: None, about: None }
+    Toast { message: message.into(), told: None, kind, button: None, undo: None, group: None, about: None }
 }
 
 fn offer(

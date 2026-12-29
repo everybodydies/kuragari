@@ -281,6 +281,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 |---|---|---|
 | Notifications of new episodes, arrived requests and finished downloads, each with a switch | Yes, while Kuragari is open; finished downloads only while its window isn't in use | Yes, while it is closed; new episodes and requests when iOS lets the app look |
 | Turn off the short messages in the app that only confirm something, by what they are about: sync, lists and ratings, requests, downloads | Yes, in Settings > General | Yes, in Settings > Notifications |
+| See in a message where an episode or movie you finished was noted on Simkl, AniList and MyAnimeList, each with its logo | Yes, and on the "Up next" card once an episode has ended | Yes, only as a message |
 | Notifications of new versions | Yes, unless a package manager installed Kuragari | Doesn't fit: an app on an iPhone can't install its own update |
 | Install a new version with one click | Yes, on Linux when it runs as the AppImage | Doesn't fit, for the same reason |
 | Read what is new in a version | Yes, on GitHub's Releases page, not in the app | Yes, in Feather |

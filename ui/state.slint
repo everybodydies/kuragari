@@ -615,10 +615,19 @@ export struct CalendarFit {
     view-h: length,
 }
 
+// What services were told, beside their logos: "Marked watched".
+export struct ServiceNote {
+    services: [string],
+    text: string,
+}
+
 // A toast in the stack.
 export struct ToastRow {
     number: int,
     message: string,
+    // `message` in parts, if it says what the services were told about a title.
+    title: string,
+    notes: [ServiceNote],
     error: bool,
     // A neutral notice ("You left the group"): no success check.
     info: bool,
@@ -1085,6 +1094,7 @@ export global AppState {
     in property <int> up-next-seconds: 0;       // 0 with a title: pausing stopped the countdown
     in property <int> up-next-total: 0;         // length of the countdown, for its bar
     in property <string> up-next-note: "";      // "Marked watched on AniList", once tracking confirms
+    in property <[ServiceNote]> up-next-notes;  // the same in parts, to show with the services' logos
     in property <image> up-next-image;          // the next episode's still (16:9)
     in property <bool> up-next-has-image: false;
     // Up over the credits of the episode still playing: Esc / "Watch

@@ -79,22 +79,114 @@ pub(super) fn sync_status_text(pending: u64, last_error: Option<&str>) -> String
     s
 }
 
+const WATCHED: &str = "Marked watched";
+
+/// What to say of an update that arrived at one service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Said {
+    pub(super) service: Service,
+    /// "Marked watched", "Removed".
+    what: String,
+    /// Between that and the service's name.
+    link: &'static str,
+    /// Goes after the name.
+    more: String,
+    /// The episode there, where it isn't the one that the label names.
+    episode: Option<u32>,
+}
+
+impl Said {
+    /// `what` happened there. `more` goes after the service's name.
+    pub(super) fn on(service: Service, what: &str, more: &str) -> Self {
+        Said { service, what: what.into(), link: "on", more: more.into(), episode: None }
+    }
+
+    /// Something was watched that `label` names, `episode` there. `None` for
+    /// a movie, and where the service ticks off the episode itself.
+    pub(super) fn watched(service: Service, label: &str, episode: Option<u32>) -> Self {
+        // "Show S1E5", or "Show S1E5-6" for a file that holds two.
+        let named = |n: &u32| label.strip_suffix(&n.to_string()).is_some_and(|rest| rest.ends_with(['E', '-']));
+        Said { episode: episode.filter(|n| !named(n)), ..Said::on(service, WATCHED, "") }
+    }
+
+    pub(super) fn removed(service: Service) -> Self {
+        Said { link: "from your", ..Said::on(service, "Removed", "") }
+    }
+
+    /// By itself: "Marked watched on Simkl".
+    pub(super) fn full(&self) -> String {
+        self.to(Services::of(|s| s == self.service)).full
+    }
+
+    fn to(&self, services: Services) -> Told {
+        let Said { what, link, more, .. } = self;
+        Told { services, short: format!("{what}{more}"), full: format!("{what} {link} {}{more}", services.names()) }
+    }
+
+    fn is_same(&self, other: &Said) -> bool {
+        (&self.what, self.link, &self.more) == (&other.what, other.link, &other.more)
+    }
+}
+
+/// What to say of updates of one title that arrived at `services`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Told {
+    pub services: Services,
+    /// Where the services' logos stand beside it: "Marked watched".
+    pub short: String,
+    /// By itself: "Marked watched on AniList and Simkl".
+    pub full: String,
+}
+
+/// Services that say the same are named together. After that comes the number
+/// of the episode for those that count it differently.
+pub(super) fn told_of(said: &[&Said]) -> Vec<Told> {
+    let mut out = Vec::new();
+    for (i, first) in said.iter().enumerate() {
+        if said[..i].iter().any(|s| s.is_same(first)) {
+            continue;
+        }
+        let same: Vec<&Said> = said[i..].iter().filter(|s| s.is_same(first)).copied().collect();
+        let on = Services::of(|s| same.iter().any(|o| o.service == s));
+        let mut told = first.to(on);
+        let mut numbers: Vec<Told> = Vec::new();
+        let episodes: std::collections::BTreeSet<u32> = same.iter().filter_map(|s| s.episode).collect();
+        for n in episodes {
+            let there = Services::of(|s| same.iter().any(|o| o.service == s && o.episode == Some(n)));
+            if there == on && numbers.is_empty() {
+                told.short += &format!(" · Ep {n}");
+                told.full += &format!(": Ep {n}");
+            } else {
+                numbers.push(Told { services: there, short: format!("Ep {n}"), full: format!("Ep {n} on {}", there.names()) });
+            }
+        }
+        out.push(told);
+        out.append(&mut numbers);
+    }
+    out
+}
+
+/// [`told_of`] in one line, with the services' names.
+pub(super) fn in_words(told: &[Told]) -> String {
+    told.iter().map(|t| t.full.as_str()).collect::<Vec<_>>().join(" · ")
+}
+
 /// One toast for a worker pass: grouped per Jellyfin item.
 pub(super) fn success_toast(successes: &[&Success]) -> Option<String> {
     let mut order: Vec<&str> = Vec::new();
-    let mut groups: HashMap<&str, (&str, Vec<&str>)> = HashMap::new();
+    let mut groups: HashMap<&str, (&str, Vec<&Said>)> = HashMap::new();
     for s in successes {
         let g = groups.entry(s.item_id.as_str()).or_insert_with(|| {
             order.push(s.item_id.as_str());
             (s.label.as_str(), Vec::new())
         });
-        g.1.push(s.message.as_str());
+        g.1.push(&s.message);
     }
     match order.len() {
         0 => None,
         1 => {
             let (label, msgs) = &groups[order[0]];
-            let msgs = msgs.join(" · ");
+            let msgs = in_words(&told_of(msgs));
             Some(if label.is_empty() {
                 msgs
             } else {

@@ -1,5 +1,7 @@
 //! The player's error panel and the tracker confirmation.
 
+use kuragari_core::tracking::Told;
+
 use super::*;
 
 /// Shows the error panel in the player ("Try again" repeats the last play).
@@ -35,12 +37,14 @@ pub(super) fn server_name(w: &AppWindow) -> String {
 /// Puts the trackers' confirmation for `item_id` on the up-next card when
 /// that item is the one that just ended and the card is up. Returns false
 /// (so the caller shows its usual toast) otherwise. UI thread only.
-pub fn show_tracked(w: &AppWindow, item_id: &str, text: &str) -> bool {
+pub fn show_tracked(w: &AppWindow, item_id: &str, text: &str, told: &[Told]) -> bool {
     let ended = LAST_ENDED.with(|l| l.borrow().as_deref() == Some(item_id));
     let card_up = UP_NEXT.with(|u| u.borrow().is_some());
     if !ended || !card_up {
         return false;
     }
-    w.global::<AppState>().set_up_next_note(text.into());
+    let st = w.global::<AppState>();
+    st.set_up_next_notes(crate::toast_rows::notes(told));
+    st.set_up_next_note(text.into());
     true
 }

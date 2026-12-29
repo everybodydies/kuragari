@@ -40,7 +40,7 @@ nonisolated class DemoDiscover: DemoLists, @unchecked Sendable {
     override func addToPlanning(entry: String) async throws {
         try await answer()
         planned.insert(entry)
-        trackingListener?.said(message: "Added to \(entry.hasPrefix("al") ? "Planning on AniList" : "Plan to watch on Simkl").", error: false, group: .lists, about: nil)
+        trackingListener?.said(message: "Added to \(entry.hasPrefix("al") ? "Planning on AniList" : "Plan to watch on Simkl").", error: false, group: .lists, about: nil, told: nil)
         trackingListener?.listsChanged()
         trackingListener?.standingsChanged()
     }

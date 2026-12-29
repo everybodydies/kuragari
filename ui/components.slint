@@ -4,7 +4,7 @@
 import { Theme } from "theme.slint";
 import { KeyLayout } from "key-cap.slint";
 import { HoverTip, TipSide } from "tooltip.slint";
-import { AppState, Card } from "state.slint";
+import { AppState, Card, ServiceNote } from "state.slint";
 import { Prefs } from "prefs.slint";
 
 // Formats seconds as m:ss or h:mm:ss.
@@ -1183,6 +1183,84 @@ export component ServiceIcon inherits Image {
     source: root.service == "AniList" ? @image-url("../assets/credits/anilist.svg")
         : root.service == "MyAnimeList" ? @image-url("../assets/credits/myanimelist.svg") : @image-url("../assets/credits/simkl.svg");
     colorize: root.color;
+}
+
+// One of the ServiceNotes: the logos at the first line, and what is said there.
+component ServiceNoteLine inherits HorizontalLayout {
+    in property <ServiceNote> note;
+    in property <length> size;
+    in property <brush> ink;
+    in property <bool> wraps;
+    // Where the pointer is in the window, while it is on what holds this.
+    in property <bool> pointed;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+    spacing: Theme.sp-2;
+    HorizontalLayout {
+        spacing: Theme.sp-1;
+        for one in root.note.services: mark := Rectangle {
+            width: 13px;
+            ServiceIcon { y: (line.preferred-height - self.height) / 2; service: one; color: root.ink; }
+            line := Text { visible: false; text: "A"; font-size: root.size; }
+            HoverTip {
+                text: one;
+                shown: root.pointed
+                    && root.pointer-x >= mark.absolute-position.x - 2px && root.pointer-x < mark.absolute-position.x + mark.width + 2px
+                    && root.pointer-y >= mark.absolute-position.y - 4px && root.pointer-y <= mark.absolute-position.y + line.preferred-height + 4px;
+            }
+        }
+    }
+    Text {
+        text: root.note.text;
+        color: root.ink;
+        font-size: root.size;
+        font-weight: 500;
+        wrap: root.wraps ? word-wrap : no-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+// What the services were told, with their logos in place of their names:
+// beside each other, or below where `room` is too narrow for that. Whoever
+// uses it says it with the names to a screen reader, and passes on where the
+// pointer is, for the names' tooltips: a TouchArea here would take the clicks
+// and drags from what holds it.
+export component ServiceNotes inherits Rectangle {
+    in property <[ServiceNote]> notes;
+    in property <length> room;
+    in property <length> size: Theme.size-body;
+    in property <brush> ink: Theme.text-secondary;
+    in property <bool> pointed;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+    property <bool> stacked: row.preferred-width > root.room;
+    preferred-width: Math.min(root.stacked ? column.preferred-width : row.preferred-width, root.room);
+    min-width: 0px;
+    preferred-height: root.stacked ? column.preferred-height : row.preferred-height;
+    min-height: self.preferred-height;
+    Rectangle {
+        visible: !root.stacked;
+        row := HorizontalLayout {
+            x: 0;
+            width: self.preferred-width;
+            spacing: Theme.sp-4;
+            for note in root.notes: ServiceNoteLine {
+                note: note; size: root.size; ink: root.ink;
+                pointed: root.pointed && !root.stacked; pointer-x: root.pointer-x; pointer-y: root.pointer-y;
+            }
+        }
+    }
+    Rectangle {
+        visible: root.stacked;
+        column := VerticalLayout {
+            width: root.width;
+            spacing: Theme.sp-1;
+            for note in root.notes: ServiceNoteLine {
+                note: note; size: root.size; ink: root.ink; wraps: true;
+                pointed: root.pointed && root.stacked; pointer-x: root.pointer-x; pointer-y: root.pointer-y;
+            }
+        }
+    }
 }
 
 // A star and a score as its service writes it: out of 100 on AniList ("84"),

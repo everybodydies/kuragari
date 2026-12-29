@@ -64,6 +64,18 @@ struct ToastTests {
         #expect(words == ["Saved", "Saved", "Synced 5 episodes"])
     }
 
+    @Test func logosGoOnceItCountsTitles() {
+        let told = ToldOf(title: "S1E1", told: [Told(services: [.simkl], text: "Marked watched")])
+        let say = { (item: String) in
+            toasts.say("S1E1: Marked watched on Simkl", error: false, group: .sync, about: .init(what: "sync", items: [item], several: "Synced {} episodes"), told: told)
+        }
+        say("a")
+        #expect(toasts.shown.map(\.told) == [told])
+        say("b")
+        #expect(words == ["Synced 2 episodes"])
+        #expect(toasts.shown.map(\.told) == [nil])
+    }
+
     @Test func whatNoLongerHoldsDoesNotComeBack() {
         toasts.say("Starting…", error: false, about: .latest("start"))
         toasts.say("Couldn't start", error: true, about: .latest("start"))
