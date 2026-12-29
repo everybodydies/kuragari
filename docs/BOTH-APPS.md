@@ -200,7 +200,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | One page for an anime on several services: where it stands on each, and a link to each website | Yes | Yes, from Lists, Discover, Browse, Search and the Calendar |
 | Order and hide the rows of Discover | Yes, in Settings > Home and Discover | Yes, in Settings > Home and Discover |
 | Calendar of AniList's airing anime, new episodes of the library's shows and Seerr's requests, each episode once | Yes, by week or month | Part: no month grid (too small on an iPhone); a week across the top jumps to a day instead |
-| Coming back to the Calendar keeps your place; choosing it again in the navigation while it is open goes back to today | Yes | Yes |
+| Coming back to the Calendar keeps your place; choosing it again in the navigation while it is open goes back to today. Left at today, it is at today on a later day too | Yes | Yes |
 | Sort and filter the Calendar by source, type and status | Yes | Yes |
 | "Finale" on a season's last episode, in the Calendar and Airing this week | Yes | Yes |
 

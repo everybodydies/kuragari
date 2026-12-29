@@ -4,10 +4,12 @@ import KuragariKit
 
 /// The calendar.
 nonisolated class DemoCalendar: DemoTitles, @unchecked Sendable {
-    private var calendarWeeks = -1 ..< 4
+    private var calendarWeeks = isQuiet ? -1 ..< 1 : -1 ..< 4
     private var calendarFilters = CalendarFilters(sources: [], kinds: [], statuses: [], byTitle: false)
     private var calendarOpened = false
 
+    /// Nothing airs after today.
+    private static let isQuiet = ProcessInfo.processInfo.arguments.contains("-demo-quiet")
     static let today = Int32(Date.now.timeIntervalSince1970 / 86400)
     /// Day 0 was a Thursday.
     private static let monday = today - (today + 3) % 7
@@ -41,7 +43,7 @@ nonisolated class DemoCalendar: DemoTitles, @unchecked Sendable {
             return CalendarWeek(id: id, title: "\(Self.format(id, "d MMM")) to \(Self.format(id + 6, "d MMM yyyy"))", days: days)
         }
         return CalendarPage(
-            weeks: weeks, today: Self.today, hasEarlier: kind != .empty && calendarWeeks.lowerBound > -9, hasLater: kind != .empty && calendarWeeks.upperBound < 16,
+            weeks: weeks, today: Self.today, hasEarlier: kind != .empty && calendarWeeks.lowerBound > -9, hasLater: kind != .empty && !Self.isQuiet && calendarWeeks.upperBound < 16,
             endTitle: "That's everything with a date so far", endText: "Dates go up to 20 Jan 2027 on AniList and 4 Mar 2027 on Seerr. New ones show up here once they're known.",
             failed: kind == .worst ? "Couldn't reach AniList just now, so its titles are missing." : "",
             missing: kind == .empty || ownApps ? ["AniList", "Seerr"] : [], filters: calendarFilters, hiding: hiding
@@ -59,7 +61,7 @@ nonisolated class DemoCalendar: DemoTitles, @unchecked Sendable {
     private func calendarEntries(_ day: Int32) -> [CalendarEntry] {
         let ahead = Int(day - Self.today)
         // Two weeks in the middle have nothing.
-        guard kind != .empty, !(15 ... 28).contains(ahead), ahead % 3 != 1 || kind == .worst else { return [] }
+        guard kind != .empty, !Self.isQuiet || ahead <= 0, !(15 ... 28).contains(ahead), ahead % 3 != 1 || kind == .worst else { return [] }
         return (0 ..< (kind == .worst ? (ahead == 0 ? 40 : 6) : 1 + abs(ahead) % 4)).map { n in
             let which = (n + abs(ahead)) % 4
             let number = (n + abs(ahead)) % 6

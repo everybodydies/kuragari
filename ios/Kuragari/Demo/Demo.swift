@@ -7,6 +7,7 @@ import UIKit
 /// `-demo empty`, `-demo offline` or `-demo slow`. `-demo-code` has Simkl
 /// waiting for its code, `-demo-own` has no apps of Kuragari's there and no
 /// Seerr, and with `-demo-away` nothing can be reached any more. With `-demo-downloads` the downloads move on, as while some run.
+/// With `-demo-quiet` nothing in the Calendar airs after today.
 ///
 /// Not final: the tests change the few answers they are about.
 nonisolated class Demo: DemoDownloads, @unchecked Sendable {

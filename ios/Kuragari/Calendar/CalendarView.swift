@@ -47,6 +47,9 @@ struct CalendarView: View {
     @State private var fading = Fading()
     @State private var jumps = 0
     @State private var sight = Sight()
+    /// Room under the last row, so that today gets to the top even with
+    /// little after it.
+    @State private var spare: CGFloat = 0
 
     private struct Leaving {
         let number: Int
@@ -69,9 +72,35 @@ struct CalendarView: View {
         /// How far each is from the top, or was last, in each list.
         var tops: [Int: [Int32: CGFloat]] = [:]
 
+        /// The day the list was put at, until it is scrolled by hand. It
+        /// stays there, whatever changes above it.
+        var aim: Int32?
+        /// The day it is on its way to.
+        var bound: Int32?
+        /// It was put at today, and goes along when that is another day.
+        var isAtToday = true
+        var scrolls = false
+        /// When the list was last put back at `aim`.
+        var held = ContinuousClock.now
+
+        /// Where each day starts and the last row ends, from the first row on.
+        var starts: [Int32: CGFloat] = [:]
+        var end: CGFloat?
+        /// How much of the list the screen shows.
+        var view: CGFloat = 0
+
         /// Those on the screen of a list.
         func shown(in list: Int) -> [Int32: CGFloat] { (tops[list] ?? [:]).filter { rows.contains($0.key) } }
     }
+
+    /// With another, the day at the top may have moved.
+    private nonisolated struct Extent: Equatable {
+        var length: CGFloat
+        var view: CGFloat
+        var offset: CGFloat
+    }
+
+    private nonisolated static let days = "days"
 
     /// Another of these, and the page may have to be loaded again.
     private struct Wanted: Equatable {
@@ -155,7 +184,7 @@ struct CalendarView: View {
                     }
                     BarGap()
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Today") { go(to: page.today) }.tint(.primary)
+                        Button("Today") { goToday() }.tint(.primary)
                     }
                 }
             }
@@ -174,7 +203,7 @@ struct CalendarView: View {
             show()
             hasLooked = true
         }
-        .onSecondTap(.calendar, $path) { if let page { go(to: page.today) } }
+        .onSecondTap(.calendar, $path) { goToday() }
         .task(id: wanted) { await load() }
         .keepsTrying(loading.missed) { await load() }
         .keepsTrying(loadingLater.missed) { await loadLater() }
@@ -187,7 +216,10 @@ struct CalendarView: View {
             }
         }
         .onChange(of: phase) { _, phase in
-            if phase == .active { returns += 1 }
+            guard phase == .active else { return }
+            returns += 1
+            // iOS lays the page out in other sizes for its pictures of the app.
+            hold()
         }
     }
 
@@ -206,12 +238,25 @@ struct CalendarView: View {
                             case let .week(week): QuietWeek(week: week)
                             }
                         }
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { [sight] in sight.tops[number, default: [:]][item.id] = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: {
+                            sight.tops[number, default: [:]][item.id] = $0
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.days)).minY } action: {
+                            guard number == lists else { return }
+                            sight.starts[item.id] = $0
+                            if item.id == page.today { makeRoom() }
+                        }
                     }
-                    if page.hasLater { later } else { end(page) }
+                    Group { if page.hasLater { later } else { end(page) } }
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.days)).maxY } action: {
+                            guard number == lists else { return }
+                            sight.end = $0
+                            makeRoom()
+                        }
                 }
+                .coordinateSpace(.named(Self.days))
                 .scrollTargetLayout()
-                .padding(.bottom, Theme.pageEnd)
+                .padding(.bottom, Theme.pageEnd + spare)
             }
             // Not the list itself: iOS would make the title small for one
             // that comes from behind it. Nor for the layout to know: the days
@@ -227,9 +272,31 @@ struct CalendarView: View {
         .onScrollTargetVisibilityChange(idType: Int32.self, threshold: 0.01) { if number == lists { sight.rows = $0 } }
         // Still running on, it would come apart from the one that pushes it.
         .scrollDisabled(number != lists)
+        .onScrollPhaseChange { _, phase in if number == lists { scrolls(phase) } }
+        .onScrollGeometryChange(for: Extent.self) {
+            Extent(length: $0.contentSize.height.rounded(), view: $0.visibleRect.height - $0.contentInsets.top - $0.contentInsets.bottom, offset: $0.contentOffset.y)
+        } action: { old, extent in
+            guard number == lists else { return }
+            if extent.length == old.length, extent.view == old.view {
+                // A tap on the status bar goes to the top without a phase.
+                if sight.aim != nil, !sight.scrolls, leaving == nil, extent.offset < old.offset - 1, sight.held.duration(to: .now) > .milliseconds(100) { leaves() }
+                return
+            }
+            sight.view = extent.view
+            makeRoom()
+            hold()
+        }
+        // Gone with a finger still on it, it isn't told of the end.
+        .onDisappear { if number == lists { sight.scrolls = false } }
         .onChange(of: top.viewID(type: Int32.self)) { _, top in
-            // On the way, others are there.
-            if let top, leaving == nil { place = top }
+            // On the way, others are there. And one that slipped in above
+            // the day the list was put at is about to go again.
+            guard let top, leaving == nil else { return }
+            // For these iOS scrolls without a word. Not while the list is still
+            // being put at its day, when others are there for a moment.
+            if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning,
+               sight.bound == nil, top != sight.aim, sight.held.duration(to: .now) > .milliseconds(100) { leaves() }
+            if sight.aim == nil { place = top }
         }
         // Again once it is laid out: in large text it starts off beside it.
         // Only then, and not when a page over it closes.
@@ -238,6 +305,12 @@ struct CalendarView: View {
             settled = lists
             if let place { top.scrollTo(id: place, anchor: .top) }
             stands = true
+            // One that takes another's place can still end up beside it, without
+            // a change in length that would put it back.
+            for _ in 0 ..< 6 {
+                try? await Task.sleep(for: .milliseconds(50))
+                hold()
+            }
         }
         .pullsToRefresh { await load(again: true) }
         // The first one would show days before today until then.
@@ -421,7 +494,7 @@ struct CalendarView: View {
         if page == nil, loading.problem == nil { show() }
         var there: Int32?
         await loading.load(app, pictures: again) {
-            try await $0.openCalendar(day: goal ?? place, again: again)
+            try await $0.openCalendar(day: goal ?? (sight.isAtToday ? nil : place), again: again)
             // One that asked nobody may have been quicker, with what was there before.
             if again { show() }
         } show: {
@@ -455,6 +528,7 @@ struct CalendarView: View {
         let session = app.session
         do {
             try await rust.moreCalendar(before: true)
+            leaves()
             show(above: true)
             // Loaded again meanwhile, around another day.
             guard agenda.contains(where: { $0.id == first }) else { return }
@@ -477,6 +551,10 @@ struct CalendarView: View {
         if loading.problem == nil { loading.misses(new.again) }
         let rows = new == page ? agenda : new.agenda
         // With more or less above it, the list wouldn't stay where it is.
+        // One left at today is at today on a later day too.
+        if let day { sight.isAtToday = day == new.today }
+        // Its week may not be loaded yet.
+        let follows = page != nil && sight.isAtToday && sight.aim != new.today && sight.bound != new.today && new.weeks.contains { $0.has(new.today) }
         let isNew = page == nil || day != nil || !above && rows.titles(before: place) != agenda.titles(before: place)
         // A reload in the middle of a jump ends that, and fades in.
         if isNew, day == nil, leaving != nil {
@@ -492,12 +570,29 @@ struct CalendarView: View {
             }
             if isNew {
                 lists += 1
+                (sight.scrolls, sight.starts, sight.end, sight.held) = (false, [:], nil, .now)
             }
             // The one at the top may be gone, with a filter or an empty week.
             if isNew || !rows.contains(where: { $0.id == place }) {
-                place = rows.place(of: day ?? place ?? new.today)
+                place = rows.place(of: day ?? (follows ? new.today : nil) ?? place ?? new.today)
                 if let place { top.scrollTo(id: place, anchor: .top) }
+                // Within the same list it may still be moving there.
+                (sight.aim, sight.bound) = (isNew ? place : nil, nil)
+                if isNew, place == new.today { sight.isAtToday = true }
+                if !isNew, let place { arrives(at: place) }
             }
+        }
+        // It may be a row that is only there now, and needs its room.
+        if follows, !isNew { followToday() }
+    }
+
+    /// Goes from the day that was today to the one that is.
+    private func followToday() {
+        makeRoom()
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            guard let today = page?.today, sight.isAtToday, sight.aim != today, sight.bound != today else { return }
+            go(to: today)
         }
     }
 
@@ -507,6 +602,12 @@ struct CalendarView: View {
     }
 
     // MARK: Going places
+
+    private func goToday() {
+        // It may be another day than when the page was last looked at.
+        show()
+        if let page { go(to: page.today) }
+    }
 
     private func go(to day: Int32) {
         guard let page else { return }
@@ -553,7 +654,9 @@ struct CalendarView: View {
             withAnimation(Theme.move) { shift = 0 } completion: {
                 guard jump == jumps else { return }
                 leaving = nil
-                if let top = top.viewID(type: Int32.self) { place = top }
+                makeRoom()
+                hold()
+                if sight.aim == nil, let top = top.viewID(type: Int32.self) { place = top }
             }
         }
     }
@@ -571,8 +674,74 @@ struct CalendarView: View {
         shift = -way
     }
 
-    private func scroll(to place: Int32) {
-        withAnimation(reduceMotion ? nil : Theme.move) { top.scrollTo(id: place, anchor: .top) }
+    private func scrolls(_ phase: ScrollPhase) {
+        sight.scrolls = phase != .idle
+        switch phase {
+        case .idle:
+            if let bound = sight.bound {
+                settle(at: bound)
+            } else if sight.aim == nil, let today = page?.today, isAtTop(today) {
+                // Pulled to refresh, or scrolled back.
+                sight.isAtToday = true
+                settle(at: today)
+            } else {
+                // What moved it while a finger was on it.
+                hold()
+            }
+        case .interacting: leaves()
+        case .animating: if sight.bound == nil { leaves() } else { sight.aim = nil }
+        // A finger on the list stops it on its way.
+        case .tracking:
+            if let bound = sight.bound { if isAtTop(bound) { settle(at: bound) } else { leaves() } }
+        default: break
+        }
+    }
+
+    /// The list is somewhere else from now on, and nothing holds it.
+    private func leaves() { (sight.aim, sight.bound, sight.isAtToday) = (nil, nil, false) }
+
+    /// With the room above the first row or without.
+    private func isAtTop(_ day: Int32) -> Bool { sight.tops[lists]?[day].map { abs($0) < 1.5 || abs($0 - 16) < 1.5 } == true }
+
+    /// Puts the list back at its day: rows above it are only as high as iOS
+    /// guesses until they show, more can come in there, and before there is
+    /// enough below, it doesn't get to the top.
+    private func hold() {
+        guard let aim = sight.aim, !sight.scrolls, leaving == nil else { return }
+        sight.held = .now
+        top.scrollTo(id: aim, anchor: .top)
+    }
+
+    /// The list is at `day` and stays there.
+    private func settle(at day: Int32) {
+        (sight.aim, sight.bound) = (day, nil)
+        place = day
+        hold()
+    }
+
+    /// The list is on its way to `day`.
+    private func arrives(at day: Int32) {
+        sight.bound = day
+        Task {
+            // Already there, or without an animation, nothing says that it ends.
+            try? await Task.sleep(for: .milliseconds(500))
+            if sight.bound == day, !sight.scrolls { settle(at: day) }
+        }
+    }
+
+    private func makeRoom() {
+        guard let end = sight.end, sight.view > 0 else { return }
+        // Without a place it is far above, and there is enough.
+        let room = page.flatMap { sight.starts[$0.today] }.map { max(sight.view - Theme.pageEnd - (end - $0), 0).rounded(.up) } ?? 0
+        if room != spare { spare = room }
+    }
+
+    private func scroll(to day: Int32) {
+        // Not held where it was any more.
+        (sight.aim, sight.isAtToday) = (nil, day == page?.today)
+        place = day
+        withAnimation(reduceMotion ? nil : Theme.move) { top.scrollTo(id: day, anchor: .top) }
+        arrives(at: day)
     }
 
     /// Something that isn't in the library.

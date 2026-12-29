@@ -2233,7 +2233,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   was requested. A season's last episode has a flag and "Finale" beside that.
   Holding one offers what its cover does: for an anime the library lacks Request, Edit List
   Entry and its website, for one of Seerr's Request.
-  The list starts at today, and goes on by itself; earlier weeks
+  The list starts at today, and stays right there until it is scrolled, also when
+  something changes above it, little comes after it or the app is opened again on a later day. It goes on by itself; earlier weeks
   come with a button above it. A jump scrolls there, at most a screen far: the
   days there push the ones that show away, in the direction they lie. Today and the filter are at the top right. There is no month grid: its cells would be too
   small to read or tap.
