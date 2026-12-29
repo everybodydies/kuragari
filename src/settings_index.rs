@@ -165,7 +165,6 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::TRACKING, "MyAnimeList", "Updates your anime list when you finish an episode.", "mal tracking anime client id api redirect url"),
     (section::TRACKING, "Anime", "Which services have your anime, when several are connected.", "both together separately only simkl and anilist myanimelist mal sync split my list tracking"),
     (section::TRACKING, "Change them together", "Editing an anime's entry changes it on every service.", "both separately apart anilist myanimelist mal simkl sync my list tracking"),
-    (section::TRACKING, "Start with the same lists", "Simkl can copy your AniList list on its website.", "import transfer copy anilist simkl first time my list tracking"),
     (section::TRACKING, "Sync what you watched elsewhere", "Episodes and movies you mark as watched, or watch in another Jellyfin app, also go to the services you connected.", "simkl anilist myanimelist mal tracking mark watched count scrobble tv phone"),
     (section::TRACKING, "Keep rewatches on Simkl", "What you start again with Rewatch gets its own dates and progress there. Needs Simkl PRO or VIP.", "rewatch again repeat vip pro tracking"),
     (section::TRACKING, "Ask for a rating when you finish", "After a movie or the last episode of a season, if you haven't rated it yet.", "rate score prompt tracking"),

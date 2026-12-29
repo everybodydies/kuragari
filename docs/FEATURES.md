@@ -92,8 +92,7 @@ keyboard shortcuts. What the iPhone app has of this is in
   Planning goes to all of them, or says that one has no entry for it. Settings >
   Tracking > Anime has a switch for each service, and one to change them
   together or each on its own. If you disconnect the last one that is on, the
-  others get your anime again, and their switches show it. A row below them opens Simkl's page for copying an AniList list, to start with the
-  same lists.
+  others get your anime again, and their switches show it.
 - **One page per anime**: an anime your library lacks opens the same page from
   AniList and from Simkl. It says where it stands on each service and links to
   its page on their websites.

@@ -179,7 +179,6 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Choose which service hears about which library | Yes | Yes, in Settings > Tracking > Libraries |
 | Lists: every service's lists in one, matched to the library by season, and by part of a season | Yes | Yes, the list picked from a menu on the switch over the tab bar. A tap on a title the library lacks opens its page from AniList or Simkl, with Request; holding it offers Request too. A title in the library is marked watched on its own page |
 | Choose where anime goes: a switch for each service, and whether an edit changes them together. Once the services left are all switched off, they count as on | Yes | Yes |
-| Link to copy an AniList list to Simkl | Yes | Yes |
 | AniList's lists are saved and show at once at the next start | Yes, and Discover and anime pages too | Yes, and Discover too. Simkl's lists are saved too, but show once Simkl has said what changed |
 | List editor: status, score, episodes, rewatches, dates and notes, and taking a title off | Yes | Yes, from Lists, from the bookmark on a title's page and from the page to request it |
 | Put a title on Planning or Plan to watch from its cover | Yes, with the bookmark on it | Yes, by holding it |

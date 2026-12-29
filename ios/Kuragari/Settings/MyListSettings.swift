@@ -1,10 +1,9 @@
 import KuragariKit
 import SwiftUI
 
-/// Which services have anime, and how to start with the same lists.
+/// Which services have anime.
 struct MyListSettingsSection: View {
     @Environment(AppModel.self) private var app
-    @State private var page: WebPage?
 
     private var connected: [TrackingService] { app.tracking.connectedServices }
     private var on: [TrackingService] { app.tracking.animeServices }
@@ -26,19 +25,6 @@ struct MyListSettingsSection: View {
                 Text("Anime").id("Anime")
             } footer: {
                 Text(about)
-            }
-        }
-        // Only while both get anime: their lists needn't match otherwise.
-        if on.contains(.simkl), on.contains(.aniList) {
-            Section {
-                Button("Copy Your AniList List to Simkl", systemImage: "arrow.up.right") {
-                    page = WebPage("https://simkl.com/apps/import/anilist/")
-                }
-                .showsPage($page)
-            } header: {
-                Text("Start with the Same Lists")
-            } footer: {
-                Text("Kuragari sends what you change from now on, not what was already on your lists. Simkl can copy them on its website.")
             }
         }
     }

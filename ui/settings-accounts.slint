@@ -294,8 +294,7 @@ component SimklCard inherits ServiceCard {
     name: "Simkl";
     // Shown once a service is connected: until then a settings search for one
     // lights this card, where to connect.
-    also-lit: (!AppState.simkl.connected && (SettingsSearch.flash == "Keep rewatches on Simkl"
-            || SettingsSearch.flash == "Start with the same lists"))
+    also-lit: (!AppState.simkl.connected && SettingsSearch.flash == "Keep rewatches on Simkl")
         || (!AppState.tracked
         && (SettingsSearch.flash == "Update automatically"
             || SettingsSearch.flash == "Sync what you watched elsewhere"
@@ -433,8 +432,6 @@ component SimklCard inherits ServiceCard {
 }
 
 component AniListCard inherits ServiceCard {
-    also-lit: AppState.simkl.connected && !AppState.anilist.connected
-        && SettingsSearch.flash == "Start with the same lists";
     property <bool> show-token: false;
     property <string> token;
     // AniList's IDs are plain numbers, so anything else is most likely the
@@ -867,25 +864,6 @@ export component TrackingPage inherits SettingsPage {
             description: "Editing an anime's entry changes it on " + AppState.service-names(root.anime-anilist, root.anime-mal, root.anime-simkl) + ".";
             checked <=> Prefs.anime-together;
             toggled => { Prefs.changed(); }
-        }
-        // Only while both get anime: their lists needn't match otherwise.
-        if root.anime-simkl && root.anime-anilist: RowDivider { }
-        if root.anime-simkl && root.anime-anilist: SettingRow {
-            title: "Start with the same lists";
-            description: "Kuragari sends what you change from now on, not what was already on your lists. Simkl can copy your AniList list on its website.";
-            control-width: 140px;
-            VerticalLayout {
-                alignment: center;
-                HorizontalLayout {
-                    alignment: end;
-                    Button {
-                        text: "Open Simkl";
-                        icon: "external";
-                        compact: true;
-                        clicked => { AppState.open-url("https://simkl.com/apps/import/anilist/"); }
-                    }
-                }
-            }
         }
     }
 
