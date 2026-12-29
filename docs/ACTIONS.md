@@ -125,7 +125,7 @@ or starts a download needs a tap on its button instead.
 |---|---|---|
 | Download a movie | Yes, at once | Yes, at once |
 | Download all seasons, or one | Yes, first in a show's menu | Yes, first in a show's menu |
-| Auto-download | Yes, below the seasons | Yes, below the seasons |
+| Auto-download: as in Settings, off, the next 1, 3, 6 or 12 episodes, or another number | Yes, below the seasons; another number in Download Settings | Yes, below the seasons |
 | Quality | Yes, in Download Settings | Yes, below Auto-download |
 | After watching | Yes, in Download Settings | No: the page's Downloaded side has it, under Settings for this show |
 | Show downloaded episodes | No: the season's name switches to them | Yes, once there are some |

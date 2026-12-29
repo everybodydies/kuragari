@@ -127,6 +127,10 @@ pub struct ShowRule {
     pub title: String,
     /// Keep this many unwatched episodes downloaded; 0 = off.
     pub sync: u32,
+    /// Set to "as in Settings": `sync` is the number there, or 0 while a
+    /// Watching list has the show, which then goes by the list
+    /// ([`follow_settings`] keeps it so).
+    pub as_in_settings: bool,
     /// `None`: as in Settings.
     pub cleanup: Option<Cleanup>,
     /// Mbit/s of new downloads, 0 for the original file; `None`: as in
@@ -144,19 +148,41 @@ pub struct ShowRule {
 impl ShowRule {
     /// Everything as in Settings: nothing worth keeping.
     pub fn is_default(&self) -> bool {
-        self.sync == 0 && self.cleanup.is_none() && self.quality.is_none() && !self.left_out
+        self.sync == 0 && self.cleanup.is_none() && self.quality.is_none() && !self.left_out && !self.as_in_settings
     }
 
     /// How many episodes this keeps downloaded for `account`: none if somebody
     /// else turned it on.
     pub fn sync_for(&self, account: Option<&Account>) -> u32 {
-        if self.synced_by.is_none() || self.synced_by.as_ref() == account { self.sync } else { 0 }
+        if self.is_for(account) { self.sync } else { 0 }
     }
+
+    fn is_for(&self, account: Option<&Account>) -> bool {
+        self.synced_by.is_none() || self.synced_by.as_ref() == account
+    }
+
+    /// The rule as it is for `account`, without what somebody else turned on.
+    pub fn seen_by(self, account: Option<&Account>) -> ShowRule {
+        let own = self.is_for(account);
+        ShowRule { sync: self.sync_for(account), as_in_settings: self.as_in_settings && own, ..self }
+    }
+}
+
+/// Gives the shows set to "as in Settings" the number there now, and none to
+/// those a Watching list has (`listed`). Whether that changed any.
+pub fn follow_settings(rules: &mut HashMap<String, ShowRule>, next: u32, listed: &HashSet<String>) -> bool {
+    let mut changed = false;
+    for (key, r) in rules.iter_mut().filter(|(_, r)| r.as_in_settings) {
+        let now = if listed.contains(key) { 0 } else { next.max(1) };
+        changed |= r.sync != now;
+        r.sync = now;
+    }
+    changed
 }
 
 /// The rules as they are for `account`, without the numbers of others.
 pub fn rules_for(rules: &HashMap<String, ShowRule>, account: Option<&Account>) -> HashMap<String, ShowRule> {
-    let own = |(key, r): (&String, &ShowRule)| (key.clone(), ShowRule { sync: r.sync_for(account), ..r.clone() });
+    let own = |(key, r): (&String, &ShowRule)| (key.clone(), r.clone().seen_by(account));
     rules.iter().map(own).collect()
 }
 
@@ -250,6 +276,7 @@ pub fn stop_rules(rules: &mut HashMap<String, ShowRule>, keys: &HashSet<String>)
         let Some(r) = rules.get_mut(key).filter(|r| r.sync > 0) else { continue };
         stopped.push((key.clone(), r.clone()));
         r.sync = 0;
+        r.as_in_settings = false;
         r.error = None;
         if r.is_default() {
             rules.remove(key);
@@ -263,9 +290,10 @@ pub fn stop_rules(rules: &mut HashMap<String, ShowRule>, keys: &HashSet<String>)
 pub fn resume_rules(rules: &mut HashMap<String, ShowRule>, stopped: Vec<(String, ShowRule)>) {
     for (key, was) in stopped {
         match rules.get_mut(&key) {
-            Some(r) if r.sync > 0 => {}
+            Some(r) if r.sync > 0 || r.as_in_settings => {}
             Some(r) => {
                 r.sync = was.sync;
+                r.as_in_settings = was.as_in_settings;
                 r.left_out = was.left_out;
                 r.synced_by = was.synced_by;
                 r.error = was.error;
@@ -324,6 +352,7 @@ pub fn leave_out_rules(rules: &mut HashMap<String, ShowRule>, keys: &[&String], 
         }
         out.push((key.clone(), r.clone()));
         r.left_out = true;
+        r.as_in_settings = false;
     }
     out
 }

@@ -20,6 +20,7 @@ pub fn check_finished_soon() {
 /// The Watching list's settings changed: shows what applies now and checks
 /// the list again.
 pub fn watching_changed(app: &AppRef, w: &AppWindow) {
+    watching::follow(app);
     refresh_ui(app, w, true);
     check_finished_soon();
 }

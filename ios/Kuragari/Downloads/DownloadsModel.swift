@@ -245,10 +245,10 @@ final class DownloadsModel {
         return rust?.showDownloads(key: show)
     }
 
-    /// By its own number, or with a Watching list.
+    /// By its own number, as in Settings, or with a Watching list.
     func isAuto(_ show: String) -> Bool {
         guard let rules = rules(of: show) else { return false }
-        return rules.next.map { $0 > 0 } ?? rules.onList
+        return rules.next.map { $0 > 0 } ?? true
     }
 
     /// The shows set to keep their next episodes downloaded, and those left

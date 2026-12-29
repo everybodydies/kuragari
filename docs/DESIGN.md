@@ -1029,7 +1029,9 @@ downloads is quiet, can't be picked and says where it stands
 ("Downloading, 2 of 8 done", "Downloaded"); "Show downloaded episodes" ends the
 list once something is there. Picking starts at once, and the toast
 offers Undo for 8 s. Under a rule follow Auto-download ("Off", "Next 3") and Quality, each with what
-it is set to on the right. A press swaps the list for its
+it is set to on the right. Auto-download's choices are "As in Settings" (the number of
+"Episodes of each show", which the show then follows), Off, the next 1, 3, 6 or 12
+episodes, and a number of one's own. A press swaps the list for its
 choices; the row on top, Left or Esc goes back. Auto-download is only here on the
 page, Quality also under "Settings for this show" on the Downloaded side. While
 the show auto-downloads the button has the `auto-download` icon in the accent and its tooltip says "Auto-download: next 3"; only a failed
@@ -1038,13 +1040,13 @@ download's alert goes before it. While anything runs the button reads
 loaded, "Try again" ("Couldn't load episodes") stands in place of the seasons. Offline, a press turns the page to Downloaded, and on that side the button rests.
 
 With "Auto-download your AniList Watching list" or the switch for Simkl's on (Settings >
-Auto-download), a show on that list auto-downloads by itself, and its choices start with
-"As in Settings" ("Watching list, next 3" on the right). Picking a number
+Auto-download), a show on that list auto-downloads by itself, and is
+"As in Settings" ("Watching list, next 3" on the right) until it gets a choice of its own. Picking a number
 gives the show its own; Off leaves it out, and Settings then lists it as
 "Off" so it can be put back. Each switch's own line says what is on its list
-("12 shows on your AniList list are in your library.") or why it can't be read. The
-rows for both follow, only while one is on: "Episodes of each show", "Episodes in
-total", whose line says how much is used ("18 of 20 unwatched episodes downloaded or
+("12 shows on your AniList list are in your library.") or why it can't be read. "Episodes of each show" follows,
+also without a list, as shows set to "As in Settings" go by it. Only while a list is on:
+"Episodes in total", whose line says how much is used ("18 of 20 unwatched episodes downloaded or
 waiting."), and "Continue with next season".
 
 **Version** shows only when the server has more than one file for the title:

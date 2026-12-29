@@ -1102,7 +1102,8 @@ How long a saved AniList answer is good (`Kind::good_for` in
   to 100 shows in one request (`simkl_episodes`), and again only once more of a show
   was watched there. An anime without an AniList id
   goes on only in the season Jellyfin has something watched of.
-  A show's own number wins and doesn't count; `left_out` keeps a show out.
+  A show's own number wins and doesn't count, also one that follows
+  Settings (`as_in_settings`, kept up to date by `follow_settings`); `left_out` keeps a show out.
   Both only queue episodes: the space limit decides what starts.
 - An episode set back to unwatched is downloaded again although a later one is
   watched, or AniList or Simkl still has it as watched, as a mark as unwatched

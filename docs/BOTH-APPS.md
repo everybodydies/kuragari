@@ -254,6 +254,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Choose how many download at the same time | Yes, 1 to 4 | Yes, 1 to 4, also while the app is closed |
 | Wait while on cellular | Yes, off by default | Yes, on by default |
 | Keep a show's next episodes downloaded | Yes, in the Download menu on its page, whose icon shows when it is on | Yes, in the download menu on its page, whose icon shows when it is on |
+| Set a show's auto-download to "As in Settings", so it follows the number there | Yes | Yes |
 | Download an episode again when you set it back to unwatched, also in another Jellyfin app, while its show auto-downloads | Yes, also when later episodes fill the total: nothing is deleted for it | Yes, the same |
 | Look for new episodes while the app is closed | No | Only when iOS lets it, which can take many hours |
 | Auto-download the AniList or MyAnimeList Watching list | Yes | Yes |

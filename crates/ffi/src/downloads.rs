@@ -466,6 +466,8 @@ impl Kuragari {
         if self.inner.downloads.set(desk.clone()).is_err() {
             return Ok(());
         }
+        // In case the app ended between saving the settings and the rules.
+        desk.follow_settings();
         desk.finish_deletes(|_, _| true);
         rt.spawn(desk.clone().watch_server());
         rt.spawn(desk.clone().follow_server());
@@ -770,6 +772,7 @@ impl Kuragari {
             let watching = (s.auto_watching, s.auto_watching_simkl, s.auto_watching_mal, s.watching_per_show, s.watching_total, s.watching_next_season);
             (s.after_watching, s.delete_when_rated, watching)
         };
+        desk.follow_settings();
         if shows(&before) != shows(&settings) {
             desk.shelf.ask_shows();
         }

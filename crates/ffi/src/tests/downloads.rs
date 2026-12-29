@@ -1673,6 +1673,26 @@ async fn a_show_auto_downloads_only_for_who_turned_it_on() {
 }
 
 #[tokio::test]
+async fn a_show_as_in_settings_follows_the_number_there() {
+    let t = Test::new().await;
+    assert_eq!(t.app.show_downloads("s".into()).next, Some(0), "nothing starts by itself");
+    t.set(|s| s.watching_per_show = 1);
+    t.app.set_auto_download("s".into(), "Glasshouse".into(), None).expect("saved");
+    t.arrived("e1").await;
+    let show = t.app.show_downloads("s".into());
+    assert_eq!((show.next, show.on_list, t.page().shows[0].next), (None, false, 1));
+    assert_eq!(t.app.auto_downloads().len(), 1);
+    assert!(t.mark("e2").is_none());
+    t.set(|s| s.watching_per_show = 2);
+    t.arrived("e2").await;
+    assert_eq!((t.app.show_downloads("s".into()).next, t.page().shows[0].next), (None, 2));
+    // With a number of its own it no longer follows.
+    t.app.set_auto_download("s".into(), "Glasshouse".into(), Some(3)).expect("saved");
+    t.set(|s| s.watching_per_show = 12);
+    assert_eq!((t.app.show_downloads("s".into()).next, t.page().shows[0].next), (Some(3), 3));
+}
+
+#[tokio::test]
 async fn a_server_that_came_back_while_the_app_slept_is_noticed() {
     let t = Test::new().await;
     let desk = t.app.inner.downloads.get().expect("open");
@@ -1921,6 +1941,12 @@ async fn shows_on_the_watching_list_keep_their_next_episodes() {
     assert_eq!(said, "Glasshouse auto-downloads with your Watching list, as in Settings");
     t.look_watching(1).await;
     t.transfer("e3", 0).await;
+    assert!(t.app.auto_downloads().is_empty(), "it goes by the list");
+    // Without the list it goes on by the number in Settings.
+    t.set(|s| s.auto_watching = false);
+    let show = t.app.show_downloads("s".into());
+    assert_eq!((show.next, show.on_list, t.page().shows[0].next), (None, false, 2));
+    assert_eq!(t.app.auto_downloads().len(), 1);
 }
 
 /// The later one fills the total, and AniList still has the first as watched.

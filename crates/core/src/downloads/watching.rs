@@ -38,9 +38,10 @@ pub enum ListCheck {
 }
 
 /// What a show's Auto-download menu has selected: its own number, 0 for
-/// off, -1 for "as in Settings" (it is on the Watching list).
+/// off, -1 for "as in Settings" (picked, or it is on the Watching list).
 pub fn menu_value(rule: Option<&ShowRule>, on_list: bool) -> i32 {
     match rule {
+        Some(r) if r.as_in_settings => -1,
         Some(r) if r.sync > 0 => r.sync as i32,
         Some(r) if r.left_out => 0,
         _ if on_list => -1,
@@ -1146,6 +1147,9 @@ mod tests {
         assert_eq!(menu_value(Some(&rule(0, false)), true), -1);
         assert_eq!(menu_value(Some(&rule(5, false)), true), 5);
         assert_eq!(menu_value(Some(&rule(0, true)), true), 0);
+        let as_set = ShowRule { as_in_settings: true, ..rule(3, false) };
+        assert_eq!(menu_value(Some(&as_set), false), -1);
+        assert_eq!(menu_value(Some(&ShowRule { sync: 0, ..as_set }), true), -1);
     }
 
     #[test]

@@ -1012,7 +1012,7 @@ fn deleting_picked_files_only_stops_shows_given_up_on() {
 
 #[test]
 fn deleting_a_show_stops_its_auto_download_and_undo_resumes_it() {
-    let rule = |sync, cleanup| ShowRule { title: "Show".into(), sync, cleanup, quality: None, error: None, left_out: false, synced_by: None };
+    let rule = |sync, cleanup| ShowRule { title: "Show".into(), sync, as_in_settings: false, cleanup, quality: None, error: None, left_out: false, synced_by: None };
     let before = HashMap::from([
         ("plain".to_string(), rule(3, None)),
         ("own-cleanup".to_string(), rule(5, Some(Cleanup::Keep))),
@@ -1041,6 +1041,29 @@ fn deleting_a_show_stops_its_auto_download_and_undo_resumes_it() {
     resume_rules(&mut rules, stopped);
     assert_eq!(rules["plain"].sync, 10);
     assert_eq!(rules["own-cleanup"], rule(5, None));
+}
+
+#[test]
+fn shows_as_in_settings_follow_the_number_there() {
+    let rule = |sync, as_in_settings| ShowRule { sync, as_in_settings, ..ShowRule::default() };
+    let key = |s: &str| HashSet::from([s.to_string()]);
+    let mut rules = HashMap::from([("own".to_string(), rule(3, false)), ("follows".to_string(), rule(3, true))]);
+    assert!(follow_settings(&mut rules, 12, &key("own")));
+    assert_eq!((rules["own"].sync, rules["follows"].sync), (3, 12));
+    assert!(!follow_settings(&mut rules, 12, &HashSet::new()), "nothing new");
+    // Deleting the show turns it off, and Undo brings it back as it was.
+    let stopped = stop_rules(&mut rules, &key("follows"));
+    assert!(!rules.contains_key("follows"));
+    resume_rules(&mut rules, stopped);
+    assert_eq!(rules["follows"], rule(12, true));
+    // On a Watching list it goes by that, and by the number again after it.
+    assert!(follow_settings(&mut rules, 12, &key("follows")));
+    assert_eq!(rules["follows"], rule(0, true));
+    let left = leave_out_rules(&mut rules, &[&"follows".to_string()], &HashMap::new());
+    assert!(!follow_settings(&mut rules, 12, &HashSet::new()), "left out for good");
+    resume_rules(&mut rules, left);
+    assert!(follow_settings(&mut rules, 12, &HashSet::new()));
+    assert_eq!(rules["follows"], rule(12, true));
 }
 
 #[test]

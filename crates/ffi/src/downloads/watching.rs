@@ -57,6 +57,7 @@ impl Desk {
         });
         now.save(&before, &self.shelf.store);
         if before != now {
+            self.follow_settings();
             self.shelf.listener.changed();
         }
     }

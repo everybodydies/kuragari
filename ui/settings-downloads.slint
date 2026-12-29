@@ -202,10 +202,9 @@ export component AutoDownloadPage inherits SettingsPage {
         title: "What to keep downloaded";
         ToggleRow {
             title: "Auto-download your AniList Watching list";
-            // The rows for all lists only show while one is on.
+            // Two rows for all lists only show while one is on.
             also-lit: !root.listed
-                && (SettingsSearch.flash == "Episodes of each show" || SettingsSearch.flash == "Episodes in total"
-                    || SettingsSearch.flash == "Continue with next season");
+                && (SettingsSearch.flash == "Episodes in total" || SettingsSearch.flash == "Continue with next season");
             description: !AppState.anilist.connected ? "Every show you're watching on AniList. Needs AniList to be connected."
                 : Prefs.auto-watching ? AppState.watching-status
                 : "Every show you're watching on AniList, as far as it's in your library. You choose how many episodes.";
@@ -239,18 +238,17 @@ export component AutoDownloadPage inherits SettingsPage {
             checked <=> Prefs.auto-watching-simkl;
             toggled => { Prefs.changed(); }
         }
-        if root.listed: RowDivider { }
-        if root.listed: FadeIn {
-            ChoiceRow {
-                title: "Episodes of each show";
-                description: "The next ones you haven't watched. A show can have its own number, in the Auto-download menu on its page.";
-                options: [{ label: "1 episode", value: 1 }, { label: "2 episodes", value: 2 }, { label: "3 episodes", value: 3 }, { label: "5 episodes", value: 5 }, { label: "10 episodes", value: 10 }];
-                custom: true;
-                custom-unit: "episodes";
-                custom-one: "episode";
-                value <=> Prefs.auto-watching-per-show;
-                picked => { Prefs.changed(); }
-            }
+        RowDivider { }
+        ChoiceRow {
+            title: "Episodes of each show";
+            description: root.listed ? "The next ones you haven't watched. A show can have its own number, in the Auto-download menu on its page."
+                : "The next ones you haven't watched, for shows set to \"As in Settings\" in the Auto-download menu on their page.";
+            options: [{ label: "1 episode", value: 1 }, { label: "3 episodes", value: 3 }, { label: "6 episodes", value: 6 }, { label: "12 episodes", value: 12 }];
+            custom: true;
+            custom-unit: "episodes";
+            custom-one: "episode";
+            value <=> Prefs.auto-watching-per-show;
+            picked => { Prefs.changed(); }
         }
         if root.listed: RowDivider { }
         if root.listed: FadeIn {

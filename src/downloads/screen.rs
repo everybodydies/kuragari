@@ -275,7 +275,7 @@ pub(super) fn fill_rules(w: &AppWindow) {
         .map(|(k, r)| SyncedShow {
             key: k.as_str().into(),
             title: if r.title.is_empty() { "Unknown show".into() } else { r.title.as_str().into() },
-            count: r.sync as i32,
+            count: menu_value(Some(r), on_list.contains(k)),
             on_list: on_list.contains(k),
             quality: quality_of(r),
             cleanup: match (&r.error, r.cleanup) {

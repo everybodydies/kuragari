@@ -153,7 +153,7 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::AUTO_DOWNLOAD, "Auto-download your AniList Watching list", "Every show you're watching on AniList. You choose how many episodes.", "anilist sync automatic cap limit"),
     (section::AUTO_DOWNLOAD, "Auto-download your MyAnimeList Watching list", "Every show you're watching on MyAnimeList. You choose how many episodes.", "mal sync automatic cap limit"),
     (section::AUTO_DOWNLOAD, "Auto-download your Simkl Watching list", "Every TV show and anime you're watching on Simkl. You choose how many episodes.", "simkl sync automatic cap limit"),
-    (section::AUTO_DOWNLOAD, "Episodes of each show", "How many the Watching list auto-downloads for each show.", "anilist simkl sync next number"),
+    (section::AUTO_DOWNLOAD, "Episodes of each show", "How many of the next ones auto-download for each show.", "anilist simkl sync next number"),
     (section::AUTO_DOWNLOAD, "Episodes in total", "The most unwatched episodes the Watching list auto-downloads, all shows together.", "anilist simkl sync cap limit maximum"),
     (section::AUTO_DOWNLOAD, "Continue with next season", "When a season on your Watching list runs out, the first episodes of the next one download too.", "anilist simkl sync sequel following"),
     (section::AUTO_DOWNLOAD, "Stop auto-download when deleting a show", "Deleting a whole show from Downloads turns off its auto-download too. Off: its next episodes download again.", "sync remove series"),

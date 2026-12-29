@@ -33,7 +33,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
     override func showDownloads(key: String) -> ShowDownloads {
         rules[key] ?? ShowDownloads(key: key, title: "", next: isListed(key) ? nil : 0, onList: isListed(key), afterWatching: nil, quality: nil, problem: "")
     }
-    override func autoDownloads() -> [ShowDownloads] { rules.values.filter { $0.next.map { $0 > 0 } ?? false || $0.next == 0 && isListed($0.key) }.sorted { $0.key < $1.key } }
+    override func autoDownloads() -> [ShowDownloads] { rules.values.filter { rule in rule.next.map { $0 > 0 || isListed(rule.key) } ?? !isListed(rule.key) }.sorted { $0.key < $1.key } }
     override func setAutoDownload(key: String, title: String, next: UInt32?) throws -> String {
         change(key, title) { $0.next = next }
         let watched = switch showDownloads(key: key).afterWatching ?? downloadSettingsNow.afterWatching {
@@ -41,7 +41,8 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
         case .rightAway: "are deleted right away"
         case .afterDays, .afterHours, .keepLast: "are deleted later"
         }
-        guard let next else { return "\(title) auto-downloads with your Watching list, as in Settings" }
+        if next == nil, isListed(key) { return "\(title) auto-downloads with your Watching list, as in Settings" }
+        let next = next ?? downloadSettingsNow.watchingPerShow
         return next == 0 ? "" : "Keeping the next \(next) unwatched episodes of \(title) downloaded. Watched episodes \(watched)."
     }
     override func setShowQuality(key: String, title: String, quality: UInt32?) throws { change(key, title) { $0.quality = quality } }

@@ -8,7 +8,7 @@ use std::time::Duration;
 use jellyfin::Client;
 use kuragari_core::downloads::{
     Account, Cleanup, Entry, Host as _, ShowRule, auto_download_text, cleanup_for, cleanup_text, drop_removed, drop_unwanted,
-    group_key, leave_out_rules, menu_value, new_episodes_text, now_unix, plural, resume_rules, season_of, seen_show, server_is_away, short_of_space_text, stop_rules,
+    follow_settings, group_key, leave_out_rules, menu_value, new_episodes_text, now_unix, plural, resume_rules, season_of, seen_show, server_is_away, short_of_space_text, stop_rules,
     watched_shows, why_not_checked,
 };
 use kuragari_core::{rewatch, tracking, versions};
@@ -69,7 +69,7 @@ pub struct ShowDownloads {
     pub key: String,
     pub title: String,
     /// Keep this many unwatched episodes downloaded, 0 for off. `None`: as
-    /// the Watching list has it.
+    /// in Settings, with the Watching list or by the number there.
     pub next: Option<u32>,
     /// It is on a Watching list, which auto-downloads.
     pub on_list: bool,
@@ -100,8 +100,7 @@ impl ShowDownloads {
 impl Kuragari {
     pub fn show_downloads(&self, key: String) -> ShowDownloads {
         let Some(desk) = self.inner.downloads.get() else { return ShowDownloads::new(key, ShowRule::default(), false) };
-        let mut rule = desk.shelf.list.rules().remove(&key).unwrap_or_default();
-        rule.sync = auto_of(&rule, desk.account().as_ref());
+        let rule = desk.shelf.list.rules().remove(&key).unwrap_or_default().seen_by(desk.account().as_ref());
         let on_list = desk.listed().contains(&key);
         ShowDownloads::new(key, rule, on_list)
     }
@@ -118,10 +117,9 @@ impl Kuragari {
             .rules()
             .into_iter()
             .filter(|(key, r)| syncs(r, account.as_ref()) || r.left_out && listed.contains(key))
-            .map(|(key, mut rule)| {
-                rule.sync = auto_of(&rule, account.as_ref());
+            .map(|(key, rule)| {
                 let on_list = listed.contains(&key);
-                ShowDownloads::new(key, rule, on_list)
+                ShowDownloads::new(key, rule.seen_by(account.as_ref()), on_list)
             })
             .collect();
         shows.sort_by_cached_key(|s| (s.title.to_lowercase(), s.key.clone()));
@@ -129,18 +127,20 @@ impl Kuragari {
     }
 
     /// Keeps the next `next` unwatched episodes of a show downloaded; 0 turns
-    /// that off, and `None` leaves it to the Watching list. What to say about
-    /// it, or "".
+    /// that off. `None`: as in Settings, so with the Watching list if that has
+    /// the show, or else the number there. What to say about it, or "".
     pub fn set_auto_download(&self, key: String, title: String, next: Option<u32>) -> Result<String> {
         let desk = self.desk()?;
         let list = &desk.shelf.list;
         let on_list = desk.listed().contains(&key);
-        let as_listed = next.is_none();
-        let next = next.unwrap_or(0);
+        let as_listed = next.is_none() && on_list;
+        let as_in_settings = next.is_none();
+        let next = if as_in_settings && !on_list { desk.shelf.settings().watching_per_show.max(1) } else { next.unwrap_or(0) };
         list.change_rule(&key, &title, |r| {
             r.sync = next;
-            r.synced_by = (next > 0).then(|| desk.account()).flatten();
-            r.left_out = !as_listed && next == 0 && (on_list || r.left_out);
+            r.as_in_settings = as_in_settings;
+            r.synced_by = (next > 0 || as_in_settings).then(|| desk.account()).flatten();
+            r.left_out = !as_in_settings && next == 0 && (on_list || r.left_out);
             r.error = None;
         });
         let mut said = String::new();
@@ -248,6 +248,15 @@ impl Desk {
         saved.map_err(|why| Error::failed(format!("That works only until Kuragari closes, as it couldn't be saved: {why}.")))
     }
 
+    /// Brings the shows set to "as in Settings" in line with the number there
+    /// and with what the Watching lists have.
+    pub(super) fn follow_settings(&self) {
+        let (next, listed) = (self.shelf.settings().watching_per_show, self.listed());
+        if self.shelf.list.with_rules(|r| follow_settings(r, next, &listed)) == Some(true) {
+            self.save_rules();
+        }
+    }
+
     pub(super) fn save_rules(&self) {
         if let Err(why) = self.shelf.save_rules() {
             log::warn!("couldn't save show download settings: {why}");
@@ -297,6 +306,8 @@ impl Desk {
             return;
         }
         self.shelf.list.with_rules(|r| resume_rules(r, stopped));
+        // The number in Settings may be another one by now.
+        self.follow_settings();
         self.save_rules();
         self.shelf.ask_shows();
     }

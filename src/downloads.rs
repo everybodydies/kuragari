@@ -166,6 +166,8 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     if let Some(d) = downloads() {
         d.read_marks(&app.store);
     }
+    // In case the app ended between saving the settings and the rules.
+    watching::follow(app);
     // Deletes still waiting on Undo when Kuragari last stopped (it quit before
     // they were done, or crashed): finish them now.
     match app.store.get::<Vec<TrashBatch>>(TRASH_KEY) {
@@ -223,11 +225,15 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         trash_shows(app, w, |e| group_key(&e.item) == key.as_str() && (season < 0 || season_of(&e.item) == season));
     });
     on!(on_set_show_sync, |app, w, key, title, count| {
-        // -1: as in Settings, for a show on a Watching list.
         let on_list = watching::shows().contains(key.as_str());
+        // -1: as in Settings. A show on a Watching list goes by that, any
+        // other gets the number there.
+        let as_in_settings = count < 0;
+        let count = if as_in_settings && !on_list { crate::prefs::get().auto_watching_per_show.max(1) as i32 } else { count };
         let was = menu_value(Some(&rule(&key)), on_list);
         set_rule(app, w, &key, &title, |r| {
             r.sync = count.max(0) as u32;
+            r.as_in_settings = as_in_settings;
             r.left_out = count == 0 && (on_list || r.left_out);
             r.error = None;
         });

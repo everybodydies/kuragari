@@ -160,6 +160,7 @@ const INDEX: &[(P, &str, There, &str)] = &[
     (P::AutoDownload, "Your AniList Watching List", Always, "automatic sync episodes continue with next season"),
     (P::AutoDownload, "Your MyAnimeList Watching List", Always, "mal automatic sync episodes continue with next season"),
     (P::AutoDownload, "Your Simkl Watching List", Always, "automatic sync episodes continue with next season"),
+    (P::AutoDownload, "Episodes of each show", Always, "next number anilist myanimelist simkl watching list"),
     (P::AutoDownload, "Stop Auto-download When Deleting a Show", Always, "sync remove"),
     (P::AutoDownload, "Auto-download Newer Files", Always, "automatic replaced again quality update"),
     (P::Tracking, "Simkl", Always, "connect sign in account tracking scrobble"),
@@ -284,7 +285,7 @@ mod tests {
     #[test]
     fn every_setting_can_be_found() {
         // They only show with another one that can be found.
-        const LEFT_OUT: [&str; 3] = ["Episodes of each show", "Episodes in total", "Continue with Next Season"];
+        const LEFT_OUT: [&str; 2] = ["Episodes in total", "Continue with Next Season"];
         // Of the sheet about one show, in the same file as auto-download.
         const OF_A_SHOW: [&str; 3] = ["Auto-download", "Quality", "After Watching"];
         for page in PAGES {

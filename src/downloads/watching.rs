@@ -38,6 +38,17 @@ fn change_found(app: &AppRef, change: impl FnOnce(&mut Found)) {
     let before = now.clone();
     change(now);
     now.save(&before, &app.store);
+    drop(g);
+    follow(app);
+}
+
+/// Brings the shows set to "as in Settings" in line with the number there and
+/// with what the lists have.
+pub(super) fn follow(app: &AppRef) {
+    let (next, listed) = (crate::prefs::get().auto_watching_per_show, shows());
+    if downloads().and_then(|d| d.with_rules(|r| follow_settings(r, next, &listed))) == Some(true) {
+        save_rules(app);
+    }
 }
 
 fn set_read(shows: HashSet<String>) {

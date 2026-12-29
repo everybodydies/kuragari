@@ -75,6 +75,8 @@ pub(super) fn trash_ids(app: &AppRef, w: &AppWindow, ids: &[String], stopped: Ve
             let resumed = !stopped.is_empty();
             if resumed {
                 list.with_rules(|rules| resume_rules(rules, stopped));
+                // The number in Settings may be another one by now.
+                watching::follow(app);
                 save_rules(app);
             }
             restore_trash(app, w, batch);

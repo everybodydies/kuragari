@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The numbers and words for what a show, or every show, is set to.
 enum DownloadChoice {
-    static let next: [UInt32] = [1, 2, 3, 5, 10]
+    static let next: [UInt32] = [1, 3, 6, 12]
     static let qualities: [(UInt32, String)] = [
         (0, "Original file"), (20, "20 Mbit/s (1080p)"), (10, "10 Mbit/s (1080p)"), (6, "6 Mbit/s (720p)"), (4, "4 Mbit/s (720p)"), (2, "2 Mbit/s (480p)"),
     ]
@@ -19,7 +19,7 @@ enum DownloadChoice {
     static func next(_ n: UInt32) -> String { n == 0 ? "Off" : n == 1 ? "Next episode" : "Next \(n) episodes" }
 
     /// Of every show on the Watching lists, and of all of them together.
-    static let perShow: [UInt32] = [1, 2, 3, 5, 10]
+    static let perShow: [UInt32] = [1, 3, 6, 12]
     static let total: [UInt32] = [5, 10, 20, 30, 50, 100]
 
     static func episodes(_ n: UInt32) -> String { n == 1 ? "1 episode" : "\(n) episodes" }
@@ -232,16 +232,16 @@ struct AutoDownloadPicker: View {
 
     var body: some View {
         let rules = app.downloads.rules(of: key)
-        let next = Binding(get: { rules?.next ?? (rules?.onList == true ? nil : 0) }, set: { app.downloads.setAuto($0, of: key, title: title, says: inMenu) })
+        let next = Binding(get: { rules == nil ? 0 : rules?.next }, set: { app.downloads.setAuto($0, of: key, title: title, says: inMenu) })
         if inMenu {
             Picker("Auto-download", systemImage: "arrow.triangle.2.circlepath", selection: next) { options(rules) }
                 .pickerStyle(.menu)
         } else {
-            ChoiceRow(name: "Auto-download", value: next.wrappedValue.map(DownloadChoice.next) ?? asListed, picked: next, custom: [CustomNumber(range: 1 ... 99, unit: "episodes") { .some($0) }]) { options(rules) }
+            ChoiceRow(name: "Auto-download", value: next.wrappedValue.map(DownloadChoice.next) ?? inSettings, picked: next, custom: [CustomNumber(range: 1 ... 99, unit: "episodes") { .some($0) }]) { options(rules) }
         }
     }
 
-    private var asListed: String { "As in Settings (next \(app.downloads.settings.watchingPerShow))" }
+    private var inSettings: String { "As in Settings (next \(app.downloads.settings.watchingPerShow))" }
 
     /// With one of the user's own.
     private func nexts(_ rules: ShowDownloads?) -> [UInt32] {
@@ -251,7 +251,9 @@ struct AutoDownloadPicker: View {
 
     @ViewBuilder private func options(_ rules: ShowDownloads?) -> some View {
         if rules?.onList == true {
-            Section("On Your Watching List") { Text(asListed).tag(UInt32?.none) }
+            Section("On Your Watching List") { Text(inSettings).tag(UInt32?.none) }
+        } else {
+            Section { Text(inSettings).tag(UInt32?.none) }
         }
         Section { Text(DownloadChoice.next(0)).tag(UInt32?.some(0)) }
         Section { ForEach(nexts(rules), id: \.self) { Text(DownloadChoice.next($0)).tag(UInt32?.some($0)) } }
@@ -292,14 +294,15 @@ struct AutoDownloadsView: View {
                 if !simkl {
                     NavigationLink("Connect Simkl") { ServiceView(service: .simkl) }
                 }
+                ChoiceRow(
+                    name: "Episodes of each show", value: DownloadChoice.episodes(settings.watchingPerShow),
+                    picked: Binding { settings.watchingPerShow } set: { new in app.downloads.set { $0.watchingPerShow = new } },
+                    custom: [CustomNumber(range: 1 ... 99, unit: "episodes") { $0 }]
+                ) {
+                    ForEach(DownloadChoice.perShow.with(settings.watchingPerShow), id: \.self) { Text(DownloadChoice.episodes($0)).tag($0) }
+                }
+                .id("Episodes of each show")
                 if settings.watchesList {
-                    ChoiceRow(
-                        name: "Episodes of each show", value: DownloadChoice.episodes(settings.watchingPerShow),
-                        picked: Binding { settings.watchingPerShow } set: { new in app.downloads.set { $0.watchingPerShow = new } },
-                        custom: [CustomNumber(range: 1 ... 99, unit: "episodes") { $0 }]
-                    ) {
-                        ForEach(DownloadChoice.perShow.with(settings.watchingPerShow), id: \.self) { Text(DownloadChoice.episodes($0)).tag($0) }
-                    }
                     ChoiceRow(
                         name: "Episodes in total", value: DownloadChoice.episodes(settings.watchingTotal),
                         picked: Binding { settings.watchingTotal } set: { new in app.downloads.set { $0.watchingTotal = new } },
@@ -321,6 +324,7 @@ struct AutoDownloadsView: View {
                     } else {
                         Text("Every show you're watching on AniList, MyAnimeList or Simkl can keep its next episodes downloaded, as far as it's in your library. You choose how many.")
                         if !anilist && !mal && !simkl { Text("That needs the service to be connected.") }
+                        Text("Shows set to \"As in Settings\" keep the same number of episodes, also without a list.")
                     }
                 }
             }
@@ -364,6 +368,7 @@ struct AutoDownloadsView: View {
             }
         }
         .settingsList()
+        .animation(Theme.appear, value: settings.watchesList)
         .navigationTitle("Auto-download")
         .navigationBarTitleDisplayMode(.inline)
         // Changed in iOS's settings meanwhile.
@@ -373,7 +378,7 @@ struct AutoDownloadsView: View {
     private func row(_ show: ShowDownloads) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(show.title).foregroundStyle(Theme.text)
-            Text(show.problem.isEmpty ? DownloadChoice.next(show.next ?? 0) : "The last check failed: \(show.problem)")
+            Text(show.problem.isEmpty ? DownloadChoice.next(show.next ?? app.downloads.settings.watchingPerShow) : "The last check failed: \(show.problem)")
                 .font(.subheadline)
                 .foregroundStyle(show.problem.isEmpty ? Theme.secondary : Theme.danger)
         }

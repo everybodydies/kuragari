@@ -1382,9 +1382,9 @@ export component MenuButton inherits Rectangle {
 // What a show's auto-download can be set to, for its page and for Settings.
 export global AutoDownload {
     out property <string> heading: "Keeps your next unwatched episodes downloaded as you watch. Specials aren't included.";
-    // How many episodes stay downloaded. On a Watching list while that
-    // auto-downloads, -1 ("As in Settings") applies unless the show has its
-    // own number or is off.
+    // How many episodes stay downloaded, -1 ("As in Settings") for the number
+    // there. That also applies on a Watching list while that auto-downloads,
+    // unless the show has its own number or is off.
     public pure function next(value: int) -> int {
         return value < 0 ? Prefs.auto-watching-per-show : value;
     }
@@ -1393,12 +1393,10 @@ export global AutoDownload {
     }
     // A number the list doesn't have.
     public pure function custom(value: int) -> bool {
-        return value > 0 && value != 1 && value != 2 && value != 3 && value != 5 && value != 10;
+        return value > 0 && value != 1 && value != 3 && value != 6 && value != 12;
     }
     public pure function options(on-list: bool) -> [Opt] {
-        return on-list
-            ? [{ label: "As in Settings", value: -1, detail: "Watching list, next " + Prefs.auto-watching-per-show }, { label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }]
-            : [{ label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }];
+        return [{ label: "As in Settings", value: -1, detail: (on-list ? "Watching list, next " : "Next ") + Prefs.auto-watching-per-show }, { label: "Off", value: 0 }, { label: "Next episode", value: 1 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 6 episodes", value: 6 }, { label: "Next 12 episodes", value: 12 }];
     }
 }
 
