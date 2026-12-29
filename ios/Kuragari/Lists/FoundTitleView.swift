@@ -230,6 +230,9 @@ struct FoundTitleView: View {
                 HStack(spacing: 10) { Button {} label: { ToolSymbol(name: "", symbol: "pencil") } }.symbolButtons().hidden()
             }
         }
+        // They move as one when "Requested" comes over them. Otherwise a button that
+        // goes fades where it was, half over the one that takes its place.
+        .geometryGroup()
         .animation(Theme.appear, value: stand)
         // Narrower than the page, as Play is.
         .frame(maxWidth: 320)
