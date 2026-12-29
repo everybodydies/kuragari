@@ -16,9 +16,10 @@ struct CustomNumber<Value: Hashable> {
     }
 }
 
-/// A row of a settings list that opens a menu to pick one of several. The
-/// system's own cuts off its words in the largest text sizes, so there the
-/// value gets the lines it needs, under the name.
+/// A row of a settings list that opens a menu to pick one of several. Not the
+/// system's own row: on the glass of a half-height sheet its value turns white,
+/// it indents a value that goes under the name, and it cuts off its words in the
+/// largest text sizes.
 struct ChoiceRow<Value: Hashable, Options: View>: View {
     let name: String
     /// The words for what is picked.
@@ -82,30 +83,79 @@ struct ChoiceRow<Value: Hashable, Options: View>: View {
         .id(name)
     }
 
-    @ViewBuilder private var row: some View {
-        if textSize.isAccessibilitySize {
-            Menu {
-                Picker(name, selection: selection) { all }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name).foregroundStyle(Theme.text)
-                    Text(value).foregroundStyle(isEnabled ? Theme.accent : Theme.secondary)
+    private var row: some View {
+        Group {
+            if textSize.isAccessibilitySize {
+                lines { words }.padding(.vertical, 6)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        title
+                        Spacer(minLength: 12)
+                        choice
+                    }
+                    lines { choice }
                 }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 6)
-                .contentShape(.rect)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
+        // Over the words, not around them: a menu grows out of what it is
+        // around, and the row would be empty until it is closed.
+        .overlay {
+            // Not one picker: in a menu it leaves out the lines between groups.
+            Group(sections: all) { groups in
+                Menu {
+                    ForEach(groups) { group in
+                        if group.header.isEmpty {
+                            Section { ForEach(group.content) { one in option(one) } }
+                        } else {
+                            Section { ForEach(group.content) { one in option(one) } } header: { group.header }
+                        }
+                    }
+                } label: {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(.rect)
+                }
+                .menuOrder(.fixed)
+            }
+            .padding(Self.edges)
             .accessibilityLabel(name)
             .accessibilityValue(value)
-        } else {
-            Picker(name, selection: selection) { all }
-                // It keeps the colour it was made with.
-                .id(Theme.accent)
         }
+    }
+
+    @ViewBuilder private func option(_ one: Subview) -> some View {
+        if let value = one.containerValues.tag(for: Value.self) {
+            // The one with the tick changes nothing when it is tapped again.
+            Toggle(isOn: Binding { picked == value } set: { _ in if picked != value { selection.wrappedValue = value } }) { one }
+        }
+    }
+
+    /// Reaches over the list's own space on all sides, as the whole row opens
+    /// the menu. The row stays as high as it is.
+    private static var edges: EdgeInsets { EdgeInsets(top: -16, leading: -20, bottom: -16, trailing: -20) }
+
+    private var title: some View { Text(name).foregroundStyle(Theme.text) }
+    private var words: some View { Text(value).foregroundStyle(isEnabled ? Theme.accent : Theme.secondary) }
+
+    private var choice: some View {
+        HStack(spacing: 4) {
+            words
+            Image(systemName: "chevron.up.chevron.down")
+                .imageScale(.small)
+                .foregroundStyle(isEnabled ? Theme.accent : Theme.secondary)
+        }
+    }
+
+    private func lines(@ViewBuilder _ under: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            title
+            under()
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

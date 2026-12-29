@@ -187,6 +187,9 @@ struct ShowDownloadsSheet: View {
         }
         .tint(Theme.accent)
         .presentationDetents([.medium, .large])
+        // Its rows are on black anyway. On the glass behind that, iOS draws them
+        // darker at half height than at full height.
+        .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
         .showsToasts()
     }

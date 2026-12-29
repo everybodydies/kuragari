@@ -2332,7 +2332,9 @@ for: the letters beside a library, the week in the Calendar, the timeline.
 - **Increase Contrast** makes grey text and edges lighter (`Theme.swift`).
 - **A choice in a settings list** is a `ChoiceRow`: the whole row opens its
   menu, and it has no icon. Where the desktop takes any number, the menu ends
-  with "Custom…", which asks for one and says what is possible. Only the first
+  with "Custom…", which asks for one and says what is possible. The value is in the
+  accent, also on a sheet's glass, and goes under the name, in line with it, when
+  both don't fit beside each other. Only the first
   page of Settings has symbols, in accent, and Sign out is its last row.
 - **Large text**: rows of buttons stack, and titles get more lines. A choice's
   value goes under its name instead of being cut off. In the

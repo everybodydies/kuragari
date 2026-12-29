@@ -9,7 +9,6 @@ struct SkipSheet: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var own = Self.asInSettings
     @State private var marked: [SetPart] = []
 
@@ -77,17 +76,16 @@ struct SkipSheet: View {
         read()
     }
 
-    @ViewBuilder private func part(_ title: String, _ part: WritableKeyPath<ShowSkipping, SkipMode?>, _ usual: SkipMode) -> some View {
-        let choice = Picker(title, selection: Binding { own[keyPath: part] } set: { new in
+    private func part(_ title: String, _ part: WritableKeyPath<ShowSkipping, SkipMode?>, _ usual: SkipMode) -> some View {
+        let inSettings = "As in Settings: \(usual.name)"
+        return ChoiceRow(name: title, value: own[keyPath: part]?.name ?? inSettings, picked: Binding { own[keyPath: part] } set: { new in
             var changed = own
             changed[keyPath: part] = new
             set(changed)
         }) {
-            Text("As in Settings: \(usual.name)").tag(SkipMode?.none)
+            Text(inSettings).tag(SkipMode?.none)
             ForEach(SkipMode.all, id: \.self) { Text($0.name).tag(SkipMode?.some($0)) }
         }
-        // A menu's row cuts what is picked in the middle of a word.
-        if textSize.isAccessibilitySize { choice.pickerStyle(.navigationLink) } else { choice }
     }
 
     private func set(_ new: ShowSkipping) {
