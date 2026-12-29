@@ -119,8 +119,9 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     }
     st.set_calendar_month(month);
     on!(on_go_calendar, |app, w| {
+        let again = app.route() == Route::Calendar;
         app.push(w, Route::Calendar);
-        with_state(|s| s.timeline.go_today(today_id()));
+        with_state(|s| s.timeline.page_opened(again, today_id()));
         if !returned(app, w) {
             // Nothing to ask, but "In 40 min" has moved on.
             fill(app, w, false);

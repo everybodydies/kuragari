@@ -1559,8 +1559,10 @@ arrives: AniList episodes of followed anime, Jellyfin episodes and films
 premiering in the library, and Seerr requests on their release dates.
 
 - One endless scroll in both views: later weeks below, earlier ones above.
-  It opens at today. Four more weeks load as the view comes within a
-  screen of an end, with placeholders in their place; what is on screen
+  It opens at today. Coming back from another page keeps the place, and
+  choosing Calendar in the rail (or Ctrl+K) while it is open goes to today.
+  Left at today, it is at the new today on a later day. Four more weeks load
+  as the view comes within a screen of an end, with placeholders in their place; what is on screen
   never moves for them. Where nothing has a date any more it says so:
   "That's everything with a date so far" and how far AniList, Jellyfin and
   Seerr each go, or "This is where your calendar starts". Weeks that don't

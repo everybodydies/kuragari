@@ -435,6 +435,15 @@ impl Timeline {
         self.settle();
     }
 
+    /// The page was opened from the navigation. `again`, while it was already
+    /// open, goes to today. Else the view stays where it was left, and one
+    /// left at today is at today on a later day too.
+    pub fn page_opened(&mut self, again: bool, today: i32) {
+        if again || matches!(self.aim, Some(Aim::Day(_))) {
+            self.go_today(today);
+        }
+    }
+
     /// To the week (or in the month grid, the month) that holds `day`.
     pub fn go_to(&mut self, day: i32) {
         // Nothing to go through yet; the first weeks open at today.
@@ -646,6 +655,35 @@ mod tests {
         assert_eq!(t.current(), Some(d(2026, 12, 28)));
         t.scrolled(t.view + 1.0);
         assert_eq!(t.current(), Some(d(2026, 12, 28)), "not the week that ends above it");
+    }
+
+    #[test]
+    fn coming_back_keeps_the_place_and_only_again_goes_to_today() {
+        for month in [false, true] {
+            let today = d(2026, 12, 23);
+            let mut t = opened(month);
+            let at_today = t.view;
+            t.scrolled(at_today + 700.0);
+            t.page_opened(false, today);
+            assert_eq!(t.view, at_today + 700.0);
+            t.page_opened(false, today + 1);
+            assert_eq!(t.view, at_today + 700.0, "on a later day too");
+            t.page_opened(true, today);
+            assert_eq!(t.view, at_today);
+
+            // Weeks gone to with the arrows are a place as well.
+            t.step(1);
+            let on = t.view;
+            t.page_opened(false, today);
+            assert_eq!(t.view, on);
+        }
+    }
+
+    #[test]
+    fn left_at_today_it_comes_back_at_the_new_today() {
+        let mut t = opened(false);
+        t.page_opened(false, d(2026, 12, 29));
+        assert_eq!(on_screen(&t, d(2026, 12, 29)), t.fit.inset + 72.0);
     }
 
     #[test]

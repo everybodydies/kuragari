@@ -5813,6 +5813,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let n = navigate.clone();
         let app_w = app.as_weak();
+        st.on_go_calendar(move || {
+            let app = app_w.unwrap();
+            let again = app.global::<AppState>().get_screen() == Screen::Calendar;
+            n(Screen::Calendar);
+            // Started on another screen.
+            if CALENDAR_STATE.with(|c| c.borrow().is_none()) {
+                mock_calendar(&app, false, true);
+            }
+            with_calendar(|c| c.timeline.page_opened(again, calendar_today()));
+            calendar_scrolled(&app);
+        });
+    }
+    {
+        let n = navigate.clone();
+        let app_w = app.as_weak();
         st.on_go_lists(move || {
             let app = app_w.unwrap();
             let st = app.global::<AppState>();
