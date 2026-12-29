@@ -527,9 +527,12 @@ struct DetailsView: View {
     }
 
     @ViewBuilder private func tools(_ details: Details) -> some View {
-        if details.kind == "series", details.seasons.count > 1, !details.played {
+        if details.kind == "series", details.seasons.count > 1 {
             Menu {
-                Button("All Seasons") { Task { await app.markEpisodes(of: details.id, true) } }
+                Button { Task { await app.markEpisodes(of: details.id, !details.played) } } label: {
+                    Text("All Seasons")
+                    if details.played { Text("Watched. Tap to mark unwatched") }
+                }
                 ForEach(details.seasons, id: \.id) { one in
                     Button { Task { await app.markSeason(one.id, of: details.id, !one.played) } } label: {
                         Text(one.name)
@@ -537,10 +540,12 @@ struct DetailsView: View {
                     }
                 }
             } label: {
-                ToolSymbol(name: "Mark Watched", symbol: "checkmark")
+                ToolSymbol(name: details.played ? "Watched" : "Mark Watched", symbol: "checkmark", on: details.played)
             }
             // As the seasons run, also when it opens upwards.
             .menuOrder(.fixed)
+            .sensoryFeedback(.selection, trigger: details.played)
+            .accessibilityAddTraits(details.played ? .isSelected : [])
         } else {
             tool(details.played ? "Watched" : "Mark Watched", "checkmark", on: details.played) {
                 let played = !details.played

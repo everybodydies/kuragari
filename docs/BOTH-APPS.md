@@ -62,7 +62,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Remove from Continue Watching | Yes | Yes |
 | Favourites | Yes, a heart on the title's page | Yes, in the "…" of the title's page |
 | Mark an episode, season or show watched, or unwatched again, which keeps when and how often it was played | Yes, episodes also on the Downloaded side of a show's page | Yes, episodes also in the list of downloaded ones |
-| Mark one season watched from the show's page | Yes | Yes |
+| Mark one season watched or unwatched from the show's page, also once all of them are watched | Yes | Yes |
 | Mark everything up to an episode watched, with Undo | Yes | Yes |
 | Undo after marking one movie or episode watched, back to where it was left | Yes; on its own page only if it had been started | Yes |
 | Rewatch | Yes | Yes. Each app goes on only with what was started in it |

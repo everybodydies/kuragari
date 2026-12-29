@@ -94,7 +94,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
             overview: kind == .worst ? String(repeating: story + " ", count: 6) : story, posterUrl: nil, backdropUrl: "demo:\(number)", logoUrl: number % 4 == 1 ? "demo:logo" : nil,
             played: seen, favourite: true, progress: isEpisode ? 0 : 0.62, progressLabel: film ? "42 min left" : isEpisode ? "S2 · E4 · Low Water" : "S2 · E5 · Undercurrent",
             safeProgressLabel: film ? "42 min left" : isEpisode ? "S2 · E4" : "S2 · E5", playLabel: film ? "Resume" : isEpisode ? "Play S2 · E4" : "Resume S2 · E5", canPlay: true, canRestart: film,
-            seasons: film ? [] : (1 ... (kind == .worst ? 40 : 4)).map { Season(id: "\($0)", name: "Season \($0)", number: Int32($0), played: $0 == 1, unplayed: 3, behind: $0 > 2) },
+            seasons: film ? [] : (1 ... (kind == .worst ? 40 : 4)).map { Season(id: "\($0)", name: "Season \($0)", number: Int32($0), played: seen || $0 == 1, unplayed: seen ? 0 : 3, behind: !seen && $0 > 2) },
             rewatch: seen ? [RewatchChoice(season: nil, name: "All seasons", detail: "48 episodes")] + (1 ... (kind == .worst ? 40 : 4)).map { RewatchChoice(season: "\($0)", name: "Season \($0)", detail: "12 episodes") } : [],
             rewatchLabel: again ? kind == .worst ? "Rewatching \(names[0]) · 3 of 1200" : "Rewatching · 3 of 28" : "",
             initialSeason: film ? 0 : 1, opened: isEpisode ? Opened(id: "e4", overview: "The ferry runs late, and nobody on the pier will say why. Someone has been in the lighthouse.", imageUrl: "demo:4", played: false) : nil, items: [],

@@ -695,6 +695,24 @@ async fn pages_that_are_open_hear_what_waits() {
     until("nothing waits", || waiting().is_empty().then_some(())).await;
 }
 
+/// The page of a show that is watched, with one season taken back.
+#[tokio::test]
+async fn one_season_unwatched_leaves_the_others_watched() {
+    let t = Test::new().await;
+    let attic = Attic::new(&t).await;
+    let watched = json!({ "Played": true, "UnplayedItemCount": 0 });
+    let season = |n: i32| json!({ "Id": format!("s-{n}"), "Name": format!("Season {n}"), "Type": "Season", "SeriesId": "s", "IndexNumber": n, "UserData": watched });
+    answer(&t.server, "GET", "/Shows/s/Seasons", json!({ "Items": [season(1), season(2)], "TotalRecordCount": 2 })).await;
+    let page = t.app.details("s".into()).await.expect("the page");
+    assert_eq!(page.seasons.iter().map(|s| s.played).collect::<Vec<_>>(), [true, true]);
+    attic.goes(&t);
+    let waiting = || t.app.marks_waiting().into_iter().map(|(id, w)| (id, w.played)).collect::<BTreeMap<_, _>>();
+    let done = t.app.mark_season("s".into(), "s-2".into(), false, 60).await.expect("kept");
+    assert_eq!(waiting(), BTreeMap::from([("s".into(), false), ("s-2".into(), false)]), "nor is the show, but season 1 still is");
+    t.app.undo_mark(done.undo.expect("an offer"), 6).await.expect("undone");
+    assert_eq!(waiting(), BTreeMap::new());
+}
+
 /// Home may show an episode of a season that no page has read.
 #[tokio::test]
 async fn what_was_named_waits_without_having_been_shown() {
