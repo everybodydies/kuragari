@@ -1073,6 +1073,14 @@ How long a saved AniList answer is good (`Kind::good_for` in
   goes on only in the season Jellyfin has something watched of.
   A show's own number wins and doesn't count; `left_out` keeps a show out.
   Both only queue episodes: the space limit decides what starts.
+- An episode set back to unwatched is downloaded again although a later one is
+  watched, or AniList or Simkl still has it as watched, as a mark as unwatched
+  isn't sent there (`set_back`). It is told from a skipped one by its last-played
+  date, which marks made in Kuragari keep. Jellyfin's own clears it, also the one
+  for a whole season or show, and one that was only opened for a moment has one
+  too. Up to the show's number of these come on top of the next
+  ones. If later episodes of the show fill the Watching lists' total, the earlier
+  one goes over it until some are watched: nothing on disk is deleted for it.
 - Clean-ups take only what was seen since it was downloaded (`Entry::seen`),
   and a finished show only once all its downloads are, queued ones included.
   A download that plays (`Downloads::plays`) stays until it is over.

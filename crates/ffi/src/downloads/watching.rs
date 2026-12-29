@@ -97,7 +97,7 @@ impl Desk {
         let settings = self.shelf.settings();
         let (n, next_season) = (settings.watching_per_show.max(1) as usize, settings.watching_next_season);
         let again = |key: &str, episodes: &[Item], played: &HashSet<String>| {
-            rewatch::upcoming(&*self.inner, key, episodes, played, n).into_iter().cloned().collect()
+            rewatch::going_on(&*self.inner, key, episodes, played, n)
         };
         let mut looked = self.shelf.list.look_watching(client, account, &shows, mapper, n, next_season, self.watched_at(), again).await;
         looked.keep.extend(keep);

@@ -111,7 +111,7 @@ pub(super) async fn check(app: &AppRef, client: &jellyfin::Client) -> Checked {
     let (shows, keep) = lists.shows(&found());
     let n = crate::prefs::get().auto_watching_per_show as usize;
     let again = |key: &str, episodes: &[Item], played: &HashSet<String>| {
-        kuragari_core::rewatch::upcoming(&**app, key, episodes, played, n).into_iter().cloned().collect()
+        kuragari_core::rewatch::going_on(&**app, key, episodes, played, n)
     };
     let mut looked = downloads.look_watching(client, &acct, &shows, mapper, n, next_season, watched_at(), again).await;
     looked.keep.extend(keep);

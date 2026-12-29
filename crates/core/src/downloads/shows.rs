@@ -2,18 +2,44 @@
 
 use super::*;
 
+/// The regular episodes the server has a file of, in order.
+fn regular<'a>(episodes: impl IntoIterator<Item = &'a Item>) -> Vec<&'a Item> {
+    let there = |e: &&Item| e.parent_index_number.unwrap_or(1) != 0 && e.location_type.as_deref() != Some("Virtual");
+    episodes.into_iter().filter(there).collect()
+}
+
 /// The episodes a synced show should have downloaded: the next `n`
 /// unwatched ones after the last watched episode (specials and missing
 /// episodes left out). `played_here`: watched here, not yet on the server.
 pub fn sync_targets<'a>(episodes: impl IntoIterator<Item = &'a Item>, played_here: &HashSet<String>, n: usize) -> Vec<&'a Item> {
-    let list: Vec<&Item> = episodes
-        .into_iter()
-        .filter(|e| e.parent_index_number.unwrap_or(1) != 0)
-        .filter(|e| e.location_type.as_deref() != Some("Virtual"))
-        .collect();
-    let played = |e: &Item| played_here.contains(&e.id) || e.user_data.as_ref().is_some_and(|u| u.played);
+    let list = regular(episodes);
+    let played = |e: &Item| played_here.contains(&e.id) || e.played();
     let start = list.iter().rposition(|e| played(e)).map_or(0, |i| i + 1);
     list[start..].iter().copied().filter(|e| !played(e)).take(n).collect()
+}
+
+/// Whether an episode was watched and is unwatched again. The server also has a
+/// date, and no place, for one that was only opened for a moment.
+pub(super) fn was_watched(e: &Item) -> bool {
+    e.user_data.as_ref().is_some_and(|u| !u.played && u.last_played_date.is_some() && u.playback_position_ticks == 0)
+}
+
+/// The first `n` episodes that were watched and are unwatched again, up to
+/// the last watched one, where [`sync_targets`] only starts. One that was
+/// skipped isn't among them: the server has no date for it. `seen_there`:
+/// what AniList or Simkl has as watched, which a mark as unwatched doesn't
+/// change. `rewatching`: the episodes of a rewatch, which has an order of its own.
+pub fn set_back<'a>(
+    episodes: impl IntoIterator<Item = &'a Item>,
+    played_here: &HashSet<String>,
+    seen_there: &HashSet<String>,
+    rewatching: &HashSet<String>,
+    n: usize,
+) -> Vec<&'a Item> {
+    let list = regular(episodes);
+    let played = |e: &Item| played_here.contains(&e.id) || e.played();
+    let end = list.iter().rposition(|e| played(e) || seen_there.contains(&e.id)).map_or(0, |i| i + 1);
+    list[..end].iter().copied().filter(|e| !played(e) && was_watched(e) && !rewatching.contains(&e.id)).take(n).collect()
 }
 
 /// Takes a show's auto-download episodes that never started off the list

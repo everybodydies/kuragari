@@ -464,7 +464,7 @@ fn last_played(item: &Item) -> Option<Timestamp> {
 }
 
 /// Season and number of an episode.
-fn number_of(item: &Item) -> Option<(i32, i32)> {
+pub(super) fn number_of(item: &Item) -> Option<(i32, i32)> {
     item.parent_index_number.zip(item.index_number).filter(|_| item.kind == ItemKind::Episode)
 }
 

@@ -1269,22 +1269,27 @@ async fn another_account_watches_a_download_without_changing_whose_it_is() {
 impl Test {
     /// The server says these episodes of the show are watched.
     async fn watched(&self, seen: &[usize], status: &str) {
-        self.serve(seen, status, 3).await;
+        self.serve(seen, &[], status, 3).await;
     }
 
     /// The same with the third in a season of its own.
     async fn seasons_watched(&self, seen: &[usize]) {
-        self.serve(seen, "Ended", 2).await;
+        self.serve(seen, &[], "Ended", 2).await;
     }
 
-    async fn serve(&self, seen: &[usize], status: &str, first_season: usize) {
+    /// The same, with some set `back` to unwatched, which keeps their date.
+    async fn set_back(&self, seen: &[usize], back: &[usize]) {
+        self.serve(seen, back, "Continuing", 3).await;
+    }
+
+    async fn serve(&self, seen: &[usize], back: &[usize], status: &str, first_season: usize) {
         let episodes: Vec<Value> = (1..=3)
             .map(|n| {
                 let (season, number) = if n > first_season { (2, n - first_season) } else { (1, n) };
                 json!({ "Id": format!("e{n}"), "Name": format!("Part {n}"), "Type": "Episode", "SeriesId": "s", "SeriesName": "Glasshouse",
                     "SeasonId": format!("s-{season}"), "ParentIndexNumber": season, "IndexNumber": number, "ProviderIds": { "AniList": (season * 10).to_string() }, "RunTimeTicks": 6_000_000_000u64,
                     "MediaSources": [source(&format!("e{n}"))],
-                    "UserData": { "PlaybackPositionTicks": 0, "Played": seen.contains(&n) } })
+                    "UserData": { "PlaybackPositionTicks": 0, "Played": seen.contains(&n), "LastPlayedDate": back.contains(&n).then_some("2026-12-28T20:00:00Z") } })
             })
             .collect();
         self.server.reset().await;
@@ -1819,6 +1824,55 @@ async fn shows_on_the_watching_list_keep_their_next_episodes() {
     assert_eq!(said, "Glasshouse auto-downloads with your Watching list, as in Settings");
     t.look_watching(1).await;
     t.transfer("e3", 0).await;
+}
+
+/// The later one fills the total, and AniList still has the first as watched.
+#[tokio::test]
+async fn an_episode_set_back_to_unwatched_comes_again_though_the_total_is_full() {
+    let t = Test::new().await;
+    t.set(|s| (s.auto_watching, s.watching_per_show, s.watching_total) = (true, 2, 1));
+    t.watched(&[1], "Continuing").await;
+    t.look_watching(1).await;
+    t.arrived("e2").await;
+    t.set_back(&[], &[1]).await;
+    t.look_watching(1).await;
+    t.arrived("e1").await;
+    assert_eq!(t.mark("e2").map(|m| m.state).as_deref(), Some("done"), "nothing is deleted for it");
+    assert!(t.mark("e3").is_none());
+    assert_eq!(t.app.watching_total_status(), "2 of 1 unwatched episodes downloaded or waiting.");
+    // Seen again, everything goes on as before.
+    t.watched(&[1], "Continuing").await;
+    t.look_watching(1).await;
+    assert!(t.mark("e3").is_none());
+    assert_eq!(t.app.watching_total_status(), "1 of 1 unwatched episodes downloaded or waiting.");
+}
+
+#[tokio::test]
+async fn an_episode_of_a_show_on_simkl_comes_again_too() {
+    let t = Test::new().await;
+    t.set(|s| (s.auto_watching_simkl, s.watching_per_show, s.watching_total) = (true, 1, 1));
+    let there = Some(&[(1, 1), (1, 2)][..]);
+    t.watched(&[1, 2], "Continuing").await;
+    t.look_simkl(2, List::Off, there).await;
+    t.arrived("e3").await;
+    t.set_back(&[2], &[1]).await;
+    t.look_simkl(2, List::Off, there).await;
+    t.arrived("e1").await;
+    assert!(t.mark("e2").is_none() && t.mark("e3").is_some());
+    assert_eq!(t.app.watching_total_status(), "2 of 1 unwatched episodes downloaded or waiting.");
+}
+
+#[tokio::test]
+async fn an_episode_set_back_before_a_watched_one_comes_again() {
+    let t = Test::new().await;
+    t.watched(&[2], "Continuing").await;
+    t.app.set_auto_download("s".into(), "Glasshouse".into(), Some(1)).expect("saved");
+    t.arrived("e3").await;
+    assert!(t.mark("e1").is_none(), "skipped, not set back");
+    t.set_back(&[2], &[1]).await;
+    t.app.check_downloads().await;
+    t.arrived("e1").await;
+    assert!(t.mark("e2").is_none() && t.mark("e3").is_some());
 }
 
 /// The show has two episodes in its first season, which is on the list, and

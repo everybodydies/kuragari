@@ -18,7 +18,7 @@ use jellyfin::{Client, Item, ItemKind};
 use serde::{Deserialize, Serialize};
 use store::Store;
 
-use crate::downloads::{Before, now_unix, sync_targets};
+use crate::downloads::{Before, now_unix, set_back, sync_targets};
 use crate::lists::about::thousands;
 use crate::marking::{AT_ONCE, join_all};
 use crate::play::has_file;
@@ -300,19 +300,31 @@ pub fn is_active(host: &impl Host, id: &str) -> bool {
     active(host, id).is_some()
 }
 
-/// The next `n` episodes of a show being watched again; none otherwise.
-/// `played_here`: watched here, not yet on the server.
-pub fn upcoming<'a>(host: &impl Host, series: &str, episodes: &'a [Item], played_here: &HashSet<String>, n: usize) -> Vec<&'a Item> {
+/// The next `n` episodes of a show being watched again, and the ids of all that
+/// are; none otherwise. `played_here`: watched here, not yet on the server.
+pub fn going_on(host: &impl Host, series: &str, episodes: &[Item], played_here: &HashSet<String>, n: usize) -> (Vec<Item>, HashSet<String>) {
+    let next = upcoming(host, series, episodes, played_here, n).into_iter().cloned().collect();
+    (next, again(host, series))
+}
+
+/// The episodes of the rewatch of `series`.
+fn again(host: &impl Host, series: &str) -> HashSet<String> {
+    active(host, series).map(|(_, r)| r.episodes.into_iter().collect()).unwrap_or_default()
+}
+
+fn upcoming<'a>(host: &impl Host, series: &str, episodes: &'a [Item], played_here: &HashSet<String>, n: usize) -> Vec<&'a Item> {
     active(host, series)
         .map(|(_, r)| r.upcoming(episodes, |e| e.played() || played_here.contains(&e.id), n))
         .unwrap_or_default()
 }
 
 /// The episodes a synced show should have downloaded. A season watched again
-/// comes first: it can sit before watched ones.
+/// comes first: it can sit before watched ones. So can episodes set back to
+/// unwatched, which are next.
 pub fn targets<'a>(host: &impl Host, series: &str, episodes: &'a [Item], played_here: &HashSet<String>, n: usize) -> Vec<&'a Item> {
     let mut targets = upcoming(host, series, episodes, played_here, n);
-    for e in sync_targets(episodes, played_here, n) {
+    let back = set_back(episodes, played_here, &HashSet::new(), &again(host, series), n);
+    for e in back.into_iter().chain(sync_targets(episodes, played_here, n)) {
         if !targets.iter().any(|t| t.id == e.id) {
             targets.push(e);
         }
@@ -1134,6 +1146,22 @@ mod tests {
         assert_eq!(next(&[]), ["b2", "b3"]);
         assert_eq!(next(&["b2"]), ["b3"]);
         assert!(upcoming(&*app, "another", &eps, &HashSet::new(), 5).is_empty());
+    }
+
+    /// Skipped in it, they would look like episodes set back to unwatched.
+    #[test]
+    fn auto_download_leaves_what_a_rewatch_skipped() {
+        let app = app(rewatch(&["b1", "b2", "b3"]));
+        let dated = |id: &str, number, played| {
+            let user_data = UserData { played, last_played_date: Some("2026-12-28T20:00:00Z".into()), ..Default::default() };
+            Item { user_data: Some(user_data), ..item(id, number, played) }
+        };
+        let eps = [dated("a1", 1, false), dated("b1", 1, false), dated("b2", 2, true), dated("b3", 3, false), item("c1", 1, false)];
+        let of = |series: &str| ids(targets(&*app, series, &eps, &HashSet::new(), 2));
+        assert_eq!(of("show"), ["b3", "a1", "c1"], "a1 isn't part of it");
+        assert_eq!(of("another"), ["a1", "b1", "b3", "c1"]);
+        let (next, all) = going_on(&*app, "show", &eps, &HashSet::new(), 2);
+        assert_eq!((ids(next.iter().collect()), all.len()), (vec!["b3"], 3));
     }
 
     /// Their downloads still say watched, which must not delete them.

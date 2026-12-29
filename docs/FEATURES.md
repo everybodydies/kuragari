@@ -169,7 +169,8 @@ keyboard shortcuts. What the iPhone app has of this is in
   download says so and offers "Download again"; nothing is replaced by itself
   unless "Auto-download newer files" is on in Settings. A
   show can be synced (Sync on its page): its next 1 to 10 unwatched
-  episodes stay downloaded and the next ones download as you watch.
+  episodes stay downloaded and the next ones download as you watch. An episode
+  you set back to unwatched downloads again.
   Deleting a whole show turns that off for it too (a switch in Settings).
   Settings can do the same for your whole Watching list on AniList, MyAnimeList,
   Simkl or several, with a number of episodes per show and a total for all of them.

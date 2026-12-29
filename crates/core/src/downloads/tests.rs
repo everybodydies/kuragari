@@ -1081,6 +1081,35 @@ fn sync_picks_the_next_unwatched_episodes() {
     assert_eq!(ids(sync_targets(&fresh, &HashSet::new(), 1)), ["s1e1"]);
 }
 
+#[test]
+fn episodes_set_back_to_unwatched_are_found() {
+    let dated = |id: &str, n: i32, ticks: i64| {
+        let mut e = server_episode(id, 1, n, false);
+        let ud = e.user_data.as_mut().unwrap();
+        (ud.last_played_date, ud.playback_position_ticks) = (Some("2026-12-28T20:00:00Z".into()), ticks);
+        e
+    };
+    let eps = [
+        server_episode("skipped", 1, 1, false),
+        dated("back1", 2, 0),
+        dated("left halfway", 3, 500),
+        dated("back2", 4, 0),
+        server_episode("watched", 1, 5, true),
+        dated("after", 6, 0),
+    ];
+    let set = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+    let got = |here: &[&str], there: &[&str], again: &[&str], n| {
+        set_back(&eps, &set(here), &set(there), &set(again), n).into_iter().map(|e| e.id.as_str()).collect::<Vec<_>>()
+    };
+    assert_eq!(got(&[], &[], &[], 5), ["back1", "back2"], "what comes after the last watched one is for sync_targets");
+    assert_eq!(got(&[], &[], &[], 1), ["back1"]);
+    // Watched again here, which the server doesn't know yet.
+    assert_eq!(got(&["back1"], &[], &[], 5), ["back2"]);
+    // AniList still has the last one.
+    assert_eq!(got(&[], &["after"], &[], 5), ["back1", "back2", "after"]);
+    assert_eq!(got(&[], &[], &["back1", "back2"], 5), Vec::<&str>::new(), "a rewatch goes its own way");
+}
+
 /// An episode of show `show` in `state`: on disk, or a size asked for.
 fn sized(id: &str, show: &str, state: State, gb: u64) -> Entry {
     let mut e = episode(id, 1, 1, false, None);
