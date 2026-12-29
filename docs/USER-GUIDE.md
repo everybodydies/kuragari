@@ -3,14 +3,11 @@
 Only what the app doesn't show you by itself. In the desktop app, press `?` on
 any screen for its keys, and `/` in Settings to search all settings.
 
-**Install:** [Linux](#install-kuragari-on-linux) ·
-[iPhone](#install-kuragari-on-an-iphone)<br> **Connect:** [Simkl, AniList and
-MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr)<br> **Fix:**
-[Wrong title tracked](#a-service-tracks-the-wrong-title) ·
-[Skipping](#intros-or-credits-arent-skipped) · [Report a problem](#report-a-problem)<br>
-**Do:** [Answer or delete a request](#answer-or-delete-a-request) · [Delete from the
-server](#delete-a-title-from-the-server)<br> **More:** [Shaders](#use-shaders) · [Move
-your settings](#move-your-settings-to-another-computer)
+**Install:** [Linux](#install-kuragari-on-linux) · [iPhone](#install-kuragari-on-an-iphone)<br>
+**Connect:** [Simkl, AniList and MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr)<br>
+**Fix:** [Wrong title tracked](#a-service-tracks-the-wrong-title) · [Skipping](#intros-or-credits-arent-skipped) · [Report a problem](#report-a-problem)<br>
+**Do:** [Answer or delete a request](#answer-or-delete-a-request) · [Delete from the server](#delete-a-title-from-the-server)<br>
+**More:** [Shaders](#use-shaders) · [Move your settings](#move-your-settings-to-another-computer)
 
 ## Install Kuragari on Linux
 
@@ -31,9 +28,7 @@ Kuragari tells you when there is an update. By installing it you agree to its
 - **Remove it** (settings and downloads stay):
 
   ```sh
-  curl -fsSL
-  https://raw.githubusercontent.com/everybodydies/kuragari/main/scripts/install-linux.sh |
-  sh -s -- --uninstall
+  curl -fsSL https://raw.githubusercontent.com/everybodydies/kuragari/main/scripts/install-linux.sh | sh -s -- --uninstall
   ```
 
 ## Install Kuragari on an iPhone
