@@ -200,7 +200,8 @@ private struct SmallSwitch: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // One capsule for all, which slides to the part that was tapped.
         .background { Capsule().fill(.white.opacity(0.3)).matchedGeometryEffect(id: picked, in: places, isSource: false) }
-        .padding(.vertical, 4)
+        // As far from the glass at the ends as above and below.
+        .padding(4)
         .animation(reduceMotion ? nil : Theme.move, value: picked)
         .onChange(of: shown) { read = shown }
         .accessibilityElement(children: .contain)
@@ -333,7 +334,7 @@ struct SwitchInTabBar: View {
         ZStack {
             if isInRow { SmallSwitch().transition(.opacity) } else { PageSwitch().transition(.opacity) }
         }
-        .padding(.horizontal, 4)
+        // No padding for both: the large one's capsule has its gap already.
         // Its words would no longer fit.
         .dynamicTypeSize(...(isInRow ? DynamicTypeSize.xLarge : .xxxLarge))
         .animation(Theme.appear, value: isInRow)
