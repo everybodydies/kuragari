@@ -887,8 +887,10 @@ export global AppState {
     callback download(string);                  // movie / episode id
     // A series' download button. The menu's rows: "All seasons" (with two or
     // more), each season, Specials last, then "Show in Downloads" (value -1)
-    // once there is something there. Empty until the episodes are known.
+    // once there is something there. Empty until the episodes are known, or
+    // "Try again" (value -2) if they couldn't be loaded.
     in property <[Opt]> season-downloads: [];
+    in property <bool> season-downloads-loading: false;
     in property <int> season-download-count: 0;     // rows that are seasons: 1 = nothing to choose
     in property <SeasonDownload> season-download;   // the first row, i.e. the whole show
     callback download-season(int);                  // a row's value: its episodes not in downloads yet

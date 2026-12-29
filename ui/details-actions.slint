@@ -3,7 +3,7 @@
 import { Theme } from "theme.slint";
 import { Anime, AppState, SeasonDownload } from "state.slint";
 import { Prefs } from "prefs.slint";
-import { ConfirmButtons, DownloadQuality, MenuButton, SyncButton, TitleOptionsButton } from "settings-widgets.slint";
+import { AutoDownload, ConfirmButtons, DownloadQuality, MenuButton, TitleOptionsButton } from "settings-widgets.slint";
 import { RateWords } from "rate-sheet.slint";
 import { Button, Icon, IconButton } from "components.slint";
 import { FadeIn } from "settings-widgets.slint";
@@ -13,7 +13,7 @@ import { DownloadPress } from "details-episodes.slint";
 // The head's actions, in four groups that wrap onto new rows as the info
 // column narrows (never cutting a label): Play / Resume, From start or
 // Rewatch, Rate,
-// then the tools (download, auto-download, watched): named buttons when they
+// then the tools (download, watched): named buttons when they
 // fit on the row, else icon buttons whose tooltips name them and their key.
 export component PlayButton inherits Button {
     kind: "primary";
@@ -110,59 +110,68 @@ export component RateButton inherits Button {
     }
 }
 
-// Downloads a series. One season: it starts at once, and the tooltip says
-// how much ("12 episodes"). More: it
-// opens a menu like Auto-download's, with every season and how many
-// episodes each would add. The toast that follows offers Undo.
-component SeasonDownloadButton inherits MenuButton {
+// All of a series' downloads in one menu: every season and how many episodes
+// each would add, then Auto-download and Quality, each with its choices
+// behind it. The toast that follows a pick offers Undo. While the show
+// auto-downloads the icon says so.
+component SeriesDownloadButton inherits MenuButton {
     // Bumped by the page's D key: as a click.
     in property <int> press-request: 0;
     changed press-request => { root.press(); }
     property <SeasonDownload> whole: AppState.season-download;
     property <bool> one: AppState.season-download-count <= 1;
-    // Offline there is nothing to add: a press shows what is there.
-    direct: root.one || AppState.offline;
+    property <int> auto: AppState.details-sync;
+    property <bool> in-downloads: AppState.details-local && AppState.download-show != "";
+    // Offline there is nothing to add: a press shows what is there, unless
+    // the page lists that already.
+    direct: AppState.offline;
+    // Rows that come in while the menu is open would push the others away
+    // from under the mouse, so it waits for the episodes.
+    enabled: AppState.offline ? root.whole.started && !AppState.details-local : !AppState.season-downloads-loading;
     options: AppState.season-downloads;
     actions: true;
-    // Its press only shows them, and they are what the page lists already.
-    property <bool> shown: AppState.details-local && root.direct && (AppState.offline || root.whole.left == 0);
-    enabled: (!AppState.offline || root.whole.started) && !root.shown;
-    icon: root.whole.left == 0 && root.whole.state == "done" ? "downloaded"
-        : root.whole.left == 0 && root.whole.state == "failed" ? "alert" : "download";
-    text: root.one && root.whole.left > 0 ? "Download"
-        : root.whole.active > 0 ? "Downloading " + root.whole.active + (root.whole.active == 1 ? " episode" : " episodes")
+    icon: root.whole.left == 0 && root.whole.state == "failed" ? "alert"
+        : root.auto != 0 ? "auto-download"
+        : root.whole.left == 0 && root.whole.state == "done" ? "downloaded" : "download";
+    active: root.auto != 0;
+    text: root.whole.active > 0 ? "Downloading " + root.whole.active + (root.whole.active == 1 ? " episode" : " episodes")
         : root.whole.left == 0 && root.whole.state == "done" ? "Downloaded"
         : root.whole.left == 0 && root.whole.state == "no-space" ? "Waiting for space"
         : root.whole.left == 0 && root.whole.state == "paused" ? "Download paused"
         : root.whole.left == 0 && root.whole.state == "failed" ? "Download failed"
         : "Download";
-    tip: !root.direct ? "Choose seasons"
-        : root.whole.left == 0 || AppState.offline ? "Show the downloaded episodes" : root.whole.note;
+    property <string> auto-words: "Auto-download: " + AutoDownload.name(root.auto).to-lowercase();
+    spoken: root.auto != 0 ? root.text + ", " + root.auto-words : root.text;
+    tip: root.direct ? "Show the downloaded episodes"
+        : root.auto != 0 ? root.auto-words
+        : root.one && root.whole.note != "" ? root.whole.note : "Choose what to download";
     tip-keys: ["D"];
-    heading: "Pick what to download. Episodes you already have are skipped.";
-    more-label: "Quality";
-    more-heading: "For new downloads of this show. Episodes you already have stay as they are.";
-    more-options: DownloadQuality.show-options;
-    more-value: AppState.details-quality;
-    more-text: DownloadQuality.name(AppState.details-quality);
-    more-picked(v) => { AppState.set-show-quality(AppState.details.id, AppState.details.title, v); }
-    // A double-click only starts it: the second press doesn't leave the page.
-    property <bool> just-started: false;
-    Timer {
-        interval: 600ms;
-        running: root.just-started;
-        triggered => { root.just-started = false; }
-    }
-    pressed => {
-        if root.whole.left > 0 && !AppState.offline {
-            root.just-started = true;
-            AppState.download-season(0);
-        } else if !root.just-started {
-            AppState.show-downloaded(true);
-        }
-    }
+    heading: AppState.season-download-count > 0 ? "Pick what to download. Episodes you already have are skipped." : "";
+    pressed => { AppState.show-downloaded(true); }
     picked(i) => {
-        if i >= 0 { AppState.download-season(i); } else { AppState.show-downloaded(true); }
+        if i == -1 { AppState.show-downloaded(true); } else { AppState.download-season(i); }
+    }
+    more-rows: [
+        { label: "Auto-download", detail: AutoDownload.name(root.auto) },
+        { label: "Quality", detail: DownloadQuality.name(AppState.details-quality) },
+    ];
+    property <bool> on-auto: root.page == 0;
+    more-label: root.on-auto ? "Auto-download" : "Quality";
+    more-heading: root.on-auto ? AutoDownload.heading : "For new downloads of this show. Episodes you already have stay as they are.";
+    more-note: !root.on-auto ? ""
+        : AppState.details-cleanup + (AppState.details-cleanup != "" ? " " : "")
+            + (root.in-downloads ? "Change it under Settings for this show." : "Change it under Downloaded on this page.");
+    more-options: root.on-auto ? AutoDownload.options(AppState.details-on-list) : DownloadQuality.show-options;
+    more-value: root.on-auto ? root.auto : AppState.details-quality;
+    more-custom: root.on-auto;
+    more-custom-checked: AutoDownload.custom(root.auto);
+    custom-unit: "episodes";
+    more-picked(v) => {
+        if root.on-auto {
+            AppState.set-show-sync(AppState.details.id, AppState.details.title, v);
+        } else {
+            AppState.set-show-quality(AppState.details.id, AppState.details.title, v);
+        }
     }
 }
 
@@ -226,12 +235,11 @@ component FavouriteButton inherits IconButton {
     clicked => { AppState.set-favourite(AppState.details.id, !AppState.details.favourite); }
 }
 
-// Download (movie) or the seasons to download (series), auto-download for a
-// series, watched, the trailer, the heart, and what is set once (skipping, Fix match). Named buttons when the column
-// has room (`labelled`),
+// Download (a series' has a menu), watched, the trailer, the heart, and what
+// is set once (skipping, Fix match). Named buttons when the column has room (`labelled`),
 // else outlined icon buttons whose tooltips name them and their key; a
-// series' two download buttons keep their names while they fit. Marking a
-// started movie watched asks first.
+// series' Download keeps its name while it fits. Marking a started movie
+// watched asks first.
 export component ToolActions inherits HorizontalLayout {
     in property <bool> is-series;
     in property <bool> labelled;
@@ -239,8 +247,6 @@ export component ToolActions inherits HorizontalLayout {
     in property <bool> trailer-named;
     // Even a series' Download is an icon, in the narrowest windows.
     in property <bool> tight;
-    // And Auto-download too, when even that is too wide.
-    in property <bool> tightest;
     in property <TipSide> tip-side: auto;
     in property <int> download-request: 0;
     in property <int> mark-request: 0;
@@ -312,23 +318,10 @@ export component ToolActions inherits HorizontalLayout {
             }
         }
     }
-    if root.is-series && AppState.season-downloads.length > 0: SeasonDownloadButton {
+    if AppState.details.kind == "series" || (root.is-series && AppState.season-downloads.length > 0): SeriesDownloadButton {
         tip-side: root.tip-side;
         press-request: root.download-request;
         icon-only: root.tight;
-    }
-    if AppState.details.kind == "series": SyncButton {
-        tip-side: root.tip-side;
-        key: AppState.details.id;
-        title: AppState.details.title;
-        value: AppState.details-sync;
-        on-list: AppState.details-on-list;
-        cleanup: AppState.details-cleanup;
-        in-downloads: AppState.details-local && AppState.download-show != "";
-        // A show with one season has no Download menu to hold it.
-        with-quality: AppState.season-download-count <= 1;
-        quality: AppState.details-quality;
-        icon-only: root.tightest;
     }
     if root.is-series && AppState.mark-options.length > 0: MarkButton {
         tip-side: root.tip-side;

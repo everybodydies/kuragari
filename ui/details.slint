@@ -116,7 +116,7 @@ export component DetailsScreen inherits Rectangle {
             DownloadPress.press(AppState.details.id, AppState.details.download-state, AppState.details.download-newer);
             return true;
         }
-        if (text == "d" || text == "D") && root.is-series && AppState.season-downloads.length > 0 && !root.confirm {
+        if (text == "d" || text == "D") && root.is-series && !root.confirm {
             root.download-request += 1;
             return true;
         }
@@ -283,9 +283,8 @@ export component DetailsScreen inherits Rectangle {
     property <bool> trailer-named: m-tools-named.preferred-width <= root.tools-room;
     // The trailer gives up its name first, so the others can keep theirs.
     property <bool> tools-labelled: root.trailer-named || m-tools-named-but.preferred-width <= root.tools-room;
-    property <length> w-d: root.confirm ? m-confirm.preferred-width : root.trailer-named ? m-tools-named.preferred-width : root.tools-labelled ? m-tools-named-but.preferred-width : root.tools-tightest ? m-tools-tightest.preferred-width : root.tools-tight ? m-tools-tight.preferred-width : m-tools.preferred-width;
+    property <length> w-d: root.confirm ? m-confirm.preferred-width : root.trailer-named ? m-tools-named.preferred-width : root.tools-labelled ? m-tools-named-but.preferred-width : root.tools-tight ? m-tools-tight.preferred-width : m-tools.preferred-width;
     property <bool> tools-tight: !root.tools-labelled && m-tools.preferred-width > root.info-w;
-    property <bool> tools-tightest: root.tools-tight && m-tools-tight.preferred-width > root.info-w;
     property <int> row-v: root.w-v > 0 && root.w-a > 0 && root.w-a + root.gap + root.w-v > root.info-w ? 1 : 0;
     property <length> end-v: root.w-v == 0 ? root.w-a : root.row-v == 0 ? root.w-a + (root.w-a > 0 ? root.gap : 0px) + root.w-v : root.w-v;
     property <int> row-b: root.w-b > 0 && root.end-v > 0 && root.end-v + root.gap + root.w-b > root.info-w ? root.row-v + 1 : root.row-v;
@@ -845,7 +844,6 @@ export component DetailsScreen inherits Rectangle {
                                             labelled: root.tools-labelled;
                                             trailer-named: root.trailer-named;
                                             tight: root.tools-tight;
-                                            tightest: root.tools-tightest;
                                             download-request: root.download-request;
                                             mark-request: root.mark-request;
                                             ask => { root.ask(false); }
@@ -1227,7 +1225,6 @@ export component DetailsScreen inherits Rectangle {
     m-rate := RateButton { visible: false; enabled: false; x: 0; y: 0; }
     m-tools := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: false; }
     m-tools-tight := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: false; tight: true; }
-    m-tools-tightest := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: false; tight: true; tightest: true; }
     m-tools-named := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: true; trailer-named: true; }
     m-tools-named-but := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: true; }
     m-confirm := ConfirmTools { visible: false; x: 0; y: 0; }

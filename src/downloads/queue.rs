@@ -135,7 +135,12 @@ pub(super) fn download_card(app: &AppRef, id: &str, kind: &str, title: &str) {
 thread_local! {
     /// The series on the details page and its seasons (UI thread).
     static PAGE_SEASONS: RefCell<(String, Vec<SeasonEpisodes>)> = const { RefCell::new((String::new(), Vec::new())) };
+    /// The series whose episodes couldn't be loaded for that, or "".
+    static SEASONS_FAILED: RefCell<String> = const { RefCell::new(String::new()) };
 }
+
+/// The menu's row that loads the episodes again.
+const TRY_AGAIN: i32 = -2;
 
 /// Reads the rows for the series on the page; none until its episodes are
 /// known.
@@ -152,7 +157,10 @@ fn all_states() -> HashMap<String, State> {
 
 pub(super) fn show_season_rows(w: &AppWindow) {
     let st = w.global::<AppState>();
-    let (whole, mut options) = with_season_rows(&st.get_details().id, |rows| {
+    let id = st.get_details().id;
+    let failed = SEASONS_FAILED.with_borrow(|f| *f == id.as_str());
+    let known = PAGE_SEASONS.with_borrow(|(of, _)| *of == id.as_str());
+    let (whole, mut options) = with_season_rows(&id, |rows| {
         let status = rows.first().map(|r| r.status.clone()).unwrap_or_default();
         let whole = SeasonDownload {
             note: status.note.into(),
@@ -178,6 +186,10 @@ pub(super) fn show_season_rows(w: &AppWindow) {
     if whole.started {
         options.push(Opt { label: "Show downloaded episodes".into(), value: -1, ..Default::default() });
     }
+    if failed && !known {
+        options.push(Opt { label: "Try again".into(), value: TRY_AGAIN, detail: "Couldn't load episodes".into(), ..Default::default() });
+    }
+    st.set_season_downloads_loading(!known && !failed);
     if st.get_season_download() != whole {
         st.set_season_download(whole);
     }
@@ -196,8 +208,12 @@ pub(super) fn show_season_rows(w: &AppWindow) {
 
 /// Finds the episodes of the series on the details page, for its download
 /// button.
-pub fn load_seasons(app: &AppRef, series_id: &str) {
+pub fn load_seasons(app: &AppRef, w: &AppWindow, series_id: &str) {
     let Some(client) = app.jf() else { return };
+    if SEASONS_FAILED.with_borrow(|f| f == series_id) {
+        SEASONS_FAILED.take();
+        show_season_rows(w);
+    }
     let id = series_id.to_string();
     let series = id.clone();
     let load = async move {
@@ -219,16 +235,20 @@ pub fn load_seasons(app: &AppRef, series_id: &str) {
                 PAGE_SEASONS.set((series, by_season(&episodes)));
                 show_season_rows(w);
             }
-            // The button stays as it was; picking a season tries again.
-            Err(e) => log::warn!("couldn't list the show's episodes to download: {e}"),
+            // What was known stays; without any, the menu offers to try again.
+            Err(e) => {
+                log::warn!("couldn't list the show's episodes to download: {e}");
+                SEASONS_FAILED.set(series);
+                show_season_rows(w);
+            }
         }
     });
 }
 
 /// Picking a season tries again when the show's episodes didn't load.
-pub fn load_seasons_if_missing(app: &AppRef, series_id: &str) {
+pub fn load_seasons_if_missing(app: &AppRef, w: &AppWindow, series_id: &str) {
     if PAGE_SEASONS.with_borrow(|(id, _)| id != series_id) {
-        load_seasons(app, series_id);
+        load_seasons(app, w, series_id);
     }
 }
 
@@ -239,6 +259,10 @@ pub(super) fn download_season(app: &AppRef, w: &AppWindow, row: i32) {
         return;
     }
     let d = w.global::<AppState>().get_details();
+    if row == TRY_AGAIN {
+        load_seasons(app, w, &d.id);
+        return;
+    }
     with_season_rows(&d.id, |rows| {
         if let Some(row) = usize::try_from(row).ok().and_then(|at| rows.get(at)) {
             add_row(app, w, if row.all { &d.title } else { &row.name }, row);

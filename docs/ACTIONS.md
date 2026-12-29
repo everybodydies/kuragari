@@ -108,6 +108,18 @@ or starts a download needs a tap on its button instead.
 | Recent search | No | Delete | Deletes: it is only a word |
 | Part to skip | No | Remove | Removes it, with Undo |
 
+### Download on a title's page
+
+| Action | iPhone, the button under Play | Desktop, the Download button or `D` |
+|---|---|---|
+| Download a movie | Yes, at once | Yes, at once |
+| Download all seasons, or one | Yes, first in a show's menu | Yes, first in a show's menu |
+| Auto-download | Yes, below the seasons | Yes, below the seasons |
+| Quality | Yes, in Download Settings | Yes, below Auto-download |
+| After watching | Yes, in Download Settings | No: the page's Downloaded side has it, under Settings for this show |
+| Show downloaded episodes | No: the season's name switches to them | Yes, once there are some |
+| Pause, Resume, newer files, Delete | Yes, last in the menu | No: the Downloaded side and Downloads have them |
+
 ## Desktop
 
 ### Covers

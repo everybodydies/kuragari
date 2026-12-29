@@ -939,13 +939,12 @@ label: Play / Resume ("Resume from 55:20"), Version (several files, below), From
 Rewatch (a finished title, below), Rate, then the
 tools: Download ("Downloading 38%" while it runs, "Download again" with the Try again
 arrow when the server has a newer file, which its tooltip says; a series has its own,
-below), Auto-download (series, "Auto-download · next 3"), Mark watched (a check in
+below), Mark watched (a check in
 a circle), Trailer (the film), the heart, and what is set once (the sliders). When they all fit on one row they are named
 secondary buttons; otherwise they become 50 px outlined icon buttons
 whose tooltips name them and their key (Download with a 2 px progress
-line along its bottom while it runs); a series' Download and
-Auto-download keep their names (in narrow windows Download is an icon
-too, and in the narrowest Auto-download as well). Mark watched on a started movie
+line along its bottom while it runs); a series' Download keeps its name
+(in the narrowest windows it is an icon too). Mark watched on a started movie
 asks first, in place of the tools ("This
 forgets where you stopped."). Keys on the page: P or Space plays, R rates, M opens Fix
 match, V opens the versions, W marks watched, F adds to or takes out of favourites, D downloads, [ and ] step seasons, N goes to the episode the
@@ -993,21 +992,24 @@ for the four parts, the sliders for "Use Settings for all", a part between two
 ends for what was set in the player. A movie has only Fix match, so without a tracker it
 has no sliders.
 
-A series' button says "Download". With one season it starts at once, and
-its tooltip says how much ("12 episodes"). With more it opens the same menu as Auto-download: "All seasons"
+A series' button says "Download" and opens a menu with everything about its
+downloads, also with one season: "All seasons"
 (Specials aside), each season, then Specials, with what each would add on
 the right ("12 episodes", "4 more episodes"). A season that is all in
 downloads is quiet, can't be picked and says where it stands
 ("Downloading, 2 of 8 done", "Downloaded"); "Show downloaded episodes" ends the
 list once something is there. Picking starts at once, and the toast
-offers Undo for 8 s. Under a rule, a Quality row shows the show's own download quality and swaps the list for its
-choices; the row on top, Left or Esc goes back. Quality is in one place on a page: here, under "Settings for
-this show" on the Downloaded side, and in the Auto-download menu
-only for a show with one season, whose Download has no menu. While anything runs the menu's button reads
-"Downloading 8 episodes". Offline, a press turns the page to Downloaded, and on that side the button rests.
+offers Undo for 8 s. Under a rule follow Auto-download ("Off", "Next 3") and Quality, each with what
+it is set to on the right. A press swaps the list for its
+choices; the row on top, Left or Esc goes back. Auto-download is only here on the
+page, Quality also under "Settings for this show" on the Downloaded side. While
+the show auto-downloads the button has the `auto-download` icon in the accent and its tooltip says "Auto-download: next 3"; only a failed
+download's alert goes before it. While anything runs the button reads
+"Downloading 8 episodes". It is dimmed until the show's episodes are known; if they can't be
+loaded, "Try again" ("Couldn't load episodes") stands in place of the seasons. Offline, a press turns the page to Downloaded, and on that side the button rests.
 
 With "Auto-download your AniList Watching list" or the switch for Simkl's on (Settings >
-Auto-download), a show on that list says "Auto-download · next 3" by itself, and its menu starts with
+Auto-download), a show on that list auto-downloads by itself, and its choices start with
 "As in Settings" ("Watching list, next 3" on the right). Picking a number
 gives the show its own; Off leaves it out, and Settings then lists it as
 "Off" so it can be put back. Each switch's own line says what is on its list
@@ -2165,7 +2167,9 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   same. Without the server there is no switch.
   A swipe shows Delete, which has to be tapped; holding a row or poster offers everything, also
   marking a film or a show's downloaded episodes watched, and favourites while the server is there. On a title the arrow under
-  Play downloads a film at once, and for a show lists the seasons. Its
+  Play downloads a film at once, and for a show opens a menu: the seasons, then Auto-download and
+  Download Settings, then what is here already. While a show auto-downloads and nothing is on its way, that
+  button has Auto-download's two arrows in the accent. A download's
   icon is the state everywhere: arrow (not here), clock (waiting), filling ring
   (coming, a tap in the list pauses), pause, exclamation mark, filled arrow
   (here). An episode has it before its runtime.

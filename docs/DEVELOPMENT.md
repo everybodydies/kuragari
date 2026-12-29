@@ -259,7 +259,7 @@ details-series, for the Version button and its menu.
 Set `PREVIEW_MARKS=one`, `done` or `many` on details-series for its Mark
 watched button and menu.
 Set `PREVIEW_SEASONS=one`, `many` or `worst` (one with a long name) on details-series or
-downloads-show for other seasons, and `one`, `two`, `many` or `done` on details-series for its
+downloads-show for other seasons, and `one`, `two`, `many`, `done`, `loading` or `failed` on details-series for its
 download button and menu.
 
 ## Layout

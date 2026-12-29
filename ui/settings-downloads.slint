@@ -296,7 +296,7 @@ export component AutoDownloadPage inherits SettingsPage {
         note: "These shows keep their next unwatched episodes downloaded as you watch. New episodes are checked every 15 minutes.";
         if AppState.synced-shows.length == 0: SettingRow {
             title: root.listed ? "No show has its own number" : "No shows auto-download yet";
-            description: "Open a series and pick Auto-download.";
+            description: "Open a series, press Download and pick Auto-download.";
             control-width: 0px;
         }
         for show[i] in AppState.synced-shows: VerticalLayout {
@@ -313,11 +313,7 @@ export component AutoDownloadPage inherits SettingsPage {
                         title: show.title;
                         value: show.count;
                         on-list: show.on-list;
-                        with-quality: true;
                         quality: show.quality;
-                        compact: true;
-                        heading: "";
-                        note: "";
                     }
                 }
             }

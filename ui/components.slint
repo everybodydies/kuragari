@@ -699,6 +699,8 @@ export component Button inherits Pressable {
     out property <bool> key-focused: fs.has-focus;
     // The icon's scale: set below 1 for a frame to pop it in (Rated).
     in property <float> icon-scale: 1;
+    // What it stands for is on: the icon takes the accent.
+    in property <bool> active: false;
 
     property <bool> primary: kind == "primary";
     property <bool> live: enabled && !busy;
@@ -740,7 +742,7 @@ export component Button inherits Pressable {
             // Drops to a smaller size at once and grows back (a pop).
             transform-scale: root.icon-scale;
             animate transform-scale { duration: root.icon-scale < 1 ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-            Icon { name: root.icon; size: parent.width; color: root.fg; }
+            Icon { name: root.icon; size: parent.width; color: root.active && root.live ? Theme.accent : root.fg; }
         }
         ControlText {
             text: root.text;

@@ -349,7 +349,7 @@ pub(super) fn load_details(app: &AppRef, w: &AppWindow, id: String, season: Opti
                 crate::downloads::server_user_data(&app, &d.item);
                 crate::downloads::decorate_details(w);
                 if d.item.kind == ItemKind::Series {
-                    crate::downloads::load_seasons(&app, &d.item.id);
+                    crate::downloads::load_seasons(&app, w, &d.item.id);
                     crate::download_info::loaded(&app, &d.item);
                 }
                 // The parts of a page that is only being completed stay up.
@@ -448,7 +448,7 @@ pub(super) fn select_season(app: &AppRef, w: &AppWindow, index: i32) {
     let st = w.global::<AppState>();
     st.set_selected_season(index);
     load_episodes(app, w, index, None);
-    crate::downloads::load_seasons_if_missing(app, &st.get_details().id);
+    crate::downloads::load_seasons_if_missing(app, w, &st.get_details().id);
     if let Some(season) = st.get_seasons().row_data(index.max(0) as usize) {
         crate::downloads::season_picked(w, &season.id);
         about_season(app, w, &season.id);

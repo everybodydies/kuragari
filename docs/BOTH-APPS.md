@@ -246,7 +246,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Switch a show's page between its downloads and all episodes | Yes, on every page of a show with downloads, at the right of the seasons, which stand in the same place on every show | Yes, on every page of a show with downloads, in the menu of the season's name, and in its season list. Both sides of that list open at the next episode and have the same "…", swipes and menu |
 | Choose how many download at the same time | Yes, 1 to 4 | Yes, 1 to 4, also while the app is closed |
 | Wait while on cellular | Yes, off by default | Yes, on by default |
-| Keep a show's next episodes downloaded | Yes | Yes |
+| Keep a show's next episodes downloaded | Yes, in the Download menu on its page, whose icon shows when it is on | Yes, in the download menu on its page, whose icon shows when it is on |
 | Look for new episodes while the app is closed | No | Only when iOS lets it, which can take many hours |
 | Auto-download the AniList or MyAnimeList Watching list | Yes | Yes |
 | Auto-download the Simkl Watching list | Yes, with its own switch | Yes, with its own switch |

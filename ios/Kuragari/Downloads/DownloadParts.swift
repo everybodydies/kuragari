@@ -118,9 +118,11 @@ struct DownloadButton: View {
         Group {
             if isShow {
                 Menu {
-                    AutoDownloadPicker(key: title.id, title: title.title, inMenu: true)
                     Section { seasons }
-                    Button("Download Settings", systemImage: "slider.horizontal.3") { isSetting = true }
+                    Section {
+                        AutoDownloadPicker(key: title.id, title: title.title, inMenu: true)
+                        Button("Download Settings", systemImage: "slider.horizontal.3") { isSetting = true }
+                    }
                     if let card { DownloadedShowActions(card: card) }
                 } label: { DownloadLabel(id: title.id, isShow: true) }
                     .task(id: Wanted(changes: app.changes, tries: tries)) {
@@ -164,8 +166,9 @@ struct DownloadButton: View {
     }
 }
 
-/// How far a film or show is, on its Download button. By itself, so only this
-/// is drawn again with each step.
+/// How far a film or show is, on its Download button, or that a show
+/// auto-downloads while nothing is on its way. By itself, so only this is
+/// drawn again with each step.
 private struct DownloadLabel: View {
     let id: String
     let isShow: Bool
@@ -178,16 +181,22 @@ private struct DownloadLabel: View {
             let _ = app.downloads.steps
             let card = app.downloads.show(id)?.card
             // Its card has no state once all that was asked for is here.
-            face(card.map { $0.state.isEmpty ? "done" : $0.state } ?? "", card?.progress ?? 0, spoken: card.map { "Downloads: \($0.subtitle)" })
+            let isAuto = app.downloads.isAuto(id)
+            face(
+                card.map { $0.state.isEmpty ? "done" : $0.state } ?? "", card?.progress ?? 0, isAuto: isAuto,
+                spoken: (card.map { "Downloads: \($0.subtitle)" } ?? "Download") + (isAuto ? ", Auto-download is on" : "")
+            )
         } else {
             let mark = app.downloads.mark(id)
-            face(mark?.state ?? "", mark?.progress ?? 0, spoken: mark?.word)
+            face(mark?.state ?? "", mark?.progress ?? 0, isAuto: false, spoken: mark?.word)
         }
     }
 
-    private func face(_ state: String, _ progress: Float, spoken: String?) -> some View {
+    private func face(_ state: String, _ progress: Float, isAuto: Bool, spoken: String?) -> some View {
         Group {
-            if state.isEmpty {
+            if isAuto, state.isEmpty || state == "done" {
+                Image(systemName: "arrow.triangle.2.circlepath").fontWeight(.semibold).foregroundStyle(Theme.accent)
+            } else if state.isEmpty {
                 Image(systemName: "arrow.down.to.line").fontWeight(.semibold).foregroundStyle(Theme.text)
             } else {
                 DownloadGlyph(state: state, progress: progress, size: 22)

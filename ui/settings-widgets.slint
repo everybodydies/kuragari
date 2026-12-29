@@ -838,6 +838,8 @@ component MenuHeading inherits HorizontalLayout {
 // The list takes the arrow keys, Enter and Esc while open.
 export component MenuButton inherits Rectangle {
     in property <string> text;
+    // For screen readers, when the text alone says too little.
+    in property <string> spoken: root.text;
     in property <string> icon;
     in property <string> kind: "secondary";
     in property <bool> compact: false;
@@ -851,18 +853,23 @@ export component MenuButton inherits Rectangle {
     in property <bool> custom-checked: false;
     in property <string> custom-unit: "";   // after the field: "episodes"
     in property <int> custom-max: 99;
-    // A last row for a second setting ("Quality", with its value on the
-    // right) that swaps the list for its own choices.
+    // Last rows for further settings ("Quality", with its value on the
+    // right), each with a page of its own choices that takes the list's
+    // place. `page` is the one that is open, and `more-...` describes it.
+    in property <[Opt]> more-rows;
+    out property <int> page: 0;
     in property <string> more-label: "";
     in property <string> more-heading: "";
+    in property <string> more-note: "";
     in property <[Opt]> more-options;
     in property <int> more-value;
-    in property <string> more-text;
+    // As `custom`, on that page.
+    in property <bool> more-custom: false;
+    in property <bool> more-custom-checked: false;
     callback more-picked(int);
-    // The choices from 0 up each open a page of their own instead: `more-...`
-    // then describes `page`, and a pick there goes back to the list.
+    // The choices from 0 up each open a page instead, and a pick there goes
+    // back to the list.
     in property <bool> paged: false;
-    out property <int> page: 0;
     // Things set elsewhere, under the first list with a name over them. A
     // press takes one away.
     in property <string> extra-heading: "";
@@ -891,7 +898,7 @@ export component MenuButton inherits Rectangle {
     // it is given: a list to go by, not an action (Settings' sections in a
     // small window). The list takes all the window's height if it needs it.
     in property <bool> picker: false;
-    // The icon button's choice is on: its icon takes the accent.
+    // The button's choice is on: its icon takes the accent.
     in property <bool> active: false;
     // At least this wide, for choices with more to say.
     in property <length> menu-width: 300px;
@@ -919,11 +926,12 @@ export component MenuButton inherits Rectangle {
     height: root.compact ? 32px : 40px;
     horizontal-stretch: 0;
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.spoken;
     accessible-description: root.heading;
 
     if root.icon-only: IconButton {
         outlined: true;
+        accessible-label: root.spoken;
         icon: root.icon;
         icon-color: root.active ? Theme.accent : Theme.text;
         active: root.active;
@@ -943,10 +951,11 @@ export component MenuButton inherits Rectangle {
         width: root.width;
         height: root.height;
         text: root.picker ? "" : root.text;
-        accessible-label: root.text;
+        accessible-label: root.spoken;
         icon: root.picker ? "" : root.icon;
         kind: root.kind;
         compact: root.compact;
+        active: root.active;
         enabled: root.enabled && !root.icon-only;
         tip: root.tip;
         tip-keys: root.tip-keys;
@@ -996,8 +1005,13 @@ export component MenuButton inherits Rectangle {
     property <[Opt]> shown-options: root.in-more ? root.more-options : root.options;
     property <int> shown-value: root.in-more ? root.more-value : root.value;
     property <bool> shown-actions: root.actions && !root.in-more;
-    property <int> more-row: root.paged ? root.page : root.options.length + (root.custom ? 1 : 0);
-    property <bool> more-shown: root.more-label != "" && !root.paged && !root.entering && !root.in-more;
+    property <bool> shown-custom: root.in-more ? root.more-custom : root.custom;
+    property <bool> shown-custom-checked: root.in-more ? root.more-custom-checked : root.custom-checked;
+    property <string> shown-heading: root.in-more ? root.more-heading : root.heading;
+    property <string> shown-note: root.in-more ? root.more-note : root.note;
+    // Where `more-rows` start.
+    property <int> more-row: root.options.length + (root.custom ? 1 : 0);
+    property <bool> more-shown: root.more-rows.length > 0 && !root.entering && !root.in-more;
     function remove(i: int) {
         root.chosen-foot = false;
         root.chosen-extra = i;
@@ -1061,25 +1075,37 @@ export component MenuButton inherits Rectangle {
                     root.by-key = false;
                     self.cursor = row;
                 }
+                // A row that comes or goes in the list takes the cursor on
+                // those after it along.
+                property <int> rows: root.options.length;
+                property <int> rows-before: 0;
+                changed rows => {
+                    if !root.in-more && self.cursor >= self.rows-before { self.cursor += self.rows - self.rows-before; }
+                    self.rows-before = self.rows;
+                }
                 // Where `extra` starts, after all else.
-                property <int> extra-row: root.paged ? root.options.length : root.more-row + (root.more-label != "" ? 1 : 0);
+                property <int> extra-row: root.more-row + root.more-rows.length;
                 // And `foot`, after that.
                 property <int> foot-row: self.extra-row + root.extra.length;
-                property <int> last: root.in-more ? root.more-options.length - 1 : self.foot-row + root.foot.length - 1;
-                function open-more() {
+                property <int> last: root.in-more ? root.more-options.length - (root.more-custom ? 0 : 1) : self.foot-row + root.foot.length - 1;
+                function open-more(page: int) {
+                    root.page = page;
                     root.in-more = true;
                     self.cursor = -1;
                 }
                 // Back to the first list, on the row that led here.
                 function leave-more() {
+                    if root.entering {
+                        root.entering = false;
+                        self.focus();
+                    }
                     root.in-more = false;
-                    self.cursor = root.more-row;
+                    self.cursor = root.paged ? root.page : root.more-row + root.page;
                 }
                 // A row was picked.
                 function take(v: int) {
                     if root.paged && !root.in-more && v >= 0 {
-                        root.page = v;
-                        self.open-more();
+                        self.open-more(v);
                     } else if root.paged && root.in-more {
                         // The menu stays, for the next one.
                         root.more-picked(v);
@@ -1091,6 +1117,7 @@ export component MenuButton inherits Rectangle {
                 }
                 init => {
                     self.focus();
+                    self.rows-before = self.rows;
                     // The arrow keys start from the section that is open.
                     if root.picker { self.cursor = root.value; }
                 }
@@ -1098,7 +1125,8 @@ export component MenuButton inherits Rectangle {
                     if root.closing {
                         return accept;
                     }
-                    if root.in-more && (event.text == Key.Escape || event.text == Key.LeftArrow || event.text == Key.Backspace) {
+                    // Not the arrow and Backspace of the number field.
+                    if root.in-more && (event.text == Key.Escape || (!root.entering && (event.text == Key.LeftArrow || event.text == Key.Backspace))) {
                         self.leave-more();
                         return accept;
                     }
@@ -1140,11 +1168,11 @@ export component MenuButton inherits Rectangle {
                         return accept;
                     }
                     if (event.text == Key.Return || event.text == " " || event.text == Key.RightArrow) && !root.paged
-                        && root.more-label != "" && !root.in-more && self.cursor == root.more-row {
-                        self.open-more();
+                        && !root.in-more && self.cursor >= root.more-row && self.cursor < self.extra-row {
+                        self.open-more(self.cursor - root.more-row);
                         return accept;
                     }
-                    if (event.text == Key.Return || event.text == " ") && !root.in-more && self.cursor == root.options.length && root.custom {
+                    if (event.text == Key.Return || event.text == " ") && self.cursor == root.shown-options.length && root.shown-custom {
                         root.entering = true;
                         return accept;
                     }
@@ -1163,9 +1191,7 @@ export component MenuButton inherits Rectangle {
                         hovered => { keys.point(-2); }
                         picked => { keys.leave-more(); }
                     }
-                    if (root.in-more ? root.more-heading : root.heading) != "": MenuHeading {
-                        text: root.in-more ? root.more-heading : root.heading;
-                    }
+                    if root.shown-heading != "": MenuHeading { text: root.shown-heading; }
                     if !root.entering: VerticalLayout {
                     // A long list scrolls; the row cut in half says so.
                     list := Flickable {
@@ -1173,9 +1199,10 @@ export component MenuButton inherits Rectangle {
                         property <length> pitch: self.stacked ? 54px : 36px;
                         property <length> rows-h: root.shown-options.length * self.pitch;
                         // 10 rows (6 tall ones), or fewer in a low window (200 px for the
-                        // rest of the panel). A picker has nothing else in it.
+                        // rest of the panel, with one of `more-rows`). A picker has
+                        // nothing else in it.
                         property <int> most: root.picker ? Math.max(3, Math.floor((Viewport.height - 24px) / self.pitch))
-                            : Math.clamp(Math.floor((Viewport.height - 200px) / self.pitch), 3, self.stacked ? 6 : 10);
+                            : Math.clamp(Math.floor((Viewport.height - 200px - Math.max(0, root.more-rows.length - 1) * 36px) / self.pitch), root.shown-note != "" ? 2 : 3, self.stacked ? 6 : 10);
                         height: root.shown-options.length > self.most ? (self.most - 0.5) * self.pitch : self.rows-h;
                         content-width: self.width;
                         content-height: self.rows-h;
@@ -1207,30 +1234,32 @@ export component MenuButton inherits Rectangle {
                             picked => { keys.take(o.value); }
                         }
                     }
-                    if root.custom && !root.in-more: MenuRow {
-                        text: root.custom-checked ? "Custom (" + root.value + ")" : "Custom…";
+                    if root.shown-custom: MenuRow {
+                        text: root.shown-custom-checked ? "Custom (" + root.shown-value + ")" : "Custom…";
                         choice: true;
-                        checked: root.custom-checked;
-                        lit: keys.cursor == root.options.length;
-                        ringed: keys.keyed && keys.cursor == root.options.length;
-                        hovered => { keys.point(root.options.length); }
+                        checked: root.shown-custom-checked;
+                        lit: keys.cursor == root.shown-options.length;
+                        ringed: keys.keyed && keys.cursor == root.shown-options.length;
+                        hovered => { keys.point(root.shown-options.length); }
                         picked => { root.entering = true; }
                     }
                     }
-                    // The second setting.
-                    if root.more-shown: Rectangle {
+                    // The further settings.
+                    if root.more-shown && root.more-row > 0: Rectangle {
                         height: 1px;
                         background: Theme.hairline;
                     }
-                    if root.more-shown: MenuRow {
-                        text: root.more-label;
-                        detail: root.more-text;
-                        choice: !root.actions;
-                        leads: true;
-                        lit: keys.cursor == root.more-row;
-                        ringed: keys.keyed && keys.cursor == root.more-row;
-                        hovered => { keys.point(root.more-row); }
-                        picked => { keys.open-more(); }
+                    if root.more-shown: VerticalLayout {
+                        for m[i] in root.more-rows: MenuRow {
+                            text: m.label;
+                            detail: m.detail;
+                            choice: !root.actions;
+                            leads: true;
+                            lit: keys.cursor == root.more-row + i;
+                            ringed: keys.keyed && keys.cursor == root.more-row + i;
+                            hovered => { keys.point(root.more-row + i); }
+                            picked => { keys.open-more(i); }
+                        }
                     }
                     if root.extra-shown: Rectangle {
                         height: 1px;
@@ -1281,27 +1310,27 @@ export component MenuButton inherits Rectangle {
                         picked => { root.choose-foot(f.value); }
                     }
                     if root.entering: CustomEntry {
-                        label: root.text;
+                        label: root.in-more ? root.more-label : root.text;
                         lead: "Next";
                         unit: root.custom-unit;
                         max: root.custom-max;
-                        initial: root.custom-checked ? root.value : "";
+                        initial: root.shown-custom-checked ? root.shown-value : "";
                         set(v) => {
                             root.choose(v);
                             root.closing = true;
                         }
                     }
-                    if root.note != "" && !root.in-more: Rectangle {
+                    if root.shown-note != "": Rectangle {
                         height: 1px;
                         background: Theme.hairline;
                     }
-                    if root.note != "" && !root.in-more: HorizontalLayout {
+                    if root.shown-note != "": HorizontalLayout {
                         padding-left: 10px;
                         padding-right: 10px;
                         padding-top: 6px;
                         padding-bottom: 8px;
                         Text {
-                            text: root.note;
+                            text: root.shown-note;
                             color: Theme.text-secondary;
                             font-size: Theme.size-caption;
                             line-height-factor: 1.25;
@@ -1314,43 +1343,52 @@ export component MenuButton inherits Rectangle {
     }
 }
 
+// What a show's auto-download can be set to, for its page and for Settings.
+export global AutoDownload {
+    out property <string> heading: "Keeps your next unwatched episodes downloaded as you watch. Specials aren't included.";
+    // How many episodes stay downloaded. On a Watching list while that
+    // auto-downloads, -1 ("As in Settings") applies unless the show has its
+    // own number or is off.
+    public pure function next(value: int) -> int {
+        return value < 0 ? Prefs.auto-watching-per-show : value;
+    }
+    public pure function name(value: int) -> string {
+        return value == 0 ? "Off" : "Next " + root.next(value);
+    }
+    // A number the list doesn't have.
+    public pure function custom(value: int) -> bool {
+        return value > 0 && value != 1 && value != 2 && value != 3 && value != 5 && value != 10;
+    }
+    public pure function options(on-list: bool) -> [Opt] {
+        return on-list
+            ? [{ label: "As in Settings", value: -1, detail: "Watching list, next " + Prefs.auto-watching-per-show }, { label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }]
+            : [{ label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }];
+    }
+}
+
+// A show's auto-download in Settings' list, with its quality behind it. On
+// the show's page both are in the Download button's menu.
 export component SyncButton inherits MenuButton {
     in property <string> key;    // series id
     in property <string> title;  // series name, for Settings' list
-    in property <string> cleanup; // "Watched episodes are kept."
     in property <int> quality: -1; // the show's own download quality, -1 as in Settings
-    // On a Watching list while that auto-downloads: value -1 ("As
-    // in Settings") applies unless the show has its own number or is off.
     in property <bool> on-list: false;
-    property <int> next: root.value < 0 ? Prefs.auto-watching-per-show : root.value;
-    // Where the show's quality has no other place: elsewhere it is in the
-    // Download menu or under "Settings for this show", and only there.
-    in property <bool> with-quality: false;
-    // The show's page is on its downloads: the note points down that page.
-    in property <bool> in-downloads: false;
-    more-label: root.with-quality ? "Quality" : "";
+    compact: true;
+    icon: "auto-download";
+    enabled: !AppState.offline;
+    text: AutoDownload.name(root.value);
+    spoken: root.value != 0 ? "Auto-download, keeping the next " + AutoDownload.next(root.value) + " episodes downloaded" : "Auto-download, off";
+    custom: true;
+    custom-unit: "episodes";
+    custom-checked: AutoDownload.custom(root.value);
+    options: AutoDownload.options(root.on-list);
+    picked(v) => { AppState.set-show-sync(root.key, root.title, v); }
+    more-rows: [{ label: "Quality", detail: DownloadQuality.name(root.quality) }];
+    more-label: "Quality";
     more-heading: "For new downloads of this show. Episodes you already have stay as they are.";
     more-options: DownloadQuality.show-options;
     more-value: root.quality;
-    more-text: DownloadQuality.name(root.quality);
     more-picked(v) => { AppState.set-show-quality(root.key, root.title, v); }
-    icon: "auto-download";
-    active: root.value != 0;
-    enabled: !AppState.offline;
-    // Named by what it does, so it reads without opening the menu.
-    // One name everywhere: "Auto-download". Compact (Settings' "Auto-
-    // downloaded shows" list, which names it already) keeps to "Next 3".
-    text: root.value != 0 ? (root.compact ? "Next " : "Auto-download · next ") + root.next : root.compact ? "Off" : "Auto-download";
-    accessible-label: root.value != 0 ? "Auto-download, keeping the next " + root.next + " episodes downloaded" : "Auto-download, off";
-    custom: true;
-    custom-unit: "episodes";
-    custom-checked: root.value > 0 && root.value != 1 && root.value != 2 && root.value != 3 && root.value != 5 && root.value != 10;
-    heading: "Keeps your next unwatched episodes downloaded as you watch. Specials aren't included.";
-    note: root.cleanup + (root.cleanup != "" ? " " : "") + (root.in-downloads ? "Change it under Settings for this show." : "Change it on the show's page, under Downloaded.");
-    options: root.on-list
-        ? [{ label: "As in Settings", value: -1, detail: "Watching list, next " + Prefs.auto-watching-per-show }, { label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }]
-        : [{ label: "Off", value: 0 }, { label: "Next 1 episode", value: 1 }, { label: "Next 2 episodes", value: 2 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 5 episodes", value: 5 }, { label: "Next 10 episodes", value: 10 }];
-    picked(v) => { AppState.set-show-sync(root.key, root.title, v); }
 }
 
 // What is set once for a title, if ever, on its page: an icon among the named

@@ -1061,9 +1061,17 @@ fn other_seasons() -> Option<Vec<Season>> {
 }
 
 /// A series' download button. PREVIEW_SEASONS=one (nothing to choose), two,
-/// many (more than fit) or done (everything downloaded); else a mix.
+/// many (more than fit), done (everything downloaded), loading or failed (its
+/// episodes aren't known); else a mix.
 fn set_season_downloads(st: &AppState) {
     let which = std::env::var("PREVIEW_SEASONS").unwrap_or_default();
+    if matches!(which.as_str(), "loading" | "failed") {
+        st.set_season_downloads_loading(which == "loading");
+        if which == "failed" {
+            st.set_season_downloads(model(vec![Opt { label: s("Try again"), value: -2, detail: s("Couldn't load episodes"), ..Default::default() }]));
+        }
+        return;
+    }
     let seasons: Vec<(String, &str, i32)> = match which.as_str() {
         "one" => vec![("Season 1".into(), "12 episodes", 12)],
         "two" => vec![
