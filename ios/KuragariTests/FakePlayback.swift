@@ -43,6 +43,8 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
     let asked = Mutex<[Int32]>([])
     /// Holds up the server's answer to where it was closed.
     let stopping = Mutex<Gate?>(nil)
+    /// Whether there is a next season to request, and how often it was asked for.
+    let seasons = Mutex<(isKnown: Bool, asked: Int)>((true, 0))
 
     init(_ answers: Answers = Answers()) {
         self.answers = answers
@@ -114,7 +116,13 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
     override func report(position _: Double, duration _: Double, paused _: Bool, audio _: Int32?, subtitle _: Int32?) {}
     override func wentBack(position _: Double) {}
     override func parts() -> Parts? { nil }
-    override func offerNextSeason() {}
+    override func offerNextSeason() -> Bool {
+        seasons.withLock { seasons in
+            seasons.asked += 1
+            return seasons.isKnown
+        }
+    }
+
     override func partAhead(position _: Double) -> String? { nil }
     override func jumpAhead(position _: Double) -> Segment? { answers.moving }
 }

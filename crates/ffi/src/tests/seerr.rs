@@ -690,8 +690,9 @@ async fn near_the_end(next_season: u8) -> (MockServer, MockServer, Arc<Kuragari>
 async fn the_next_season_is_offered_over_the_end_and_then_on_a_card() {
     let (_server, seerr, app, ear, playback) = near_the_end(1).await;
     until("the message", async || {
-        playback.offer_next_season();
-        !ear.words().is_empty()
+        let offered = playback.offer_next_season();
+        assert_eq!(offered, !ear.words().is_empty());
+        offered
     })
     .await;
     assert_eq!(ear.words(), ["1 episode left in Season 1"]);

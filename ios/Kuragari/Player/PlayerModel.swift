@@ -760,6 +760,7 @@ final class PlayerModel: Identifiable {
                 sitting.sleep(.off)
                 fallAsleep()
             }
+            if showsNext { offerNextSeason(after: playback) }
             guard phase == .ending else { return }
             Task {
                 guard !inGroup else {
@@ -778,6 +779,7 @@ final class PlayerModel: Identifiable {
                 }
                 guard phase == .ending else { return }
                 phase = next == nil ? .finished : .ended
+                if showsNext, !closed { offerNextSeason(after: playback) }
             }
         } else {
             fail(source?.url.hasPrefix("file:") == true
@@ -1364,8 +1366,15 @@ final class PlayerModel: Identifiable {
     }
 
     /// Asks in a message whether to request the show's next season, if this is
-    /// near enough to the end of its own.
-    func offerNextSeason() { playback?.offerNextSeason() }
+    /// near enough to the end of its own. Once for each video, however often
+    /// its end comes up. `ended`: the one that was let go at its very end.
+    func offerNextSeason(after ended: Playback? = nil) {
+        guard !offeredSeason, let playback = ended ?? playback else { return }
+        // Not found out yet when someone skips to the credits.
+        offeredSeason = playback.offerNextSeason()
+    }
+
+    @ObservationIgnored private var offeredSeason = false
 
     /// Seconds until the next episode starts by itself, `nil`: it doesn't.
     var countdown: Int? {

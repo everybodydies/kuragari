@@ -611,6 +611,42 @@ struct PlayerTests {
         }
     }
 
+    @Test func theNextSeasonIsOfferedOnceAtTheVeryEnd() async throws {
+        try await play(.init(following: [next])) { model, playback in
+            try await eventually("the next one is known") { model.next != nil }
+            playback.seasons.withLock { $0.isKnown = false }
+            model.offerNextSeason()
+            #expect(playback.seasons.withLock { $0.asked } == 1)
+            playback.seasons.withLock { $0.isKnown = true }
+            model.seek(to: 57)
+            try await eventually("it ends") { model.phase == .ended }
+            #expect(playback.seasons.withLock { $0.asked } == 2)
+            model.offerNextSeason(after: playback)
+            #expect(playback.seasons.withLock { $0.asked } == 2)
+        }
+    }
+
+    @Test func theNextSeasonIsOfferedOnceTheNextEpisodeIsKnown() async throws {
+        try await play(.init(following: [next], silences: 1)) { model, playback in
+            model.seek(to: 57)
+            try await eventually("it ends") { model.phase == .ended }
+            #expect(playback.seasons.withLock { $0.asked } == 1)
+        }
+    }
+
+    @Test func aClosedVideoOffersNoSeason() async throws {
+        let lookup = Gate()
+        defer { lookup.open() }
+        try await play(.init(following: [next], lookup: lookup)) { model, playback in
+            model.seek(to: 57)
+            try await eventually("it waits for the next one") { model.phase == .ending }
+            model.close()
+            lookup.open()
+            try await eventually("the next one is known") { model.phase == .ended }
+            #expect(playback.seasons.withLock { $0.asked } == 0)
+        }
+    }
+
     @Test func aDownloadGoesOnWithTheNextOneWhileTheServerIsSilent() async throws {
         let lookup = Gate()
         defer { lookup.open() }
@@ -822,7 +858,7 @@ struct PlayerTests {
     }
 
     @Test func theSleepTimerStopsAtTheEnd() async throws {
-        try await play(.init(following: [next])) { model, _ in
+        try await play(.init(following: [next])) { model, playback in
             model.sitting.sleep(.atEnd)
             #expect(model.countdown == nil)
             model.seek(to: 57)
@@ -830,6 +866,7 @@ struct PlayerTests {
             #expect(model.phase == .finished)
             #expect(model.sleeps == 1)
             #expect(model.sitting.sleep == .off)
+            #expect(playback.seasons.withLock { $0.asked } == 0)
         }
     }
 

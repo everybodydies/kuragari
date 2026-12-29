@@ -52,11 +52,12 @@ impl Kuragari {
 #[uniffi::export]
 impl Playback {
     /// The video is ending: offers the next season in a message, if there is
-    /// one to request. Of a season, only over one episode.
-    pub fn offer_next_season(&self) {
-        if let Some(next) = core::over_the_end(&*self.inner, &self.item.id) {
-            self.inner.say_season(what(&next), next);
-        }
+    /// one to request. Of a season, only over one episode. Whether it did: it
+    /// may not be known yet.
+    pub fn offer_next_season(&self) -> bool {
+        let Some(next) = core::over_the_end(&*self.inner, &self.item.id) else { return false };
+        self.inner.say_season(what(&next), next);
+        true
     }
 }
 
