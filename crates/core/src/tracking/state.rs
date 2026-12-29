@@ -79,6 +79,9 @@ const LOOKUP_TTL: Duration = Duration::from_secs(120);
 /// How long an AniList entry is reused (AniList has no cheap "did anything
 /// change?" request like Simkl's activities).
 const MEDIA_TTL: Duration = Duration::from_secs(5 * 60);
+/// The same for one that lacks something: shorter than any pause before a
+/// page asks again.
+const PARTIAL_TTL: Duration = Duration::from_secs(3);
 /// How long what the people you follow did is reused.
 const FOLLOWING_TTL: Duration = Duration::from_secs(10 * 60);
 /// How long a Simkl answer is reused while Simkl says nothing changed: aired
@@ -538,7 +541,7 @@ impl Tracker {
     /// is.
     pub(super) async fn anilist_media(&self, s: Service, c: &anilist::Client, id: u64) -> Result<anilist::Media, Arc<trackers::Error>> {
         // Until the next episode airs: then another one is next.
-        let keep = |m: &anilist::Media| until_aired(m.next_airing_episode, MEDIA_TTL);
+        let keep = |m: &anilist::Media| until_aired(m.next_airing_episode, if m.source_missed { PARTIAL_TTL } else { MEDIA_TTL });
         self.lookups.media.get((s, id), keep, c.media(id)).await
     }
 

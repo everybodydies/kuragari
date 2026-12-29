@@ -107,7 +107,7 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
         }
         return SeerrTitle(
             id: id, title: names[number % names.count], meta: film ? "2025 · 1 h 52 min · ★ 7.9 · Drama" : "2024 · 4 seasons · ★ 8.4 · Drama, Mystery",
-            genres: film ? "Drama" : "Drama, Mystery",
+            genres: film ? "Drama" : "Drama, Mystery", basedOn: number % 3 == 0 ? BasedOn(icon: "game", kind: "Video game", score: "", said: "Based on a video game", line: "Video game") : nil,
             overview: kind == .worst ? String(repeating: story + " ", count: 8) : story, posterUrl: "demo:\(number)", backdropUrl: "demo:\(number)", cast: (1 ... 9).map { n in
                 let name = names[n % names.count]
                 return Face(id: "", name: name, role: n % 4 == 3 ? "" : "Captain Reyes", initials: String(name.prefix(1)), photoUrl: n % 3 == 1 ? nil : "demo:\(n)")

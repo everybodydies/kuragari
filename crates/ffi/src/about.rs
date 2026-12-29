@@ -4,6 +4,7 @@
 use jellyfin::{Item, ItemKind};
 use kuragari_core::again::{note, noting};
 use kuragari_core::airing::{self, NextAiring, Now};
+use kuragari_core::based_on;
 use kuragari_core::cards::poster_card;
 use kuragari_core::facts::{self, NEXT_EPISODE};
 use kuragari_core::followed;
@@ -26,6 +27,37 @@ pub struct Fact {
     pub safe_value: String,
     /// Every subtitle language, when `value` can't name them all, or "".
     pub full: String,
+}
+
+/// What a title was made from.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BasedOn {
+    /// "comic", "light-novel", "book", "game" or "work" for any other; "" for
+    /// what only the details say.
+    pub icon: String,
+    /// "Manga", "Book"
+    pub kind: String,
+    /// Out of 100 on AniList: "87", or "".
+    pub score: String,
+    /// "Based on the manga Frieren", with an icon.
+    pub said: String,
+    /// Its line in the details.
+    pub line: String,
+}
+
+impl From<based_on::BasedOn> for BasedOn {
+    fn from(b: based_on::BasedOn) -> Self {
+        BasedOn { said: b.said(), line: b.fact(), icon: b.icon.into(), kind: b.kind, score: b.score }
+    }
+}
+
+/// `facts` with the line about it.
+#[uniffi::export]
+pub fn facts_with(facts: Vec<Fact>, based_on: Option<BasedOn>) -> Vec<Fact> {
+    let mut facts = facts;
+    let line = based_on.map(|b| Fact { label: based_on::BASED_ON.into(), safe_value: b.line.clone(), value: b.line, full: String::new() });
+    based_on::place(&mut facts, |f| &f.label, line);
+    facts
 }
 
 /// An anime's next episode.

@@ -94,6 +94,18 @@ async fn viewer() {
     assert_eq!((v.id, v.name.as_str()), (5, "Josh"));
 }
 
+/// Asked for together with where it stands, so it costs no request.
+#[tokio::test]
+async fn media_says_what_it_was_made_from() {
+    let server = MockServer::start().await;
+    let edge = |relation: &str, title: &str| json!({ "relationType": relation, "node": { "type": "MANGA", "format": "MANGA", "countryOfOrigin": "JP", "averageScore": 87, "title": { "userPreferred": title } } });
+    let media = json!({ "id": 21, "source": "MANGA", "sources": { "edges": [edge("ALTERNATIVE", "Spin-off"), edge("SOURCE", "The manga")] } });
+    post().and(gql("source(version: 3)", json!({ "id": 21 }))).respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": { "Media": media } }))).expect(1).mount(&server).await;
+    let source = client(&server).media(21).await.unwrap().source.unwrap();
+    let work = source.work.unwrap();
+    assert_eq!((source.kind.as_str(), work.title.as_str(), work.score), ("MANGA", "The manga", Some(87)));
+}
+
 #[tokio::test]
 async fn media_and_entry() {
     let server = MockServer::start().await;
@@ -760,6 +772,7 @@ async fn anime_page_reads_every_part() {
             { "url": "https://c", "site": "Wiki", "type": "INFO" }
         ],
         "characters": { "edges": [{ "node": { "name": { "userPreferred": "Hero" }, "image": { "large": "h.jpg" } }, "voiceActors": [{ "name": { "userPreferred": "Voice" } }] }, null] },
+        "sources": { "edges": [{ "relationType": "SOURCE", "node": manga }] },
         "relations": { "edges": [{ "relationType": "SEQUEL", "node": sequel }, { "relationType": "SOURCE", "node": manga }] },
         "recommendations": { "nodes": [{ "rating": 9, "mediaRecommendation": found(12, "Like it", Value::Null) }, { "rating": 1, "mediaRecommendation": null }] }
     })
@@ -782,6 +795,7 @@ async fn anime_page_reads_every_part() {
     assert_eq!(p.streams.iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), vec!["https://a"]);
     assert_eq!((p.characters.len(), p.characters[0].voice.as_deref()), (1, Some("Voice")));
     assert_eq!(p.related.iter().map(|r| (r.relation.as_str(), r.found.media.id)).collect::<Vec<_>>(), vec![("SEQUEL", 10)], "no manga");
+    assert_eq!(p.source.and_then(|s| s.work).map(|w| w.title).as_deref(), Some("Main (manga)"));
     assert_eq!(p.recommended.iter().map(|f| f.media.id).collect::<Vec<_>>(), vec![12]);
     assert_eq!(p.found.media_list_entry.as_ref().map(|e| (e.progress, e.score)), Some((Some(4), Some(83))));
     assert_eq!(p.found.media.start_date.and_then(|d| d.day), Some(3));

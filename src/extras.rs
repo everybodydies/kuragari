@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use jellyfin::{Client, ImageType, Item, ItemKind, ItemsQuery};
 use kuragari_core::again::{Passes, noting};
+use kuragari_core::based_on::{self, BasedOn};
 use kuragari_core::collection::{self, Part as Film};
 pub(crate) use kuragari_core::facts::{next_episode_text, quality_badges, series_facts};
 use kuragari_core::facts::{NEXT_EPISODE, all_languages, ends_at, movie_facts, remaining_secs};
@@ -186,6 +187,7 @@ pub fn clear(w: &AppWindow) {
     st.set_quality_badges(model(Vec::new()));
     st.set_ends_at(SharedString::new());
     st.set_averages(model(Vec::new()));
+    st.set_based_on(Default::default());
     st.set_tracker_lines(model(Vec::new()));
     st.set_cast(model(Vec::new()));
     clear_friends(w);
@@ -274,6 +276,8 @@ fn show_item(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) ->
     let reloaded = open().is_some_and(|o| o.id == item.id && same_season(o.next_up.as_deref(), next_up.as_ref()));
     let series = item.kind == ItemKind::Series;
     let remaining = (!series).then(|| remaining_secs(item)).flatten();
+    // What it was made from stays for another season too, until it is known.
+    let same_title = open().is_some_and(|o| o.id == item.id);
     if let Ok(mut o) = OPEN.lock() {
         *o = Some(Open {
             id: item.id.clone(),
@@ -299,6 +303,9 @@ fn show_item(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) ->
         });
     }
     st.set_facts(model(if series { to_facts(series_facts(item, None)) } else { file_facts(item) }));
+    let known = st.get_based_on();
+    // What AniList said stays while it is asked again.
+    show_based_on(w, if same_title && known != Default::default() { known } else { to_based_on(BasedOn::of_keywords(&item.tags)) });
     load_trackers(app, generation, item, next_up, reloaded);
     generation
 }
@@ -397,6 +404,7 @@ fn load_trackers(app: &AppRef, generation: u64, item: &Item, next_up: Option<Ite
     let item = item.clone();
     let id = item.id.clone();
     let (item2, next_up2) = (item.clone(), next_up.clone());
+    let tags = item.tags.clone();
     app.spawn(
         noting(async move {
             let rules = crate::prefs::get().rules();
@@ -437,11 +445,38 @@ fn load_trackers(app: &AppRef, generation: u64, item: &Item, next_up: Option<Ite
                 _ => clear_friends(w),
             }
             show_averages(&app3, w, generation, &id, &lines, kept);
+            // The server only knows what kind of work it is.
+            let made = lines.iter().find_map(|l| l.based_on.clone());
+            // Without AniList's answer the work isn't named: what is shown stays.
+            let unsure = (kept[0] || kept[1]) && made.as_ref().is_none_or(|b| b.title.is_empty());
+            if !unsure || st.get_based_on().line.is_empty() {
+                show_based_on(w, to_based_on(made.or_else(|| BasedOn::of_keywords(&tags))));
+            }
             if let Some(new) = sync_model(&shown, rows, |l| l.service.clone()) {
                 st.set_tracker_lines(new);
             }
         },
     );
+}
+
+/// What the title was made from, in its facts line and its details.
+fn show_based_on(w: &AppWindow, based_on: crate::BasedOn) {
+    let st = w.global::<AppState>();
+    st.set_based_on(based_on);
+    let mut facts: Vec<Fact> = st.get_facts().iter().collect();
+    place_based_on(&st, &mut facts);
+    if let Some(new) = sync_model(&st.get_facts(), facts, |f| f.label.clone()) {
+        st.set_facts(new);
+    }
+}
+
+fn place_based_on(st: &AppState<'_>, facts: &mut Vec<Fact>) {
+    let line = Some(st.get_based_on().line).filter(|l| !l.is_empty());
+    based_on::place(facts, |f| &f.label, line.map(|l| Fact { label: based_on::BASED_ON.into(), safe_value: l.clone(), value: l, ..Default::default() }));
+}
+
+pub(crate) fn to_based_on(b: Option<BasedOn>) -> crate::BasedOn {
+    b.map(|b| crate::BasedOn { said: b.said().into(), line: b.fact().into(), icon: b.icon.into(), kind: b.kind.into(), score: b.score.into() }).unwrap_or_default()
 }
 
 /// What everyone gives the title on the services, in its facts line.
@@ -845,6 +880,7 @@ fn load_seerr_series(app: &AppRef, generation: u64, item: Item, tmdb: u64) {
         if let Some(next) = facts.iter_mut().find(|f| f.label == NEXT_EPISODE) {
             next.safe_value = next_episode_text(&tv, kuragari_core::dates::today(), false).unwrap_or_default().into();
         }
+        place_based_on(&st, &mut facts);
         st.set_facts(model(facts));
         set_missing_seasons(w, &tv);
     });

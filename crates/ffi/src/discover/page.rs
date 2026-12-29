@@ -18,7 +18,7 @@ use kuragari_core::tracking::{self, Service, Stand};
 use super::Finds;
 use crate::lists::at;
 use crate::tracking::standings;
-use crate::{Again, AiringEpisode, CatalogueLink, EntryStandings, Error, Face, Fact, Inner, Kuragari, ListCard, Result, Standing};
+use crate::{Again, AiringEpisode, BasedOn, CatalogueLink, EntryStandings, Error, Face, Fact, Inner, Kuragari, ListCard, Result, Standing};
 
 /// Pages that show again at once, and for how long.
 const KEPT: usize = 8;
@@ -49,6 +49,9 @@ pub struct FoundTitle {
     pub trailer_url: Option<String>,
     pub streams: Vec<StreamPlace>,
     pub facts: Vec<Fact>,
+    /// `facts` say it too.
+    #[uniffi(default = None)]
+    pub based_on: Option<BasedOn>,
     pub next: Option<AiringEpisode>,
     /// The rest of the story, and titles like it.
     pub related: Vec<ListCard>,
@@ -240,6 +243,7 @@ impl Inner {
             trailer_url: Some(about.trailer).filter(|t| !t.is_empty()),
             streams: about.streams.into_iter().map(|s| StreamPlace { name: s.site, url: s.url }).collect(),
             facts: about.facts.into_iter().map(|(label, value)| Fact { label, safe_value: value.clone(), value, full: String::new() }).collect(),
+            based_on: about.based_on.map(Into::into),
             next: about.next.map(|n| AiringEpisode { episode: n.episode, airs_at: n.airing_at }),
             related: cards(&related),
             more: cards(&more),

@@ -189,6 +189,15 @@ export struct ServiceScore {
     score: string,       // "84" on AniList, "8.4" on Simkl
 }
 
+// What a title was made from: a manga with its score on AniList, or a book.
+export struct BasedOn {
+    icon: string,        // "book" | "game", "" for what only the details say
+    kind: string,        // "Manga", "Light novel", "Book"
+    score: string,       // "87", out of 100 on AniList, or ""
+    said: string,        // "Based on the manga Frieren", with an icon
+    line: string,        // its line in the details
+}
+
 // A day; a part that isn't known is 0.
 export struct DateParts {
     year: int,
@@ -863,6 +872,7 @@ export global AppState {
     in property <[string]> quality-badges: [];  // "4K", "Dolby Vision", "Atmos", "5.1"
     in property <string> ends-at: "";           // "22:41": when a movie played now ends (follows the clock)
     in property <[ServiceScore]> averages: [];  // among the facts of a title in the library
+    in property <BasedOn> based-on;             // after those
     in property <[TrackerLine]> tracker-lines: [];
     // Both services say the same and have one editor: one pill for both.
     pure callback pills-alike(TrackerLine, TrackerLine) -> bool;

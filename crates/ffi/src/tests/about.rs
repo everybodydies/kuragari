@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::{answer, signed_in};
-use crate::{AiringEpisode, countdown};
+use crate::{AiringEpisode, Fact, countdown, facts_with};
 
 fn streams() -> serde_json::Value {
     json!([
@@ -20,7 +20,7 @@ fn streams() -> serde_json::Value {
 async fn a_film_names_its_file_and_what_is_left() {
     let (server, app) = signed_in().await;
     answer(&server, "GET", "/Items/m1", json!({
-        "Id": "m1", "Name": "Dune", "Type": "Movie", "RunTimeTicks": 60_000_000_000_i64,
+        "Id": "m1", "Name": "Dune", "Type": "Movie", "RunTimeTicks": 60_000_000_000_i64, "Tags": ["desert", "based on novel or book"],
         "PremiereDate": "2021-09-15T00:00:00Z",
         "UserData": { "PlaybackPositionTicks": 20_000_000_000_i64 },
         "MediaSources": [{ "Id": "m1", "Container": "mkv", "Size": 24_300_000_000_i64, "MediaStreams": streams() }]
@@ -34,6 +34,11 @@ async fn a_film_names_its_file_and_what_is_left() {
     assert_eq!(fact("Subtitles").value, "English, German and 2 more");
     assert_eq!(fact("Subtitles").full, "English, German, French, Japanese");
     assert_eq!(fact("Audio").full, "");
+    let book = film.based_on.clone().expect("a book");
+    assert_eq!((book.icon.as_str(), book.kind.as_str(), book.score.as_str()), ("book", "Book", ""));
+    let line = |facts: Vec<Fact>| facts.into_iter().find(|f| f.label == "Based on").map(|f| f.value);
+    assert_eq!(line(film.facts.clone()), None, "the app adds it, as AniList may know more");
+    assert_eq!(line(facts_with(film.facts, Some(book))).as_deref(), Some("Book"));
 }
 
 #[tokio::test]

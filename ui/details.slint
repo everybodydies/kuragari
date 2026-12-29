@@ -12,7 +12,7 @@ import { TipSide } from "tooltip.slint";
 import { DownloadPress, EpisodeGrid, EpisodeWords } from "details-episodes.slint";
 import { DownloadedNote, DownloadedTools, SeasonChips, SeasonName, ShowSettings, SideSwitch } from "details-downloads.slint";
 import { DownloadMenu, SelectionBar, SelectRoom } from "download-menu.slint";
-import { AverageScore, PillRoom, QualityBadge, TrackerPill, AiringPill } from "details-pills.slint";
+import { AverageScore, SourceScore, PillRoom, QualityBadge, TrackerPill, AiringPill } from "details-pills.slint";
 import { CastRow, FactsGrid, Overview } from "details-facts.slint";
 import { PlayButton, VersionButton, RestartButton, RewatchButton, RateButton, ToolActions, AnimeActions, ConfirmTools } from "details-actions.slint";
 
@@ -723,6 +723,8 @@ export component DetailsScreen inherits Rectangle {
                                         min-width: Math.min(self.preferred-width, root.info-w * 0.6);
                                     }
                                     for a in AppState.averages: AverageScore { average: a; }
+                                    // Only with room for all of them: the details say it too.
+                                    if AppState.based-on.icon != "" && root.info-w >= 540px: SourceScore { source: AppState.based-on; }
                                     if AppState.details.genres != "": Text {
                                         text: (AppState.details.meta != "" ? " · " : "") + AppState.details.genres;
                                         color: Theme.text-secondary;

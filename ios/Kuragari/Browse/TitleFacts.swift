@@ -30,12 +30,14 @@ struct QualityLine: View {
 
 /// "2019–2024 · 4 seasons · TV-14 · ★ 8.4", and after it what AniList's and
 /// Simkl's users give the title on average, with the service's icon as the star
-/// of each.
+/// of each. The last is the score of what it was made from, behind an icon for
+/// that kind of work.
 struct FactsLine: View {
     let facts: String
     let averages: [Average]
     /// They are still about another season.
     let isStale: Bool
+    var basedOn: BasedOn?
 
     struct Average: Equatable {
         let service: String
@@ -44,11 +46,13 @@ struct FactsLine: View {
     }
 
     @ScaledMetric(relativeTo: .subheadline) private var icon = 12.0
+    /// Here, as another of the layouts below may fit while it is open.
+    @State private var tellsSource = false
 
     var body: some View {
         // One line with and without them, or its words would show twice while
         // they come.
-        if !facts.isEmpty || !averages.isEmpty {
+        if !facts.isEmpty || hasMore {
             // They come later than the rest: rather a little smaller than on a
             // line of their own, which would move the page.
             ZStack {
@@ -59,11 +63,31 @@ struct FactsLine: View {
                     line.font(.footnote)
                     VStack(spacing: 2) {
                         if !facts.isEmpty { Text(facts) }
-                        if !averages.isEmpty { HStack(spacing: 10) { ForEach(averages, id: \.service) { score($0) } } }
+                        if hasMore {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) {
+                                    ForEach(averages, id: \.service) { score($0) }
+                                    source
+                                }
+                                // The source under the services with very large text.
+                                VStack(spacing: 2) {
+                                    HStack(spacing: 10) { ForEach(averages, id: \.service) { score($0) } }
+                                    source
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// An original story is only among the details.
+    private var isMade: Bool { basedOn?.icon.isEmpty == false }
+    private var hasMore: Bool { !averages.isEmpty || isMade }
+
+    @ViewBuilder private var source: some View {
+        if let basedOn, isMade { SourceScore(basedOn: basedOn, tells: $tellsSource).dims(isStale) }
     }
 
     private var line: some View {
@@ -72,6 +96,10 @@ struct FactsLine: View {
             ForEach(averages, id: \.service) { one in
                 if !facts.isEmpty || one.service != averages.first?.service { Text("·").padding(.horizontal, 4) }
                 score(one)
+            }
+            if isMade {
+                if !facts.isEmpty || !averages.isEmpty { Text("·").padding(.horizontal, 4) }
+                source
             }
         }
         .lineLimit(1)
@@ -87,6 +115,55 @@ struct FactsLine: View {
         .dims(isStale)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(one.score) out of \(one.service == "AniList" ? 100 : 10) on \(one.service)")
+    }
+}
+
+/// An icon for the kind of work with its score. A tap says what kind it is and
+/// names it, as hovering does on a computer.
+private struct SourceScore: View {
+    let basedOn: BasedOn
+    @Binding var tells: Bool
+
+    private var icon: String {
+        switch basedOn.icon {
+        case "comic": "rectangle.split.2x2"
+        case "light-novel": "text.book.closed"
+        case "book": "book"
+        case "game": "gamecontroller"
+        default: "square.stack.3d.up"
+        }
+    }
+    private var score: String? { basedOn.score.isEmpty ? nil : "\(basedOn.score) out of 100 on AniList" }
+
+    var body: some View {
+        Button { tells = true } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.caption)
+                if !basedOn.score.isEmpty { Text(basedOn.score) }
+            }
+            // Room for a finger, without moving what is beside it.
+            .padding(12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(-12)
+        .popover(isPresented: $tells) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(basedOn.said).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    if let score { Text(score).font(.footnote).foregroundStyle(Theme.secondary) }
+                }
+                // Not the one line and the centring of the page.
+                .lineLimit(nil)
+                .multilineTextAlignment(.leading)
+                // Its height is asked for at this width, or a long name is cut off.
+                .frame(width: 260, alignment: .leading)
+                .padding()
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationCompactAdaptation(.popover)
+        }
+        .accessibilityLabel([basedOn.said, score].compactMap { $0 }.joined(separator: ", "))
     }
 }
 

@@ -31,6 +31,8 @@ struct DetailsView: View {
     @State private var tracked: TitleTracking?
     /// What everyone gives it on AniList and Simkl.
     @State private var averages: [FactsLine.Average] = []
+    /// What it was made from, as the top says it.
+    @State private var basedOn: BasedOn?
     /// The entry Simkl's is of: an anime has one for each season.
     @State private var simklRated: String?
     /// The season that is about.
@@ -132,7 +134,10 @@ struct DetailsView: View {
                     CollectionGrid(details: details, zoom: zoom, isDown: titleGone)
                 }
             }
-            if let known = facts ?? details?.facts ?? kept?.facts, !known.isEmpty { FactList(facts: known).transition(.opacity) }
+            if let known = facts ?? details?.facts ?? kept?.facts {
+                let all = factsWith(facts: known, basedOn: madeFrom)
+                if !all.isEmpty { FactList(facts: all).transition(.opacity) }
+            }
         }
         .overlay {
             if details == nil, local == nil, kept == nil, let problem {
@@ -186,7 +191,7 @@ struct DetailsView: View {
         .sheet(item: $rating) { rating in
             RateSheet(title: details?.title ?? route.title, rating: rating, outOfHundred: app.tracking.state?.ratesOutOfHundred == true) { Task { await loadTracking() } }
         }
-        .task(id: Rated(standings: tracked?.standings, isCurrent: isCurrent, reloads: app.changes)) { await loadAverages() }
+        .task(id: Rated(standings: tracked?.standings, isCurrent: isCurrent, basedOn: details?.basedOn, reloads: app.changes)) { await loadAverages() }
         .task(id: File(episode: details?.nextEpisode, reloads: app.changes)) { await loadQuality() }
         .task(id: Dates(show: show, seerr: app.seerr.connected, reloads: loads)) { await loadFacts() }
         .task(id: Airs(show: show, episode: details?.nextEpisode, tracks: app.tracking.state?.anilist.connected == true, reloads: loads)) { await loadAiring() }
@@ -285,6 +290,7 @@ struct DetailsView: View {
     private struct Rated: Equatable {
         var standings: [Standing]?
         var isCurrent: Bool
+        var basedOn: BasedOn?
         var reloads: Int
     }
 
@@ -372,7 +378,7 @@ struct DetailsView: View {
                         VStack(spacing: 2) {
                             let facts = details.genres.isEmpty || !details.meta.hasSuffix(details.genres) ? details.meta : String(details.meta.dropLast(details.genres.count))
                             let ends = facts.trimmingCharacters(in: CharacterSet(charactersIn: " ·"))
-                            FactsLine(facts: ends, averages: averages, isStale: !isCurrent)
+                            FactsLine(facts: ends, averages: averages, isStale: !isCurrent, basedOn: basedOn)
                             if facts != details.meta { Text(details.genres) }
                         }
                         .font(.subheadline)
@@ -770,7 +776,7 @@ struct DetailsView: View {
     private func loadAverages() async {
         // Without an answer, what was known stays.
         guard let rust = app.rust, let tracked else {
-            if isCurrent {
+            if isCurrent || !app.tracking.connected {
                 loading[.averages]?.clear()
                 await show([])
             }
@@ -791,11 +797,15 @@ struct DetailsView: View {
         await show(there + (onSimkl.map { [FactsLine.Average(service: "Simkl", score: $0)] } ?? []))
     }
 
+    /// What it was made from. AniList knows more of it than the server.
+    private var madeFrom: BasedOn? { tracked?.standings.lazy.compactMap(\.basedOn).first ?? details?.basedOn }
+
     private func show(_ new: [FactsLine.Average]) async {
-        guard new != averages else { return }
+        let made = madeFrom
+        guard new != averages || made != basedOn else { return }
         await topShows()
         guard !Task.isCancelled else { return }
-        withAnimation(Theme.move) { averages = new }
+        withAnimation(Theme.move) { (averages, basedOn) = (new, made) }
     }
 
     private func loadQuality() async {

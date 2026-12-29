@@ -153,7 +153,9 @@ struct FoundTitleView: View {
                     }
                     if let title {
                         VStack(spacing: 2) {
-                            FactsLine(facts: title.meta, averages: [], isStale: false)
+                            FactsLine(facts: title.meta, averages: [], isStale: false, basedOn: title.basedOn)
+                                // Its icon over the room for a finger of the genres.
+                                .zIndex(1)
                             if !title.genreLinks.isEmpty { genres(title) } else if !title.genres.isEmpty { Text(title.genres) }
                         }
                         .transition(.opacity)

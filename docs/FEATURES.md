@@ -96,6 +96,11 @@ keyboard shortcuts. What the iPhone app has of this is in
 - **One page per anime**: an anime your library lacks opens the same page from
   AniList and from Simkl. It says where it stands on each service and links to
   its page on their websites.
+- **What it is based on**: beside the scores on a title's page, an icon
+  stands for what it was made from, such as a manga, a book or a game. Hover over it, or tap it on the
+  iPhone, to see what it is. For anime that is the manga or novel, with its own
+  score on AniList and its name. For movies and other shows it is only the kind
+  of work, such as a book, when TMDB says so.
 - **Your lists and your library**: each list is split into what your library
   has and what it lacks, with Seerr's Request in the menu (right-click) of the
   missing titles. An anime season counts as missing while the library only has

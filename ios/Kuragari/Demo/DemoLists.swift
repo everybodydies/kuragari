@@ -75,7 +75,7 @@ nonisolated class DemoLists: DemoTracking, @unchecked Sendable {
             cast: onAniList && !bare ? (1 ... (hard ? 18 : 6)).map(face) : [],
             trailerUrl: bare ? nil : "https://www.youtube.com/watch?v=abc",
             streams: onAniList && !bare ? [StreamPlace(name: "Crunchyroll", url: "https://www.crunchyroll.com"), StreamPlace(name: "Netflix", url: "https://www.netflix.com")] : [],
-            facts: facts(film: false), next: onAniList && !bare ? AiringEpisode(episode: hard ? 1234 : 8, airsAt: Int64(Date.now.timeIntervalSince1970) + 3 * 86400) : nil,
+            facts: factsWith(facts: facts(film: false), basedOn: onAniList && !bare ? madeFrom : nil), basedOn: onAniList && !bare ? madeFrom : nil, next: onAniList && !bare ? AiringEpisode(episode: hard ? 1234 : 8, airsAt: Int64(Date.now.timeIntervalSince1970) + 3 * 86400) : nil,
             related: bare ? [] : (0 ..< (hard ? 20 : 3)).map { foundCard($0 + 80) }, more: bare ? [] : (0 ..< 12).map { foundCard($0 + 120) },
             note: hard ? "AniList splits this show into parts. This is the one you're at." : "", again: nil
         )

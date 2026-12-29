@@ -174,7 +174,7 @@ async fn tv_details_with_season_status() {
             "id": 1399, "name": "Game of Thrones", "firstAirDate": "2011-04-17", "overview": "o",
             "posterPath": "/got.jpg", "numberOfSeasons": 3, "genres": [{"id": 1, "name": "Drama"}],
             "externalIds": { "tvdbId": 121361, "imdbId": "tt0944947" },
-            "keywords": [ { "id": 210024, "name": "anime" } ],
+            "keywords": [ { "id": 210024, "name": "anime" }, { "id": 1, "name": "based on manga" }, { "id": 2 } ],
             "seasons": [
                 { "id": 3, "airDate": "2013-03-31", "episodeCount": 10, "name": "Season 3", "overview": "", "seasonNumber": 3 },
                 { "id": 0, "airDate": null, "episodeCount": 14, "name": "Specials", "seasonNumber": 0 },
@@ -204,6 +204,7 @@ async fn tv_details_with_season_status() {
     assert_eq!((d.seasons[3].status, d.seasons[3].requested, d.seasons[3].episode_count), (MediaStatus::Unknown, false, 10));
     assert_eq!(d.requestable_seasons(), vec![3]);
     assert!(d.anime && d.in_sonarr);
+    assert_eq!(d.keywords, ["anime", "based on manga"]);
 }
 
 #[tokio::test]

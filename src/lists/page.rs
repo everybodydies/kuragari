@@ -350,6 +350,7 @@ fn render(app: &AppRef, w: &AppWindow, id: u64) {
         st.set_anime(anime(k, seerr));
         st.set_tracker_lines(model(tracker_lines(k)));
         st.set_facts(model(crate::extras::to_facts(k.about.facts.clone())));
+        st.set_based_on(crate::extras::to_based_on(k.about.based_on.clone()));
         let (related, mut datas) = cards(&k.related, seerr);
         let (recommended, more) = cards(&k.recommended, seerr);
         datas.extend(more);

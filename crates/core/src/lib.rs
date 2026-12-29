@@ -12,6 +12,7 @@ pub mod airing;
 pub mod anime_match;
 pub mod arrange;
 pub mod away;
+pub mod based_on;
 pub mod bonus;
 pub mod browse;
 pub mod calendar;

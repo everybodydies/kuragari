@@ -574,6 +574,7 @@ mod tests {
             backdrop_path: None,
             genres: vec![],
             vote_average: None,
+            keywords: vec![],
             tvdb_id: None,
             number_of_seasons: Some(3),
             number_of_episodes: Some(30),

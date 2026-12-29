@@ -21,7 +21,7 @@ use kuragari_core::tracking::may_stand;
 use kuragari_core::versions::{self, Offer, Which};
 use serde::{Deserialize, Serialize};
 
-use crate::about::{Fact, badges, own_facts};
+use crate::about::{BasedOn, Fact, badges, own_facts};
 use crate::people::{Face, faces, seerr_id};
 use crate::{Again, Inner, Kuragari, Result, RewatchChoice};
 
@@ -359,6 +359,9 @@ pub struct Details {
     /// Seconds of a film left to watch, for [`crate::about::ends_at`].
     pub seconds_left: Option<f64>,
     pub facts: Vec<Fact>,
+    /// What it was made from, as far as the server says.
+    #[uniffi(default = None)]
+    pub based_on: Option<BasedOn>,
     /// The episode that Play starts.
     pub next_episode: Option<String>,
     /// The files to choose from, if it or that episode has more than one.
@@ -852,6 +855,7 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
         badges: badges(next_up.as_ref().unwrap_or(&item)),
         seconds_left: matches!(item.kind, ItemKind::Movie | ItemKind::Video).then(|| remaining_secs(&item)).flatten(),
         facts: own_facts(&item),
+        based_on: kuragari_core::based_on::BasedOn::of_keywords(&item.tags).map(Into::into),
         versions,
         may_stand,
         trailer: bonus::trailer(&item).map(Into::into),

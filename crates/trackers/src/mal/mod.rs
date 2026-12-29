@@ -415,9 +415,9 @@ impl Client {
         Ok(self.send(Method::GET, &format!("/anime/{id}"), |r| r.query(&[("fields", fields), ("nsfw", "true")])).await?.json().await?)
     }
 
-    /// One anime with the user's entry.
+    /// One anime with the user's entry, and what it was made from.
     pub async fn anime(&self, id: u64) -> Result<Anime> {
-        self.anime_with(id, &format!("{NODE_FIELDS},my_list_status{{{ENTRY_FIELDS}}}")).await
+        self.anime_with(id, &format!("{NODE_FIELDS},source,my_list_status{{{ENTRY_FIELDS}}}")).await
     }
 
     /// One anime with everything a page about it shows.

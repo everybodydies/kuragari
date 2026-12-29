@@ -220,6 +220,8 @@ pub struct MovieDetails {
     /// The trailer's page on YouTube.
     pub trailer: Option<String>,
     pub streams: Vec<Streams>,
+    /// TMDB's: "dystopia", "based on novel or book".
+    pub keywords: Vec<String>,
 }
 
 /// A TMDB collection named on a movie (`belongs_to_collection`).
@@ -308,6 +310,8 @@ pub struct TvDetails {
     /// The trailer's page on YouTube.
     pub trailer: Option<String>,
     pub streams: Vec<Streams>,
+    /// TMDB's, as in [`MovieDetails::keywords`].
+    pub keywords: Vec<String>,
     pub status: MediaStatus,
     pub requested: bool,
     /// All requests for it, also old ones and those for 4K.
@@ -618,6 +622,7 @@ pub(crate) struct WireMovieDetails {
     pub media_info: Option<WireMediaInfo>,
     pub collection: Option<WireCollectionRef>,
     pub credits: Option<WireCredits>,
+    pub keywords: Option<Vec<WireKeyword>>,
     pub related_videos: Value,
     pub watch_providers: Value,
 }
@@ -712,6 +717,11 @@ impl WireSeasonEpisodes {
 #[serde(default)]
 pub(crate) struct WireKeyword {
     pub id: Option<f64>,
+    pub name: Option<String>,
+}
+
+fn keywords(all: Option<Vec<WireKeyword>>) -> Vec<String> {
+    all.into_iter().flatten().filter_map(|k| non_empty(k.name)).collect()
 }
 
 /// TMDB's "anime" keyword, which Seerr goes by.
@@ -1057,6 +1067,7 @@ impl WireMovieDetails {
             cast: self.credits.unwrap_or_default().into_cast_refs(),
             trailer: trailer(&self.related_videos),
             streams: streams(&self.watch_providers),
+            keywords: keywords(self.keywords),
         }
     }
 }
@@ -1131,6 +1142,7 @@ impl WireTvDetails {
             cast: self.credits.unwrap_or_default().into_cast_refs(),
             trailer: trailer(&self.related_videos),
             streams: streams(&self.watch_providers),
+            keywords: keywords(self.keywords),
             number_of_seasons: id_of(self.number_of_seasons).map(|n| n as u32),
             number_of_episodes: id_of(self.number_of_episodes).map(|n| n as u32),
             next_episode: self.next_episode_to_air.and_then(|e| {

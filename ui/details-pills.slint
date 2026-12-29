@@ -1,7 +1,7 @@
 // The small labels on a details page: quality, tracker status and next episode.
 
 import { Theme } from "theme.slint";
-import { AppState, Airing, ServiceScore, TrackerLine } from "state.slint";
+import { AppState, Airing, BasedOn, ServiceScore, TrackerLine } from "state.slint";
 import { FocusRing, Icon, KeyFocus, PressArea, Pressable, ServiceIcon, StarScore } from "components.slint";
 import { HoverTip } from "tooltip.slint";
 
@@ -55,6 +55,41 @@ export component AverageScore inherits Rectangle {
     }
     touch := TouchArea { }
     HoverTip { text: "Average on " + root.average.service; shown: touch.has-hover; }
+}
+
+// What the title was made from, after the averages: an icon for its kind stands
+// for "based on", and the number behind it is that work's. Hovering says what
+// kind of work it is and names it.
+export component SourceScore inherits Rectangle {
+    in property <BasedOn> source;
+    property <string> score-text: root.source.score == "" ? "" : root.source.score + " out of 100 on AniList";
+    width: row.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.source.said + (root.score-text == "" ? "" : ", " + root.score-text);
+    row := HorizontalLayout {
+        Text {
+            text: " · ";
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Rectangle {
+            width: icon.width + (root.source.score == "" ? 0px : 4px);
+            icon := Icon { x: 0; name: root.source.icon == "light-novel" ? "quill" : root.source.icon == "work" ? "layers" : root.source.icon; size: 15px; weight: 1.9px; color: Theme.text-secondary; }
+        }
+        Text {
+            text: root.source.score;
+            color: Theme.text-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea { }
+    HoverTip { text: root.source.said; detail: root.score-text; shown: touch.has-hover; }
 }
 
 // The room your scores take in a row of tracker pills, on top of what its

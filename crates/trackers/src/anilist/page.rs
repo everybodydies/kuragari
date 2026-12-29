@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::discover::{FIELDS, parse_all};
 use super::saved::Kind;
+use super::source::{Source, source_fields};
 use super::{Client, Found, FuzzyDate, NextAiring, mal_only, typed};
 use crate::{Error, Result};
 
@@ -49,8 +50,7 @@ pub struct AnimePage {
     pub popularity: u32,
     /// Minutes an episode.
     pub duration: Option<u32>,
-    /// `MediaSource`: "MANGA", "ORIGINAL", ...
-    pub source: Option<String>,
+    pub source: Option<Source>,
     /// `MediaSeason`: "FALL", ...
     pub season: Option<String>,
     pub end_date: Option<FuzzyDate>,
@@ -68,13 +68,14 @@ fn page_query() -> String {
     format!(
         "query ($id: Int) {{ Media(id: $id, type: ANIME) {{ {FIELDS} \
 startDate {{ year month day }} endDate {{ year month day }} \
-description(asHtml: false) bannerImage genres popularity duration source season \
+description(asHtml: false) bannerImage genres popularity duration season {} \
 tags {{ name rank isMediaSpoiler }} studios(isMain: true) {{ nodes {{ name }} }} trailer {{ id site }} \
 nextAiringEpisode {{ episode airingAt }} externalLinks {{ url site type isDisabled }} \
 characters(sort: [ROLE, RELEVANCE], perPage: 18) {{ edges {{ node {{ name {{ userPreferred }} image {{ large }} }} \
 voiceActors(language: JAPANESE) {{ name {{ userPreferred }} }} }} }} \
 relations {{ edges {{ relationType(version: 2) node {{ type {FIELDS} }} }} }} \
-recommendations(sort: [RATING_DESC], perPage: 18) {{ nodes {{ rating mediaRecommendation {{ {FIELDS} }} }} }} }} }}"
+recommendations(sort: [RATING_DESC], perPage: 18) {{ nodes {{ rating mediaRecommendation {{ {FIELDS} }} }} }} }} }}",
+        source_fields!()
     )
 }
 
@@ -138,7 +139,7 @@ fn read(m: &Value) -> Result<AnimePage> {
         tags: tags.into_iter().map(|t| t.1).collect(),
         popularity: number(m, "/popularity").unwrap_or(0),
         duration: number(m, "/duration").filter(|d| *d > 0),
-        source: text(m, "/source"),
+        source: Source::read(m),
         season: text(m, "/season"),
         end_date: one(m, "/endDate"),
         studios: list(m, "/studios/nodes").iter().filter_map(|s| text(s, "/name")).collect(),

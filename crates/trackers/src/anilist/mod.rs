@@ -23,6 +23,7 @@ pub mod login;
 mod mal;
 mod page;
 mod saved;
+mod source;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -48,8 +49,10 @@ pub use login::{LoopbackLogin, authorize_url, parse_pasted_token};
 pub use mal::{Lists, MalIds, MalList, mal_only, website};
 pub use page::{AnimePage, Character, Related, StreamLink};
 pub use saved::{Refresh, Shelf};
+pub use source::{Source, Work};
 
 use saved::{Kind, Saved, now};
+use source::source_fields;
 
 /// Production GraphQL endpoint.
 pub const DEFAULT_BASE_URL: &str = "https://graphql.anilist.co";
@@ -156,6 +159,12 @@ pub struct Media {
     /// The next episode to air; `None` when nothing is scheduled.
     #[serde(default)]
     pub next_airing_episode: Option<NextAiring>,
+    /// What it was made from; only [`Client::media`] says.
+    #[serde(skip)]
+    pub source: Option<Source>,
+    /// AniList didn't answer about that, so asking again soon may tell more.
+    #[serde(skip)]
+    pub source_missed: bool,
 }
 
 impl Media {
@@ -209,7 +218,7 @@ nextAiringEpisode { episode airingAt } mediaListEntry { ",
     };
 }
 
-const MEDIA_QUERY: &str = concat!("query ($id: Int) { Media(id: $id, type: ANIME) { ", media_fields!(), " } }");
+const MEDIA_QUERY: &str = concat!("query ($id: Int) { Media(id: $id, type: ANIME) { ", media_fields!(), " ", source_fields!(), " } }");
 
 const MEDIA_LIST_QUERY: &str = concat!(
     "query ($ids: [Int]) { Page(page: 1, perPage: 50) { media(id_in: $ids, type: ANIME) { ",
@@ -532,11 +541,12 @@ impl Client {
         #[derive(Deserialize)]
         #[serde(rename_all = "PascalCase")]
         struct Data {
-            media: Option<Media>,
+            media: Option<Value>,
         }
         let d: Data = self.graphql(MEDIA_QUERY, json!({ "id": media_id })).await?;
-        d.media
-            .ok_or_else(|| Error::NotFound(format!("AniList media {media_id}")))
+        let m = d.media.ok_or_else(|| Error::NotFound(format!("AniList media {media_id}")))?;
+        let source = Source::read(&m);
+        Ok(Media { source, ..typed(m)? })
     }
 
     /// The MyAnimeList id of an entry. Both sites cut shows up the same way.

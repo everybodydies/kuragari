@@ -23,7 +23,7 @@ use tokio::sync::watch;
 use super::saved::{Kind, Shelf, now};
 use super::{
     AnimePage, Client, CoverImage, Entry, EntryEdit, EntryMedia, Followed, Found, ListEntry, ListMedia, ListRef, ListStatus, Media,
-    MediaListEntry, NextAiring, PAGE_MAX, Related, SaveVars, Title, Viewer, typed,
+    MediaListEntry, NextAiring, PAGE_MAX, Related, SaveVars, Source, Title, Viewer, typed,
 };
 use crate::mal::{self, Anime, Listed, Status};
 use crate::{Error, Result};
@@ -289,6 +289,11 @@ fn mean_of(a: &Anime) -> Option<u32> {
     a.mean.filter(|m| *m > 0.0 && *m <= 10.0).map(|m| (m * 10.0).round() as u32)
 }
 
+/// MyAnimeList names no work.
+fn source_of(a: &Anime) -> Option<Source> {
+    a.source.as_ref().map(|s| Source { kind: s.to_ascii_uppercase(), work: None })
+}
+
 fn media_of(media_id: u64, a: &Anime) -> ListMedia {
     let picture = a.main_picture.clone().unwrap_or_default();
     ListMedia {
@@ -328,6 +333,8 @@ fn media_with(media_id: u64, mal: u64, a: &Anime) -> Media {
         title: m.title,
         media_list_entry: a.my_list_status.as_ref().map(|e| whole_entry(mal, e).summary(media_id)),
         next_airing_episode: None,
+        source: source_of(a),
+        source_missed: false,
     }
 }
 
@@ -597,11 +604,14 @@ id episodes nextAiringEpisode { episode airingAt } } } }";
             return self.mal_media(list, media_id).await;
         }
         let ids = [media_id];
-        let (media, next) = tokio::join!(self.mal_media(list, media_id), self.next_episodes(&ids));
+        let (media, next, source) = tokio::join!(self.mal_media(list, media_id), self.next_episodes(&ids), self.source_of(media_id));
         let mut media = match media {
             Err(Error::NotFound(_)) => return self.anilist_media(media_id).await,
             r => r?,
         };
+        // Without AniList, what MyAnimeList says of it stays.
+        media.source_missed = source.as_ref().is_err_and(Error::is_retryable);
+        media.source = source.ok().flatten().or(media.source);
         media.next_airing_episode = next.ok().and_then(|n| n.get(&media_id).map(|n| n.0));
         Ok(media)
     }
@@ -720,7 +730,7 @@ id episodes nextAiringEpisode { episode airingAt } } } }";
             tags: Vec::new(),
             popularity: a.num_list_users,
             duration: Some(a.average_episode_duration.div_ceil(60)).filter(|m| *m > 0),
-            source: a.source.as_deref().map(str::to_ascii_uppercase),
+            source: source_of(&a),
             season: a.start_season.as_ref().map(|s| s.season.to_ascii_uppercase()),
             end_date: a.end_date.as_deref().and_then(mal::read_date),
             studios: a.studios.iter().map(|s| s.name.clone()).collect(),

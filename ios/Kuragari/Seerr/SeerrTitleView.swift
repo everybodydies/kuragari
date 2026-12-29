@@ -96,7 +96,7 @@ struct SeerrTitleView: View {
                     if let title {
                         VStack(spacing: 2) {
                             let facts = title.genres.isEmpty || !title.meta.hasSuffix(title.genres) ? title.meta : String(title.meta.dropLast(title.genres.count))
-                            FactsLine(facts: facts.trimmingCharacters(in: CharacterSet(charactersIn: " ·")), averages: [], isStale: false)
+                            FactsLine(facts: facts.trimmingCharacters(in: CharacterSet(charactersIn: " ·")), averages: [], isStale: false, basedOn: title.basedOn)
                             if facts != title.meta { Text(title.genres) }
                             if !title.streams.isEmpty { Text(title.streams) }
                         }

@@ -84,13 +84,22 @@ nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
         return DemoMatch(hard: kind == .worst, name: names[0], film: season == nil, aniList: service != .simkl)
     }
 
+    /// A manga, or a light novel with a long name.
+    var madeFrom: BasedOn {
+        let (what, score) = kind == .worst ? ("Light novel", "100") : ("Manga", "87")
+        let name = kind == .worst ? names[0] : "The Long Winter's Road"
+        return BasedOn(icon: kind == .worst ? "light-novel" : "comic", kind: what, score: score, said: "Based on the \(what.lowercased()) \(name)", line: "\(what) · ★ \(score)/100 on AniList · \(name)")
+    }
+
     override func titleTracking(id: String, season: String?, shown _: [Standing]) async throws -> TitleTracking {
         try await answer()
         let film = id.hasPrefix("m")
         let simkl = Standing(service: "Simkl", state: film ? "completed" : "watching", label: film ? "Completed" : "Whole show · Watching · 14 of 36", score: "8", url: "https://simkl.com", entry: "sk:tv:1", scope: "")
         let anilist = Standing(service: "AniList", state: "watching", label: kind == .worst ? "Season 40 · Rewatching · 1071 of 1234" : "Season \(season ?? "1") · Watching · 5 of 12", score: "", url: "https://anilist.co", entry: "al:1", scope: kind == .worst ? "Season 40" : "Season \(season ?? "1")", average: "84")
         let mal = Standing(service: "MyAnimeList", state: "watching", label: anilist.label, score: "8", url: "https://myanimelist.net", entry: "mal:1", scope: anilist.scope, average: "8.4")
-        return TitleTracking(standings: film ? [simkl] : [anilist, mal, simkl], rating: DemoRating(film: film, name: names[0]), filmAgain: film)
+        var made = anilist
+        made.basedOn = madeFrom
+        return TitleTracking(standings: film ? [simkl] : [made, mal, simkl], rating: DemoRating(film: film, name: names[0]), filmAgain: film)
     }
 }
 

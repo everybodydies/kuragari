@@ -30,7 +30,7 @@ use store::secrets::Secrets;
 use tokio::runtime::Handle;
 
 use crate::people::Face;
-use crate::{Again, Card, Error, Inner, Kuragari, MessageGroup, Party, Result};
+use crate::{Again, BasedOn, Card, Error, Inner, Kuragari, MessageGroup, Party, Result};
 
 pub(crate) const SETTINGS_KEY: &str = "seerr.settings";
 /// Titles with the same name to look through for one in the library.
@@ -181,6 +181,9 @@ pub struct SeerrTitle {
     /// The last of `meta`: "Drama"
     #[uniffi(default = "")]
     pub genres: String,
+    /// What it was made from, without a score.
+    #[uniffi(default = None)]
+    pub based_on: Option<BasedOn>,
     pub overview: String,
     pub poster_url: Option<String>,
     #[uniffi(default = None)]
@@ -986,6 +989,7 @@ const CAST: usize = 20;
 struct Known {
     title: String,
     facts: Vec<String>,
+    keywords: Vec<String>,
     overview: String,
     poster: Option<String>,
     backdrop: Option<String>,
@@ -1011,6 +1015,7 @@ async fn read(seerr: &Client, media_type: MediaType, id: u64) -> Result<Known, S
             let length = d.runtime_minutes.filter(|m| *m > 0).map(|m| cards::format_duration(f64::from(m) * 60.0));
             Known {
                 facts: vec![year(d.year), length.unwrap_or_default(), score(d.vote_average), genres(d.genres)],
+                keywords: d.keywords,
                 title: d.title,
                 overview: d.overview,
                 poster: d.poster_path,
@@ -1037,6 +1042,7 @@ async fn read(seerr: &Client, media_type: MediaType, id: u64) -> Result<Known, S
             Known {
                 show,
                 facts: vec![year(d.year), count, score(d.vote_average), genres(d.genres)],
+                keywords: d.keywords,
                 title: d.name,
                 overview: d.overview,
                 poster: d.poster_path,
@@ -1128,6 +1134,7 @@ impl Known {
             title: seerr_name(&self.title, "Untitled".into()),
             meta: cards::join(&self.facts),
             genres: self.facts.last().cloned().unwrap_or_default(),
+            based_on: kuragari_core::based_on::BasedOn::of_keywords(&self.keywords).map(Into::into),
             overview: self.overview,
             poster_url: self
                 .poster

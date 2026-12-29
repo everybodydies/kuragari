@@ -21,7 +21,7 @@ use kuragari_core::tracking::{self as core, Change, Host, News, RatingTarget, Ru
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinHandle;
 
-use crate::{Again, Error, Inner, Kuragari, MessageAbout, MessageGroup, Party, Result};
+use crate::{Again, BasedOn, Error, Inner, Kuragari, MessageAbout, MessageGroup, Party, Result};
 
 const RULES_KEY: &str = "tracking.rules";
 /// How often [`Kuragari::finish_tracking`] looks whether all is sent.
@@ -163,6 +163,9 @@ pub struct Standing {
     /// [`Kuragari::simkl_average`].
     #[uniffi(default = "")]
     pub average: String,
+    /// What an anime was made from.
+    #[uniffi(default = None)]
+    pub based_on: Option<BasedOn>,
 }
 
 /// Where a title the library lacks stands on the services.
@@ -482,6 +485,7 @@ pub(crate) fn standings(stands: Vec<core::Stand>, shown: &[Standing]) -> Vec<Sta
         // It didn't tell these.
         if let Some(kept) = kept {
             new.average.clone_from(&kept.average);
+            new.based_on.clone_from(&kept.based_on);
             if unscored {
                 new.score = rated.unwrap_or_else(|| kept.score.clone());
             }
@@ -507,6 +511,7 @@ impl From<core::StatusLine> for Standing {
             url: l.url,
             scope: l.scope,
             average: kuragari_core::lists::bubble(l.service, l.average),
+            based_on: l.based_on.map(Into::into),
         }
     }
 }
@@ -982,6 +987,7 @@ mod tests {
             scope: "Season 2".into(),
             score: Some(Some(85)),
             average: Some(84),
+            based_on: None,
         };
         let shown = Standing::from(line.clone());
         assert_eq!(shown.url, "https://anilist.co/anime/101");

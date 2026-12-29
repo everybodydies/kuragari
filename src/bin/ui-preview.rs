@@ -105,7 +105,8 @@
 //! handoff).
 //! PREVIEW_OFFLINE_FLIPS=<ms>,<ms>,... makes the server go away or come back
 //! at each of those times.
-//! PREVIEW_ITEMS=<n> fills Library, Downloads, Requests and the open season with that many items, and
+//! PREVIEW_ITEMS=<n> fills Library, Downloads, Requests and the open season with that many items,
+//! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel", and
 //! PREVIEW_BENCH=<ms> scrolls the screen up and down for that long, prints how long
 //! frames took to draw, and quits (build with --release).
 //!
@@ -189,6 +190,7 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
+use kuragari_core::based_on;
 use kuragari_core::discover_rows;
 use kuragari_core::tracking::Service;
 use kuragari_ui::*;
@@ -1996,6 +1998,12 @@ fn fact(label: &str, value: &str) -> Fact {
     Fact { label: s(label), safe_value: s(&safe), value: s(value), ..Default::default() }
 }
 
+/// What a title was made from. `score` and `title`: "" when not known.
+fn source(kind: &str, score: &str, title: &str) -> BasedOn {
+    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into() };
+    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score) }
+}
+
 /// The details page's extra sections, as the app fills them in.
 fn set_details_extras(st: &AppState<'_>, series: bool) {
     st.set_cast(model(cast(series)));
@@ -2004,6 +2012,7 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
     }
     let average = |service: &str, score: &str| ServiceScore { service: s(service), score: s(score) };
     st.set_averages(model(if series { vec![average("AniList", "84"), average("Simkl", "8.2")] } else { vec![average("Simkl", "7.9")] }));
+    st.set_based_on(if series { source(&std::env::var("PREVIEW_SOURCE").unwrap_or_else(|_| "Manga".into()), "87", "The Long Winter's Road") } else { source("Book", "", "") });
     st.set_tracker_lines(model(if series {
         vec![
             TrackerLine { service: s("AniList"), state: s("watching"), label: s("Season 2 · Watching · 7 of 12"), id: s("al:154587"), ..Default::default() },
@@ -2048,6 +2057,7 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
             fact("Episodes", "36 episodes across 4 seasons"),
             fact("First aired", "2 Apr 2019"),
             fact("Network", "Northlight"),
+            fact("Based on", &st.get_based_on().line),
             fact("Ratings", "91% from critics"),
         ]));
     } else {
@@ -2072,6 +2082,7 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
         st.set_facts(model(vec![
             fact("Released", "13 Mar 2020"),
             fact("Studio", "Halyard Pictures, North Wind"),
+            fact("Based on", &st.get_based_on().line),
             fact("Ratings", "86% from critics"),
             fact("Video", "4K · HEVC · Dolby Vision"),
             fact("Audio", "English · TrueHD · Atmos · 7.1 (+2 more tracks)"),
@@ -3389,12 +3400,14 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
         ("Midnight Rail", "2024 · 12 eps", false, false),
     ])));
     let fact = |label: &str, value: &str| Fact { label: s(label), safe_value: s(value), value: s(value), ..Default::default() };
+    let based_on = source("Light novel", "85", "Hi no Tako Ryodan");
+    st.set_based_on(based_on.clone());
     st.set_facts(model(vec![
         fact("Studio", "Halyard Animation"),
         fact("Season", "Fall 2026"),
         fact("Aired", "Since 3 Oct 2026"),
         fact("Episode length", "24 min"),
-        fact("Based on", "Light novel"),
+        fact("Based on", &based_on.line),
         fact("Score on AniList", "★ 84/100 · on 81,234 lists"),
         Fact { below: s("Hi no Tako Ryodan"), ..fact("Also known as", "火の凧旅団") },
         fact("Tags", "Found family, Coming of age, Military, Flight, Tragedy"),

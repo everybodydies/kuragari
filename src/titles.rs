@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use kuragari_core::again::{keep, note, noting, said};
 use kuragari_core::away::server_away;
+use kuragari_core::based_on::{self, BasedOn};
 use kuragari_core::lists::about::{self, day, dots, facts, kind_name, minutes, overview, plural, relation_name, relation_rank, stars};
 use seerr::{MediaStatus, MediaType, MovieDetails, TvDetails};
 use slint::{ComponentHandle, Model, ModelRc};
@@ -223,6 +224,16 @@ struct Info {
     genre_key: &'static str,
     trailer: String,
     standing: Option<StatusLine>,
+    based_on: Option<BasedOn>,
+}
+
+impl Info {
+    /// Says what it was made from, as far as `seerr` knows.
+    fn based_on(mut self, seerr: Option<&FromSeerr>) -> Info {
+        self.based_on = seerr.and_then(FromSeerr::based_on);
+        based_on::place(&mut self.facts, |f| &f.0, self.based_on.as_ref().map(|b| (based_on::BASED_ON.to_owned(), b.fact())));
+        self
+    }
 }
 
 fn with_kept<T>(id: &str, f: impl FnOnce(&mut Kept) -> T) -> Option<T> {
@@ -291,7 +302,7 @@ fn simkl_info(p: &TitlePage, standing: Option<StatusLine>, next: Option<String>)
     // All of them, or they stay a line of the facts.
     let browsable = p.genres.iter().all(|g| crate::filters::simkl_genre(kind, g).is_some());
     let a = about::of_simkl(p, next, browsable);
-    Info { service: a.service, url: a.url, meta: a.meta, overview: a.overview, banner: a.banner, facts: a.facts, genres: a.genres, genre_key, trailer: a.trailer, standing }
+    Info { service: a.service, url: a.url, meta: a.meta, overview: a.overview, banner: a.banner, facts: a.facts, genres: a.genres, genre_key, trailer: a.trailer, standing, based_on: a.based_on }
 }
 
 /// A card for a title the page names. Whether Seerr has a request for it
@@ -366,6 +377,12 @@ impl FromSeerr {
         }
     }
 
+    /// Simkl's page doesn't say it.
+    fn based_on(&self) -> Option<BasedOn> {
+        let (FromSeerr::Movie(MovieDetails { keywords, .. }) | FromSeerr::Tv(TvDetails { keywords, .. })) = self;
+        BasedOn::of_keywords(keywords)
+    }
+
     fn info(&self, url: String) -> Info {
         let (meta, text, rows) = match self {
             FromSeerr::Movie(m) => {
@@ -398,7 +415,7 @@ impl FromSeerr {
                 )
             }
         };
-        Info { service: "Seerr", url, meta, overview: overview(text), banner: self.banner(), facts: rows, ..Default::default() }
+        Info { service: "Seerr", url, meta, overview: overview(text), banner: self.banner(), facts: rows, ..Default::default() }.based_on(Some(self))
     }
 }
 
@@ -620,7 +637,7 @@ fn build(
     let (title, cover, info, mut related, more) = match (page, &seerr) {
         (Some((mut p, standing, _)), s) => {
             ids = Ids { tvdb: ids.tvdb.or(p.ids.tvdb), imdb: ids.imdb.or(p.ids.imdb.take()), tmdb: ids.tmdb.or(p.ids.tmdb), ..p.ids };
-            let mut info = simkl_info(&p, standing, s.as_ref().and_then(FromSeerr::next));
+            let mut info = simkl_info(&p, standing, s.as_ref().and_then(FromSeerr::next)).based_on(s.as_ref());
             info.banner = info.banner.or_else(|| s.as_ref().and_then(FromSeerr::banner));
             let cover = p.poster_url().or_else(|| s.as_ref().and_then(FromSeerr::poster));
             (p.title, cover, info, p.relations, p.more)
@@ -727,6 +744,7 @@ fn render(app: &AppRef, w: &AppWindow, id: &str, again: bool) {
         st.set_anime(head(k, seerr));
         st.set_tracker_lines(model(k.info.standing.iter().map(crate::extras::tracker_row).collect()));
         st.set_facts(model(crate::extras::to_facts(k.info.facts.clone())));
+        st.set_based_on(crate::extras::to_based_on(k.info.based_on.clone()));
         let (related, mut datas) = cards(app, &k.related, seerr);
         let (more, images) = cards(app, &k.more, seerr);
         datas.extend(images);
@@ -1170,7 +1188,7 @@ mod tests {
     }
 
     fn standing() -> StatusLine {
-        StatusLine { service: "Simkl", state: "none", label: "Not on your list".into(), entry: String::new(), url: String::new(), scope: String::new(), score: Some(None), average: None }
+        StatusLine { service: "Simkl", state: "none", label: "Not on your list".into(), entry: String::new(), url: String::new(), scope: String::new(), score: Some(None), average: None, based_on: None }
     }
 
     fn built(page: Option<TitlePage>, seerr: Option<Result<FromSeerr, seerr::Error>>) -> Result<Kept, String> {

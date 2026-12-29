@@ -471,6 +471,37 @@ async fn an_anime_only_myanimelist_has_gets_a_page() {
     assert_eq!(anilist.received_requests().await.unwrap().len(), asked);
 }
 
+/// The score of the work comes from AniList, and without it the kind still
+/// from MyAnimeList.
+#[tokio::test]
+async fn what_an_anime_was_made_from() {
+    let mal = MockServer::start().await;
+    Mock::given(path("/v2/anime/1")).respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": 1, "title": "Mal 1", "source": "light_novel" }))).mount(&mal).await;
+    let anilist = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|r: &Request| {
+            let node = json!({ "type": "MANGA", "format": "NOVEL", "averageScore": 85, "title": { "userPreferred": "The novel" } });
+            if String::from_utf8_lossy(&r.body).contains("sources: relations") {
+                let media = json!({ "id": 101, "source": "LIGHT_NOVEL", "sources": { "edges": [{ "relationType": "SOURCE", "node": node }] } });
+                ResponseTemplate::new(200).set_body_json(json!({ "data": { "Media": media } }))
+            } else {
+                ResponseTemplate::new(200).set_body_json(json!({ "data": { "Page": { "media": [] } } }))
+            }
+        })
+        .mount(&anilist)
+        .await;
+    let c = Client::public(&anilist.uri(), app()).with_mal(list_at(&mal, some_ids(), None));
+    let media = c.media(101).await.unwrap();
+    assert!(!media.source_missed);
+    assert_eq!(media.source.unwrap().work.and_then(|w| w.score), Some(85));
+    anilist.reset().await;
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(503)).mount(&anilist).await;
+    let media = c.media(101).await.unwrap();
+    assert!(media.source_missed);
+    let source = media.source.unwrap();
+    assert_eq!((source.kind.as_str(), source.work), ("LIGHT_NOVEL", None));
+}
+
 /// AniList signed in as user 1 with one entry, and MyAnimeList beside it.
 #[tokio::test]
 async fn anilist_goes_first_and_what_only_myanimelist_has_is_added() {

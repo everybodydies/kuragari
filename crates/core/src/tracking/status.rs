@@ -4,6 +4,7 @@ use futures_util::future::join_all;
 
 use super::*;
 use crate::again::{Again, keep, note, noting};
+use crate::based_on::BasedOn;
 use crate::list_entry::simkl::list_of;
 use crate::list_entry::{ListChange, parse_count};
 use crate::lists::{EntryId, standing_of};
@@ -29,6 +30,8 @@ pub struct StatusLine {
     /// Everyone's average there, 1 to 100. Simkl's is on a page of its own:
     /// [`simkl_average`].
     pub average: Option<u32>,
+    /// What an anime was made from.
+    pub based_on: Option<BasedOn>,
 }
 
 /// What came of asking a service where a title stands.
@@ -128,6 +131,7 @@ fn simkl_line(kind: simkl::LookupKind, w: &simkl::WatchState) -> StatusLine {
         scope: String::new(),
         score: None,
         average: None,
+        based_on: None,
     }
 }
 
@@ -192,7 +196,12 @@ async fn entry_line(app: &Arc<impl Host>, entry: EntryId, on: Service, movie: bo
             let (t, c) = (t.clone(), t.anime_client(on)?);
             let media = soon(async move {
                 match t.anilist_media(on, &c, id).await {
-                    Ok(m) => Some(Some(m)),
+                    Ok(m) => {
+                        if m.source_missed {
+                            keep(Some(Again::service()));
+                        }
+                        Some(Some(m))
+                    }
                     // An answer too: it doesn't have the title.
                     Err(e) if matches!(*e, trackers::Error::NotFound(_)) => Some(None),
                     Err(e) => {
@@ -281,7 +290,7 @@ pub async fn simkl_average(app: &Arc<impl Host>, entry: &str) -> Option<u32> {
 
 /// "Don't track" was picked in Fix match.
 fn untracked_line(service: &'static str) -> StatusLine {
-    StatusLine { service, state: "none", label: "Not tracked".into(), entry: String::new(), url: String::new(), scope: String::new(), score: Some(None), average: None }
+    StatusLine { service, state: "none", label: "Not tracked".into(), entry: String::new(), url: String::new(), scope: String::new(), score: Some(None), average: None, based_on: None }
 }
 
 /// A score of 0 to 100 as `service` writes it: 85 is "85" on AniList and
@@ -328,7 +337,7 @@ fn anilist_line(on: Service, media: &anilist::Media) -> StatusLine {
         Some(e) => anilist_standing(Some(e.status), e.progress, media.episodes),
         None => anilist_standing(None, None, None),
     };
-    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(media.id).card_id_on(on), url: EntryId::AniList(media.id).url_on(on), scope: String::new(), score: Some(anilist_score(media)), average: media.average_score }
+    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(media.id).card_id_on(on), url: EntryId::AniList(media.id).url_on(on), scope: String::new(), score: Some(anilist_score(media)), average: media.average_score, based_on: media.source.as_ref().and_then(BasedOn::of_anime) }
 }
 
 /// The state and wording of an AniList entry: `status` is `None` for a
@@ -522,7 +531,7 @@ pub(super) async fn left_with(app: &Arc<impl Host>, t: &Arc<Tracker>, item: &Ite
 fn anilist_waiting(on: Service, id: u64, change: &ListChange, episodes: Option<u32>) -> StatusLine {
     let now = change.now.as_ref().and_then(standing_of);
     let (state, label) = anilist_standing(now.map(|n| Some(n.0)), now.map(|n| n.1), episodes);
-    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(id).card_id_on(on), url: EntryId::AniList(id).url_on(on), scope: String::new(), score: new_score(change), average: None }
+    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(id).card_id_on(on), url: EntryId::AniList(id).url_on(on), scope: String::new(), score: new_score(change), average: None, based_on: None }
 }
 
 /// The same for a title on Simkl.

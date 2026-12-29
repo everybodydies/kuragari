@@ -898,7 +898,14 @@ the badge row before a movie starts and joins the time-left line after.
 AniList stands before Simkl wherever both are shown. The meta line above has
 their averages the same way, after the server's star: icon and number in the
 grey of the text ("84", "8.2"), with the genres last, which are cut first when
-it gets narrow.
+it gets narrow. After the averages stands what the title was made from, in the
+same grey: an icon for the kind of work and its own score, or without one the
+icon alone. The icons are comic panels for manga and comics, a quill for light
+and web novels, an open book for books, a gamepad for games and visual novels,
+and layers for anything else. The tooltip says the rest: "Based on the manga
+Frieren", with the score written out below. Under 540 px of info column it is
+left to the Details panel. An original story is named in that panel alone, where
+every title has the line "Based on", with the kind of work and its name.
 
 An airing anime (AniList) adds one more pill of the same kind: a clock,
 "Episode 8 airs" in 500 secondary, the countdown ("in 3 days", "tomorrow",
@@ -2081,7 +2088,10 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   average ("84") and Simkl's ("8.2"), each behind the service's icon in the grey
   of the text, never in its own colour. Without a match only the star is there.
   When the line is too long it gets a little smaller, then the averages take a
-  second line. They dim while they are still about another season.
+  second line. They dim while they are still about another season. Last comes what
+  it was made from: an icon for the kind of work with its score, or alone without
+  one. They are the desktop's, as system symbols, with a closed book for the quill. A tap opens a small popover, where the desktop has its tooltip:
+  "Based on the manga Frieren". The details at the end of the page say it too.
 - **Motion** is the system's springs, without a bounce: 0.25 s for what comes and
   goes, 0.4 s for what moves, 0.2 s for a press. With Reduce Motion things only
   fade. A page is laid out from its first frame, with what the card knew and

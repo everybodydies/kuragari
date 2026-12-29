@@ -30,11 +30,11 @@ pub trait Shelf: Send + Sync {
 }
 
 /// What every key starts with. The number goes up when the queries change.
-const PREFIX: &str = "anilist:2:";
+const PREFIX: &str = "anilist:3:";
 /// The same for any version.
 const ANY: &str = "anilist:";
 /// The same without a sign-in. Those of a sign-in don't clear these.
-const PUBLIC_PREFIX: &str = "anilist-public:1:";
+const PUBLIC_PREFIX: &str = "anilist-public:2:";
 const PUBLIC_ANY: &str = "anilist-public:";
 
 const MINUTE: i64 = 60_000;
@@ -72,6 +72,8 @@ pub(super) enum Kind {
     Friends,
     /// The next episodes of some anime.
     NextEpisodes,
+    /// What an anime was made from.
+    Source,
     /// Ids on another site; `all` when none was missing.
     Ids { all: bool },
 }
@@ -88,7 +90,7 @@ impl Kind {
             Kind::Page => page(&data["Media"], at),
             Kind::Trending => 6 * HOUR,
             Kind::Season | Kind::Search | Kind::Span => DAY,
-            Kind::AllTime | Kind::Recommendations => 7 * DAY,
+            Kind::AllTime | Kind::Recommendations | Kind::Source => 7 * DAY,
             // Asked for a day later, AniList has moved what was late.
             Kind::Schedule { to } => if at > to.saturating_mul(1000).saturating_add(DAY) { 7 * DAY } else { 3 * HOUR },
             Kind::Friends => HOUR,

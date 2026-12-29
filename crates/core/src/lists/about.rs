@@ -5,6 +5,7 @@ use trackers::anilist::{AnimePage, FuzzyDate, NextAiring, StreamLink, mal_only};
 use trackers::simkl::{Catalog, TitlePage};
 
 use super::{EntryId, is_movie};
+use crate::based_on::{BASED_ON, BasedOn};
 use crate::cards::format_duration;
 use crate::dates;
 use crate::romanized::{japanese, other_titles};
@@ -29,12 +30,13 @@ pub struct About {
     pub streams: Vec<StreamLink>,
     /// Characters, who voices them in Japanese, and their pictures.
     pub faces: Vec<(String, String, Option<String>)>,
+    pub based_on: Option<BasedOn>,
 }
 
 // ----- Wording -------------------------------------------------------------------------
 
 /// "MANGA" -> "Manga", "LIGHT_NOVEL" -> "Light novel".
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let lower = name.replace('_', " ").to_lowercase();
     let mut c = lower.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
@@ -180,12 +182,13 @@ pub fn of_anilist(p: &AnimePage) -> About {
     };
     // The season's own year: a winter show can start in late December.
     let season = p.season.as_deref().map(plain).and_then(|s| Some(format!("{s} {}", m.season_year.or(m.year())?)));
+    let based_on = p.source.as_ref().and_then(BasedOn::of_anime);
     let facts = [
         ("Studio", Some(p.studios.join(", "))),
         ("Season", season),
         (if m.is_movie() { "Released" } else { "Aired" }, aired),
         ("Episode length", minutes.filter(|_| !m.is_movie())),
-        ("Based on", p.source.as_deref().map(|s| if s == "ORIGINAL" { "Original story".to_owned() } else { plain(s) })),
+        (BASED_ON, based_on.as_ref().map(BasedOn::fact)),
         (score_on, score.map(|s| format!("{s}/{most}")).map(|s| if p.popularity > 0 { format!("{s} · on {} lists", thousands(p.popularity)) } else { s })),
         ("Also known as", Some(also)),
         ("Tags", Some(p.tags.iter().take(5).cloned().collect::<Vec<_>>().join(", "))),
@@ -203,6 +206,7 @@ pub fn of_anilist(p: &AnimePage) -> About {
         next: p.next,
         streams: p.streams.clone(),
         faces: p.characters.iter().map(|c| (c.name.clone(), c.voice.clone().unwrap_or_default(), c.image.clone())).collect(),
+        based_on,
     }
 }
 

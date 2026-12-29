@@ -200,7 +200,8 @@ export component FactsGrid inherits Rectangle {
     in property <[Fact]> facts;
     property <int> cols: self.width >= 900px ? 3 : self.width >= 520px ? 2 : 1;
     property <length> gap: 32px;
-    property <length> row-h: 74px;
+    // Two lines of a value and room before the next hairline.
+    property <length> row-h: 82px;
     property <length> col-w: (self.width - (cols - 1) * gap) / cols;
     height: Math.ceil(facts.length / cols) * row-h;
     for f[i] in root.facts: Rectangle {
