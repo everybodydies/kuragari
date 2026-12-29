@@ -6,7 +6,10 @@ import KuragariKit
 nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
     override func home(showing: Home?) async throws -> Home {
         try await answer()
-        guard kind != .empty else { return Home(heroes: [], rows: []) }
+        return kind == .empty ? Home(heroes: [], rows: []) : whole
+    }
+
+    private var whole: Home {
         let heroes = (0 ..< 3).map { n in
             Hero(id: "h\(n)", kind: "episode", title: names[n], meta: "S2 · E5 · Low Water · 24 min left", safeMeta: "S2 · E5 · 24 min left", overview: "", backdropUrl: "demo:\(n)", still: n == 2, posterUrl: nil, logoUrl: n == 1 ? "demo:logo" : nil, progress: n == 2 ? 0 : 0.62)
         }
@@ -17,7 +20,8 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
         ])
     }
 
-    override func lastHome() -> LastHome? { nil }
+    /// Only offline: the other demos show how Home loads.
+    override func lastHome() -> LastHome? { kind == .offline ? LastHome(home: whole, at: .now.addingTimeInterval(-24 * 60 * 60)) : nil }
     override func homeWithUnsent(home: Home) -> Home { home }
 
     override func libraries() async throws -> [Library] {

@@ -183,10 +183,10 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
 
     override func knowFavourites() async throws {}
 
-    override func serverIsAway() -> Bool { false }
+    override func serverIsAway() -> Bool { kind == .offline }
 
     override func watchReach(listener: ReachListener) {
-        listener.changed(away: isAway ? [.jellyfin, .seerr, .simkl, .aniList, .myAnimeList] : [], online: true)
+        listener.changed(away: isAway ? [.jellyfin, .seerr, .simkl, .aniList, .myAnimeList] : [], online: kind != .offline)
     }
 
     override func playsWithoutServer() -> Bool { false }

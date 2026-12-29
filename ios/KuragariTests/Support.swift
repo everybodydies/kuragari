@@ -82,6 +82,8 @@ nonisolated final class FakeServer: Demo, @unchecked Sendable {
         var playback: Playback?
         var isSilent = false
         var isAway = false
+        var lastHome: LastHome?
+        var downloadedHome: [HomeRow] = []
         /// Someone in the group pressed pause.
         var groupIsPaused = false
     }
@@ -187,6 +189,8 @@ nonisolated final class FakeServer: Demo, @unchecked Sendable {
     override func groupPlayerClosed(failed _: Bool) {}
     override func stepOut() {}
 
+    override func lastHome() -> LastHome? { state.withLock { $0.answers.lastHome } }
+    override func downloadedHome() -> [HomeRow] { state.withLock { $0.answers.downloadedHome } }
     override func serverIsAway() -> Bool { state.withLock { $0.answers.isAway } }
     override func playsWithoutServer() -> Bool { state.withLock { $0.answers.isSilent } }
 

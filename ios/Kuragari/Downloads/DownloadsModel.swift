@@ -29,6 +29,9 @@ final class DownloadsModel {
     /// Their folder couldn't be made.
     private(set) var isBroken = false
 
+    /// The iPhone has a connection, as the Rust side was told. `nil` until iOS has said.
+    @ObservationIgnored private(set) var online: Bool?
+
     private var rust: Kuragari?
     /// What starts them, until that worked.
     private var waiting: Kuragari?
@@ -103,12 +106,13 @@ final class DownloadsModel {
     }
 
     private func watchConnection(_ rust: Kuragari) {
-        Task {
+        Task { [weak self] in
             for await path in NWPathMonitor() {
                 // SwiftUI has a Link too.
                 let link: KuragariKit.Link = path.status != .satisfied ? .offline
                     : path.isExpensive || path.usesInterfaceType(.cellular) ? .cellular : .other
                 rust.connectionChanged(link: link)
+                self?.online = link != .offline
             }
         }
     }

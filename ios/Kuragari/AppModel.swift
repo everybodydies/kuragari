@@ -177,6 +177,7 @@ final class AppModel {
                 together.start(rust)
             }
             if let account = try saved.get() {
+                await hearOfConnection()
                 stage = .signedIn(account)
                 downloads.wake()
                 seeNews()
@@ -188,6 +189,14 @@ final class AppModel {
         } catch {
             stage = .broken(Self.message(of: error))
         }
+    }
+
+    /// Without a connection Home starts with the downloads. Heard of a moment
+    /// later, it would change to them while it is still coming in. iOS says it
+    /// as soon as it is asked; should it ever not, the app starts all the same.
+    private func hearOfConnection() async {
+        let end = ContinuousClock.now + .milliseconds(300)
+        while downloads.online != reach.online, !Task.isCancelled, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     /// `nil` while the iPhone is locked and the sign-in can't be read yet.

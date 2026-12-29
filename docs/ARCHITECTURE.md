@@ -440,8 +440,11 @@ requests; `Details.may_stand` tells the page whether to keep a place for their
 answer. A view asks ahead with `.loadsPagesAhead`.
 
 Home itself shows as it was last (`Kuragari::last_home`) until the server has
-answered. A few seconds later, on Wi-Fi, `.loadsTabsAhead` has the first posters
-of the library that was open last, the calendar and the user's lists loaded.
+answered. Without a connection it starts with the downloads instead
+(`firstHome`), so `AppModel` hears from iOS how the iPhone is connected before
+any page shows: Home would change to them while it is still coming in. A few
+seconds later, on Wi-Fi, `.loadsTabsAhead` has the first posters of the library
+that was open last, the calendar and the user's lists loaded.
 
 `AppModel.look` has the accent colour, card size and "Hide spoilers".
 `Theme.accent` and what goes with it are read from there, so never keep one of

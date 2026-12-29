@@ -114,7 +114,8 @@ struct HomeView: View {
         .onChange(of: app.downloads.changes) {
             showUnsent()
             guard !downloaded.isEmpty else { return }
-            withAnimation(Theme.move) { downloaded = app.rust?.downloadedHome() ?? [] }
+            let rows = app.rust?.downloadedHome() ?? []
+            if rows != downloaded { withAnimation(Theme.move) { downloaded = rows } }
         }
         .onChange(of: app.opened, initial: true) { _, opened in
             guard let opened else { return }
@@ -125,7 +126,7 @@ struct HomeView: View {
         .keepsTrying(loading.missed) { await load() }
         // The strip said that Home may be out of date. What it misses is
         // asked for already, and closing the player loads it too.
-        .onChange(of: serverIsAway) { _, away in
+        .onChange(of: serverIsAway || !app.reach.online) { _, away in
             if !away, app.playing == nil, loading.problem == nil, loading.missed == nil { Task { await load() } }
         }
         .keepsTrying(loadingAiring.missed) { await loadAiring() }
@@ -138,7 +139,7 @@ struct HomeView: View {
         }
         .task(id: AiringWanted(on: wantsAiring, changes: app.changes)) { await followAiring() }
         // Before the page is drawn, or its grey blocks would flash.
-        .onAppear(perform: showLast)
+        .onAppear(perform: showFirst)
         .loadsPagesAhead(leading)
         .loadsTabsAhead()
     }
@@ -311,9 +312,9 @@ struct HomeView: View {
 
     private var serverIsAway: Bool { app.reach.away.contains(.jellyfin) }
 
-    /// Also right after a try has failed: the check whether the server is away
-    /// can take longer.
-    private var isAway: Bool { serverIsAway || loading.isOffline }
+    /// Also without a connection and right after a try has failed: the check
+    /// whether the server is away can take longer.
+    private var isAway: Bool { serverIsAway || !app.reach.online || loading.isOffline }
 
     /// Short, as the strip's text has little room beside its buttons.
     private var awayTitle: String {
@@ -331,16 +332,19 @@ struct HomeView: View {
         return "Not refreshed since \(lastAt.formatted(.dateTime.day().month(.abbreviated).year().locale(.words))) at \(time)"
     }
 
-    /// Home as it was before the app was started, until the server answers.
-    private func showLast() {
-        guard home == nil, downloaded.isEmpty, loading.problem == nil, let last = app.rust?.lastHome() else { return }
+    /// What is there before the server answers.
+    private func showFirst() {
+        guard home == nil, downloaded.isEmpty, loading.problem == nil, let first = app.rust?.firstHome else { return }
         // Not faded in over the blocks: it is there from the first frame.
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             // Its libraries' rows are known only now.
             app.readHome()
-            (home, loaded, lastAt) = (last.home, last.home, last.at)
+            switch first {
+            case let .downloads(rows): downloaded = rows
+            case let .last(last): (home, loaded, lastAt) = (last.home, last.home, last.at)
+            }
         }
     }
 
@@ -362,6 +366,8 @@ struct HomeView: View {
     /// That one stays if there is nothing.
     private func showDownloads(_ rust: Kuragari) {
         let rows = rust.downloadedHome()
+        // They may show from the start.
+        guard rows != downloaded else { return }
         withAnimation(Theme.appear) {
             downloaded = rows
             if !rows.isEmpty { (home, loaded, lastAt) = (nil, nil, nil) }
@@ -370,7 +376,7 @@ struct HomeView: View {
 
     private func load() async {
         guard let rust = app.rust else { return }
-        showLast()
+        showFirst()
         // An answer that it isn't there can take long.
         if isBefore, downloaded.isEmpty, rust.serverIsAway() { showDownloads(rust) }
         let shown = home
@@ -386,6 +392,28 @@ struct HomeView: View {
         } failed: { error in
             if isBefore, error.isOffline { showDownloads(rust) }
         }
+    }
+}
+
+/// What Home starts with.
+enum FirstHome {
+    /// What can play without the server.
+    case downloads([HomeRow])
+    /// As it was before the app was started.
+    case last(LastHome)
+}
+
+extension Kuragari {
+    /// Without the server the downloads at once, and not Home from before,
+    /// which would change to them a moment later. `nil`: neither is there.
+    var firstHome: FirstHome? {
+        // Also for the downloads: with it Rust knows the libraries' rows.
+        let last = lastHome()
+        if serverIsAway() {
+            let rows = downloadedHome()
+            if !rows.isEmpty { return .downloads(rows) }
+        }
+        return last.map { FirstHome.last($0) }
     }
 }
 
