@@ -66,7 +66,7 @@ nonisolated class DemoAccount: DemoBase, @unchecked Sendable {
         let all: [(String, SettingsPage, String)] = [
             ("Card Size", .appearance, "Appearance"), ("Skip Length", .playback, "Playback"), ("Size", .languages, "Languages and Subtitles"),
             ("Space Limit", .downloads, "Downloads"), ("Rate on a Scale Of", .tracking, "Tracking"), ("Rows on Home", .home, "Home and Discover"),
-            ("Rows on Discover", .discover, "Home and Discover"), ("Search Results", .search, "Home and Discover"), ("Libraries", .tracking, "Tracking"), ("Seasons Ticked at First", .seerr, "Seerr"), ("Sign Out", .start, "Settings"),
+            ("Rows on Discover", .discover, "Home and Discover"), ("Search Results", .search, "Home and Discover"), ("Libraries", .tracking, "Tracking"), ("Seasons Ticked at First", .seerr, "Seerr"), ("Request Next Season", .seerr, "Seerr"), ("When to Ask", .seerr, "Seerr"), ("Sign Out", .start, "Settings"),
         ]
         return all.filter { $0.0.localizedCaseInsensitiveContains(query) }.map { SettingHit(title: $0.0, page: $0.1, pageName: $0.2) }
     }

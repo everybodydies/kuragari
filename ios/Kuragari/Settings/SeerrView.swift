@@ -76,12 +76,13 @@ struct SeerrView: View {
             }
             .id("Request Next Season")
             if state.settings.nextSeason != 0 {
-                Picker("When to Ask", selection: Binding(get: { state.settings.nextSeasonBefore }, set: { new in app.seerr.set { $0.nextSeasonBefore = new } })) {
-                    ForEach(Self.before(state.settings.nextSeasonBefore), id: \.self) { count in
-                        Text(count == 0 ? "The Last Episode" : "\(count) Before the Last").tag(count)
-                    }
+                ChoiceRow(
+                    name: "When to Ask", value: Self.before(state.settings.nextSeasonBefore),
+                    picked: Binding(get: { state.settings.nextSeasonBefore }, set: { new in app.seerr.set { $0.nextSeasonBefore = new } }),
+                    custom: [CustomNumber(range: 0 ... 99, unit: "episodes before the last") { $0 }]
+                ) {
+                    ForEach([UInt32](0 ... 5).with(state.settings.nextSeasonBefore), id: \.self) { Text(Self.before($0)).tag($0) }
                 }
-                .id("When to Ask")
             }
         } header: {
             Text("While You Watch")
@@ -95,9 +96,7 @@ struct SeerrView: View {
         }
     }
 
-    /// How many episodes before the last to choose from. A settings file can
-    /// have another number.
-    private static func before(_ now: UInt32) -> [UInt32] { Set(0 ... 5).union([now]).sorted() }
+    private static func before(_ count: UInt32) -> String { count == 0 ? "The Last Episode" : "\(count) Before the Last" }
 
     private func toggle(_ title: String, _ on: Bool, _ change: @escaping (inout SeerrSettings, Bool) -> Void) -> some View {
         Toggle(title, isOn: Binding(get: { on }, set: { new in app.seerr.set { change(&$0, new) } })).id(title)
