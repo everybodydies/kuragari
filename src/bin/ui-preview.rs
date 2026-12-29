@@ -6086,9 +6086,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let n = navigate.clone();
         let app_w = app.as_weak();
+        // Library id -> its cards and place, as the app keeps them.
+        let left: RefCell<std::collections::HashMap<SharedString, (ModelRc<Card>, f32)>> = RefCell::default();
         st.on_open_library(move |id| {
             let app = app_w.unwrap();
             let st = app.global::<AppState>();
+            // It stays set on the other screens here, so it is the grid's.
+            let held = st.get_current_library_id();
+            if held == id {
+                if st.get_screen() == Screen::Library {
+                    st.set_library_to_top(st.get_library_to_top() + 1);
+                }
+                return n(Screen::Library);
+            }
+            left.borrow_mut().insert(held, (st.get_library_items(), st.get_library_y()));
+            let kept = left.borrow_mut().remove(&id);
+            st.set_library_opens_at(kept.as_ref().map_or(0.0, |k| k.1));
             let name = st
                 .get_libraries()
                 .iter()
@@ -6098,6 +6111,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_library_title(name);
             st.set_current_library_id(id.clone());
             st.set_library_openings(st.get_library_openings() + 1);
+            if let Some((cards, _)) = kept {
+                st.set_library_items(cards);
+                return n(Screen::Library);
+            }
             // Like the app: open on the placeholders, then add the cards
             // to the same model when the "fetch" returns.
             let shows = id.as_str() == "lib-shows" || id.as_str() == "lib-anime";

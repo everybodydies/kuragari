@@ -632,6 +632,11 @@ The library grid also lets go of posters far from the view and loads them
 again before it gets back there (`src/library/posters.rs`), so memory doesn't
 grow with the library.
 
+There is one grid for all libraries. When another library opens, the one that
+was open is set aside with its cards and its place, without posters (`LEFT` in
+`src/library/grid.rs`). It is asked for again when it shows next if it was read
+more than 5 minutes ago or something changed since (`LibraryState::behind`).
+
 ## Threading model
 
 - **UI thread.** The Slint event loop runs on the main thread. mpv is also

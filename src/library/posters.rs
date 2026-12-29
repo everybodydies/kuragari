@@ -22,8 +22,7 @@ thread_local! {
 
 #[derive(Default)]
 struct Posters {
-    /// Card id -> its poster's address and whether it is a still.
-    sources: HashMap<String, (String, bool)>,
+    sources: Sources,
     /// The cards whose poster is asked for and not here yet: place and id,
     /// as a title can be listed twice and another list has other places.
     pending: HashSet<(usize, String)>,
@@ -94,6 +93,24 @@ pub(super) fn start(app: &AppRef, w: &AppWindow, cards: &[CardData]) {
         p.failed.clear();
     });
     add(app, w, cards);
+}
+
+/// Card id -> its poster's address and whether it is a still.
+pub(super) type Sources = HashMap<String, (String, bool)>;
+
+/// Where the posters of the grid come from, to put it back later.
+pub(super) fn sources() -> Sources {
+    POSTERS.with_borrow(|p| p.sources.clone())
+}
+
+/// A grid that was left is back, with the cards it had.
+pub(super) fn restore(app: &AppRef, w: &AppWindow, sources: Sources) {
+    POSTERS.with_borrow_mut(|p| {
+        p.sources = sources;
+        p.pending.clear();
+        p.failed.clear();
+    });
+    settle(app, w);
 }
 
 /// `cards` joined the grid.

@@ -366,6 +366,7 @@ pub(super) fn leave_account(app: &AppRef, w: &AppWindow) {
 /// The account left: the next one may see other libraries.
 pub(super) fn forget_libraries(w: &AppWindow) {
     w.global::<AppState>().set_libraries(model(Vec::new()));
+    super::grid::forget_grids(w);
     crate::prefs::set_libraries(w, Vec::new());
     crate::item_library::forget_account();
 }

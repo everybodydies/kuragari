@@ -50,8 +50,8 @@ pub(crate) fn card_models(w: &AppWindow) -> Vec<ModelRc<Card>> {
     let mut models: Vec<ModelRc<Card>> = st.get_home_rows().iter().chain(st.get_discover_rows().iter()).map(|r| r.cards).collect();
     models.extend(st.get_lists_discover().iter().map(|r| r.cards));
     models.extend(st.get_finds().iter().map(|f| f.items));
+    models.extend(crate::library::library_models(w));
     models.extend([
-        st.get_library_items(),
         st.get_search_library(),
         st.get_lists_have(),
         st.get_browse_items(),
@@ -121,11 +121,13 @@ fn change_cards(w: &AppWindow, id: &str, update: impl Fn(&mut Card)) -> Snapshot
 
 /// Puts cards back, where the list still holds the same item there (a
 /// reload in between may have replaced it). A favourite changed meanwhile
-/// stays: it has a request of its own.
+/// stays: it has a request of its own. So does the poster, which may have
+/// loaded since.
 fn restore(before: Snapshot) {
     for (m, i, c) in before {
         if let Some(now) = m.row_data(i).filter(|now| now.id == c.id) {
-            m.set_row_data(i, Card { favourite: now.favourite, ..c });
+            let Card { favourite, image, image_blurred, has_image, .. } = now;
+            m.set_row_data(i, Card { favourite, image, image_blurred, has_image, ..c });
         }
     }
 }

@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jellyfin::{
     Client, ImageType, Item, ItemKind, ItemsQuery,
@@ -96,6 +96,11 @@ struct LibraryState {
     jump: Option<jump::Jump>,
     /// A favourite was added while another page was on top of a grid of them.
     behind: bool,
+    /// When its first page was last read.
+    read_at: Option<Instant>,
+    /// The next first page comes in behind the posters: they don't dim, and
+    /// those already there don't arrive again.
+    quiet: bool,
 }
 
 impl LibraryState {
@@ -196,7 +201,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     on!(on_retry_discover, |app, w| crate::discover::load(app, w, true));
     on!(on_open_library, |app, w, id| {
         let name = library_name(w, &id);
-        open_library(app, w, id.to_string(), name, None);
+        visit_library(app, w, id.to_string(), name);
     });
     st.on_tags_fit(|tokens, width| crate::filters::tags_fit(&tokens, width));
     on!(on_filter_toggled, |app, w, screen, g, c| {

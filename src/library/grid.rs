@@ -19,29 +19,200 @@ pub(super) fn open_library(app: &AppRef, w: &AppWindow, id: String, name: String
     load_library_page(app, w, true);
 }
 
+/// A library's grid set aside while another one is open.
+struct Left {
+    state: LibraryState,
+    /// Without their posters, which are loaded again. What is marked
+    /// elsewhere is marked here too (`library_models`).
+    cards: ModelRc<Card>,
+    posters: posters::Sources,
+    y: f32,
+    has_more: bool,
+    count: SharedString,
+    end_note: SharedString,
+}
+
+thread_local! {
+    static LEFT: std::cell::RefCell<std::collections::HashMap<String, Left>> = std::cell::RefCell::default();
+}
+
+/// Coming back to a library this soon doesn't ask for it again, unless the
+/// server is known to have something else (`behind`).
+const FRESH_FOR: Duration = Duration::from_secs(5 * 60);
+
+impl LibraryState {
+    /// Ready to be set aside. False when what is on screen isn't what the
+    /// menu says, or there is nothing yet: it opens from the start then.
+    pub(super) fn put_aside(&mut self) -> bool {
+        if self.applied.as_ref().is_none_or(|a| !a.same_picks(&self.menu.save())) {
+            return false;
+        }
+        // What is on its way won't come any more: a reload is still due.
+        self.behind |= self.loading && self.next_index == 0;
+        if let Some((next, total)) = self.shown_paging.take().filter(|_| self.next_index == 0) {
+            (self.next_index, self.total) = (next, total);
+        }
+        self.attempted = None;
+        (self.loading, self.jump, self.refresh_len, self.quiet) = (false, None, None, false);
+        true
+    }
+
+    pub(super) fn is_fresh(&self) -> bool {
+        !self.behind && self.read_at.is_some_and(|at| at.elapsed() < FRESH_FOR)
+    }
+}
+
+/// Chosen in the rail. One that was open before is where it was left; one
+/// that is open goes to its top.
+pub(super) fn visit_library(app: &AppRef, w: &AppWindow, id: String, name: String) {
+    let st = w.global::<AppState>();
+    let again = matches!(app.route(), Route::Library { id: open, .. } if open == id);
+    let held = LIBRARY.lock().is_ok_and(|l| l.as_ref().is_some_and(|l| l.id == id && (l.loading || st.get_library_items().row_count() > 0)));
+    if held {
+        app.push(w, Route::Library { id, name });
+        if again {
+            jump::cancel(w);
+            st.set_library_to_top(st.get_library_to_top().wrapping_add(1));
+        }
+        catch_up(app, w);
+    } else if resume_library(app, w, &id, &name) {
+        app.push(w, Route::Library { id, name });
+        catch_up(app, w);
+    } else {
+        open_library(app, w, id, name, None);
+    }
+}
+
+/// The grid shows again: asks for what is new, unless it was just read.
+pub(super) fn catch_up(app: &AppRef, w: &AppWindow) {
+    let state = LIBRARY.lock().ok().and_then(|l| l.as_ref().map(|l| (l.loading, l.behind, l.is_fresh())));
+    let Some((loading, behind, fresh)) = state else { return };
+    // An answer on its way may be from before the change.
+    if loading && !behind {
+        return;
+    }
+    if fresh {
+        drop_unfavourited(app, w);
+        drop_watched(app, w);
+    } else {
+        refresh_quietly(app, w);
+    }
+}
+
+/// `refresh_library` without dimming the posters.
+pub(super) fn refresh_quietly(app: &AppRef, w: &AppWindow) {
+    if let Ok(mut lib) = LIBRARY.lock()
+        && let Some(lib) = lib.as_mut()
+    {
+        (lib.quiet, lib.behind) = (true, false);
+    }
+    refresh_library(app, w);
+}
+
+/// Sets the open library's grid aside, to come back to. Only a library's: any
+/// number of collections can be opened.
+fn leave_library(w: &AppWindow) {
+    let st = w.global::<AppState>();
+    let items = st.get_library_items();
+    let Some(mut state) = LIBRARY.lock().ok().and_then(|mut l| l.take()) else { return };
+    let is_library = st.get_libraries().iter().any(|l| l.id == state.id);
+    if !is_library || items.row_count() == 0 || !state.put_aside() {
+        return;
+    }
+    let bare = |c: Card| Card { image: Default::default(), image_blurred: Default::default(), has_image: false, kept: true, ..c };
+    let left = Left {
+        cards: model(items.iter().map(bare).collect()),
+        posters: posters::sources(),
+        y: st.get_library_y(),
+        has_more: state.next_index < state.total,
+        count: st.get_library_count(),
+        end_note: st.get_library_end_note(),
+        state,
+    };
+    LEFT.with_borrow_mut(|l| l.insert(left.state.id.clone(), left));
+}
+
+/// Puts the grid of `id` back as it was left. False if there is none.
+pub(super) fn resume_library(app: &AppRef, w: &AppWindow, id: &str, name: &str) -> bool {
+    let Some(left) = LEFT.with_borrow_mut(|l| l.remove(id)) else { return false };
+    leave_library(w);
+    // What is on its way is for the grid that was open.
+    next_gen(&GEN.library);
+    let (kinds, folder) = (left.state.kinds.clone(), left.state.shape.folder);
+    show_grid(w, left.state, name, left.y);
+    let st = w.global::<AppState>();
+    st.set_library_loading(false);
+    st.set_library_error("".into());
+    st.set_library_items(left.cards);
+    st.set_library_has_more(left.has_more);
+    st.set_library_count(left.count);
+    st.set_library_end_note(left.end_note);
+    posters::restore(app, w, left.posters);
+    if !folder {
+        load_library_choices(app, id.to_owned(), kinds);
+    }
+    true
+}
+
+/// The libraries set aside are asked for again when they show next.
+fn left_behind() {
+    LEFT.with_borrow_mut(|l| l.values_mut().for_each(|l| l.state.behind = true));
+}
+
+/// Something was watched or marked here: a library that isn't on screen is
+/// asked for again when it shows next.
+pub(super) fn mark_behind(app: &AppRef) {
+    left_behind();
+    if !matches!(app.route(), Route::Library { .. })
+        && let Ok(mut lib) = LIBRARY.lock()
+        && let Some(lib) = lib.as_mut()
+    {
+        lib.behind = true;
+    }
+}
+
+/// Forgets every grid: the next account may be somebody else's.
+pub(super) fn forget_grids(w: &AppWindow) {
+    LEFT.with_borrow_mut(|l| l.clear());
+    if let Ok(mut lib) = LIBRARY.lock() {
+        *lib = None;
+    }
+    w.global::<AppState>().set_library_items(model(Vec::new()));
+}
+
 /// Points the library grid at `id`. `kinds: None` derives the item types
 /// from the library type; collections pass `Some(vec![])`.
 pub(super) fn reset_library_state(app: &AppRef, w: &AppWindow, id: String, name: String, kinds: Option<Vec<ItemKind>>) {
+    leave_library(w);
+    // Opened from the start, so what was left of it is of no more use.
+    LEFT.with_borrow_mut(|l| l.remove(&id));
     let state = library_state(app, w, &id, kinds);
     let (kinds, shape) = (state.kinds.clone(), state.shape);
-    w.global::<AppState>().set_library_shows_only(shape.series_only);
-    show_library_menu(w, &state.menu, true, None);
-    if let Ok(mut lib) = LIBRARY.lock() {
-        *lib = Some(state);
-    }
-    jump::cancel(w);
+    show_grid(w, state, &name, 0.0);
     let st = w.global::<AppState>();
-    st.set_library_openings(st.get_library_openings() + 1);
-    st.set_library_title(name.as_str().into());
     // A different grid: start from the placeholders, not the old posters.
     st.set_library_items(model(Vec::new()));
-    st.set_library_refreshing(false);
-    st.set_library_stale(false);
     st.set_library_count("".into());
     st.set_library_end_note("".into());
     if !shape.folder {
         load_library_choices(app, id, kinds);
     }
+}
+
+/// The screen turns to another grid, `y` down in it. Its cards come next.
+fn show_grid(w: &AppWindow, state: LibraryState, name: &str, y: f32) {
+    let st = w.global::<AppState>();
+    st.set_library_shows_only(state.shape.series_only);
+    show_library_menu(w, &state.menu, true, state.last_pick.as_ref());
+    if let Ok(mut lib) = LIBRARY.lock() {
+        *lib = Some(state);
+    }
+    jump::cancel(w);
+    st.set_library_opens_at(y);
+    st.set_library_openings(st.get_library_openings() + 1);
+    st.set_library_title(name.into());
+    st.set_library_refreshing(false);
+    st.set_library_stale(false);
 }
 
 /// The grid of `id` as it opens, with nothing loaded.
@@ -82,7 +253,8 @@ pub(super) struct GridPage {
 
 impl PageAsk {
     fn new(lib: &LibraryState, first: bool, len: u32) -> Self {
-        let mut all = (first && lib.menu.active() > 0 && lib.all_total.is_none())
+        // Again when coming back, as it may have grown.
+        let mut all = (first && lib.menu.active() > 0 && (lib.all_total.is_none() || lib.quiet))
             .then(|| ItemsQuery::new().parent(lib.id.clone()).limit(1));
         if !lib.kinds.is_empty() {
             all = all.map(|a| a.types(lib.kinds.clone()).recursive(true));
@@ -391,6 +563,7 @@ pub(super) fn reload_library(app: &AppRef, w: &AppWindow) {
 /// What the server has changed: loads the grid again, now if it's on screen,
 /// else when it's gone back to.
 pub(super) fn library_moved(app: &AppRef, w: &AppWindow) {
+    left_behind();
     let here = matches!(app.route(), Route::Library { .. });
     if let Ok(mut lib) = LIBRARY.lock()
         && let Some(lib) = lib.as_mut()
@@ -398,7 +571,7 @@ pub(super) fn library_moved(app: &AppRef, w: &AppWindow) {
         lib.behind = !here;
     }
     if here {
-        refresh_library(app, w);
+        refresh_quietly(app, w);
     }
 }
 
@@ -408,6 +581,7 @@ pub(super) fn library_moved(app: &AppRef, w: &AppWindow) {
 pub(crate) fn favourites_changed(app: &AppRef, w: &AppWindow, id: &str, on: bool) {
     let here = matches!(app.route(), Route::Library { .. });
     if on {
+        left_behind();
         let listed = w.global::<AppState>().get_library_items().iter().any(|c| c.id == id);
         {
             let Ok(mut guard) = LIBRARY.lock() else { return };
@@ -442,6 +616,7 @@ pub(super) fn drop_watched(app: &AppRef, w: &AppWindow) {
 /// A watched mark was taken back. A grid with a Watched filter may have let
 /// the title go: only the server knows where it belongs in it.
 pub(crate) fn watched_mark_undone(app: &AppRef, w: &AppWindow) {
+    left_behind();
     let here = matches!(app.route(), Route::Library { .. });
     {
         let Ok(mut guard) = LIBRARY.lock() else { return };
@@ -514,14 +689,16 @@ fn drop_from_grid(app: &AppRef, w: &AppWindow, group: &str, apart: impl Fn(&str,
     }
 }
 
-pub(super) fn library_models(w: &AppWindow) -> Vec<ModelRc<Card>> {
-    vec![w.global::<AppState>().get_library_items()]
+/// The cards of the open library, then of those set aside.
+pub(crate) fn library_models(w: &AppWindow) -> Vec<ModelRc<Card>> {
+    let left = LEFT.with_borrow(|l| l.values().map(|l| l.cards.clone()).collect::<Vec<_>>());
+    std::iter::once(w.global::<AppState>().get_library_items()).chain(left).collect()
 }
 
 pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
     let Some(client) = app.jf() else { return };
     let st = w.global::<AppState>();
-    let (ask, id) = {
+    let (ask, id, quiet) = {
         let Ok(mut guard) = LIBRARY.lock() else { return };
         let Some(lib) = guard.as_mut() else { return };
         if lib.loading || (!first && lib.next_index >= lib.total) {
@@ -532,7 +709,8 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
         // Up to where it is on its way to, and a page more.
         let to_there = lib.jump.as_ref().map_or(0, |j| (j.before + PAGE_SIZE).saturating_sub(lib.next_index).min(JUMP_PAGE));
         let len = refreshed.max(to_there).max(PAGE_SIZE);
-        (PageAsk::new(lib, first, len), lib.id.clone())
+        let ask = PageAsk::new(lib, first, len);
+        (ask, lib.id.clone(), first && std::mem::take(&mut lib.quiet))
     };
     // More of the earlier results under a change that failed: its banner
     // (and Try again) stays until a first page loads, and so does what
@@ -548,15 +726,16 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
     // (dimmed) until the new ones arrive, rather than dropping to
     // placeholders.
     let refresh = first && st.get_library_items().row_count() > 0;
-    st.set_library_refreshing(refresh && !by_itself);
+    st.set_library_refreshing(refresh && !by_itself && !quiet);
     let ahead = if first && !refresh { super::ahead::take_grid(&client, &id, &ask) } else { None };
     // One that runs by itself leaves what the page says until it knows more.
     if !by_itself {
         if !stale {
             st.set_library_error("".into());
         }
-        // One that is there needs no placeholders on its way to the page.
-        st.set_library_loading(ahead.is_none());
+        // One that is there needs no placeholders on its way to the page, and
+        // a quiet one doesn't say "Loading more" under the last row.
+        st.set_library_loading(ahead.is_none() && !(quiet && refresh));
     }
     app.spawn(
         noting(async move {
@@ -608,7 +787,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                     // Already on screen in this place: it
                                     // stays, rather than fading in again with
                                     // the new ones.
-                                    card.kept = refresh && items.row_data(i).is_some_and(|o| o.id == card.id);
+                                    card.kept = refresh && (quiet && shown.is_some() || items.row_data(i).is_some_and(|o| o.id == card.id));
                                     if let Some(Some((img, blurred))) = shown {
                                         card.image = img.clone();
                                         card.image_blurred = blurred.clone();
@@ -633,6 +812,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                     lib.applied = Some(lib.menu.save());
                                     lib.attempted = None;
                                     lib.shown_paging = None;
+                                    lib.read_at = Some(Instant::now());
                                 }
                                 lib.next_index += scanned;
                                 lib.total = total;
@@ -665,6 +845,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                             let mut jump = None;
                             if let Some(lib) = lib {
                                 lib.loading = false;
+                                lib.behind |= first;
                                 jump = lib.jump.take();
                                 let changed = lib.applied.as_ref() != Some(&lib.menu.save());
                                 st.set_library_stale_title(if changed { "Couldn't apply that change" } else { "Couldn't refresh this library" }.into());
@@ -719,7 +900,9 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                 // ones fade out first (loading off while still refreshing,
                 // see the grid's handoff in library.slint).
                 let shown = w.global::<AppState>().get_library_items();
+                let stays = quiet && matches!(&result, Ok(GridPage { cards, .. }) if !cards.is_empty());
                 if refresh
+                    && !stays
                     && matches!(&result, Ok(GridPage { cards, .. }) if mostly_new(shown.iter().map(|c| c.id), cards.iter().map(|c| c.id.as_str())))
                 {
                     w.global::<AppState>().set_library_refreshing(true);

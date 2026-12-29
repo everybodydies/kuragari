@@ -29,7 +29,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Libraries with sort | Yes | Yes |
 | Filters: watched, favourites, genre, decade, rating, 4K and HDR | Yes; in an open collection only watched and favourites | Yes, in libraries and in an open collection |
 | Go to the last title of a library, also when not all are loaded | Yes, with `End` | No: an iPhone has no such key. The last letter at the right edge comes close |
-| Going back to a library shows it where you were | Yes | Yes |
+| Coming back to a library shows it where you were; choosing it again in the navigation while it is open goes to the top | Yes, each library, also after another one was open | Yes, but another library picked in the title starts at its top |
 | Jump to a letter in a library | Yes, by pressing its key | Yes, with the letters at the right edge |
 | Title pages with seasons and episodes | Yes, every episode of a season | Yes, side by side from the next one, with the whole season as a list a tap away |
 | The first tap on an episode highlights it, the second plays it | Doesn't fit: pointing at an episode already highlights it, and one click plays | Yes, where they are side by side, also the downloaded ones. In the season's list one tap plays |

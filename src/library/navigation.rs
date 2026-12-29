@@ -98,16 +98,18 @@ fn show_again(app: &AppRef, w: &AppWindow, route: Route) {
             let (current, behind) = LIBRARY
                 .lock()
                 .ok()
-                .and_then(|mut l| l.as_mut().map(|l| (l.id.clone(), std::mem::take(&mut l.behind))))
+                .and_then(|mut l| l.as_mut().map(|l| (l.id.clone(), l.id == id && std::mem::take(&mut l.behind))))
                 .unwrap_or_default();
-            if current != id {
-                reset_library_state(app, w, id, name, None);
-                load_library_page(app, w, true);
-            } else if behind {
-                refresh_library(app, w);
-            } else {
+            if current == id && behind {
+                refresh_quietly(app, w);
+            } else if current == id {
                 drop_unfavourited(app, w);
                 drop_watched(app, w);
+            } else if resume_library(app, w, &id, &name) {
+                catch_up(app, w);
+            } else {
+                reset_library_state(app, w, id, name, None);
+                load_library_page(app, w, true);
             }
         }
         _ => {}
@@ -131,6 +133,7 @@ pub fn server_moved(app: &AppRef) {
 /// Reloads what the current page shows, e.g. after playback changed resume
 /// points.
 pub fn refresh_current(app: &AppRef, w: &AppWindow) {
+    super::grid::mark_behind(app);
     if app.route() != Route::Calendar {
         crate::calendar::mark_behind();
     }

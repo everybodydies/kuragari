@@ -280,11 +280,15 @@ export component LibraryScreen inherits Rectangle {
             root.switching = true;
             root.entered = false;
             root.short-wave = false;
-            // The new library opens at its top, not at the old one's
-            // offset (the glide there runs under the fade-in).
-            flick.content-y = 0;
+            // The new library opens at its top or where it was left, not at
+            // the old one's offset (the glide to the top runs under the
+            // fade-in).
+            if AppState.library-opens-at < 0 { root.cut = true; }
+            flick.content-y = AppState.library-opens-at;
         }
     }
+    property <int> to-top: AppState.library-to-top;
+    changed to-top => { root.scroll-to-top(); }
     Timer {
         interval: 1ms;
         running: root.switching;
@@ -325,6 +329,7 @@ export component LibraryScreen inherits Rectangle {
 
     flick := SmoothScroll {
         active: AppState.screen == Screen.library;
+        content-y <=> AppState.library-y;
         top-inset: root.bar-y + root.bar-h;
         glide-time: root.cut ? 0ms : Theme.scroll;
         y: root.switching ? Theme.travel(20px) : root.cut ? Theme.travel(root.cut-side * 12px) : 0px;

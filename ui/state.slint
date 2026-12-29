@@ -707,6 +707,9 @@ export global AppState {
     // ----- Library grid -----
     in property <string> library-title: "";
     in property <[Card]> library-items: [];
+    in-out property <length> library-y: 0;      // the grid's scroll position, 0 or less
+    in property <length> library-opens-at: 0;   // where the next one to open was left
+    in property <int> library-to-top: 0;        // counts up when it was chosen again while open
     in property <bool> library-loading: false;
     in property <bool> library-has-more: false;
     // The library's sort-and-filter menu (FilterMenu), saved per library.
