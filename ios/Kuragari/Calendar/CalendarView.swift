@@ -312,7 +312,12 @@ struct CalendarView: View {
                 hold()
             }
         }
-        .pullsToRefresh { await load(again: true) }
+        .pullsToRefresh {
+            await load(again: true)
+            // As the spinner leaves, iOS would put the list back at the day it
+            // holds, for one frame in the middle of the way up.
+            if sight.bound == nil, leaving == nil { top = ScrollPosition(idType: Int32.self) }
+        }
         // The first one would show days before today until then.
         .animation(Theme.appear) { $0.opacity(stands ? 1 : 0) }
         .opacity(isEmpty ? 0 : 1)

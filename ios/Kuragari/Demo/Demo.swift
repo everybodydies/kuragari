@@ -34,7 +34,11 @@ nonisolated class Demo: DemoDownloads, @unchecked Sendable {
         guard address.hasPrefix("demo:"), let number = Int(address.dropFirst(5)) else { return nil }
         let hue = (0.7 + Double(number) * 0.17).truncatingRemainder(dividingBy: 1)
         let size = CGSize(width: 480, height: 480)
-        return UIGraphicsImageRenderer(size: size).image { image in
+        // No larger than asked for, like the server's: at full size, a page of
+        // them is more than `ArtworkLoader` keeps.
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = min(format.scale, CGFloat(pixels) / size.width)
+        return UIGraphicsImageRenderer(size: size, format: format).image { image in
             let colors = [UIColor(hue: hue, saturation: 0.45, brightness: 0.75, alpha: 1).cgColor, UIColor(hue: hue, saturation: 0.7, brightness: 0.12, alpha: 1).cgColor]
             if let light = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: nil) {
                 image.cgContext.drawRadialGradient(light, startCenter: CGPoint(x: 260, y: 170), startRadius: 0, endCenter: CGPoint(x: 260, y: 170), endRadius: 330, options: .drawsAfterEndLocation)
