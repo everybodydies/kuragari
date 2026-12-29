@@ -30,7 +30,7 @@ async fn a_film_names_its_file_and_what_is_left() {
     assert_eq!((film.seconds_left, film.next_episode), (Some(4000.0), None));
     let fact = |label: &str| film.facts.iter().find(|f| f.label == label).expect("fact");
     assert_eq!(fact("Released").value, "15 Sep 2021");
-    assert_eq!(fact("File").value, "MKV · 24.3 GB");
+    assert_eq!(fact("File").value, "MKV · 22.6 GB");
     assert_eq!(fact("Subtitles").value, "English, German and 2 more");
     assert_eq!(fact("Subtitles").full, "English, German, French, Japanese");
     assert_eq!(fact("Audio").full, "");

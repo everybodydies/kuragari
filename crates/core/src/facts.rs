@@ -209,11 +209,6 @@ fn subtitles_fact(streams: &[MediaStream]) -> Option<String> {
     })
 }
 
-pub fn size_text(bytes: u64) -> String {
-    let gb = bytes as f64 / 1e9;
-    if gb >= 1.0 { format!("{gb:.1} GB") } else { format!("{:.0} MB", bytes as f64 / 1e6) }
-}
-
 // ----- The file that plays ---------------------------------------------------------
 
 /// "8.4 Mbit/s"
@@ -310,7 +305,7 @@ pub fn movie_facts(item: &Item) -> Vec<(String, String)> {
         source.map(|s| {
             join(&[
                 s.container.as_deref().map(|c| c.split(',').next().unwrap_or(c).to_ascii_uppercase()).unwrap_or_default(),
-                s.size.map(size_text).unwrap_or_default(),
+                s.size.map(format_bytes).unwrap_or_default(),
             ])
         }),
     );
@@ -553,7 +548,7 @@ mod tests {
         assert_eq!(get("Ratings"), Some("83% from critics"));
         assert_eq!(get("Original title"), None);
         assert_eq!(get("Video"), Some("1080p · H.264"));
-        assert_eq!(get("File"), Some("MKV · 24.3 GB"));
+        assert_eq!(get("File"), Some("MKV · 22.6 GB"));
         assert_eq!(get("Audio"), None);
     }
 

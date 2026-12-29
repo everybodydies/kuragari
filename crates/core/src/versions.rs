@@ -12,6 +12,7 @@ use jellyfin::{Client, Item, ItemKind, ItemsQuery, MediaSource, UserData, ticks_
 use serde::{Deserialize, Serialize};
 use store::Store;
 
+use crate::downloads::format_bytes;
 use crate::facts;
 
 const KEY_PREFIX: &str = "version.";
@@ -466,7 +467,7 @@ fn detail(source: &MediaSource, label: &str, downloaded: bool) -> String {
     crate::cards::join(&[
         if label.eq_ignore_ascii_case(shown) { String::new() } else { shown.to_owned() },
         video.and_then(facts::dynamic_range).unwrap_or_default().to_owned(),
-        source.size.filter(|s| *s > 0).map(facts::size_text).unwrap_or_default(),
+        source.size.filter(|s| *s > 0).map(format_bytes).unwrap_or_default(),
         if downloaded { "Downloaded".into() } else { String::new() },
     ])
 }
@@ -651,8 +652,8 @@ mod pick_tests {
     #[test]
     fn details_leave_out_what_the_name_says() {
         let s = MediaSource { size: Some(8_100_000_000), ..source("b", "1080p", 1920, 60) };
-        assert_eq!(detail(&s, "1080p", false), "8.1 GB");
-        assert_eq!(detail(&s, "Director's Cut", true), "1080p · 8.1 GB · Downloaded");
+        assert_eq!(detail(&s, "1080p", false), "7.5 GB");
+        assert_eq!(detail(&s, "Director's Cut", true), "1080p · 7.5 GB · Downloaded");
         assert_eq!(detail(&MediaSource::default(), "x", false), "");
     }
 
