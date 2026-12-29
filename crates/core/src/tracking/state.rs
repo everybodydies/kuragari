@@ -213,8 +213,12 @@ pub(super) fn anime_on() -> AnimeOn {
 /// The page of an AniList entry on MyAnimeList, or AniList's where the anime
 /// lists don't say which that is.
 pub fn mal_url(media_id: u64) -> String {
-    let mal = anilist::mal_only(media_id).or_else(|| TRACKER.get()?.mal_ids.mal(media_id));
-    mal.map_or_else(|| anilist::website(media_id), mal::website)
+    mal_page(media_id).unwrap_or_else(|| anilist::website(media_id))
+}
+
+/// The same, `None` where the lists don't say.
+pub fn mal_page(media_id: u64) -> Option<String> {
+    anilist::mal_only(media_id).or_else(|| TRACKER.get()?.mal_ids.mal(media_id)).map(mal::website)
 }
 
 /// The service whose entry of an anime is shown first: AniList, or

@@ -19,7 +19,7 @@ pub struct StatusLine {
     /// The entry the list editor opens (`al:<id>`, `mal:<AniList's id>`,
     /// `sk:tv:<id>`), or "".
     pub entry: String,
-    /// Simkl's page of the title, "" when it can't be told.
+    /// The title's page there, "" when it can't be told.
     pub url: String,
     /// What of a series the line is about ("Season 2", "Whole show"), ""
     /// when not known.
@@ -246,7 +246,7 @@ async fn entry_line(app: &Arc<impl Host>, entry: EntryId, on: Service, movie: bo
             EntryId::Simkl(simkl::Catalog::Anime, _) => String::new(),
             EntryId::Simkl(..) => WHOLE_SHOW.into(),
         };
-        StatusLine { url: entry.url_on(on), scope, ..line }
+        StatusLine { url: entry.page_on(on), scope, ..line }
     });
     let rated = match entry {
         EntryId::AniList(id) => queued_score_in(app.store(), &anilist_rate_key(on, id)),
@@ -337,7 +337,7 @@ fn anilist_line(on: Service, media: &anilist::Media) -> StatusLine {
         Some(e) => anilist_standing(Some(e.status), e.progress, media.episodes),
         None => anilist_standing(None, None, None),
     };
-    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(media.id).card_id_on(on), url: EntryId::AniList(media.id).url_on(on), scope: String::new(), score: Some(anilist_score(media)), average: media.average_score, based_on: media.source.as_ref().and_then(BasedOn::of_anime) }
+    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(media.id).card_id_on(on), url: EntryId::AniList(media.id).page_on(on), scope: String::new(), score: Some(anilist_score(media)), average: media.average_score, based_on: media.source.as_ref().and_then(BasedOn::of_anime) }
 }
 
 /// The state and wording of an AniList entry: `status` is `None` for a
@@ -531,7 +531,7 @@ pub(super) async fn left_with(app: &Arc<impl Host>, t: &Arc<Tracker>, item: &Ite
 fn anilist_waiting(on: Service, id: u64, change: &ListChange, episodes: Option<u32>) -> StatusLine {
     let now = change.now.as_ref().and_then(standing_of);
     let (state, label) = anilist_standing(now.map(|n| Some(n.0)), now.map(|n| n.1), episodes);
-    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(id).card_id_on(on), url: EntryId::AniList(id).url_on(on), scope: String::new(), score: new_score(change), average: None, based_on: None }
+    StatusLine { service: on.name(), state, label, entry: EntryId::AniList(id).card_id_on(on), url: EntryId::AniList(id).page_on(on), scope: String::new(), score: new_score(change), average: None, based_on: None }
 }
 
 /// The same for a title on Simkl.

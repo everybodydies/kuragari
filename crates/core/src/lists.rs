@@ -189,6 +189,14 @@ impl EntryId {
         }
     }
 
+    /// The same, or "" when its page on `s` itself isn't known.
+    pub fn page_on(self, s: Service) -> String {
+        match self {
+            EntryId::AniList(id) if s == Service::MyAnimeList => crate::tracking::mal_page(id).unwrap_or_default(),
+            _ => self.url_on(s),
+        }
+    }
+
     /// The service whose entry of it is shown first, for naming that.
     pub fn named_on(self) -> Service {
         match self {

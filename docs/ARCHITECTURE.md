@@ -620,6 +620,7 @@ is damaged (`rescue`):
 | `server_delete.rs` | The Delete from server sheet, and the Undo that has to be over before anything is sent. What goes, its words and through which server are in `kuragari_core::server_delete`. |
 | `person.rs` | A cast member's page: their titles in the library, and through Seerr their roles and the titles to request. Who is in a cast, finding someone on Seerr and the cards are in `kuragari_core::people`, shared with the iPhone app. |
 | `everywhere.rs` | What became known of a title (requested, on another list, another score), told to every place that shows it. A new place that keeps titles is added here. |
+| `title_menu.rs` | The rows under the line in the sliders menu of a title's page, and the services behind its Open in |
 | `titles.rs` | The page of a title the library lacks, opened from a Seerr cover: on AniList (handed to `lists/page.rs`), from Simkl's catalog, or with Seerr's details. Which comes first follows where My list shows anime from (`lists::anime_on`). |
 | `hop.rs` | An anime's entry on the other service, for the link and the status on its page, and AniList's page for a title of Simkl's: a correction first, then the ids the services have for each other, then the closest entry. |
 | `search_choices.rs` | The list in Settings that orders the sections of Search, with AniList and Simkl apart or together, on `kuragari_core::search_sections`. |

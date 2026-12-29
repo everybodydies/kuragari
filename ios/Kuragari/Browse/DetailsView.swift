@@ -47,6 +47,8 @@ struct DetailsView: View {
     @State private var matched: MatchPick?
     /// Its match may be another one since what is shown was asked for.
     @State private var rematched = false
+    /// `TrackingModel.standings` when `tracked` was asked for.
+    @State private var trackedAt = 0
     /// The title on Seerr, with the seasons it lacks.
     @State private var onSeerr: LibraryOnSeerr?
     /// The other films of its collection.
@@ -498,10 +500,7 @@ struct DetailsView: View {
         if tracked?.standings.isEmpty == false || isUnknown || isComing {
             StandingButton(standings: tracked?.standings ?? [], fix: tracked != nil && canMatch(details) ? { matched = MatchPick(id: details.id, title: details.title, season: season) } : nil, names: textSize.isAccessibilitySize) { entry in
                 edited = EntryPick(id: entry, title: details.title)
-            } open: { shown in
-                app.tracking.opened(shown)
-                page = shown
-            }
+            } open: { visit($0) }
             // The last season's, until this one's are in.
             .disabled(!isCurrent)
         }
@@ -674,6 +673,7 @@ struct DetailsView: View {
                         if !onSeerr.waiting.isEmpty { Text(onSeerr.waiting) }
                     }
                 }
+                openIn
             }
             if details.canDelete {
                 Section {
@@ -683,6 +683,40 @@ struct DetailsView: View {
         }
         .menuOrder(.fixed)
         .tint(.primary)
+    }
+
+    /// Its pages on the connected services that have it. A single one is named
+    /// at once.
+    @ViewBuilder private var openIn: some View {
+        let pages = (tracked?.standings ?? []).compactMap { one in WebPage(one.url).map { (service: one.service, page: $0) } }
+        if pages.count + (onSeerr == nil ? 0 : 1) > 1 {
+            Menu("Open in", systemImage: "arrow.up.right") {
+                ForEach(pages, id: \.service) { one in
+                    Button { visit(one.page) } label: { Label(one.service, image: one.service) }
+                        .disabled(!pagesFit)
+                }
+                if let onSeerr {
+                    Button("Seerr", systemImage: "tray.full") { visit(onSeerr) }
+                }
+            }
+            .menuOrder(.fixed)
+        } else if let one = pages.first {
+            Button("Open in \(one.service)", systemImage: "arrow.up.right") { visit(one.page) }.disabled(!pagesFit)
+        } else if let onSeerr {
+            Button("Open in Seerr", systemImage: "arrow.up.right") { visit(onSeerr) }
+        }
+    }
+
+    /// Not the last season's, or those of a match that was corrected since.
+    private var pagesFit: Bool { isCurrent && !(rematched && trackedAt != app.tracking.standings) }
+
+    private func visit(_ shown: WebPage) {
+        app.tracking.opened(shown)
+        page = shown
+    }
+
+    private func visit(_ found: LibraryOnSeerr) {
+        Task { if let shown = await app.seerr.page(of: found.id), isInFront { page = shown } }
     }
 
     private func manage(_ found: LibraryOnSeerr, _ details: Details) {
@@ -776,7 +810,7 @@ struct DetailsView: View {
             loading[.tracking]?.clear()
             return
         }
-        let asked = season
+        let (asked, at) = (season, app.tracking.standings)
         let shown = isCurrent && !rematched ? tracked?.standings ?? [] : []
         let new = await answer(.tracking) { try await rust.titleTracking(id: details.id, season: asked, shown: shown) }
         // Without an answer, what was known stays, if it's about this season.
@@ -788,6 +822,7 @@ struct DetailsView: View {
             tracked = new
             rematched = matched != nil
             trackedSeason = asked
+            trackedAt = at
         }
     }
 

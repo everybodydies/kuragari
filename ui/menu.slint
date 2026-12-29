@@ -26,7 +26,7 @@
 // done earlier, the popup would take the keyboard back from it.
 
 import { Theme } from "theme.slint";
-import { FocusRing, Icon, Viewport } from "components.slint";
+import { FocusRing, Icon, ServiceIcon, Viewport } from "components.slint";
 
 export component MenuPanel inherits Rectangle {
     // Where its top left goes, in window coordinates; it is moved to stay
@@ -89,6 +89,7 @@ export component MenuPanel inherits Rectangle {
 // another list (`leads`).
 export component MenuRow inherits Rectangle {
     in property <string> icon;
+    in property <string> service: ""; // its logo, in place of the icon
     in property <string> text;
     in property <string> detail;    // quiet, on the right
     in property <string> does: "";  // what a press does, at the end: "Remove"
@@ -120,9 +121,14 @@ export component MenuRow inherits Rectangle {
         padding-left: 10px;
         padding-right: 12px;
         spacing: 10px;
-        if root.icon != "" || root.choice: Rectangle {
+        if root.icon != "" || root.service != "" || root.choice: Rectangle {
             width: 16px;
             horizontal-stretch: 0;
+            if root.service != "": ServiceIcon {
+                service: root.service;
+                size: 16px;
+                color: root.lit ? Theme.text : Theme.text-secondary;
+            }
             if root.icon != "": Icon {
                 name: root.icon;
                 size: 16px;

@@ -148,6 +148,9 @@ keyboard shortcuts. What the iPhone app has of this is in
   page, if Jellyfin lets the account. It says what goes, asks for a whole show's
   name, and sends nothing before 10 seconds of Undo are over. With Seerr a whole title
   leaves Sonarr or Radarr too, so it isn't downloaded again.
+- **Open in**: the page of a title in your library on AniList, MyAnimeList, Simkl or
+  Seerr, from the sliders menu on its page. It lists those that are connected and
+  have the title. AniList and MyAnimeList open the season picked on the page.
 - **Fix match**: when a service has the wrong title for a movie or
   series, Fix match in the sliders menu on its page (or M) searches the service for the right
   one, or turns tracking off for it there. AniList and

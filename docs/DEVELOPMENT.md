@@ -295,6 +295,7 @@ src/elsewhere.rs    what was marked watched or watched in other Jellyfin apps
 src/lists.rs        the user's lists, one screen,, matched to the library
 src/lists/          Discover's rows and Browse for both services, anime
                     pages, the Simkl lists
+src/title_menu.rs   the sliders menu's rows and its Open in
 src/titles.rs       the page of a title from Seerr, filled by Simkl or Seerr
 src/ratings.rs      the Rate button and sheet (details, downloaded shows), the offer after finishing
 src/matches.rs      the details page's Fix match sheet

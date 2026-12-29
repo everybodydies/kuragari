@@ -125,6 +125,23 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     }
     {
         let app = app.clone();
+        st.on_open_title_site(move |site| {
+            let Some(w) = app.ui.upgrade() else { return };
+            let (Some(o), Some(service)) = (open(), crate::title_menu::service(site)) else { return };
+            let url = if service == crate::title_menu::SEERR {
+                let (Some(seerr), Some(tmdb)) = (crate::requests::seerr_client(), o.tmdb.and_then(|t| i32::try_from(t).ok())) else { return };
+                seerr.title_page(if o.series { "tv" } else { "movie" }, tmdb)
+            } else {
+                // The lines are about the season being watched, and another may
+                // be picked.
+                let line = || w.global::<AppState>().get_tracker_lines().iter().find(|l| l.service == service).map(|l| l.url.to_string());
+                crate::ratings::page_of_season(&o.id, service).or_else(line).unwrap_or_default()
+            };
+            crate::open_url(&app, &url);
+        });
+    }
+    {
+        let app = app.clone();
         st.on_request_card(move |id| {
             let Some(w) = app.ui.upgrade() else { return };
             // The AniList and Simkl lists (also in Search), Discover, Browse and

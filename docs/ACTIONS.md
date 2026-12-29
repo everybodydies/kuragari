@@ -70,6 +70,7 @@ What is needed now and then. The buttons on the page do the rest.
 | Skip Settings, Download Settings | No: they are for a show's episodes | Yes |
 | Fix Match | Yes, while a service is connected | Yes, while a service is connected |
 | Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
+| Open in AniList, MyAnimeList, Simkl or Seerr | Yes, those connected that have it | Yes, those connected that have it |
 | Delete from Server | Yes, if Jellyfin lets this account | Yes, all of it or a season, if Jellyfin lets this account |
 
 ### Downloads
@@ -175,9 +176,12 @@ What is set once, if ever. The buttons on the page do the rest.
 | What to skip | No: a movie goes by Settings | Yes |
 | Fix match | Yes, also with `M`, while a service is connected | Yes, also with `M`, while a service is connected |
 | Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
+| Open in AniList, MyAnimeList, Simkl or Seerr | Yes, those connected that have it | Yes, those connected that have it |
 | Delete from server | Yes, if Jellyfin lets this account | Yes, all of it or a season, if Jellyfin lets this account |
 
 A cover's menu has no Fix match: it is needed rarely, and the page is a click away.
+Nor has it Open in, in both apps: a cover in the library doesn't know the title's
+pages on the services. An episode has none of its own there.
 
 Delete from server is in no cover's menu, has no key or swipe and doesn't take
 several titles at once, in both apps: it can't be undone, so it is only where the

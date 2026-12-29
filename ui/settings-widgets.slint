@@ -876,7 +876,8 @@ export component MenuButton inherits Rectangle {
     in property <[MarkRow]> extra: [];
     callback extra-removed(MarkRow);
     // Actions that have nothing to do with the choices, under a line at the
-    // very end. Each calls `foot-picked` with its value.
+    // very end. Each calls `foot-picked` with its value. One that `leads`
+    // opens the page of that number instead, and a pick there closes the menu.
     in property <[MenuAction]> foot: [];
     callback foot-picked(int);
     // The last pick was made with the keyboard.
@@ -1008,7 +1009,10 @@ export component MenuButton inherits Rectangle {
     property <bool> in-more: false;
     property <[Opt]> shown-options: root.in-more ? root.more-options : root.options;
     property <int> shown-value: root.in-more ? root.more-value : root.value;
-    property <bool> shown-actions: root.actions && !root.in-more;
+    // The page was opened from `foot`, by the row at `foot-at`.
+    property <bool> from-foot: false;
+    property <int> foot-at: 0;
+    property <bool> shown-actions: root.actions && (!root.in-more || root.from-foot);
     property <bool> shown-custom: root.in-more ? root.more-custom : root.custom;
     property <bool> shown-custom-checked: root.in-more ? root.more-custom-checked : root.custom-checked;
     property <string> shown-heading: root.in-more ? root.more-heading : root.heading;
@@ -1093,9 +1097,19 @@ export component MenuButton inherits Rectangle {
                 property <int> foot-row: self.extra-row + root.extra.length;
                 property <int> last: root.in-more ? root.more-options.length - (root.more-custom ? 0 : 1) : self.foot-row + root.foot.length - 1;
                 function open-more(page: int) {
+                    root.from-foot = false;
                     root.page = page;
                     root.in-more = true;
                     self.cursor = -1;
+                }
+                function take-foot(i: int) {
+                    if root.foot[i].leads {
+                        self.open-more(root.foot[i].value);
+                        root.from-foot = true;
+                        root.foot-at = i;
+                    } else {
+                        root.choose-foot(root.foot[i].value);
+                    }
                 }
                 // Back to the first list, on the row that led here.
                 function leave-more() {
@@ -1104,13 +1118,13 @@ export component MenuButton inherits Rectangle {
                         self.focus();
                     }
                     root.in-more = false;
-                    self.cursor = root.paged ? root.page : root.more-row + root.page;
+                    self.cursor = root.from-foot ? self.foot-row + root.foot-at : root.paged ? root.page : root.more-row + root.page;
                 }
                 // A row was picked.
                 function take(v: int) {
                     if root.paged && !root.in-more && v >= 0 {
                         self.open-more(v);
-                    } else if root.paged && root.in-more {
+                    } else if root.paged && root.in-more && !root.from-foot {
                         // The menu stays, for the next one.
                         root.more-picked(v);
                         self.leave-more();
@@ -1154,7 +1168,11 @@ export component MenuButton inherits Rectangle {
                         return accept;
                     }
                     if (event.text == Key.Return || event.text == " ") && root.foot-shown && self.cursor >= self.foot-row {
-                        root.choose-foot(root.foot[self.cursor - self.foot-row].value);
+                        self.take-foot(self.cursor - self.foot-row);
+                        return accept;
+                    }
+                    if event.text == Key.RightArrow && root.foot-shown && self.cursor >= self.foot-row && root.foot[self.cursor - self.foot-row].leads {
+                        self.take-foot(self.cursor - self.foot-row);
                         return accept;
                     }
                     if (event.text == Key.Return || event.text == " ") && root.extra-shown && self.cursor >= self.extra-row {
@@ -1225,6 +1243,7 @@ export component MenuButton inherits Rectangle {
                             y: i * list.pitch;
                             width: list.width;
                             icon: o.icon;
+                            service: o.service;
                             text: o.label;
                             detail: o.detail;
                             stacked: list.stacked;
@@ -1273,9 +1292,9 @@ export component MenuButton inherits Rectangle {
                     if root.extra-shown: extra-list := Flickable {
                         property <length> pitch: 54px;
                         property <length> rows-h: root.extra.length * self.pitch;
-                        // As many as there is room for under the first list;
-                        // the row cut in half says there are more.
-                        property <int> most: Math.clamp(Math.floor((Viewport.height - 380px) / self.pitch), 1, 5);
+                        // As many as there is room for between the first list and
+                        // `foot`; the row cut in half says there are more.
+                        property <int> most: Math.clamp(Math.floor((Viewport.height - 380px - Math.max(0, root.foot.length - 2) * 36px) / self.pitch), 1, 5);
                         property <int> cursor: keys.cursor - keys.extra-row;
                         changed cursor => {
                             if keys.keyed && self.cursor >= 0 && self.cursor < root.extra.length {
@@ -1315,10 +1334,11 @@ export component MenuButton inherits Rectangle {
                             text: f.label;
                             detail: f.detail;
                             warns: f.danger;
+                            leads: f.leads;
                             lit: keys.cursor == keys.foot-row + i;
                             ringed: keys.keyed && keys.cursor == keys.foot-row + i;
                             hovered => { keys.point(keys.foot-row + i); }
-                            picked => { root.choose-foot(f.value); }
+                            picked => { keys.take-foot(i); }
                         }
                     }
                     if root.entering: CustomEntry {
@@ -1405,8 +1425,8 @@ export component SyncButton inherits MenuButton {
 
 // What is set once for a title, if ever, on its page: an icon among the named
 // tools. A show's own say over the "Skip ..." settings, one row for each part
-// with its choices behind it, then Fix match, Manage on Seerr and Delete from
-// server. A movie has only what is under the line.
+// with its choices behind it, then Fix match, Manage on Seerr, Open in and
+// Delete from server. A movie has only what is under the line.
 export component TitleOptionsButton inherits MenuButton {
     in property <string> key;    // the title's id
     in property <string> title;
@@ -1422,13 +1442,16 @@ export component TitleOptionsButton inherits MenuButton {
     // A row under the line opens a sheet, and if it was picked with the
     // keyboard.
     callback sheet-opened(bool);
-    property <MenuAction> match-row: { label: "Fix match", value: 0, icon: "search" };
-    property <MenuAction> seerr-row: { label: "Manage on Seerr", value: 1, icon: "list", detail: root.waiting };
-    property <MenuAction> delete-row: { label: "Delete from server", value: 2, icon: "trash", danger: true };
-    foot: root.can-delete
-        ? (root.can-match && root.on-seerr ? [root.match-row, root.seerr-row, root.delete-row] : root.can-match ? [root.match-row, root.delete-row] : root.on-seerr ? [root.seerr-row, root.delete-row] : [root.delete-row])
-        : root.can-match && root.on-seerr ? [root.match-row, root.seerr-row] : root.can-match ? [root.match-row] : root.on-seerr ? [root.seerr-row] : [];
+    property <[Opt]> sites: AppState.title-sites(AppState.tracker-lines, root.on-seerr);
+    foot: AppState.title-actions(root.can-match, root.on-seerr, root.waiting, root.sites, root.can-delete);
+    // The choices of "Open in" show, not those of a part to skip.
+    property <bool> opens: root.page == 4;
     foot-picked(v) => {
+        // Its only page.
+        if v >= 10 {
+            AppState.open-title-site(v - 10);
+            return;
+        }
         root.sheet-opened(root.by-key);
         if v == 0 { AppState.match-open(); } else if v == 1 { AppState.manage-on-seerr(); } else { AppState.server-delete(root.key, root.title); }
     }
@@ -1454,15 +1477,15 @@ export component TitleOptionsButton inherits MenuButton {
     actions: true;
     options: !root.is-series ? [] : root.own ? [root.parts[0], root.parts[1], root.parts[2], root.parts[3], { label: "Use Settings for all", value: -1, icon: "settings" }] : root.parts;
     picked(v) => { AppState.set-show-skip(root.key, -1, -1); }
-    more-label: root.parts[root.page].label;
-    more-value: root.page == 0 ? root.skips.intro : root.page == 1 ? root.skips.recap : root.page == 2 ? root.skips.credits : root.skips.preview;
-    more-options: [
+    more-label: root.opens ? "Open in" : root.parts[root.page].label;
+    more-value: root.opens ? -1 : root.page == 0 ? root.skips.intro : root.page == 1 ? root.skips.recap : root.page == 2 ? root.skips.credits : root.skips.preview;
+    more-options: root.opens ? root.sites : [
         { label: "As in Settings", value: -1, detail: root.words(root.page == 0 ? Prefs.skip-intro : root.page == 1 ? Prefs.skip-recap : root.page == 2 ? Prefs.skip-credits : Prefs.skip-preview) },
         { label: "Never skip", value: 0 },
         { label: "Show a skip button", value: 1 },
         { label: "Skip automatically", value: 2 },
     ];
-    more-picked(v) => { AppState.set-show-skip(root.key, root.page, v); }
+    more-picked(v) => { if root.opens { AppState.open-title-site(v); } else { AppState.set-show-skip(root.key, root.page, v); } }
 }
 
 // Fades its contents in when it appears (an inline confirm, a section),

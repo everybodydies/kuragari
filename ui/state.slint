@@ -330,6 +330,7 @@ export struct Opt {
     detail: string,      // MenuButton: quiet text on the right ("12 episodes")
     disabled: bool,      // MenuButton: shown, but can't be picked
     icon: string,        // MenuButton: before the label, for actions
+    service: string,     // MenuButton: a service whose logo is the icon
 }
 
 // An action in a MenuButton's `foot`.
@@ -339,6 +340,7 @@ export struct MenuAction {
     icon: string,
     detail: string,      // quiet text on the right ("1 waiting")
     danger: bool,        // deletes something: red, under a line of its own
+    leads: bool,         // opens the page `value` of further choices
 }
 
 export struct Episode {
@@ -913,6 +915,12 @@ export global AppState {
     in property <bool> on-seerr: false;
     in property <string> on-seerr-waiting: "";  // "1 waiting", for requests to be answered here
     callback manage-on-seerr();
+    // The menu behind the sliders on a title's page (src/title_menu.rs): the
+    // web pages it can open (given if Seerr can know the title), and its rows
+    // under the line (given Fix match, Seerr, what waits there, the pages and Delete).
+    pure callback title-sites([TrackerLine], bool) -> [Opt];
+    pure callback title-actions(bool, bool, string, [Opt], bool) -> [MenuAction];
+    callback open-title-site(int);              // `Opt.value` of `title-sites`
 
     // Delete from server (ui/server-delete-sheet.slint, src/server_delete.rs).
     in property <bool> details-can-delete: false;   // the open title, says Jellyfin

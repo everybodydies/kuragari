@@ -279,6 +279,14 @@ pub fn load(app: &AppRef, w: &AppWindow, page: Page, item: &Item, season_id: Opt
     );
 }
 
+/// The page on `service` of the anime that the season picked on the details
+/// page of `item_id` is there.
+pub fn page_of_season(item_id: &str, service: &str) -> Option<String> {
+    let open = OPEN.lock().ok()?;
+    let page = open[Page::Details as usize].as_ref().filter(|o| o.item.id == item_id)?;
+    page.targets.iter().filter_map(RatingTarget::anilist_media).find(|(on, _)| on.name() == service).map(|(on, id)| EntryId::AniList(id).page_on(on)).filter(|url| !url.is_empty())
+}
+
 /// Another season on the details page: reload the AniList part of the ratings.
 /// `first`: as for [`load`].
 pub fn season_changed(app: &AppRef, w: &AppWindow, season_id: String, first: Option<Item>) {

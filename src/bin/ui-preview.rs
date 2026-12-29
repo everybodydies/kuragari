@@ -117,6 +117,9 @@
 //! through (navigation, search filtering, season switching, watched toggles,
 //! volume, track selection, requests).
 
+#[path = "../title_menu.rs"]
+mod title_menu;
+
 #[path = "../toasts.rs"]
 #[allow(dead_code)]
 mod toasts;
@@ -2018,11 +2021,11 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
     st.set_based_on(if series { source(&std::env::var("PREVIEW_SOURCE").unwrap_or_else(|_| "Manga".into()), "87", "The Long Winter's Road") } else { source("Book", "", "") });
     st.set_tracker_lines(model(if series {
         vec![
-            TrackerLine { service: s("AniList"), state: s("watching"), label: s("Season 2 · Watching · 7 of 12"), id: s("al:154587"), ..Default::default() },
-            TrackerLine { service: s("Simkl"), state: s("watching"), label: s("Whole show · Watching · 14 of 36"), id: s("sk:tv:17465"), ..Default::default() },
+            TrackerLine { service: s("AniList"), state: s("watching"), label: s("Season 2 · Watching · 7 of 12"), id: s("al:154587"), url: s("https://anilist.co/anime/154587"), ..Default::default() },
+            TrackerLine { service: s("Simkl"), state: s("watching"), label: s("Whole show · Watching · 14 of 36"), id: s("sk:tv:17465"), url: s("https://simkl.com/tv/17465"), ..Default::default() },
         ]
     } else {
-        vec![TrackerLine { service: s("Simkl"), state: s("planned"), label: s("Plan to watch"), id: s("sk:movie:53536"), ..Default::default() }]
+        vec![TrackerLine { service: s("Simkl"), state: s("planned"), label: s("Plan to watch"), id: s("sk:movie:53536"), url: s("https://simkl.com/movies/53536"), ..Default::default() }]
     }));
     // AniList: the next episode of an airing show ("details-airing-soon"
     // shows the accent countdown within a day).
@@ -6822,6 +6825,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     st.on_open_url(|url| eprintln!("open-url: {url}"));
+    title_menu::init(&app);
+    st.on_open_title_site(|site| eprintln!("open-title-site: {site}"));
     {
         let app_w = app.as_weak();
         st.on_open_on_seerr(move |id| {

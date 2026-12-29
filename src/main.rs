@@ -85,6 +85,7 @@ mod row_choices;
 mod search_choices;
 mod server_delete;
 mod syncplay;
+mod title_menu;
 mod titles;
 mod toast_rows;
 mod toasts;
@@ -215,6 +216,7 @@ fn run() -> anyhow::Result<()> {
     requests::init(&app, &window);
     lists::init(&app, &window);
     extras::init(&app, &window);
+    title_menu::init(&window);
     bonus::init(&app, &window);
     person::init(&app, &window);
     airing::init(&app);
