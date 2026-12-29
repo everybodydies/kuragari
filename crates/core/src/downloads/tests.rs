@@ -1600,6 +1600,23 @@ fn a_show_with_downloads_to_come_doesnt_look_finished() {
 }
 
 #[test]
+fn a_show_says_how_far_it_is_only_while_something_is_coming() {
+    let mut es = [("a1", State::Done), ("a2", State::Downloading)].map(|(id, state)| {
+        let item = Item { id: id.into(), kind: ItemKind::Episode, series_id: Some("a".into()), ..Item::default() };
+        Entry { id: id.into(), item, state, bytes: GB, total: Some(GB), ..Entry::default() }
+    });
+    es[1].total = Some(3 * GB);
+    assert_eq!(coming(&es), Some(0.5));
+    es[1].state = State::Paused;
+    assert_eq!(coming(&es), Some(0.5));
+    es[1].state = State::Failed;
+    assert_eq!(coming(&es), None, "it waits for nobody but you");
+    es[1].state = State::Done;
+    assert_eq!(coming(&es), None);
+    assert_eq!(coming(&[]), None);
+}
+
+#[test]
 fn auto_download_says_what_it_added() {
     let of = |shows: &[(&str, usize)]| shows.iter().map(|(s, n)| (s.to_string(), *n)).collect::<Vec<_>>();
     assert_eq!(new_episodes_text(&of(&[("Glasshouse", 0)]), false), None, "no space for any");

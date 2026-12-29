@@ -168,6 +168,7 @@ pub(super) fn show_season_rows(w: &AppWindow) {
             active: rows.iter().filter(|r| !r.all).map(|r| r.status.active).sum::<usize>() as i32,
             started: rows.iter().any(|r| r.status.started),
             state: status.state.into(),
+            progress: coming(&show_entries(&id)).unwrap_or(-1.0),
         };
         let options: Vec<Opt> = rows
             .iter()

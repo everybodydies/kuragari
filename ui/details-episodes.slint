@@ -4,7 +4,7 @@ import { Theme } from "theme.slint";
 import { KeyLayout } from "key-cap.slint";
 import { AppState, Episode } from "state.slint";
 import { Prefs } from "prefs.slint";
-import { ArtPlaceholder, DownloadLine, FocusRing, FocusTrack, Format, Icon, LongFade, OffscreenItem, PlayedBadge, PressArea, Pressable, RowsInView, SelectMark, Skeleton, SpoilerImage, StatusPill, UnsyncedMark, ZoomClip } from "components.slint";
+import { ArtPlaceholder, DownloadBar, DownloadLine, FocusRing, FocusTrack, Format, Icon, LongFade, OffscreenItem, PlayedBadge, PressArea, Pressable, RowsInView, SelectMark, Skeleton, SpoilerImage, StatusPill, UnsyncedMark, ZoomClip } from "components.slint";
 
 // A press on a title's Download: starts it, or shows it in Downloads once
 // it has started. A double-click only starts it: the second press doesn't
@@ -403,20 +403,10 @@ export component EpisodeCard inherits Rectangle {
                 : root.ep.download-state == "" ? #ffffff : Theme.text-secondary;
         }
         // Download progress round the bottom edge while it runs.
-        if root.ep.download-state == "downloading" || root.ep.download-state == "queued" || root.ep.download-state == "no-space" || root.ep.download-state == "paused": Rectangle {
-            x: 5px;
-            y: parent.height - 5px;
-            width: parent.width - 10px;
-            height: 2px;
-            border-radius: 1px;
-            background: Theme.track;
-            Rectangle {
-                x: 0;
-                width: parent.width * Math.clamp(root.ep.download-progress, 0, 1);
-                animate width { duration: Theme.ms(Theme.move); easing: ease-out; }
-                border-radius: 1px;
-                background: Theme.accent;
-            }
+        if root.ep.download-state == "downloading" || root.ep.download-state == "queued" || root.ep.download-state == "no-space" || root.ep.download-state == "paused": DownloadBar {
+            inset: 5px;
+            up: 5px;
+            value: root.ep.download-progress;
         }
         accessible-role: button;
         accessible-enabled: !root.local;

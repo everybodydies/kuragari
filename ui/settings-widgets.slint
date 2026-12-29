@@ -900,6 +900,8 @@ export component MenuButton inherits Rectangle {
     in property <bool> picker: false;
     // The button's choice is on: its icon takes the accent.
     in property <bool> active: false;
+    // As IconButton's.
+    in property <float> download: -1;
     // At least this wide, for choices with more to say.
     in property <length> menu-width: 300px;
     // Each choice's detail goes under its label: for labels too long to
@@ -935,6 +937,7 @@ export component MenuButton inherits Rectangle {
         icon: root.icon;
         icon-color: root.active ? Theme.accent : Theme.text;
         active: root.active;
+        download: root.download;
         enabled: root.enabled;
         label: root.text;
         tip-keys: root.tip-keys;
@@ -956,6 +959,7 @@ export component MenuButton inherits Rectangle {
         kind: root.kind;
         compact: root.compact;
         active: root.active;
+        download: root.download;
         enabled: root.enabled && !root.icon-only;
         tip: root.tip;
         tip-keys: root.tip-keys;

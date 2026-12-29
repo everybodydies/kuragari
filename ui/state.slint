@@ -294,6 +294,7 @@ export struct SeasonDownload {
     active: int,         // episodes waiting or downloading, in any season
     started: bool,       // any episode is in downloads, in any season
     state: string,       // once nothing is left: "downloading", "no-space", "paused", "failed" or "done"
+    progress: float,     // how far all of the show's downloads are, -1 while none is on its way
 }
 
 // What a show skips: -1 as in Settings, 0 off, 1 a skip button, 2 automatically.

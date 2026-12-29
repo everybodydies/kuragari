@@ -290,6 +290,12 @@ fn group_card<'a>(auto: bool, key: String, entries: Vec<&'a Entry>, no_room: &Ha
     }
 }
 
+/// How far the downloads of one show are, 0 to 1, as its card has it. `None`
+/// while none is on its way.
+pub fn coming(show: &[Entry]) -> Option<f32> {
+    group(show, &HashSet::new(), None, |_| false).first().filter(|g| g.active).map(|g| g.progress)
+}
+
 /// The seasons of `list`, specials last, like on the server.
 pub fn seasons_of(list: &[Entry]) -> Vec<i32> {
     let mut seasons: Vec<i32> = list.iter().map(|e| season_of(&e.item)).collect();

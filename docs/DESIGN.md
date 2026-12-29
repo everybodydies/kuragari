@@ -942,8 +942,9 @@ arrow when the server has a newer file, which its tooltip says; a series has its
 below), Mark watched (a check in
 a circle), Trailer (the film), the heart, and what is set once (the sliders). When they all fit on one row they are named
 secondary buttons; otherwise they become 50 px outlined icon buttons
-whose tooltips name them and their key (Download with a 2 px progress
-line along its bottom while it runs); a series' Download keeps its name
+whose tooltips name them and their key. Download has a 2 px progress
+line along its bottom while it runs, named or not (`DownloadBar`, also under the mark on an
+episode's picture). A series' Download keeps its name
 (in the narrowest windows it is an icon too). Mark watched on a started movie
 asks first, in place of the tools ("This
 forgets where you stopped."). Keys on the page: P or Space plays, R rates, M opens Fix
@@ -1005,7 +1006,7 @@ choices; the row on top, Left or Esc goes back. Auto-download is only here on th
 page, Quality also under "Settings for this show" on the Downloaded side. While
 the show auto-downloads the button has the `auto-download` icon in the accent and its tooltip says "Auto-download: next 3"; only a failed
 download's alert goes before it. While anything runs the button reads
-"Downloading 8 episodes". It is dimmed until the show's episodes are known; if they can't be
+"Downloading 8 episodes", and the line shows how far the show's downloads are together, as on its card in Downloads. It is dimmed until the show's episodes are known; if they can't be
 loaded, "Try again" ("Couldn't load episodes") stands in place of the seasons. Offline, a press turns the page to Downloaded, and on that side the button rests.
 
 With "Auto-download your AniList Watching list" or the switch for Simkl's on (Settings >

@@ -259,6 +259,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Quality per show | Yes | Yes |
 | Select several downloads, to pause, resume or delete them | Yes, shows, movies or a show's episodes | Yes, shows, movies or a show's episodes |
 | Select several episodes of a season, downloaded or not, to download, delete or mark them watched or unwatched | Part: on the Downloaded side of a show's page, to pause, resume, delete or mark them; not yet under All episodes | Yes, in the season's list, on both sides |
+| See on a title's page how far its downloads are, a show's together | Yes, a line in the Download button | Yes, a ring in the download button |
 | Size, speed and time left, or why it failed, under each episode and movie | Yes | Yes |
 | See when the server has a newer file, and download it again | Yes: under the episode or movie, in the menus and on the title's page | Yes: under the episode or movie, in the menus with Delete and on the title's page |
 | Auto-download newer files | Yes, a setting, off by default | Yes, a setting, off by default |

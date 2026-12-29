@@ -1104,6 +1104,7 @@ fn set_season_downloads(st: &AppState) {
         active: if mixed { 8 } else { 0 },
         started: mixed || which == "done",
         state: s(if which == "done" { "done" } else { "" }),
+        progress: if mixed { 0.4 } else { -1.0 },
     });
     let mut options: Vec<Opt> = seasons
         .iter()

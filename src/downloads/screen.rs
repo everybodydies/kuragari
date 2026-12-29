@@ -308,7 +308,13 @@ pub(super) fn update_progress(app: &AppRef, w: &AppWindow, id: &str) {
         r.download_unsynced = e.is_unsynced();
         r.download_newer = newer_text(&e).into();
     });
-    update_card(&st, &group_key(&e.item));
+    let show = group_key(&e.item);
+    update_card(&st, &show);
+    if st.get_details().id == show {
+        let mut whole = st.get_season_download();
+        whole.progress = coming(&show_entries(&show)).unwrap_or(-1.0);
+        st.set_season_download(whole);
+    }
     // Every half second per download: count in place, no copies.
     let root = root_dir(app);
     if let Some(text) = with_entries(|es| space_summary(es.iter().filter(|e| !e.removed), space_limit(), free_space_cached(&root))) {
