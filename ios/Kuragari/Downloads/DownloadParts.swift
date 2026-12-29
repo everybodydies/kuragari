@@ -3,6 +3,7 @@ import SwiftUI
 
 extension DownloadMark {
     var isComing: Bool { state == "queued" || state == "downloading" }
+    var canPause: Bool { isComing || state == "no-space" }
     var isDone: Bool { state == "done" }
     var canResume: Bool { state == "paused" || state == "failed" }
 
@@ -20,13 +21,13 @@ extension DownloadMark {
 }
 
 extension String {
-    /// Breaks lines between its parts, not in "Requested 3 days ago". The largest text
-    /// needs every space, or it would break inside words.
+    /// Breaks lines after a "·" between its parts, not in "Requested 3 days ago" or
+    /// "10 MB/s". The largest text needs every space, or it would break inside words.
     func brokenBetweenParts(at size: DynamicTypeSize) -> String {
         guard !size.isAccessibilitySize else { return self }
         return components(separatedBy: " · ")
-            .map { $0.count > 22 ? $0 : $0.replacingOccurrences(of: " ", with: "\u{a0}") }
-            .joined(separator: " · ")
+            .map { $0.count > 22 ? $0 : $0.replacingOccurrences(of: " ", with: "\u{a0}").replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}") }
+            .joined(separator: "\u{a0}· ")
     }
 }
 
@@ -256,10 +257,9 @@ struct NewerLine: View {
 struct NewerMenu: View {
     let text: String
     let ids: [String]
-    var isShow = false
 
     var body: some View {
-        Menu { AgainButton(ids: ids, isShow: isShow) } label: { MenuLine(text: text) }
+        Menu { AgainButton(ids: ids) } label: { MenuLine(text: text) }
             .buttonStyle(CardButtonStyle())
             .accessibilityLabel(text)
     }
@@ -291,7 +291,7 @@ struct DownloadActions: View {
 
     var body: some View {
         if let mark {
-            if mark.isComing || mark.state == "no-space" {
+            if mark.canPause {
                 Button("Pause Download", systemImage: "pause") { app.downloads.pause([id]) }
             } else if mark.canResume {
                 Button(mark.state == "failed" ? "Try Again" : "Resume Download", systemImage: mark.state == "failed" ? "arrow.clockwise" : "arrow.down") { app.downloads.resume([id]) }

@@ -21,6 +21,7 @@ struct DetailsView: View {
     /// What was answered once, or failed: no place is kept for it any more. An
     /// answer settles it as it shows, or the page would jump up and down again.
     @State private var settled: Set<Part> = []
+    /// The one that shows. Only downloads can be left of it: see `asked`.
     @State private var season: String?
     @State private var titleGone = false
     /// Changes of mine still on their way: a reload doesn't undo them.
@@ -83,37 +84,34 @@ struct DetailsView: View {
     /// The server has no word on it now: what is kept shows without places for
     /// the rest.
     @State private var isAlone = false
-    /// What is downloaded of it, where the page is about that.
+    /// What is downloaded of a show.
     @State private var local: DownloadedShow?
     /// There was something, until its last download was deleted.
     @State private var isDeleted = false
-    /// All episodes, or only what is downloaded of them.
-    @State private var showsAll: Bool
-    /// The number of its season that shows.
-    @State private var localSeason: Int32 = 1
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
 
     init(route: Route, zoom: Namespace.ID) {
         self.route = route
         self.zoom = zoom
-        _showsAll = State(initialValue: !route.downloaded)
     }
 
     var body: some View {
         TitlePage(title: details?.title ?? kept?.title ?? route.title, titleGone: $titleGone) { room in
             head(room)
             if hasSeasons {
-                let hasAll = details?.seasons.isEmpty == false
-                ShowEpisodes(show: hasAll ? details : nil, downloaded: showsAll && hasAll ? nil : local, season: $season, number: $localSeason, extras: extras)
-                    .transition(.opacity)
+                ShowEpisodes(
+                    show: details, local: local, seasons: seasons, season: $season, opensHere: route.downloaded,
+                    opened: details == nil ? kept?.opened : nil, stoodIn: isAlone, request: request
+                )
+                .transition(.opacity)
             }
             // It comes late: over the episodes it would move them.
             if let airing, countdown(next: airing) != nil {
                 AiringLine(next: airing).padding(.horizontal, Theme.margin).transition(.opacity)
             }
             // Without a season there is no menu for it.
-            if let request = extras.request, !hasSeasons {
+            if let request, !hasSeasons {
                 Button(action: request.ask) { Label(request.label.titleCased, systemImage: "plus") }
                     .buttonStyle(SecondaryButtonStyle())
                     .padding(.horizontal, Theme.margin)
@@ -166,7 +164,7 @@ struct DetailsView: View {
             }
         }
         .onChange(of: Stored(key: downloadsKey, changes: downloadsKey == nil && kept == nil ? 0 : app.downloads.changes), initial: true) {
-            let (key, season) = (downloadsKey, kept?.season)
+            let (key, number) = (downloadsKey, kept?.season)
             // A film's says how far it is, too.
             if details == nil, route.showsKept || kept != nil {
                 var new = isSeen ? nil : app.rust?.downloadedTitle(id: route.id)
@@ -174,21 +172,27 @@ struct DetailsView: View {
                 if kept?.openedPlayed == false, new?.openedPlayed == true { (isSeen, new) = (true, nil) }
                 // Or it was deleted.
                 if new == nil, let key = kept?.key { new = app.rust?.downloadedTitle(id: key) }
-                withAnimation(kept == nil ? nil : Theme.appear) { kept = new }
+                withAnimation(kept == nil && !isDeleted ? nil : Theme.appear) { kept = new }
             }
             guard let key else { return }
-            let new = app.downloads.show(key)
-            if local == nil, let season, new?.seasons.contains(where: { $0.number == season }) == true { localSeason = season }
-            else if local == nil, let new, new.seasons.indices.contains(Int(new.season)) { localSeason = new.seasons[Int(new.season)].number }
-            // The last download of a season may be gone.
-            else if let new, let first = new.seasons.first, !new.seasons.contains(where: { $0.number == localSeason }) { localSeason = first.number }
+            let (new, old) = (app.downloads.show(key), seasons)
+            let all = (details?.seasons ?? []).with(new)
+            // Undo brings it back as it went.
+            let isBack = isDeleted
             isDeleted = new == nil && (isDeleted || local != nil)
-            // All episodes show in their place, and stay when the next one is
-            // downloaded from there.
-            if new == nil, local != nil { showsAll = true }
-            withAnimation(local == nil ? nil : Theme.appear) { local = new }
+            let isFirst = local == nil
+            withAnimation(isFirst && !isBack ? nil : Theme.appear) {
+                local = new
+                if details == nil, isFirst, let new {
+                    // At what the page was opened for, or what Play starts.
+                    let number = number ?? new.seasons.dropFirst(Int(new.season)).first?.number
+                    season = number.flatMap(all.numbered)?.id ?? all.first?.id
+                } else {
+                    // The last download of a season may be gone.
+                    season = all.now(season, in: old) ?? details?.firstSeason ?? all.first?.id
+                }
+            }
         }
-        .onChange(of: Beneath(loaded: details?.id, downloads: local != nil, season: localSeason, showsAll: showsAll)) { old, new in matchSeasons(from: old, to: new) }
         // Before the page is drawn, so nothing comes in late.
         .onAppear(perform: openWhole)
         .onDisappear { findsTrailer = false }
@@ -199,7 +203,7 @@ struct DetailsView: View {
                 Color.clear.keepsTrying(loading[part]?.missed, for: subject) { await load(part) }
             }
         }
-        .task(id: Tracked(season: season, loaded: details?.id, standings: app.tracking.standings, reloads: app.changes)) { await loadTracking() }
+        .task(id: Tracked(season: asked, loaded: details?.id, standings: app.tracking.standings, reloads: app.changes)) { await loadTracking() }
         .sheet(item: $rating) { rating in
             RateSheet(title: details?.title ?? route.title, rating: rating, outOfHundred: app.tracking.state?.ratesOutOfHundred == true) { Task { await loadTracking() } }
         }
@@ -225,7 +229,7 @@ struct DetailsView: View {
         .sheet(item: $matched) { FixMatchSheet(pick: $0, services: app.tracking.matchedServices) }
         .sheet(item: $asksSeasons) { RequestSheet(pick: $0) }
         .sheet(item: $deleted) { ServerDeleteSheet(pick: $0) }
-        .environment(\.deletedEpisode, deletesEpisodes ? $deleted : nil)
+        .environment(\.deletedEpisode, details?.canDelete == true ? $deleted : nil)
         .onAppear {
             isInFront = true
             leaveIfGone()
@@ -262,7 +266,7 @@ struct DetailsView: View {
 
     private var subject: Subject {
         Subject(
-            season: season, episode: details?.nextEpisode, entry: anime?.entry,
+            season: asked, episode: details?.nextEpisode, entry: anime?.entry,
             anilist: app.tracking.state?.anilist.connected == true, seerr: app.seerr.connected
         )
     }
@@ -473,15 +477,20 @@ struct DetailsView: View {
         return opened.overview
     }
 
-    private var hasSeasons: Bool { local != nil || details?.seasons.isEmpty == false }
+    /// The server's, and those that only downloads are left of.
+    private var seasons: [Season] { (details?.seasons ?? []).with(local) }
+    private var hasSeasons: Bool { !seasons.isEmpty }
 
-    /// What is in the menu of the season besides the seasons.
-    private var extras: SeasonExtras {
-        guard let details else { return SeasonExtras() }
-        return SeasonExtras(
-            showsAll: local == nil || details.seasons.isEmpty ? nil : $showsAll.animation(Theme.appear),
-            request: onSeerr.flatMap { found in found.missing.isEmpty ? nil : (label: found.missing, ask: { manage(found, details) }) }
-        )
+    /// The season for whoever asks the server about it.
+    private var asked: String? {
+        guard let details else { return nil }
+        return details.seasons.contains { $0.id == season } ? season : details.firstSeason
+    }
+
+    /// The seasons that Seerr can get.
+    private var request: SeasonRequest? {
+        guard let details, let onSeerr, !onSeerr.missing.isEmpty else { return nil }
+        return SeasonRequest(label: onSeerr.missing) { manage(onSeerr, details) }
     }
 
     /// Where it stands on Simkl and AniList.
@@ -493,7 +502,7 @@ struct DetailsView: View {
         // Its place before that is known, so the others don't move.
         let isComing = tracked == nil && !settled.contains(.tracking) && canMatch(details) && (details.mayStand || onSimkl)
         if tracked?.standings.isEmpty == false || isUnknown || isComing {
-            StandingButton(standings: tracked?.standings ?? [], fix: tracked != nil && canMatch(details) ? { matched = MatchPick(id: details.id, title: details.title, season: season) } : nil, names: textSize.isAccessibilitySize) { entry in
+            StandingButton(standings: tracked?.standings ?? [], fix: tracked != nil && canMatch(details) ? { matched = MatchPick(id: details.id, title: details.title, season: asked) } : nil, names: textSize.isAccessibilitySize) { entry in
                 edited = EntryPick(id: entry, title: details.title)
             } open: { visit($0) }
             // The last season's, until this one's are in.
@@ -680,7 +689,7 @@ struct DetailsView: View {
             }
             Section {
                 if canMatch(details) {
-                    Button("Fix Match", systemImage: "magnifyingglass") { matched = MatchPick(id: details.id, title: details.title, season: season) }
+                    Button("Fix Match", systemImage: "magnifyingglass") { matched = MatchPick(id: details.id, title: details.title, season: asked) }
                 }
                 if let onSeerr {
                     Button { manage(onSeerr, details) } label: {
@@ -692,7 +701,7 @@ struct DetailsView: View {
             }
             if details.canDelete {
                 Section {
-                    Button("Delete from Server…", systemImage: "trash", role: .destructive) { deleted = ServerDeletePick(id: details.id, isShow: show != nil) }
+                    Button("Delete from Server…", systemImage: ServerDeletePick.symbol, role: .destructive) { deleted = ServerDeletePick(id: details.id, isShow: show != nil) }
                 }
             }
         }
@@ -812,11 +821,11 @@ struct DetailsView: View {
     }
 
     private func canMatch(_ details: Details) -> Bool {
-        app.tracking.connected && (details.kind == "movie" || details.kind == "series" && season != nil)
+        app.tracking.connected && (details.kind == "movie" || details.kind == "series" && asked != nil)
     }
 
     /// What is known about the services is about the season that is picked.
-    private var isCurrent: Bool { trackedSeason == season }
+    private var isCurrent: Bool { trackedSeason == asked }
 
     private func loadTracking() async {
         guard let rust = app.rust, let details, details.kind == "movie" || details.kind == "series" else { return }
@@ -825,11 +834,11 @@ struct DetailsView: View {
             loading[.tracking]?.clear()
             return
         }
-        let (asked, at) = (season, app.tracking.standings)
+        let (wanted, at) = (asked, app.tracking.standings)
         let shown = isCurrent && !rematched ? tracked?.standings ?? [] : []
-        let new = await answer(.tracking) { try await rust.titleTracking(id: details.id, season: asked, shown: shown) }
+        let new = await answer(.tracking) { try await rust.titleTracking(id: details.id, season: wanted, shown: shown) }
         // Without an answer, what was known stays, if it's about this season.
-        guard !Task.isCancelled, asked == season, new != nil || !isCurrent else { return }
+        guard !Task.isCancelled, wanted == asked, new != nil || !isCurrent else { return }
         // One of the services may not have answered.
         if let new { loading[.tracking]?.misses(new.again) }
         withAnimation(Theme.move) {
@@ -927,9 +936,6 @@ struct DetailsView: View {
         withAnimation(Theme.move) { airing = new }
     }
 
-    /// Not among the downloads, where Delete is about those.
-    private var deletesEpisodes: Bool { details?.canDelete == true && (local == nil || showsAll) }
-
     private func leaveIfGone() {
         if isInFront, let details, app.deletes.gone.contains(details.id) { dismiss() }
     }
@@ -939,7 +945,7 @@ struct DetailsView: View {
         guard let rust = app.rust, isCurrent else { return }
         guard let entry = anime?.entry, let scope = anime?.scope else {
             // AniList may just not have answered this time.
-            if season != friendsSeason || app.tracking.state?.anilist.connected != true {
+            if asked != friendsSeason || app.tracking.state?.anilist.connected != true {
                 withAnimation(Theme.appear) { friends = nil }
             }
             loading[.friends]?.clear()
@@ -947,7 +953,7 @@ struct DetailsView: View {
         }
         if entry != friendsEntry { withAnimation(Theme.appear) { friends = nil } }
         friendsEntry = entry
-        friendsSeason = season
+        friendsSeason = asked
         let shown = friends?.people.map(\.name) ?? []
         guard let new = await answer(.friends, { try await rust.friends(entry: entry, scope: scope, shown: shown) }) else { return }
         withAnimation(Theme.move) { friends = new }
@@ -1002,26 +1008,6 @@ struct DetailsView: View {
         withAnimation(Theme.move) { bonus = new?.cards ?? [] }
     }
 
-    /// Which of the two lists of episodes shows, and at what season.
-    private struct Beneath: Equatable {
-        var loaded: String?
-        var downloads: Bool
-        var season: Int32
-        var showsAll: Bool
-    }
-
-    /// Both lists are at the same season, as the services under them are about
-    /// that one. One that isn't downloaded is left for one that is.
-    private func matchSeasons(from old: Beneath, to new: Beneath) {
-        guard let local, let details, !new.showsAll else { return }
-        if old.showsAll, let number = details.seasons.first(where: { $0.id == season })?.number,
-           local.seasons.contains(where: { $0.number == number }) {
-            localSeason = number
-        } else if let same = details.seasons.first(where: { $0.number == localSeason }) {
-            season = same.id
-        }
-    }
-
     /// Shows at once what was asked for before the page opened.
     private func openWhole() {
         if details == nil, app.rust?.serverIsAway() == true { isAlone = true }
@@ -1067,7 +1053,7 @@ struct DetailsView: View {
             // A reload keeps the season that was picked. The one the page
             // opened at by itself may be over by now.
             let isPicked = aheadAt == nil || season != details?.firstSeason
-            if !isPicked || !new.seasons.contains(where: { $0.id == season }) { season = new.firstSeason }
+            season = isPicked ? new.seasons.with(local).now(season, in: seasons) ?? new.firstSeason : new.firstSeason
             aheadAt = nil
             details = new
             app.deletes.isBack(new.id)

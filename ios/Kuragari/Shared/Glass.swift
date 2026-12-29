@@ -170,17 +170,6 @@ extension View {
     }
 }
 
-extension View {
-    /// The same at the top, under the page's title.
-    @ViewBuilder func barAtTop(@ViewBuilder _ bar: () -> some View) -> some View {
-        if #available(iOS 26, *) {
-            safeAreaBar(edge: .top, content: bar)
-        } else {
-            safeAreaInset(edge: .top, spacing: 0) { bar().frame(maxWidth: .infinity).background(.bar) }
-        }
-    }
-}
-
 /// Between a symbol and a word in the bar, which iOS 26 would otherwise put on
 /// one piece of glass.
 struct BarGap: ToolbarContent {

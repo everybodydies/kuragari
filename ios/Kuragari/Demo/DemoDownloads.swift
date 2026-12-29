@@ -135,6 +135,11 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
         return state
     }
 
+    /// Which of `states` those of a show are in. The server lists the eighth
+    /// without a file, and no longer has the ninth.
+    private static let episodeStates = [1: 0, 2: 3, 3: 4, 4: 0, 5: 0, 6: 1, 7: 2, 9: 0]
+    private var downloadedEpisodes: [Int] { Self.episodeStates.keys.sorted().filter { isHere("e\($0)") } }
+
     private func mark(_ n: Int) -> DownloadMark {
         let state = state(n)
         return DownloadMark(state: state.0, progress: state.1, status: state.2, newer: state.0 == "done" && hasNewer ? "Newer file on the server · 3.1 GB" : "", unsynced: state.0 == "done")
@@ -158,7 +163,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
             imageUrl: kind == .worst && n % 3 == 2 ? nil : "demo:\(n)", state: done ? "" : state, progress: progress,
             watched: series ? 0 : 0.3, played: n == 6, unwatched: 3, next: series ? showDownloads(key: "s\(n)").next ?? downloadSettingsNow.watchingPerShow : 0, ids: ["c\(n)"],
             canPause: ["downloading", "queued", "no-space"].contains(state), canResume: ["paused", "failed"].contains(state),
-            playId: series || done ? "e1" : nil, playLabel: series ? "Resume S1 · E3" : "Play", size: series ? "6 episodes (8.1 GB)" : "1.4 GB",
+            playId: series || done ? "e5" : nil, playLabel: series ? "Resume S1 · E5" : "Play", size: series ? "6 episodes (8.1 GB)" : "1.4 GB",
             newer: !hasNewer ? "" : series ? (n == 0 ? "2 newer files" : "") : done ? "Newer file · 3.1 GB" : "",
             unsynced: !series && done, started: series || done, markable: ["c\(n)"], unmarks: n == 6, favourite: kind == .offline ? nil : n % 3 == 0
         )
@@ -178,7 +183,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
         return DownloadsPage(
             shows: cards.filter(\.series), films: cards.filter { !$0.series }, filters: downloadFilters, hiding: cards.count < all.count, summary: "38.2 GB of 50 GB used · 12.4 GB free",
             waiting: kind == .offline || kind == .worst ? "Waiting for Wi-Fi" : "", unreadable: kind == .worst, auto: true,
-            marks: Dictionary(uniqueKeysWithValues: (0 ..< 8).flatMap { n in ["e\(n)", "m\(n)"].filter(isHere).map { ($0, mark(n)) } })
+            marks: Dictionary(uniqueKeysWithValues: (0 ..< 8).filter { isHere("m\($0)") }.map { ("m\($0)", mark($0)) } + downloadedEpisodes.map { ("e\($0)", mark(Self.episodeStates[$0] ?? 0)) })
         )
     }
 
@@ -215,24 +220,24 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
             genres: film ? "Drama" : "Drama, Mystery", overview: kind == .worst ? String(repeating: story + " ", count: 6) : story, posterUrl: nil, backdropUrl: "demo:\(number)",
             directors: "Ada Marsh", writers: "Ada Marsh, Tom Vale",
             cast: ["Elena Marsh", "Jun Ito", "Mia Holt"].map { Face(id: "", name: $0, role: "Captain Reyes", initials: String($0.prefix(1)), photoUrl: nil) },
-            facts: facts(film: film), badges: film ? badges : [], playLabel: film ? "Resume" : "Resume S1 · E1", progress: film ? 0.62 : 0,
-            progressLabel: film ? "42 min left" : "S1 · E1 · \(names[0])", safeProgressLabel: film ? "42 min left" : "S1 · E1", secondsLeft: film ? 2520 : nil
+            facts: facts(film: film), badges: film ? badges : [], playLabel: film ? "Resume" : "Resume S1 · E5", progress: film ? 0.62 : 0,
+            progressLabel: film ? "42 min left" : "S1 · E5 · \(names[5])", safeProgressLabel: film ? "42 min left" : "S1 · E5", secondsLeft: film ? 2520 : nil
         )
     }
 
     override func downloadedShow(key: String) -> DownloadedShow? {
         let number = Int(key.drop { !$0.isNumber }) ?? 0
-        let numbers = (0 ..< 6).filter { isHere("e\($0)") }
+        let numbers = downloadedEpisodes
         guard isHere("c\(number)"), !numbers.isEmpty else { return nil }
         return DownloadedShow(
             card: downloadCard(number), meta: "6 episodes from 2 seasons downloaded · 8.1 GB", backdropUrl: "demo:\(number)",
             seasons: (1 ... (kind == .worst ? 40 : 2)).map { season in
                 DownloadedSeason(name: "Season \(season)", number: Int32(season), episodes: numbers.map { n in
                     DownloadedEpisode(
-                        id: "e\(n)", number: "E\(n + 1)", title: names[n], safeTitle: "Episode \(n + 1)",
+                        id: "e\(n)", number: "E\(n)", title: names[n % names.count], safeTitle: "Episode \(n)",
                         overview: "The ferry runs late, and nobody on the pier will say why. Someone has been in the lighthouse.",
                         runtime: "48 min", imageUrl: "demo:\(n)",
-                        played: false, watched: n == 0 ? 0.62 : 0, started: n == 0, behind: n > 0, mark: mark(n)
+                        played: n < 5, watched: n == 5 ? 0.62 : 0, started: n == 5, behind: n > 5, mark: mark(Self.episodeStates[n] ?? 0)
                     )
                 })
             },

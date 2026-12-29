@@ -1,0 +1,43 @@
+import KuragariKit
+import SwiftUI
+
+/// The order of a season's list, and what shows.
+struct EpisodeFilterMenu: View, Equatable {
+    let filters: EpisodeFilters
+    let set: (EpisodeFilters) -> Void
+
+    /// The page draws itself again while the menu is open, which would send
+    /// the menu back to its top.
+    static func == (one: Self, other: Self) -> Bool { one.filters == other.filters }
+
+    private var picks: MenuPicks<EpisodeFilters> { MenuPicks(filters: filters, set: set) }
+    private var seenName: String? {
+        switch filters.seen {
+        case .unwatched: "Unwatched"
+        case .watched: "Watched"
+        case .progress: "In Progress"
+        case nil: nil
+        }
+    }
+
+    var body: some View {
+        Menu {
+            MenuGroup("Order", picked: [OrderWords.episode.name(filters.descending)]) {
+                picks.one(OrderWords.episode.ascending, \.descending, false)
+                picks.one(OrderWords.episode.descending, \.descending, true)
+            }
+            MenuGroup("Show", picked: seenName.map { [$0] } ?? []) {
+                picks.one("All", \.seen, nil)
+                picks.one("Unwatched", \.seen, .unwatched)
+                picks.one("Watched", \.seen, .watched)
+                picks.one("In Progress", \.seen, .progress)
+            }
+            Section("Only") { picks.only("Downloaded", \.downloaded) }
+            // Always there and never off: when it came or turned off, the open menu would go back to its top.
+            Button("Clear Filters") { picks.change { $0 = $0.cleared } }
+        } label: {
+            FilterGlyph(isOn: filters.isOn)
+        }
+        .filterMenu(isOn: filters.isOn)
+    }
+}

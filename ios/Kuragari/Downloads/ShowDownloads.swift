@@ -195,26 +195,23 @@ struct ShowDownloadsSheet: View {
     }
 }
 
-/// The "…" of a season's list, whether it has all episodes or those downloaded.
-struct SeasonListMenu<First: View, Last: View>: View {
+/// The "…" of a season's list.
+struct SeasonListMenu<Download: View>: View {
     /// The show's.
     let key: String
     let title: String
     /// `nil`: there is nothing to pick.
     let select: (() -> Void)?
     let settings: () -> Void
-    /// What only this list has, before and after what both have.
-    @ViewBuilder let first: First
-    @ViewBuilder let last: Last
+    @ViewBuilder let download: Download
 
     var body: some View {
         Menu("More", systemImage: "ellipsis") {
             // A checkmark says "selected" by itself.
             if let select { Button("Select", systemImage: "checkmark.circle", action: select).accessibilityRemoveTraits(.isSelected) }
-            first
+            download
             AutoDownloadPicker(key: key, title: title, inMenu: true)
             Button("Download Settings", systemImage: "slider.horizontal.3", action: settings)
-            last
         }
         .tint(.primary)
     }

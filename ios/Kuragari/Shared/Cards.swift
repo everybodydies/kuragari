@@ -673,12 +673,11 @@ extension View {
     /// would cut into the text at the bottom, and cuts off the frame around an
     /// episode. The page's ground is under it, unseen until iOS moves the card
     /// over its neighbour, whose words would show through. The room is less than
-    /// the space between cards. `isCard`: not a row of a list, which iOS lifts
-    /// as a whole.
-    func liftsWhole(_ isCard: Bool = true) -> some View {
+    /// the space between cards.
+    func liftsWhole() -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.artRadius + 8).inset(by: -8)
-        return background { if isCard { shape.fill(Theme.background).allowsHitTesting(false) } }
-            .contentShape(isCard ? .contextMenuPreview : [], shape)
+        return background { shape.fill(Theme.background).allowsHitTesting(false) }
+            .contentShape(.contextMenuPreview, shape)
     }
 }
 

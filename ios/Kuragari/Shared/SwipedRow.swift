@@ -7,8 +7,7 @@ extension View {
     /// iOS takes each row that was never on screen to be 44 points high and
     /// moves the others once it knows better. One whose swipe is just closing
     /// it forgets: scrolled up, its words were drawn over the row above.
-    /// `isRow`: not a card, which has no swipe.
-    func staysWhileSwiped(_ isRow: Bool = true) -> some View { background { if isRow { SwipedRow().accessibilityHidden(true) } } }
+    func staysWhileSwiped() -> some View { background { SwipedRow().accessibilityHidden(true) } }
 }
 
 private struct SwipedRow: UIViewRepresentable {

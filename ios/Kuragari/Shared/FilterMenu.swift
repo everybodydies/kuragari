@@ -86,6 +86,7 @@ struct OrderWords {
     static let recent = OrderWords(ascending: "Longest ago", descending: "Most recent")
     static let number = OrderWords(ascending: "Lowest first", descending: "Highest first")
     static let size = OrderWords(ascending: "Smallest first", descending: "Largest first")
+    static let episode = OrderWords(ascending: "First to last", descending: "Last to first", descends: false)
     static let progress = OrderWords(ascending: "Least watched first", descending: "Most watched first")
 }
 

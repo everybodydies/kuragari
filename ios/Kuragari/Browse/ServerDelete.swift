@@ -8,6 +8,9 @@ struct ServerDeletePick: Identifiable, Hashable {
     let id: String
     /// Its name has to be typed.
     var isShow = false
+
+    /// Not the bin of the downloads, which can be in the same menu.
+    static let symbol = "externaldrive.badge.xmark"
 }
 
 extension EnvironmentValues {

@@ -2025,9 +2025,19 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   accent clear of its picture. A tap on another one brings the frame there, with
   a light tick and without moving the row; a tap on the one with the frame plays
   it. Play at the top stays with the episode it names. With VoiceOver or Switch
-  Control one tap plays. The downloaded ones do the same. "See All" opens the season as a list, at that
+  Control one tap plays. "See All" opens the season as a list, at that
   episode, where a swipe marks or downloads one and the name in the bar changes
   the season.
+- **An episode looks the same everywhere**, downloaded or not (`EpisodeLine`). After the
+  time come the size and a filled arrow once it is here. While it downloads, how far it
+  is stands under the picture of a card with a small ring, and in a list in place
+  of the description, with a button that pauses it. A picture only fades while the episode
+  can't play: without the server, all that isn't here. A download that the server no longer has stays where
+  its number puts it, and a season that only downloads are left of is among the others.
+- **The filter of a season's list** stands left of the "…" and has the order, Show (All,
+  Unwatched, Watched, In Progress) and Only Downloaded, which has those on their way
+  too. It stays on in another season and is off again once the list is left. The page of the
+  show doesn't follow it. Select All only takes what shows.
 - **Rewatch** is in the "…" once a title
   is finished: one season starts at a tap, more open a
   menu with "All seasons" and each season with its episode count. The
@@ -2161,12 +2171,10 @@ for: the letters beside a library, the week in the Calendar, the timeline.
 - **Tapping a tab again** goes back from a page. On the first page it scrolls to
   the top, in the Calendar to today, and in Search it opens the keyboard.
 - **The menu of a season**: a tap on the season's name on a show's page has the
-  seasons, then "Downloaded" and "All Episodes" if something is downloaded, then
-  "Request 4 Missing Seasons" if Seerr can get some. None of these has a row or
+  seasons, then "Request 4 Missing Seasons" if Seerr can get some. None of these has a row or
   button on the page, and what doesn't apply isn't in the menu; with one season
   and nothing else the name is only a heading. Only a show without any season
-  has the request as a button. The page opens at all episodes, from Downloads at
-  what is downloaded.
+  has the request as a button.
 - **A menu with ticks** has an icon on every row or on none. iOS keeps a column for
   the ticks and puts icons in another one after it, so the words of a single row
   with an icon start further right than all others. That is why Clear Filters and
@@ -2257,16 +2265,14 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   small to read or tap.
 - **Downloads** is a tab, with posters like Library or as a list, picked in the filter
   menu. A poster has how many episodes there are under it, and while it downloads a
-  ring on the picture that pauses it. A film plays. A show opens its usual page at what is
-  downloaded; everything else is as online, and without the server, what is
-  downloaded still shows and plays.
-  "See All" opens the season list. A switch between "Downloaded" and "All Episodes" stays under its title while
-  the list scrolls, grey while several are selected, and both sides keep to the same season and open at the next
-  episode. Both have a "…" with Select, Auto-download and Download Settings: "All
-  Episodes" also has Download Season in it, "Downloaded" pausing, resuming and Delete Show.
-  On both, a swipe to the right marks an episode watched or unwatched, one to the left
+  ring on the picture that pauses it. A film plays. A show opens its usual page, at the
+  next downloaded episode. Without the server, only what is
+  downloaded shows, and a line says why.
+  "See All" opens the season's list. Its "…" has Select, Download Season, Auto-download and
+  Download Settings.
+  A swipe to the right marks an episode watched or unwatched, one to the left
   shows Download or Delete Download, which has to be tapped, and holding one offers the
-  same. Without the server there is no switch.
+  same. Delete from Server is in that menu too, with a drive as its symbol, so the two aren't mixed up.
   A swipe shows Delete, which has to be tapped; holding a row or poster offers everything, also
   marking a film or a show's downloaded episodes watched, and favourites while the server is there. On a title the arrow under
   Play downloads a film at once, and for a show opens a menu: the seasons, then Auto-download and
@@ -2278,7 +2284,7 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   With a newer file on the server, a line in the accent with a turned arrow says so
   under a film or episode, and "Download Again" is in every menu that has Delete;
   a poster has only the menu. On a film's page that line is grey, under the version's,
-  and opens the menu, on a show's it counts them under the size. Without the server
+  and opens the menu. Without the server
   none of it shows.
   A download or a delete offers Undo instead of asking first. Only a choice
   under After watching that deletes something at once asks, as that has no
@@ -2295,8 +2301,7 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   half second, and gives way to the player and to Selecting several.
 - **Selecting several**: Select at the top, or two fingers down the list. The
   bar of tabs gives way to the system's bar with Pause, Resume and Delete, and the title counts. For
-  episodes it also has Mark, with watched and unwatched, and under All Episodes Download in
-  place of Pause and Resume. A watched one says "Watched" on its picture then, as a tick
+  episodes it also has Download, and Mark with watched and unwatched. A watched one says "Watched" on its picture then, as a tick
   would look like the one of a picked row. What
   another season hides is never picked.
 - **Seerr**: its rows are the last ones on Home, and in Search its titles come

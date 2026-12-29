@@ -48,18 +48,22 @@ Home's banner has no menu: its buttons and the title's page do the same.
 
 ### Episodes on a show's page
 
-| Action | All Episodes, side by side | All Episodes, as a list | Downloaded |
-|---|---|---|---|
-| Play or Resume | Yes | Yes | Yes |
-| Play from Start | Yes | Yes | Yes |
-| Mark Watched or Unwatched | Yes | Yes, also by swiping right | Yes, also by swiping right in the list |
-| Mark Watched up to Here | Yes | Yes | Yes |
-| Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes | Yes; Download and Delete also by swiping left | Yes; Delete also by swiping left in the list |
-| Episode Details | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) |
-| Delete from Server | Yes, if Jellyfin lets this account | Yes, if Jellyfin lets this account | No: Delete there is about the downloads |
-| Select several | No: a row to scroll sideways | Yes: Download, Mark, Delete | Yes, in the list: Pause, Resume, Mark, Delete |
-| Download Season | No: the title page's Download does it | Yes, in the "…" | No: All Episodes, a tap away, has it |
-| Auto-download, Download Settings | No: the title page has them | Yes, in the "…" | Yes, in the "…" of the list |
+Downloaded or not, an episode offers the same.
+
+| Action | Side by side | As a list ("See All") |
+|---|---|---|
+| Play or Resume | Yes. Not while only an unfinished download is there | The same |
+| Play from Start | Yes | Yes |
+| Mark Watched or Unwatched | Yes | Yes, also by swiping right |
+| Mark Watched up to Here | Yes | Yes |
+| Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes | Yes; Download and Delete also by swiping left, Pause, Resume and Try Again also with the button of the row |
+| Episode Details | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) |
+| Delete from Server | Yes, if Jellyfin lets this account and has the episode. Its symbol differs from Delete Download's | The same |
+| Select several | No: a row to scroll sideways | Yes: Download, Pause, Resume, Mark, Delete |
+| Sort and filter | No: a row to scroll sideways | Yes, left of the "…": the order, watched or not, only downloaded |
+| Download Season | No: the title page's Download does it | Yes, in the "…" |
+| Auto-download, Download Settings | No: the title page has them | Yes, in the "…" |
+| Pause, resume or delete all downloads of the show | No: the title page's Download does it | No: the title page's Download and Downloads do it |
 
 ### The "…" of a title's page
 
@@ -112,8 +116,7 @@ or starts a download needs a tap on its button instead.
 
 | Row | Right | Left | All the way left |
 |---|---|---|---|
-| Episode, All Episodes | Mark Watched or Unwatched | Download, or Delete Download | No: needs a tap |
-| Episode, Downloaded | Mark Watched or Unwatched | Delete Download | No: needs a tap |
+| Episode | Mark Watched or Unwatched | Download, or Delete Download | No: needs a tap |
 | Downloads | No | Delete | No: needs a tap |
 | Request | Approve | Delete Request, which asks first | No: needs a tap |
 | Recent search | No | Delete | Deletes: it is only a word |
@@ -128,7 +131,7 @@ or starts a download needs a tap on its button instead.
 | Auto-download: as in Settings, off, the next 1, 3, 6 or 12 episodes, or another number | Yes, below the seasons; another number in Download Settings | Yes, below the seasons |
 | Quality | Yes, in Download Settings | Yes, below Auto-download |
 | After watching | Yes, in Download Settings | No: the page's Downloaded side has it, under Settings for this show |
-| Show downloaded episodes | No: the season's name switches to them | Yes, once there are some |
+| Show downloaded episodes | No: they are among the others, and the filter of the season's list shows only them | Yes, once there are some |
 | Pause, Resume, newer files, Delete | Yes, last in the menu | No: the Downloaded side and Downloads have them |
 
 ## Desktop
