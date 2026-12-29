@@ -640,6 +640,30 @@ struct PlayerTests {
         }
     }
 
+    /// Rust deletes no watched download while its playback is there.
+    @Test func theFileStaysWhileTheSkippedEndIsOffered() async throws {
+        weak var playback: FakePlayback?
+        var settings = server.playerSettings()
+        settings.skipDelay = 0
+        try server.setPlayerSettings(settings: settings)
+        do {
+            let made = FakePlayback(.init(segments: [part(.credits, 46, 60)], following: [next]))
+            server.answer { $0.playback = made }
+            playback = made
+        }
+        try await show(PlayerModel(rust: server, id: "e1", fromStart: false, before: nil)) { model in
+            server.answer { $0.playback = nil }
+            try await eventually("the next one is known") { model.next != nil }
+            model.seek(to: 47)
+            try await eventually("it ends") { model.phase == .ended }
+            await model.saved()
+            #expect(model.skippedEnd != nil)
+            // Whoever else still had it lets go of it.
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(playback != nil)
+        }
+    }
+
     @Test func stoppingAfterThisLeavesAtTheEnd() async throws {
         try await play(.init(following: [next]), onlyWhilePlaying: true) { model, _ in
             try await eventually("the next one is known") { model.next != nil }

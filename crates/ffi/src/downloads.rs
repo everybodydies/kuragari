@@ -1242,11 +1242,23 @@ impl Inner {
         self.with_picture(|es| previous_downloaded(es, item))
     }
 
+    /// The poster saved with the download of a film or an episode, which is
+    /// its show's.
+    pub(crate) fn poster_file(&self, id: &str) -> Option<String> {
+        self.downloads.get()?.shelf.list.with_entry(id, |e| saved_art(e, "poster.jpg"))?
+    }
+
+    /// The picture saved with the download of a film or an episode.
+    pub(crate) fn thumb_file(&self, id: &str) -> Option<String> {
+        let thumb = PathBuf::from(self.downloads.get()?.shelf.list.with_entry(id, |e| e.thumb.clone())??);
+        // One that was deleted can still be listed.
+        has_picture(&thumb).then(|| file_url(&thumb))?
+    }
+
     fn with_picture(&self, find: impl FnOnce(&[Entry]) -> Option<Item>) -> Option<(Item, Option<String>)> {
-        let list = &self.downloads.get()?.shelf.list;
-        let found = list.with_entries(|es| find(es)).flatten()?;
-        let thumb = list.with_entry(&found.id, |e| e.thumb.clone()).flatten();
-        Some((found, thumb.and_then(|t| file_url(Path::new(&t)))))
+        let found = self.downloads.get()?.shelf.list.with_entries(|es| find(es)).flatten()?;
+        let thumb = self.thumb_file(&found.id);
+        Some((found, thumb))
     }
 
     /// What the app last said about the connection.

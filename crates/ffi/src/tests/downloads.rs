@@ -631,6 +631,45 @@ async fn the_pictures_for_the_timeline_show_without_the_server() {
     assert_eq!(without.preview_frame(125.0), None);
 }
 
+#[tokio::test]
+async fn a_download_shows_its_own_pictures_without_the_server() {
+    let t = Test::new().await;
+    let episodes: Vec<Value> = (1..=2)
+        .map(|n| {
+            json!({ "Id": format!("e{n}"), "Name": format!("Part {n}"), "Type": "Episode", "SeriesId": "s", "SeriesName": "Glasshouse",
+                "SeriesPrimaryImageTag": "poster", "ImageTags": { "Primary": "still" }, "SeasonId": "s-1", "ParentIndexNumber": 1, "IndexNumber": n,
+                "RunTimeTicks": 6_000_000_000u64, "MediaSources": [source(&format!("e{n}"))] })
+        })
+        .collect();
+    for e in &episodes {
+        let at = format!("/Items/{}", e["Id"].as_str().expect("an id"));
+        Mock::given(path(at)).respond_with(ResponseTemplate::new(200).set_body_json(e)).with_priority(1).mount(&t.server).await;
+    }
+    let all = ResponseTemplate::new(200).set_body_json(json!({ "Items": episodes, "TotalRecordCount": 2 }));
+    Mock::given(path("/Shows/s/Episodes")).respond_with(all).with_priority(1).mount(&t.server).await;
+    let image = ResponseTemplate::new(200).set_body_bytes(b"picture");
+    Mock::given(path_regex("^/Items/(s|e[12])/Images/Primary$")).respond_with(image).mount(&t.server).await;
+
+    let playback = t.app.play("e1".into(), false).await.expect("play");
+    let poster = playback.source().image_url.expect("a poster");
+    assert!(poster.starts_with("http://"), "streamed: {poster}");
+    for id in ["e1", "e2"] {
+        t.have(id).await;
+        let own = || t.app.inner.downloads.get()?.shelf.list.with_entry(id, |e| e.thumb.clone())?;
+        until(&format!("the picture of {id}"), own).await;
+    }
+    let poster = || t.app.inner.poster_file("e1");
+    until("the poster", poster).await;
+
+    let playback = t.app.play("e1".into(), false).await.expect("play");
+    let poster = playback.source().image_url.expect("a poster");
+    assert!(poster.starts_with("file://") && poster.ends_with("/poster.jpg"), "{poster}");
+    let next = playback.neighbours().await.following.expect("the server answers").remove(0);
+    let still = next.image_url.expect("a picture");
+    assert_eq!(next.id, "e2");
+    assert!(still.starts_with("file://"), "it may be shown when the connection is gone: {still}");
+}
+
 /// How long it takes from the tap until the player gets a downloaded video.
 async fn time_to_play(app: &Kuragari, id: &str) -> (Duration, String) {
     let tapped = Instant::now();
@@ -1385,9 +1424,47 @@ async fn a_watched_download_goes_once_nothing_plays_it() {
     t.app.wake_downloads();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(t.mark("m1").is_some());
-    assert!(playback.stop(599.0, 600.0).await.expect("told"));
+    assert!(playback.stop(599.0, 600.0).await.expect("told"), "and the player closes");
     t.gone("m1").await;
     t.said("Deleted 1 watched download").await;
+}
+
+#[tokio::test]
+async fn the_credits_of_a_download_that_goes_at_once_can_still_be_watched() {
+    let mut t = Test::new().await;
+    t.after_watching(AfterWatching::RightAway);
+    t.have("m1").await;
+    drop(std::mem::replace(&mut t.server, MockServer::start().await));
+    t.app.connection_changed(Link::Offline);
+    let before = t.app.play("m1".into(), false).await.expect("play");
+    before.clone().report(1.0, 600.0, false, None, None);
+    assert!(before.clone().stop(599.0, 600.0).await.expect("kept"), "watched");
+    t.app.wake_downloads();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let credits = t.app.play_at("m1".into(), 550.0, false).await.expect("play");
+    assert!(credits.source().url.starts_with("file://"));
+    credits.clone().report(551.0, 600.0, false, None, None);
+    assert!(credits.clone().stop(599.0, 600.0).await.expect("kept"), "watched");
+    drop(before);
+    t.app.wake_downloads();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(t.mark("m1").is_some(), "the card is still open");
+    drop(credits);
+    t.gone("m1").await;
+}
+
+#[tokio::test]
+async fn a_watched_download_goes_once_the_next_one_plays() {
+    let t = Test::new().await;
+    t.after_watching(AfterWatching::RightAway);
+    for id in ["e1", "e2"] {
+        t.have(id).await;
+    }
+    let first = t.app.play("e1".into(), false).await.expect("play");
+    first.clone().report(1.0, 600.0, false, None, None);
+    assert!(first.clone().stop(599.0, 600.0).await.expect("told"));
+    let _next = t.app.play("e2".into(), false).await.expect("play");
+    t.gone("e1").await;
 }
 
 #[tokio::test]

@@ -64,6 +64,9 @@ pub(crate) struct Shelf {
     pub(super) answered: watch::Sender<u64>,
     /// What plays from its file, and how often.
     plays: Mutex<HashMap<String, usize>>,
+    /// What was played to its end and may be opened there once more, and how
+    /// often.
+    ended: Mutex<HashMap<String, usize>>,
     /// Auto-downloads turned off by a delete, by its batch, for Undo.
     stopped: Mutex<HashMap<u64, Vec<(String, ShowRule)>>>,
     /// The shows' settings couldn't be read: don't overwrite them.
@@ -100,11 +103,27 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct InPlay {
     shelf: Arc<Shelf>,
     id: String,
+    /// See [`Self::ended`].
+    has_ended: bool,
+}
+
+impl InPlay {
+    fn new(shelf: Arc<Shelf>, id: String, has_ended: bool) -> Self {
+        *lock(shelf.counted(has_ended)).entry(id.clone()).or_default() += 1;
+        InPlay { shelf, id, has_ended }
+    }
+
+    /// It was played to its end, and the credits that were skipped may still
+    /// be watched: only a clean-up leaves the file alone.
+    pub(crate) fn ended(self) -> Self {
+        // Before `self` is dropped, so that it's never without either.
+        Self::new(self.shelf.clone(), self.id.clone(), true)
+    }
 }
 
 impl Drop for InPlay {
     fn drop(&mut self) {
-        let mut plays = lock(&self.shelf.plays);
+        let mut plays = lock(self.shelf.counted(self.has_ended));
         if let Some(n) = plays.get_mut(&self.id) {
             *n -= 1;
             if *n == 0 {
@@ -228,6 +247,7 @@ impl Shelf {
             asked: AtomicU64::new(0),
             answered: watch::Sender::new(0),
             plays: Mutex::default(),
+            ended: Mutex::default(),
             stopped: Mutex::default(),
             rules_read_only,
             rules_saved: Mutex::default(),
@@ -287,8 +307,16 @@ impl Shelf {
     }
 
     pub(crate) fn play(self: &Arc<Self>, id: &str) -> InPlay {
-        *lock(&self.plays).entry(id.to_owned()).or_default() += 1;
-        InPlay { shelf: self.clone(), id: id.to_owned() }
+        InPlay::new(self.clone(), id.to_owned(), false)
+    }
+
+    fn counted(&self, has_ended: bool) -> &Mutex<HashMap<String, usize>> {
+        if has_ended { &self.ended } else { &self.plays }
+    }
+
+    /// `id` may be opened at its end once more.
+    pub(super) fn has_ended(&self, id: &str) -> bool {
+        lock(&self.ended).contains_key(id)
     }
 
     pub(super) fn in_play(&self) -> HashSet<String> {

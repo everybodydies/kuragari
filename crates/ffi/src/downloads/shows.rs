@@ -404,7 +404,7 @@ impl Desk {
         // One that is just being started again isn't marked unwatched yet.
         let starting = self.inner.rewatches.starting();
         // Looked at with the list locked: one may just be opened.
-        let kept = |e: &Entry| self.shelf.in_play().contains(&e.id) || starting.contains(&e.id);
+        let kept = |e: &Entry| self.shelf.in_play().contains(&e.id) || self.shelf.has_ended(&e.id) || starting.contains(&e.id);
         let cleanup_of = |e: &Entry| if kept(e) { Cleanup::Keep } else { cleanup_for(e, &rules, global) };
         let (gone, stamped) = self.shelf.list.clean_up(now_unix(), cleanup_of, || false);
         if gone.is_empty() {

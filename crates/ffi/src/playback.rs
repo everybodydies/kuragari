@@ -258,6 +258,8 @@ pub(crate) struct State {
     /// The player showed something, so the server is told when it stops.
     started: bool,
     stopped: bool,
+    /// All that `stop` had to do is done.
+    over: bool,
     /// Where the parts are.
     pub(crate) placed: Placed,
     /// Sends the reports, one after the other, while there are any.
@@ -327,7 +329,7 @@ impl Kuragari {
                 account,
                 state: Mutex::default(),
             });
-            *inner.playing.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&playback);
+            playback.plays_now();
             playback
         };
         let make_too = make.clone();
@@ -666,7 +668,7 @@ impl Playback {
     /// the pick for the show or film.
     pub fn takes_over(self: Arc<Self>) {
         let inner = &self.inner;
-        *inner.playing.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&self);
+        self.plays_now();
         let Some(index) = self.start.media_source.default_audio_stream_index else { return };
         if !inner.player_settings().remember_tracks {
             return;
@@ -723,8 +725,9 @@ impl Playback {
             }
         };
         let shown = |item: Item| {
-            let still = item.image_tag(ImageType::Primary);
-            let image_url = still.map(|tag| self.client.image_url(&item.id, ImageType::Primary, Some(STILL_W), Some(tag)));
+            let served = || Some(self.client.image_url(&item.id, ImageType::Primary, Some(STILL_W), Some(item.image_tag(ImageType::Primary)?)));
+            // The connection may be gone by the time it shows.
+            let image_url = self.inner.thumb_file(&item.id).or_else(served);
             NextEpisode::new(item, image_url)
         };
         let (previous, following) = neighbours(&episodes, &self.item.id);
@@ -870,7 +873,7 @@ impl Playback {
         if watched {
             self.inner.finished_watching(&self.item);
         }
-        self.close_file();
+        self.is_over(watched);
         if kept || streamed && waits { Ok(watched) } else { sent.map(|()| watched) }
     }
 }
@@ -945,8 +948,13 @@ impl Playback {
         self.start.audio_streams().find(|s| Some(s.index) == own && !self.start.more_audio.is_empty())
     }
 
-    /// The show's or film's poster.
+    /// The show's or film's poster. The one saved with a download shows
+    /// without the server.
     fn poster(&self) -> Option<String> {
+        self.inner.poster_file(&self.item.id).or_else(|| self.served_poster())
+    }
+
+    fn served_poster(&self) -> Option<String> {
         let (id, tag) = match self.item.kind {
             ItemKind::Episode => (self.item.series_id.as_deref()?, self.item.series_primary_image_tag.as_deref()?),
             _ => (self.item.id.as_str(), self.item.image_tag(ImageType::Primary)?),
@@ -974,6 +982,30 @@ impl Playback {
             let _ = tell.send(still.map(|s| s.bmp()));
         });
         Some(told)
+    }
+
+    /// The one before can't be opened at its end any more.
+    fn plays_now(self: &Arc<Self>) {
+        let mut playing = self.inner.playing.lock().unwrap_or_else(|e| e.into_inner());
+        let before = std::mem::replace(&mut *playing, Arc::downgrade(self)).upgrade();
+        if let Some(before) = before.filter(|b| b.state().over) {
+            before.close_file();
+        }
+    }
+
+    /// Everybody has heard of the end. What was watched to its end stays until
+    /// something else plays or the player is closed: it can offer the credits
+    /// that were skipped.
+    fn is_over(self: &Arc<Self>, watched: bool) {
+        let playing = self.inner.playing.lock().unwrap_or_else(|e| e.into_inner());
+        self.state().over = true;
+        if watched && std::ptr::eq(playing.as_ptr(), Arc::as_ptr(self)) {
+            self.maker.lock().unwrap_or_else(|e| e.into_inner()).take();
+            let mut in_play = self.in_play.lock().unwrap_or_else(|e| e.into_inner());
+            *in_play = in_play.take().map(InPlay::ended);
+        } else {
+            self.close_file();
+        }
     }
 
     /// The player is done with the file.

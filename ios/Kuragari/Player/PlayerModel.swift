@@ -117,6 +117,9 @@ final class PlayerModel: Identifiable {
     private(set) var ahead: String?
     /// The skip that ended the video by itself.
     private(set) var skippedEnd: SkippedEnd?
+    /// While this is there, a download that was watched isn't deleted: the
+    /// skipped end can still be played.
+    @ObservationIgnored private var endedPlayback: Playback?
     /// What the next episode's card over the credits still counts. By itself,
     /// as only the rules need it.
     @ObservationIgnored var creditsLeft: Int?
@@ -322,6 +325,8 @@ final class PlayerModel: Identifiable {
         self.init(rust: rust, id: before.itemID ?? before.video, fromStart: false, before: before, sitting: before.sitting, unskippedFrom: end.from, isConverted: before.isConverted, readsAhead: readsAhead)
         title = before.title
         subtitle = before.subtitle
+        // Until this one has opened the file itself.
+        endedPlayback = before.endedPlayback
     }
 
     /// The same once more, after `before` failed. From where it was, if it
@@ -706,6 +711,7 @@ final class PlayerModel: Identifiable {
                 phase = rust.groupFileEnded() ? .ending : .finished
             } else {
                 skippedEnd = rules.skippedEnd(length: length)
+                if skippedEnd != nil { endedPlayback = playback }
                 if rules.stopsAfterThis() {
                     phase = .finished
                 } else {
