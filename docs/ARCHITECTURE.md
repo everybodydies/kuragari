@@ -224,7 +224,8 @@ none to request, it was answered with no, or Seerr has the request (the app says
 so with `sent` or `not_sent`). So a question or request that is cut short by
 closing the app, or by the server or Seerr being away, comes back with
 `look_at_waiting`. A season that was declined, sent or undone is saved for the
-account and never comes up again. Automatic still asks during a
+account and never comes up again. One whose question was left without an answer
+(`left_open`) comes once more, and the second time that is a no. Automatic still asks during a
 rewatch and for a season that was deleted.
 
 `season_of` says which season of a show on Seerr an entry is (`Of` in its

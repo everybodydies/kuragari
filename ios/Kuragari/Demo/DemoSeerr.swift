@@ -24,6 +24,7 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
         seerrListener?.seasonOffered(offer: nil)
         if yes { try? requestTitle(id: "tv:\(show)", title: "\(names[0]) Season \(season)", seasons: [season], quality: nil, undoSeconds: 6, entry: nil) }
     }
+    override func leaveSeasonOpen(show: Int32, season: UInt32) { seerrListener?.seasonOffered(offer: nil) }
     override func resumeSeerr() {}
     override func finishSeerr(seconds: UInt32) async {}
 

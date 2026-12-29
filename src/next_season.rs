@@ -61,8 +61,15 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     let st = w.global::<AppState>();
     let app2 = app.clone();
     st.on_up_next_answer(move |yes| answer(&app2, &OVER_THE_END, yes));
+    let app2 = app.clone();
+    st.on_next_season_answer(move |yes| answer(&app2, &ON_THE_PAGE, yes));
     let app = app.clone();
-    st.on_next_season_answer(move |yes| answer(&app, &ON_THE_PAGE, yes));
+    st.on_next_season_left_open(move || {
+        let asked = ON_THE_PAGE.lock().ok().and_then(|n| n.clone());
+        if let Some(next) = asked {
+            core::left_open(&app, next.tmdb_id, next.season);
+        }
+    });
 }
 
 fn answer(app: &AppRef, place: &Mutex<Option<Next>>, yes: bool) {

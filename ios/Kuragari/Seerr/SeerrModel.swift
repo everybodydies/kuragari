@@ -211,6 +211,11 @@ final class SeerrModel {
         rust?.answerSeason(show: offer.show, season: offer.season, yes: yes)
     }
 
+    /// Something else plays instead: it is asked once more another time.
+    func leaveOpen(_ offer: SeasonOffer) {
+        rust?.leaveSeasonOpen(show: offer.show, season: offer.season)
+    }
+
     // MARK: The list of requests
 
     /// At once, but not again for each of the titles that come in one by one.

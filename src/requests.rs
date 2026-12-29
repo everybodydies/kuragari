@@ -755,7 +755,7 @@ fn hold_request(app: &AppRef, w: &AppWindow, asked: Asked) {
         move |app, w| {
             held_requests().release(tmdb_id, media_type);
             undo.show_before(w);
-            next_season::sent(&**app, tmdb_id, undo.req.seasons.as_deref().unwrap_or_default());
+            next_season::sent(app, tmdb_id, undo.req.seasons.as_deref().unwrap_or_default());
             next_season::look_at_waiting(app);
             app.toast_info(format!("{} won't be requested", undo.req.title));
         },
@@ -800,7 +800,7 @@ fn sent(app: &AppRef, w: &AppWindow, asked: Asked, result: Option<Result<(), Err
     let req = &asked.req;
     let seasons = req.seasons.as_deref().unwrap_or_default();
     if matches!(result, Some(Ok(()) | Err(Error::AlreadyRequested(_) | Error::NothingToRequest(_)))) {
-        next_season::sent(&**app, req.tmdb_id, seasons);
+        next_season::sent(app, req.tmdb_id, seasons);
     } else {
         next_season::not_sent(&**app, req.tmdb_id, seasons);
     }

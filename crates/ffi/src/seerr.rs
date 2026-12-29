@@ -820,7 +820,7 @@ impl Kuragari {
         match offer {
             Offer::Undo(asked) => {
                 inner.take_back(&asked);
-                next_season::sent(&**inner, asked.req.tmdb_id, asked.seasons());
+                next_season::sent(inner, asked.req.tmdb_id, asked.seasons());
                 next_season::look_at_waiting(inner);
                 inner.say_seerr(format!("{} won't be requested", asked.req.title), false, None);
             }
@@ -1544,7 +1544,7 @@ impl Inner {
             d.held.release(req.tmdb_id, req.media_type());
             d.shown.sent += 1;
         });
-        next_season::sent(&*self, req.tmdb_id, asked.seasons());
+        next_season::sent(&self, req.tmdb_id, asked.seasons());
         next_season::look_at_waiting(&self);
         self.answered.notify_waiters();
         if self.seerr().list.is_used() {

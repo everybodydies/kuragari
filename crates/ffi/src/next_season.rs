@@ -36,6 +36,13 @@ impl Kuragari {
         core::answer(&self.inner, show, season, yes);
     }
 
+    /// Something else was started with the card up. That is no answer:
+    /// [`SeerrListener::season_offered`](crate::SeerrListener::season_offered)
+    /// says whether it stays for the next time.
+    pub fn leave_season_open(&self, show: i32, season: u32) {
+        core::left_open(&self.inner, show, season);
+    }
+
     /// How long an Undo stays that comes without having been asked for.
     pub fn undo_lasts(&self, seconds: u32) {
         self.inner.undo_lasts(seconds);

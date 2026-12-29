@@ -24,6 +24,8 @@ use crate::seerr_link;
 /// The seasons that were requested or that someone said no to, with the
 /// account: "u1 tv:1429/4".
 const DONE: &str = "next-season.done";
+/// The seasons whose question was left once without an answer, in the same words.
+const PASSED: &str = "next-season.passed";
 /// Episodes that were finished, until it is settled what becomes of the next
 /// season: found, answered and sent.
 pub(crate) const WAITING: &str = "next-season.waiting";
@@ -246,17 +248,26 @@ fn read<T: serde::de::DeserializeOwned + Default>(store: &Store, key: &str) -> T
     }).unwrap_or_default()
 }
 
+/// Whether `key` is among the seasons in `list`.
+fn has(store: &Store, list: &str, key: &str) -> bool {
+    read::<Vec<String>>(store, list).iter().any(|k| k == key)
+}
+
+fn add(store: &Store, list: &str, key: String) {
+    if !has(store, list, &key) {
+        let mut all: Vec<String> = read(store, list);
+        all.push(key);
+        log_failure("remembering a season that was asked about", store.set(list, &all));
+    }
+}
+
 fn is_done(store: &Store, key: &str) -> bool {
-    read::<Vec<String>>(store, DONE).iter().any(|k| k == key)
+    has(store, DONE, key)
 }
 
 /// Never again for this season.
 fn done(store: &Store, key: String) {
-    let mut all: Vec<String> = read(store, DONE);
-    if !all.contains(&key) {
-        all.push(key);
-        log_failure("remembering a season that was asked about", store.set(DONE, &all));
-    }
+    add(store, DONE, key);
 }
 
 /// A finished episode.
@@ -371,6 +382,25 @@ impl Asking {
         let found = self.found.take_if(|(_, n)| is_it(n));
         let at = self.pages.iter().position(|(_, n)| is_it(n));
         at.map(|at| self.pages.remove(at)).or(found)
+    }
+
+    /// The question on the page was left without an answer. The first time it
+    /// comes once more: with the next episode or, after the last one, once its
+    /// episode is looked at again. Whether it has to be.
+    fn left_open(&mut self, store: &Store, tmdb_id: i32, season: u32) -> bool {
+        let Some((episode, next)) = self.answered(tmdb_id, season) else { return false };
+        let key = next.key();
+        if has(store, PASSED, &key) {
+            done(store, key);
+        } else {
+            self.shown.retain(|(season, _)| *season != key);
+            add(store, PASSED, key);
+            if next.left == 0 {
+                return true;
+            }
+        }
+        settled(store, &episode);
+        false
     }
 
     /// These seasons are no longer on the way.
@@ -520,7 +550,9 @@ pub fn look_at_waiting<H: Host>(app: &Arc<H>) {
                 Err(Failed::ForGood) => None,
                 Ok(found) => found,
             };
-            ended(&app, &id, |now| (now.generation == generation).then_some(found));
+            // Unless it was settled while this looked.
+            let waits = || read::<Vec<Waiting>>(app.store(), WAITING).iter().any(|w| w.id == id);
+            ended(&app, &id, |now| (now.generation == generation && waits()).then_some(found));
         }
     });
 }
@@ -556,13 +588,33 @@ pub fn answer<H: Host>(app: &Arc<H>, tmdb_id: i32, season: u32, yes: bool) {
     app.next_season_changed();
 }
 
+/// Something else was started with the question about a season on the page.
+/// That is no answer, but the second time it counts as a no.
+pub fn left_open<H: Host>(app: &Arc<H>, tmdb_id: i32, season: u32) {
+    let looks = app.next_seasons().now().asking.left_open(app.store(), tmdb_id, season);
+    app.next_season_changed();
+    if looks {
+        look_at_waiting(app);
+    }
+}
+
 /// Seerr has a request for these seasons, or someone took it back: neither is
 /// asked about again.
-pub fn sent(app: &impl Host, tmdb_id: i32, seasons: &[u32]) {
-    for (episode, next) in app.next_seasons().now().asking.arrived(tmdb_id, seasons) {
-        done(app.store(), next.key());
-        settled(app.store(), &episode);
+pub fn sent<H: Host>(app: &Arc<H>, tmdb_id: i32, seasons: &[u32]) {
+    {
+        let mut now = app.next_seasons().now();
+        for (episode, next) in now.asking.arrived(tmdb_id, seasons) {
+            done(app.store(), next.key());
+            settled(app.store(), &episode);
+        }
+        // Requested on the show's page, with the question still open.
+        for season in seasons {
+            if let Some((episode, _)) = now.asking.answered(tmdb_id, *season) {
+                settled(app.store(), &episode);
+            }
+        }
     }
+    app.next_season_changed();
 }
 
 /// Seerr didn't take the request, so the next episode may bring it up again.
@@ -882,7 +934,7 @@ mod tests {
             s.find(rule(How::Off, 2), &episode(1, 9, 1), false).await;
             answers(&s.srv, "/api/v1/status", json!({ "version": "2.7.3" })).await;
             answers(&s.srv, "/api/v1/auth/me", json!({ "id": 1, "displayName": "mika", "permissions": 2 })).await;
-            for n in [8, 9] {
+            for n in [8, 9, 10] {
                 let e = episode(1, n, 1);
                 let item = json!({ "Id": e.id, "Type": "Episode", "SeriesId": "show", "ParentIndexNumber": 1, "IndexNumber": n, "PremiereDate": e.premiere_date });
                 answers(&s.srv, &format!("/Items/{}", e.id), item).await;
@@ -936,11 +988,68 @@ mod tests {
         answer(&app, 50, 2, true);
         assert_eq!((app.requests(), on_the_page(&*app)), (1, None));
         assert_eq!(app.waits(), 1, "until Seerr has it");
-        sent(&*app, 50, &[2]);
+        sent(&app, 50, &[2]);
         assert_eq!(app.waits(), 0);
         look(&app, &episode(1, 9, 1), || false);
         until(|| app.nexts.now().ahead == Some(("s1e9".into(), true))).await;
         assert_eq!(over_the_end(&*app, "s1e9"), None, "answered before");
+    }
+
+    /// The question about season 2 after the `n`th episode of season 1, in the
+    /// player and then on the page.
+    async fn asked_after(app: &Arc<App>, n: i32) -> (bool, bool) {
+        let e = episode(1, n, 1);
+        look(app, &e, || false);
+        until(|| app.nexts.now().ahead == Some((e.id.clone(), true))).await;
+        let over = over_the_end(&**app, &e.id).is_some();
+        finished(app, &e, false);
+        (over, on_the_page(&**app).is_some())
+    }
+
+    #[tokio::test]
+    async fn a_question_without_an_answer_comes_once_more() {
+        let s = Server::new().await;
+        let app = App::new(&s, How::Ask).await;
+        assert_eq!(asked_after(&app, 8).await, (true, true));
+        left_open(&app, 50, 2);
+        assert_eq!((on_the_page(&*app), app.waits()), (None, 0), "not before the next episode");
+        assert_eq!(asked_after(&app, 9).await, (true, true));
+        left_open(&app, 50, 2);
+        assert_eq!((on_the_page(&*app), app.waits()), (None, 0));
+        assert_eq!(asked_after(&app, 10).await, (false, false), "twice is a no");
+    }
+
+    #[tokio::test]
+    async fn a_question_goes_once_the_season_is_requested_elsewhere() {
+        let s = Server::new().await;
+        let app = App::new(&s, How::Ask).await;
+        assert_eq!(asked_after(&app, 10).await, (true, true));
+        sent(&app, 50, &[2]);
+        assert_eq!((on_the_page(&*app), app.waits()), (None, 0));
+    }
+
+    #[tokio::test]
+    async fn an_episode_that_plays_again_doesnt_ask_a_third_time() {
+        let s = Server::new().await;
+        let app = App::new(&s, How::Ask).await;
+        assert_eq!(asked_after(&app, 10).await, (true, true));
+        left_open(&app, 50, 2);
+        look(&app, &episode(1, 9, 1), || true);
+        until(|| app.nexts.now().ahead == Some(("s1e9".into(), true)) && on_the_page(&*app).is_some()).await;
+        left_open(&app, 50, 2);
+        assert_eq!(over_the_end(&*app, "s1e9"), None);
+    }
+
+    #[tokio::test]
+    async fn after_the_last_episode_the_page_asks_once_more() {
+        let s = Server::new().await;
+        let app = App::new(&s, How::Ask).await;
+        assert_eq!(asked_after(&app, 10).await, (true, true));
+        left_open(&app, 50, 2);
+        assert_eq!(app.waits(), 1, "no episode is left to ask with");
+        until(|| on_the_page(&*app).is_some()).await;
+        left_open(&app, 50, 2);
+        assert_eq!((on_the_page(&*app), app.waits()), (None, 0));
     }
 
     #[tokio::test]

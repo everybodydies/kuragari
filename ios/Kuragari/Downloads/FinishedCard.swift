@@ -13,7 +13,7 @@ struct FinishedCard: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rated: RatingOffer?
-    /// It was asked here: starting something else is a no.
+    /// It was asked here: starting something else leaves it open.
     @State private var asked: SeasonOffer?
     /// What the iPhone itself takes at the bottom, 0 with a Home button.
     @State private var edge: CGFloat = 34
@@ -61,7 +61,7 @@ struct FinishedCard: View {
         .onChange(of: season, initial: true) { _, season in if let season { asked = season } }
         .onChange(of: app.playing != nil) { _, plays in
             guard plays, let asked else { return }
-            if app.seerr.season == asked { app.seerr.answer(asked, yes: false) }
+            if app.seerr.season == asked { app.seerr.leaveOpen(asked) }
             self.asked = nil
         }
         .onChange(of: title) { _, title in

@@ -5530,6 +5530,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let w = app.as_weak();
         st.on_next_season_answer(move |_| w.unwrap().global::<AppState>().set_next_season_open(false));
+        let w = app.as_weak();
+        st.on_next_season_left_open(move || w.unwrap().global::<AppState>().set_next_season_open(false));
     }
     {
         let w = app.as_weak();

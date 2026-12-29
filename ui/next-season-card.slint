@@ -1,6 +1,7 @@
 // "Request season 3 of Meridian?": what the up-next card asked near the end of
 // the season and nobody answered, once more on the page the player closed
-// onto. It interrupts nothing, and playing something else is a no as well.
+// onto. It interrupts nothing. Playing something else is no answer: it asks
+// once more another time.
 // Rust decides when (src/next_season.rs); Settings > Seerr turns it off.
 
 import { Theme } from "theme.slint";
@@ -15,13 +16,13 @@ export component NextSeasonCard inherits Rectangle {
     out property <bool> showing: AppState.next-season-open && root.allowed;
     // One of its buttons has keyboard focus.
     out property <bool> focused: no.has-focus || yes.has-focus;
-    // It has been on screen: starting something else answers it.
+    // It has been on screen: starting something else leaves it open.
     property <bool> seen: false;
     changed showing => { if root.showing { root.seen = true; } }
     changed in-player => {
         if root.in-player && root.seen {
             root.seen = false;
-            AppState.next-season-answer(false);
+            AppState.next-season-left-open();
         }
     }
     function answer(yes: bool) {

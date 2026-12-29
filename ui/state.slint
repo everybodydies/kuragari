@@ -1128,6 +1128,7 @@ export global AppState {
     in property <image> next-season-poster;
     in property <bool> next-season-has-poster: false;
     callback next-season-answer(bool);
+    callback next-season-left-open();                // something else plays instead
     // Moving to another episode: the video dips to dark until the next
     // file has loaded, and the title line fades through it.
     in property <bool> player-dip: false;

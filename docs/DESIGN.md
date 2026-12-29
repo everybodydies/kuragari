@@ -1309,8 +1309,10 @@ title that is turned off keeps its tracker pill, reading "Not tracked".
 When nobody answered that on the Up next card, it is asked once more on the page
 the player closes onto, in the rating offer's place and before it
 (`ui/next-season-card.slint`): the poster, "Request season 3 of Meridian?", "2
-episodes left in season 2", "Request" (primary) and "No thanks" (ghost). Playing
-something else is a no. Either answer is for good. "Automatic" asks nothing: the
+episodes left in season 2", "Request" (primary) and "No thanks" (ghost). Either
+answer is for good. Playing something else is no answer: it asks once more with
+the next episode, or on the page again after the last one, and then no more.
+"Automatic" asks nothing: the
 Undo toast of a request comes up instead. The cards in that corner share one
 frame (`ui/corner-card.slint`) and show one at a time.
 
@@ -2117,7 +2119,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   next episode is announced, "2 episodes left in Season 2" with "Request Season
   3", for as long as an Undo. The next episode's card stays as it is. Left alone,
   a card over the tab bar asks once more after closing the player, in the
-  rating's place and before it, with "No Thanks" and "Request".
+  rating's place and before it, with "No Thanks" and "Request". Playing something
+  else is no answer, as on the desktop.
 - **Settings** is a sheet with the system's grouped lists on black. Its search
   lists each setting with the page it is on, which a tap opens at that setting. Each
   service has a page of its own: what it does, one way to connect, and only
