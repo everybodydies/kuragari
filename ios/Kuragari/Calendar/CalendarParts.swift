@@ -112,7 +112,7 @@ private struct EntryRow: View {
         if entry.card.kind == "anime" {
             // The Calendar has those on the list only.
             let one = ListCard(entry: entry.card.id, card: entry.card, service: entry.service, url: entry.url, average: "", score: "", canPlan: false)
-            ListButtons(link: opener.link(one, app))
+            ListButtons(link: opener.link(one, app, isAsked: entry.status == "requested", isFilm: entry.isFilm))
         } else {
             let stand: Stand = entry.status == "requested" ? .requested : app.seerr.stand(.missing, of: entry.card.id)
             if app.seerr.canRequest(stand, isFilm: SeerrPick(entry.card).isFilm) {

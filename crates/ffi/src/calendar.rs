@@ -60,6 +60,9 @@ pub struct CalendarEntry {
     pub service: String,
     #[uniffi(default = "")]
     pub url: String,
+    /// A film, which can be requested only once.
+    #[uniffi(default = false)]
+    pub is_film: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -220,6 +223,7 @@ fn entry(e: &Entry, now: i64) -> CalendarEntry {
         status_label: e.status_label(now),
         soon: e.soon(now),
         source: e.source_label(),
+        is_film: e.kind == core::Kind::Movie,
     }
 }
 

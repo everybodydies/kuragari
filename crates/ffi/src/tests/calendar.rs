@@ -217,6 +217,7 @@ fn a_title_the_library_lacks_opens_its_own_page() {
         image: None,
         open,
         library_id: None,
+        on_seerr: Vec::new(),
         number: None,
         on_tmdb: None,
         finale: true,
@@ -224,7 +225,7 @@ fn a_title_the_library_lacks_opens_its_own_page() {
         marks: Default::default(),
     };
     let anime = entry(&of(Open::Anime(9)), 0);
-    assert!(anime.card.finale);
+    assert!(anime.card.finale && anime.is_film);
     assert_eq!((anime.card.kind.as_str(), anime.card.id.as_str()), ("anime", "al:9"));
     assert_eq!((anime.service.as_str(), anime.url.as_str()), ("AniList", "https://anilist.co/anime/9"));
     let film = entry(&of(Open::Title("movie:5".into())), 0);

@@ -14,7 +14,9 @@
 //!
 //! An AniList episode and a Jellyfin episode of the same library series on
 //! the same day are one entry (with AniList's time and Jellyfin's "in the
-//! library"); so are a Seerr show and its library series on the same day.
+//! library"); so are a Seerr show and its library series on the same day. A
+//! request for an anime the library lacks joins its AniList episode, found by
+//! the anime lists or, when they don't have it yet, by name.
 //!
 //! What every week needs (the library, what's upcoming on Jellyfin, the
 //! Seerr requests, and the first and last date each source knows) is asked
@@ -35,8 +37,11 @@ use trackers::simkl::{Finale, SeasonEnds};
 
 use crate::again::{keep, note, note_unanswered, noting};
 use crate::anime_match::LibraryIndex;
+use crate::lists::{names, plain_name};
 use crate::request_list::note_title;
+use crate::match_fixes::Fixes;
 use crate::reuse::Reuse;
+use crate::title_search::fold;
 use crate::tracking::Host;
 
 /// Seerr requests looked at (newest first).
@@ -147,6 +152,8 @@ pub struct Entry {
     pub open: Open,
     /// The library series or movie, to merge entries of the same title.
     pub library_id: Option<String>,
+    /// What it is on Seerr, or can be, to find the request for an anime.
+    pub on_seerr: Vec<OnSeerr>,
     /// The episode's number, which tells two of a day apart.
     pub number: Option<u32>,
     /// Which one it is on TMDB, for a show's.
@@ -157,6 +164,21 @@ pub struct Entry {
     pub play_id: Option<String>,
     /// Those of what its card stands for: see [`Entry::card`].
     pub marks: Marks,
+}
+
+/// A film, or a show's season if that is known, by its TMDB id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OnSeerr {
+    pub movie: bool,
+    pub tmdb: u64,
+    pub season: Option<u32>,
+}
+
+impl OnSeerr {
+    fn is(&self, other: &OnSeerr) -> bool {
+        let seasons_differ = self.season.zip(other.season).is_some_and(|(a, b)| a != b);
+        (self.movie, self.tmdb) == (other.movie, other.tmdb) && !seasons_differ
+    }
 }
 
 /// What a poster and its menu show of the user's own.
@@ -462,7 +484,7 @@ pub async fn found(basis: &Basis, raw: Raw, jf: Option<&jellyfin::Client>, days:
     let anilist = match raw.anilist {
         Some(Ok(schedule)) => {
             any = true;
-            anilist_entries(lib, basis.mapper.as_ref(), &schedule)
+            anilist_entries(lib, basis.mapper.as_ref(), &schedule, &basis.seerr)
         }
         Some(Err(e)) => {
             failure("AniList", e);
@@ -682,6 +704,7 @@ fn jellyfin_entries(c: &jellyfin::Client, lib: Option<&LibraryIndex>, items: Vec
             image,
             open: Open::Item { id: series_id.clone(), kind: "series" },
             library_id: Some(series_id),
+            on_seerr: Vec::new(),
             number,
             on_tmdb,
             finale: false,
@@ -730,8 +753,40 @@ async fn anilist_schedule(c: &trackers::anilist::Client, from: i64, to: i64) -> 
     Ok(SCHEDULE.get((ids.clone(), from, to), |_| SCHEDULE_FRESH_FOR, fetch).await?)
 }
 
-fn anilist_entries(lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>, schedule: &[ScheduledEpisode]) -> Vec<Entry> {
+/// What a scheduled anime can be on Seerr: what the anime lists say, or if
+/// they don't have it yet, the `requests` of its name. Not a show that it was
+/// ruled out of by hand (Fix match), nor its show if it is a special: Seerr
+/// has no dates of those. AniList has some of TMDB's films as specials.
+fn on_seerr(mapper: Option<&animemap::Mapper>, s: &ScheduledEpisode, movie: bool, requests: &[Entry], fixes: &Fixes) -> Vec<OnSeerr> {
+    let mut places = Vec::new();
+    let mut special = false;
+    if let Some((id, m)) = u32::try_from(s.media_id).ok().zip(mapper) {
+        special = !movie && m.is_special(id);
+        let films = m.movie_for_anilist(id).into_iter().flat_map(|r| r.tmdb);
+        places.extend(films.map(|tmdb| OnSeerr { movie: true, tmdb: tmdb.into(), season: None }));
+        let show = m.series_for_anilist(id).filter(|_| !movie && !special);
+        // One that runs on into another season is in both.
+        let season = show.and_then(|r| r.tmdb_season).filter(|_| !m.spans_seasons(id));
+        places.extend(show.and_then(|r| r.tmdb).map(|tmdb| OnSeerr { movie: false, tmdb: tmdb.into(), season }));
+    }
+    if places.is_empty() && !special {
+        // A later season has the name of its show there.
+        let called: Vec<String> = names(&s.title).flat_map(|n| [Some(fold(n)), plain_name(n).map(|n| fold(&n))]).flatten().collect();
+        let same = requests.iter().filter(|r| called.contains(&fold(&r.title))).flat_map(|r| &r.on_seerr);
+        places.extend(same.filter(|p| p.movie == movie));
+    }
+    // Moved to another season of the show, it still belongs to it.
+    let chosen = fixes.titles_for(s.media_id);
+    let wrong = |id: &String| fixes.ruled_out(id, None, s.media_id) && !chosen.iter().any(|(c, _)| c == id);
+    let ruled_out = |r: &&Entry| r.library_id.as_ref().is_some_and(wrong);
+    let not: Vec<OnSeerr> = requests.iter().filter(ruled_out).flat_map(|r| r.on_seerr.clone()).collect();
+    places.retain(|p| !not.iter().any(|n| (n.movie, n.tmdb) == (p.movie, p.tmdb)));
+    places
+}
+
+fn anilist_entries(lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>, schedule: &[ScheduledEpisode], requests: &[Entry]) -> Vec<Entry> {
     let mut out = Vec::new();
+    let fixes = crate::match_fixes::with(Clone::clone);
     for s in schedule.iter() {
         let Some(at) = dates::at(s.airing_at) else { continue };
         let series = lib.and_then(|l| l.series_for_anilist(mapper, s.media_id)).map(|m| m.series);
@@ -754,6 +809,7 @@ fn anilist_entries(lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>
             image: s.cover.clone(),
             open,
             library_id: series.map(|i| i.id.clone()),
+            on_seerr: on_seerr(mapper, s, movie, requests, &fixes),
             number: (!movie).then_some(s.episode),
             on_tmdb: None,
             finale: !movie && s.last,
@@ -764,14 +820,14 @@ fn anilist_entries(lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>
     out
 }
 
-type SeerrDate = (Date, String, String, Option<(u32, u32)>);
+type SeerrDate = (Date, String, String, Option<u32>, Option<u32>);
 
 /// What Seerr says about a requested title, for its dates.
 #[derive(Debug, Clone)]
 struct SeerrInfo {
     title: String,
     poster: Option<String>,
-    /// (date, detail, safe detail, season and episode) for each date in the
+    /// (date, detail, safe detail, season, episode) for each date in the
     /// title's future or recent past.
     dates: Vec<SeerrDate>,
 }
@@ -789,7 +845,7 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
         SeerrInfo {
             title: d.title,
             poster: d.poster_path.as_deref().map(|p| seerr::poster_url(p, 342)),
-            dates: d.release_date.as_deref().and_then(day_of).map(|day| (day, "Movie".to_owned(), "Movie".to_owned(), None)).into_iter().collect(),
+            dates: d.release_date.as_deref().and_then(day_of).map(|day| (day, "Movie".to_owned(), "Movie".to_owned(), None, None)).into_iter().collect(),
         }
     } else {
         let d = c.tv_details(r.tmdb_id).await.inspect_err(note_title).map_err(|e| log::info!("seerr show {}: {e}", r.tmdb_id)).ok()?;
@@ -803,7 +859,7 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
             }
             if let Some(day) = s.air_date.as_deref().and_then(day_of) {
                 let detail = format!("Season {} premiere", s.season_number);
-                dates.push((day, detail.clone(), detail, None));
+                dates.push((day, detail.clone(), detail, Some(s.season_number), None));
             }
         }
         if let Some(n) = &d.next_episode
@@ -815,7 +871,7 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
             if !n.name.is_empty() && !n.name.starts_with("Episode ") {
                 detail = format!("{detail} · {}", n.name);
             }
-            dates.push((day, detail, code, Some((n.season, n.episode))));
+            dates.push((day, detail, code, Some(n.season), Some(n.episode)));
         }
         SeerrInfo { title: d.name, poster: d.poster_path.as_deref().map(|p| seerr::poster_url(p, 342)), dates }
     };
@@ -866,7 +922,7 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
         // A film that is here is here, whatever Seerr has heard of it.
         let available = r.media_status == seerr::MediaStatus::Available || (movie && item.is_some());
         let anime = item.is_some_and(|i| i.provider_id("AniList").is_some() || i.provider_id("AniDB").is_some());
-        for &(date, ref detail, ref safe_detail, episode) in &info.dates {
+        for &(date, ref detail, ref safe_detail, season, episode) in &info.dates {
             let kind = if movie { Kind::Movie } else if anime { Kind::Anime } else { Kind::Show };
             let open = match item {
                 Some(i) => Open::Item { id: i.id.clone(), kind: if movie { "movie" } else { "series" } },
@@ -885,8 +941,9 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
                 image: info.poster.clone(),
                 open,
                 library_id: item.map(|i| i.id.clone()),
+                on_seerr: vec![OnSeerr { movie, tmdb: r.tmdb_id, season }],
                 number: None,
-                on_tmdb: episode.map(|(season, episode)| Finale { show: r.tmdb_id, season, episode }),
+                on_tmdb: season.zip(episode).map(|(season, episode)| Finale { show: r.tmdb_id, season, episode }),
                 finale: false,
                 play_id: item.filter(|_| movie).map(|i| i.id.clone()),
                 marks: item.map(if movie { Marks::of } else { Marks::of_show }).unwrap_or_default(),
@@ -898,7 +955,8 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
 
 /// Joins the three lists: an AniList episode takes in a Jellyfin episode
 /// of the same library series on the same day; a Seerr show joins a
-/// library entry of the same series on the same day.
+/// library entry of the same series on the same day, and a Seerr title the
+/// AniList episodes of the same title around that day.
 fn merge(jellyfin: Vec<Entry>, anilist: Vec<Entry>, seerr: Vec<Entry>) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     let mut jellyfin: Vec<Option<Entry>> = jellyfin.into_iter().map(Some).collect();
@@ -946,7 +1004,42 @@ fn merge(jellyfin: Vec<Entry>, anilist: Vec<Entry>, seerr: Vec<Entry>) -> Vec<En
             e.sources |= SEERR;
             continue;
         }
-        out.push(s);
+        // As with Jellyfin's, the dates can be a day apart. Two episodes on
+        // one day are both what was asked for.
+        let apart = |e: &Entry| dates::days_between(e.date, s.date).abs();
+        let same = |e: &Entry| e.sources & ANILIST != 0 && apart(e) <= 1 && e.on_seerr.iter().any(|p| s.on_seerr.iter().any(|o| p.is(o)));
+        let Some(day) = out.iter().filter(|e| same(e)).min_by_key(|e| apart(e)).map(|e| e.date) else {
+            out.push(s);
+            continue;
+        };
+        let alone = out.iter().filter(|e| e.date == day && same(e)).count() == 1;
+        for e in out.iter_mut().filter(|e| e.date == day && same(e)) {
+            e.sources |= SEERR;
+            if s.kind == Kind::Movie && e.kind != Kind::Movie {
+                // AniList has it as a special.
+                (e.kind, e.finale) = (Kind::Movie, false);
+                e.detail.clone_from(&s.detail);
+                e.safe_detail.clone_from(&s.safe_detail);
+            }
+            if alone && e.on_tmdb.is_none() {
+                e.on_tmdb = s.on_tmdb;
+            }
+            if e.image.is_none() {
+                e.image.clone_from(&s.image);
+            }
+            if s.library_id.is_some() && (s.kind == Kind::Movie || e.library_id.is_none()) {
+                // A film's own entry says more than the show it goes with.
+                e.library_id.clone_from(&s.library_id);
+                e.open = s.open.clone();
+                e.play_id.clone_from(&s.play_id);
+                e.marks = s.marks;
+            }
+            // That a show is here says nothing about this episode.
+            let film = s.kind == Kind::Movie && e.status != Status::Available;
+            if film || e.library_id.is_none() && s.status == Status::Requested {
+                e.status = s.status;
+            }
+        }
     }
     out
 }
@@ -1071,6 +1164,7 @@ mod tests {
             image: None,
             open: Open::Title(String::new()),
             library_id: lib.map(Into::into),
+            on_seerr: Vec::new(),
             number: None,
             on_tmdb: None,
             finale: false,
@@ -1186,6 +1280,158 @@ mod tests {
         assert_eq!(out[1].sources, ANILIST);
         assert_eq!(out[2].sources, JELLYFIN | SEERR);
         assert_eq!(out[0].source_label(), "AniList · Jellyfin");
+    }
+
+    fn scheduled(media_id: u64, episode: u32, on: Date, english: &str, format: &str) -> ScheduledEpisode {
+        ScheduledEpisode {
+            media_id,
+            episode,
+            last: false,
+            airing_at: midnight(on) + 12 * 3600,
+            title: trackers::anilist::Title { english: Some(english.into()), ..Default::default() },
+            format: Some(format.into()),
+            cover: None,
+        }
+    }
+
+    fn requested(id: &str, title: &str, on: Date) -> Entry {
+        let movie = id.starts_with("movie");
+        let kind = if movie { Kind::Movie } else { Kind::Show };
+        let place = OnSeerr { movie, tmdb: id.split_once(':').unwrap().1.parse().unwrap(), season: (!movie).then_some(1) };
+        Entry { title: title.into(), kind, on_seerr: vec![place], open: Open::Title(id.into()), ..entry(&format!("se:{id}"), on, SEERR, Status::Requested, None) }
+    }
+
+    /// The key, sources and status of each entry.
+    fn joined(mapper: Option<&animemap::Mapper>, schedule: &[ScheduledEpisode], seerr: Vec<Entry>) -> Vec<(String, u8, Status)> {
+        let anilist = anilist_entries(None, mapper, schedule, &seerr);
+        merge(Vec::new(), anilist, seerr).into_iter().map(|e| (e.key, e.sources, e.status)).collect()
+    }
+
+    #[test]
+    fn a_requested_anime_the_library_lacks_is_one_entry() {
+        const XML: &str = r#"<anime-list><anime anidbid="10" tvdbid="1000" defaulttvdbseason="1" tmdbtv="7000" tmdbseason="1"/><anime anidbid="30" tvdbid="1000" defaulttvdbseason="0" tmdbtv="7000" tmdbseason="0"/></anime-list>"#;
+        const JSON: &str = r#"[{"type":"TV","anidb_id":10,"anilist_id":110},{"type":"SPECIAL","anidb_id":30,"anilist_id":130},{"type":"MOVIE","anidb_id":20,"anilist_id":120,"themoviedb_id":{"movie":[8000]}}]"#;
+        let mapper = animemap::Mapper::from_slices(JSON.as_bytes(), XML.as_bytes()).unwrap();
+        let day = d(2027, 1, 8);
+        let both = ANILIST | SEERR;
+        let show = [scheduled(110, 1, day, "Dusk", "TV")];
+        let one = |key: &str| vec![(key.to_owned(), both, Status::Requested)];
+        // By the lists, whatever it is called there, and a day apart too.
+        assert_eq!(joined(Some(&mapper), &show, vec![requested("tv:7000", "Another name", day)]), one("al:110:1"));
+        assert_eq!(joined(Some(&mapper), &show, vec![requested("tv:7000", "Dusk", d(2027, 1, 9))]), one("al:110:1"));
+        assert_eq!(joined(Some(&mapper), &[scheduled(120, 1, day, "Dawn", "MOVIE")], vec![requested("movie:8000", "Dawn", day)]), one("al:120:1"));
+        // The lists say it is another show, or a film has the number.
+        let apart = |r: Entry| joined(Some(&mapper), &show, vec![r]).len();
+        assert_eq!(apart(requested("tv:7001", "Dusk", day)), 2);
+        assert_eq!(apart(requested("movie:7000", "Dusk", day)), 2);
+        assert_eq!(apart(requested("tv:7000", "Dusk", d(2027, 1, 10))), 2);
+
+        // Another season of it, and a show's special.
+        let mut second = requested("tv:7000", "Dusk", day);
+        second.on_seerr[0].season = Some(2);
+        assert_eq!(apart(second), 2);
+        let special = [scheduled(130, 1, day, "Dusk", "SPECIAL")];
+        assert_eq!(joined(Some(&mapper), &special, vec![requested("tv:7000", "Dusk", day)]).len(), 2);
+
+        // A film that AniList has as a special.
+        let special = [scheduled(120, 1, day, "Dawn", "SPECIAL")];
+        assert_eq!(joined(Some(&mapper), &special, vec![requested("movie:8000", "Dawn", day)]), one("al:120:1"));
+        let film = vec![requested("movie:8000", "Dawn", day)];
+        assert_eq!(merge(Vec::new(), anilist_entries(None, Some(&mapper), &special, &film), film)[0].kind, Kind::Movie);
+
+        // It keeps the time and AniList's page.
+        let seerr = vec![requested("tv:7000", "Dusk", day)];
+        let e = merge(Vec::new(), anilist_entries(None, Some(&mapper), &show, &seerr), seerr).remove(0);
+        assert_eq!((e.at, e.open.clone()), (Some(show[0].airing_at), Open::Anime(110)));
+        assert_eq!((e.status_label(0), e.air_label(0)), ("Requested".to_owned(), "12:00".to_owned()));
+    }
+
+    #[test]
+    fn a_requested_anime_that_runs_on_into_the_next_season_is_one_entry() {
+        const XML: &str = r#"<anime-list><anime anidbid="10" tvdbid="1000" defaulttvdbseason="1" tmdbtv="7000" tmdbseason="1"><mapping-list><mapping anidbseason="1" tvdbseason="2" tmdbseason="2" start="13" end="24" offset="-12"/></mapping-list></anime></anime-list>"#;
+        const JSON: &str = r#"[{"type":"TV","anidb_id":10,"anilist_id":110}]"#;
+        let mapper = animemap::Mapper::from_slices(JSON.as_bytes(), XML.as_bytes()).unwrap();
+        let day = d(2027, 1, 8);
+        let mut next = requested("tv:7000", "Dusk", day);
+        next.on_seerr[0].season = Some(2);
+        assert_eq!(joined(Some(&mapper), &[scheduled(110, 13, day, "Dusk", "TV")], vec![next]).len(), 1);
+    }
+
+    #[test]
+    fn a_joined_entry_keeps_the_last_episode_and_the_poster() {
+        let day = d(2027, 1, 8);
+        let on_tmdb = Some(Finale { show: 7000, season: 1, episode: 12 });
+        let request = Entry { on_tmdb, image: Some("poster".into()), ..requested("tv:7000", "Dusk", day) };
+        let seerr = vec![request];
+        let anilist = anilist_entries(None, None, &[scheduled(110, 12, day, "Dusk", "TV")], &seerr);
+        let out = merge(Vec::new(), anilist, seerr);
+        assert_eq!((out.len(), out[0].on_tmdb, out[0].image.as_deref()), (1, on_tmdb, Some("poster")));
+    }
+
+    #[test]
+    fn a_requested_anime_the_lists_lack_goes_by_its_name() {
+        let day = d(2027, 1, 8);
+        let len = |name: &str, r: Entry| joined(None, &[scheduled(110, 1, day, name, "TV")], vec![r]).len();
+        assert_eq!(len("Dusk: Wasn't It", requested("tv:7000", "Dusk – Wasn’t it", day)), 1);
+        assert_eq!(len("Dusk Season 2", requested("tv:7000", "Dusk", day)), 1);
+        assert_eq!(len("Dusk", requested("tv:7000", "Dawn", day)), 2);
+        assert_eq!(len("Dusk", requested("movie:7000", "Dusk", day)), 2);
+    }
+
+    #[test]
+    fn a_request_joins_every_episode_of_its_day() {
+        let day = d(2027, 1, 8);
+        let next = d(2027, 1, 9);
+        let schedule = [scheduled(110, 1, day, "Dusk", "TV"), scheduled(110, 2, day, "Dusk", "TV"), scheduled(110, 3, next, "Dusk", "TV")];
+        let is = |n: u32, sources, status| (format!("al:110:{n}"), sources, status);
+        assert_eq!(
+            joined(None, &schedule, vec![requested("tv:7000", "Dusk", day)]),
+            [is(1, ANILIST | SEERR, Status::Requested), is(2, ANILIST | SEERR, Status::Requested), is(3, ANILIST, Status::Airing)]
+        );
+    }
+
+    #[test]
+    fn a_film_that_is_here_plays_from_its_joined_entry() {
+        let day = d(2027, 1, 8);
+        let open = Open::Item { id: "m1".into(), kind: "movie" };
+        let film = Entry { status: Status::Available, library_id: Some("m1".into()), play_id: Some("m1".into()), open: open.clone(), ..requested("movie:5", "Dawn", day) };
+        let seerr = vec![film];
+        let out = merge(Vec::new(), anilist_entries(None, None, &[scheduled(120, 1, day, "Dawn", "MOVIE")], &seerr), seerr);
+        assert_eq!(out.len(), 1);
+        assert_eq!((out[0].status, &out[0].open, out[0].card()), (Status::Available, &open, ("m1".into(), "movie")));
+        // Also when the lists have it with a show that is here.
+        let with_show = Entry { library_id: Some("s1".into()), kind: Kind::Movie, on_seerr: out[0].on_seerr.clone(), ..entry("al:120:1", day, ANILIST, Status::Airing, None) };
+        let film = Entry { sources: SEERR, key: "se".into(), ..out[0].clone() };
+        let out = merge(Vec::new(), vec![with_show], vec![film]);
+        assert_eq!((out.len(), out[0].status, out[0].card()), (1, Status::Available, ("m1".into(), "movie")));
+        // Or when only its request is known.
+        let with_show = Entry { play_id: None, library_id: Some("s1".into()), status: Status::Airing, ..out[0].clone() };
+        let out = merge(Vec::new(), vec![with_show], vec![requested("movie:5", "Dawn", day)]);
+        assert_eq!((out.len(), out[0].status), (1, Status::Requested));
+    }
+
+    #[test]
+    fn a_show_that_is_here_does_not_bring_its_next_episode() {
+        let day = d(2027, 1, 8);
+        let of = |status| Entry { status, ..requested("tv:7000", "Dusk", day) };
+        let schedule = [scheduled(110, 5, day, "Dusk", "TV")];
+        assert_eq!(joined(None, &schedule, vec![of(Status::Available)]), [("al:110:5".to_owned(), ANILIST | SEERR, Status::Airing)]);
+    }
+
+    #[test]
+    fn an_anime_ruled_out_by_hand_stays_apart() {
+        use crate::match_fixes::Choice;
+        let day = d(2027, 1, 8);
+        let request = [Entry { library_id: Some("s1".into()), ..requested("tv:7000", "Dusk", day) }];
+        let places = |fixes: &Fixes| on_seerr(None, &scheduled(110, 1, day, "Dusk", "TV"), false, &request, fixes).len();
+        assert_eq!(places(&Fixes::default()), 1);
+        let mut fixes = Fixes::default();
+        fixes.set_anilist("s1", 1, Some(Choice::Skip), Some(110));
+        assert_eq!(places(&fixes), 0);
+        // Only moved to another season of it.
+        let pick = crate::match_fixes::Pick { id: 110, title: String::new(), note: String::new(), offset: 0, episodes: None };
+        fixes.set_anilist("s1", 2, Some(Choice::Use(pick)), None);
+        assert_eq!(places(&fixes), 1);
     }
 
     #[test]
