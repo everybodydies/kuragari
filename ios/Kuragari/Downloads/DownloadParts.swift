@@ -286,6 +286,8 @@ struct DownloadActions: View {
     let id: String
     /// `nil`: it isn't downloaded.
     let mark: DownloadMark?
+    /// Off where the menu has `DeleteDownloadButton` further down.
+    var deletes = true
 
     @Environment(AppModel.self) private var app
 
@@ -297,9 +299,19 @@ struct DownloadActions: View {
                 Button(mark.state == "failed" ? "Try Again" : "Resume Download", systemImage: mark.state == "failed" ? "arrow.clockwise" : "arrow.down") { app.downloads.resume([id]) }
             }
             if !mark.newer.isEmpty { AgainButton(ids: [id]) }
-            Button("Delete Download", systemImage: "trash", role: .destructive) { app.downloads.delete([id]) }
+            if deletes { DeleteDownloadButton(id: id) }
         } else {
             Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(id) }
         }
+    }
+}
+
+struct DeleteDownloadButton: View {
+    let id: String
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button("Delete Download", systemImage: "trash", role: .destructive) { app.downloads.delete([id]) }
     }
 }

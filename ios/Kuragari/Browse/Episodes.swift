@@ -974,10 +974,11 @@ struct EpisodeMenu: View {
                 Task { await app.markEpisodes(of: show, upTo: episode.id, true) }
             }
         }
-        if mark != nil || !shown.isMissing { DownloadActions(id: episode.id, mark: mark) }
+        if mark != nil || !shown.isMissing { DownloadActions(id: episode.id, mark: mark, deletes: false) }
         if !episode.overview.isEmpty {
             Button("Episode Details", systemImage: "info.circle") { isRead = true }
         }
+        if mark != nil { DeleteDownloadButton(id: episode.id) }
         if let deleted, !shown.isMissing {
             Section {
                 Button("Delete from Server…", systemImage: ServerDeletePick.symbol, role: .destructive) { deleted.wrappedValue = ServerDeletePick(id: episode.id) }

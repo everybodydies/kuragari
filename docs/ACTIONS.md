@@ -48,7 +48,8 @@ Home's banner has no menu: its buttons and the title's page do the same.
 
 ### Episodes on a show's page
 
-Downloaded or not, an episode offers the same.
+Downloaded or not, an episode offers the same. In its menu Delete Download comes last,
+with only Delete from Server under it, below a line.
 
 | Action | Side by side | As a list ("See All") |
 |---|---|---|
