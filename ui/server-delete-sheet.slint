@@ -5,8 +5,9 @@
 import { Theme } from "theme.slint";
 import { Prefs } from "prefs.slint";
 import { AppState } from "state.slint";
-import { Button, Icon, ScrollIndicator, SheetEnd, Spinner, TextField } from "components.slint";
+import { Button, FocusRing, Icon, KeyFocus, ScrollIndicator, SheetEnd, Spinner, TextField } from "components.slint";
 import { ChoiceRow, ConfirmButtons, FadeIn } from "settings-widgets.slint";
+import { HoverTip } from "tooltip.slint";
 
 export component ServerDeleteSheet inherits Rectangle {
     // The keys come back here when what had them is gone.
@@ -17,6 +18,29 @@ export component ServerDeleteSheet inherits Rectangle {
     property <bool> ready: !root.loading && !root.failed;
     property <string> to-type: root.ready ? AppState.server-delete-to-type : "";
     property <string> typed;
+    // The name was just copied: its tooltip says so for a moment.
+    property <bool> copied: false;
+    copied-timer := Timer {
+        interval: 2s;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+    // Only copies it: pasting it stays a step of its own.
+    function copy-name() {
+        name.select-all();
+        name.copy();
+        root.copied = true;
+        copied-timer.restart();
+    }
+    // Only a text input can copy.
+    name := TextInput {
+        visible: false;
+        enabled: false;
+        read-only: true;
+        single-line: true;
+        text: root.to-type;
+    }
+    changed to-type => { root.copied = false; }
     property <bool> can-delete: root.ready && (root.to-type == "" || AppState.server-delete-is-typed(root.to-type, root.typed));
 
     // Stays drawn while it fades out.
@@ -100,15 +124,22 @@ export component ServerDeleteSheet inherits Rectangle {
                 // Scrolls in a window that is too low for all of it, with
                 // the buttons still there.
                 Rectangle {
-                    height: Math.min(body.preferred-height, root.height - 32px - 2 * layout.padding - layout.spacing - buttons.preferred-height);
+                    height: Math.min(body.preferred-height - 2 * list.room, root.height - 32px - 2 * layout.padding - layout.spacing - buttons.preferred-height);
                     list := Flickable {
+                        // Around it, so that focus rings at the edge aren't cut off.
+                        property <length> room: Theme.sp-1;
+                        x: -self.room;
+                        y: -self.room;
+                        width: parent.width + 2 * self.room;
+                        height: parent.height + 2 * self.room;
                         interactive: self.content-height > self.height;
                         content-height: body.preferred-height;
                         body := VerticalLayout {
                             width: list.width;
+                            padding: list.room;
                             spacing: Theme.sp-4;
 
-                            Text {
+                            if root.to-type == "": Text {
                                 text: AppState.server-delete-question;
                                 color: Theme.text;
                                 font-size: Theme.size-headline;
@@ -117,6 +148,66 @@ export component ServerDeleteSheet inherits Rectangle {
                                 wrap: word-wrap;
                                 overflow: elide;
                                 max-height: 3 * 28px;
+                            }
+                            // The same words, with the name to type in colour: a click copies it.
+                            // All of it, as it has to be typed.
+                            if root.to-type != "": title := Rectangle {
+                                // Where the name is, for the pointer and the tooltip. A long one
+                                // that wraps takes the whole question.
+                                property <bool> one-line: until-name-end.preferred-width <= self.width;
+                                property <length> name-x: self.one-line ? until-name-end.preferred-width - name-alone.preferred-width : 0px;
+                                property <length> name-width: self.one-line ? name-alone.preferred-width : self.width;
+                                // Not as wide as the two hidden texts that measure it.
+                                min-width: 0px;
+                                preferred-width: 0px;
+                                horizontal-stretch: 1;
+                                accessible-role: button;
+                                accessible-label: AppState.server-delete-question;
+                                accessible-description: "Copies the name";
+                                accessible-action-default => { root.copy-name(); }
+                                VerticalLayout {
+                                    StyledText {
+                                        accessible-role: none;
+                                        text: @markdown("**Delete [\{root.to-type}](copy) from the server?**");
+                                        default-color: Theme.text;
+                                        default-font-size: Theme.size-headline;
+                                        link-color: Theme.accent;
+                                    }
+                                }
+                                until-name-end := Text {
+                                    visible: false;
+                                    text: "Delete " + root.to-type;
+                                    font-size: Theme.size-headline;
+                                    font-weight: 700;
+                                }
+                                name-alone := Text {
+                                    visible: false;
+                                    text: root.to-type;
+                                    font-size: Theme.size-headline;
+                                    font-weight: 700;
+                                }
+                                Rectangle {
+                                    x: title.name-x;
+                                    width: title.name-width;
+                                    name-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.copy-name(); }
+                                    }
+                                    // It stays after the click, unlike other tooltips, to say that it worked.
+                                    HoverTip {
+                                        text: root.copied ? "Copied" : title-keys.has-focus ? "Copy the name" : "Click to copy";
+                                        keys: !root.copied && title-keys.has-focus ? ["Enter"] : [];
+                                        shown: name-touch.has-hover || title-keys.has-focus;
+                                        focused: title-keys.has-focus;
+                                    }
+                                }
+                                title-keys := KeyFocus {
+                                    target-height: parent.height;
+                                    activated => { root.copy-name(); }
+                                    // Shift+Tab from the field, which scrolled to the end.
+                                    got-focus => { list.content-y = 0px; }
+                                }
+                                if title-keys.has-focus: FocusRing { w: parent.width; h: parent.height; }
                             }
 
                             if root.loading: HorizontalLayout {

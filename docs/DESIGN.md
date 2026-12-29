@@ -228,6 +228,7 @@ and the window draws it over everything, so no list or panel clips it.
   Without room there, those flip to the other side.
 - Always 8 px or more inside the window. In the player's bottom row they sit
   above the seek bar.
+- A press puts it away. Only the name in Delete from server keeps its own, as it says "Copied" then.
 - None on steppers and Home's row arrows: names there would cover the row you
   are changing.
 
@@ -1160,7 +1161,10 @@ take back, so it is slower than the rest on purpose. A centred panel (500 px) as
 the server?" with "What to delete" for a show (the whole show or a season), how many episodes and how
 much, that they go for everyone, and whether Sonarr or Radarr lets go of it too. Cancel
 has the keyboard. A whole show's name has to be typed before the red button works;
-capitals and punctuation don't matter. Then a toast offers Undo for 10 seconds, and
+capitals and punctuation don't matter. That name is in the accent colour in the
+question, and a click or tap copies it, for pasting into the field. On the desktop its tooltip says
+"Click to copy", and "Copied" for 2 seconds after the click; on the iPhone a tick stands after the
+question that long. Then a toast offers Undo for 10 seconds, and
 only after that is anything sent. The red button says what goes ("Delete 3 episodes").
 
 "Show missing titles in the library" (Settings > Seerr)

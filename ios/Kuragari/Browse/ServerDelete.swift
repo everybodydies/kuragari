@@ -94,6 +94,9 @@ struct ServerDeleteSheet: View {
     @State private var loading = Loading()
     @State private var tries = 0
     @State private var leaving = false
+    /// Counts the times the name was copied.
+    @State private var copies = 0
+    @State private var copied = false
 
     private var choice: ServerDelete? { choices.first { $0.id == picked } }
 
@@ -122,6 +125,11 @@ struct ServerDeleteSheet: View {
         // button that is off showed. A season keeps the height.
         .presentationDetents(pick.isShow || textSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .task(id: tries) { await load() }
+        .sensoryFeedback(.success, trigger: copies)
+        .task(id: copies) {
+            guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            copied = false
+        }
     }
 
     @ViewBuilder private func asks(_ choice: ServerDelete) -> some View {
@@ -134,11 +142,28 @@ struct ServerDeleteSheet: View {
         }
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text(choice.question).font(.headline)
+                // The tick has its room all the time, so that no word moves, and no line of its own.
+                (Text(question(choice)) + Text(choice.toType.isEmpty ? "" : "\u{A0}\(Image(systemName: "checkmark"))").foregroundStyle(copied ? Theme.accent : .clear))
+                    .font(.headline)
+                    .environment(\.openURL, OpenURLAction { _ in
+                        copy(choice.toType)
+                        return .handled
+                    })
+                    .animation(Theme.appear, value: copied)
+                    .accessibilityLabel(choice.question)
+                    .accessibilityActions {
+                        if !choice.toType.isEmpty { Button("Copy Name") { copy(choice.toType) } }
+                    }
                 Text(choice.text)
                 Text("You can undo this for 10 seconds, then the files are gone.").foregroundStyle(Theme.secondary)
             }
             .padding(.vertical, 4)
+            .contextMenu {
+                // Only copies it: pasting it stays a step of its own.
+                if !choice.toType.isEmpty {
+                    Button("Copy Name", systemImage: "doc.on.doc") { UIPasteboard.general.string = choice.toType }
+                }
+            }
         }
         if !choice.toType.isEmpty {
             Section {
@@ -149,6 +174,24 @@ struct ServerDeleteSheet: View {
                 Text("Type its name to go on").textCase(nil)
             }
         }
+    }
+
+    /// With the name to type as a link, which copies it.
+    private func question(_ choice: ServerDelete) -> AttributedString {
+        var words = AttributedString(choice.question)
+        if !choice.toType.isEmpty, let name = words.range(of: choice.toType) {
+            words[name].link = URL(string: "copy:name")
+            words[name].foregroundColor = Theme.accent
+        }
+        return words
+    }
+
+    /// Only copies it: pasting it stays a step of its own.
+    private func copy(_ name: String) {
+        UIPasteboard.general.string = name
+        copied = true
+        copies += 1
+        AccessibilityNotification.Announcement("Name copied").post()
     }
 
     private func delete(_ choice: ServerDelete) -> some View {
