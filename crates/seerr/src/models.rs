@@ -384,9 +384,9 @@ pub struct SeasonInfo {
     pub status: MediaStatus,
     /// The same for the 4K version.
     pub status_4k: MediaStatus,
-    /// True if an open (pending or approved) non-4K request includes this
-    /// season. Never for an available season; for a deleted one only a
-    /// request waiting for approval counts.
+    /// True if a non-4K request that is open or failed includes this season:
+    /// Seerr takes no other one for it then, also after the season was deleted.
+    /// Never for an available season.
     pub requested: bool,
 }
 
@@ -905,21 +905,23 @@ impl WireMediaInfo {
             .unwrap_or_default()
     }
 
-    /// An open request includes season `n`. Never for an available season;
-    /// for a deleted one only a request waiting for approval counts (see
-    /// [`requested`](Self::requested)).
+    /// See [`SeasonInfo::requested`].
     pub fn season_requested(&self, n: u32) -> bool {
-        let with_season = || {
-            self.live_requests()
-                .filter(move |r| r.seasons.iter().flatten().any(|s| id_of(s.season_number) == Some(n as u64)))
+        // One that failed is sent again instead. A season that was deleted and
+        // asked for again keeps its status until it is back, and the approved
+        // request says that it is on its way.
+        let in_the_way = |r: &WireRequest| {
+            matches!(
+                id_of(r.status).map(RequestStatus::from_code),
+                Some(RequestStatus::PendingApproval | RequestStatus::Approved | RequestStatus::Failed)
+            )
         };
-        match self.season_status(n) {
-            MediaStatus::Available => false,
-            MediaStatus::Deleted => has_pending(with_season()),
-            MediaStatus::Unknown | MediaStatus::Pending | MediaStatus::Processing | MediaStatus::PartiallyAvailable => {
-                with_season().next().is_some()
-            }
-        }
+        self.season_status(n) != MediaStatus::Available
+            && self.requests.iter().flatten().any(|r| {
+                r.is4k != Some(true)
+                    && in_the_way(r)
+                    && r.seasons.iter().flatten().any(|s| id_of(s.season_number) == Some(n as u64))
+            })
     }
 }
 
@@ -1189,6 +1191,21 @@ pub struct MediaRequest {
     /// How far Radarr or Sonarr has downloaded what was asked for, 0 to 1.
     /// `None` while nothing of it is in their queue.
     pub download: Option<f32>,
+}
+
+impl MediaRequest {
+    /// Where the version that was asked for stands.
+    pub fn version_status(&self) -> MediaStatus {
+        if self.is_4k { self.media_status_4k } else { self.media_status }
+    }
+
+    /// It came, and nothing of its title is on the media server any more. That
+    /// may be on its way again, for another request. Seerr also calls a
+    /// request complete when what was left of it was deleted before it came.
+    pub fn is_gone(&self) -> bool {
+        self.status == RequestStatus::Completed
+            && !matches!(self.version_status(), MediaStatus::Available | MediaStatus::PartiallyAvailable)
+    }
 }
 
 /// Who made a request.

@@ -9,7 +9,7 @@
 use seerr::{MediaRequest, MediaStatus, MediaType, RequestStatus, SeasonInfo, User};
 
 use crate::cards::join;
-use crate::request_list::{delete_note, seasons_text, status_of, title_of};
+use crate::request_list::{Title, delete_note, seasons_text, status_of, title_of};
 use crate::requests::SeasonRow;
 
 /// A row of the window: a season, or a request and the seasons it is for.
@@ -47,8 +47,8 @@ pub struct Request {
 /// The rows of a show. `seasons`: those of `infos`, as they can be ticked.
 /// `user`: who the API key acts as, if that is known.
 pub fn show_rows(seasons: Vec<SeasonRow>, infos: &[SeasonInfo], requests: &[MediaRequest], user: Option<&User>) -> Vec<WindowRow> {
-    let requests = shown(requests);
     let title = title_of(String::new(), None, None, infos);
+    let requests = shown(requests, Some(&title));
     let info = |n: i32| infos.iter().find(|i| i32::try_from(i.season_number) == Ok(n));
     // Which request each season belongs to.
     let holder = |s: &SeasonRow| {
@@ -119,7 +119,7 @@ pub fn show_rows(seasons: Vec<SeasonRow>, infos: &[SeasonInfo], requests: &[Medi
 
 /// The rows of a movie: its requests.
 pub fn movie_rows(requests: &[MediaRequest], user: Option<&User>) -> Vec<WindowRow> {
-    shown(requests)
+    shown(requests, None)
         .into_iter()
         .map(|r| {
             let name = join_words(&["Requested", &by(r, user), if r.is_4k { "in 4K" } else { "" }]);
@@ -155,8 +155,8 @@ pub fn waiting_label(n: usize) -> String {
 /// a season that was asked for twice belongs to the first of them. Declined
 /// ones and those for what is no longer there are over, and only the list of
 /// requests still has them.
-fn shown(requests: &[MediaRequest]) -> Vec<&MediaRequest> {
-    let is_over = |r: &&MediaRequest| r.status == RequestStatus::Declined || status_of(r, None).0 == "gone";
+fn shown<'a>(requests: &'a [MediaRequest], title: Option<&Title>) -> Vec<&'a MediaRequest> {
+    let is_over = |r: &&MediaRequest| r.status == RequestStatus::Declined || status_of(r, title).0 == "gone";
     let mut all: Vec<&MediaRequest> = requests.iter().filter(|r| !is_over(r)).collect();
     all.sort_by_key(|r| (r.status != RequestStatus::PendingApproval, std::cmp::Reverse(r.id)));
     all
@@ -202,11 +202,11 @@ fn standing(
         // Beside two buttons it is in `detail`.
         "failed" if request.is_some_and(|r| r.can_retry) => String::new(),
         "failed" => "Failed".into(),
-        "partial" => "Partly in library".into(),
         "approved" if r.media_type == MediaType::Movie => "On its way".into(),
-        "approved" | "available" => match alike.filter(|(_, label)| !label.is_empty()) {
+        "approved" | "available" | "partial" => match alike.filter(|(_, label)| !label.is_empty()) {
             Some((status, label)) => return (status, label.into()),
             None if told.0 == "approved" => "On its way".into(),
+            None if told.0 == "partial" => "Partly in library".into(),
             None => told.1,
         },
         _ => told.1,
@@ -382,6 +382,27 @@ mod tests {
             [row("Season 1", "Failed · requested by you", "", "RD"), row("Season 2", "8 episodes · 2026", "", ""), row("Season 3", "8 episodes · 2026", "", "")]
         );
         assert!(!got[0].requestable && got[1].requestable && got[2].requestable);
+    }
+
+    #[test]
+    fn a_deleted_season_that_is_asked_for_again_has_the_new_request() {
+        let infos = [season(1, M::Available, false), season(2, M::Deleted, true)];
+        let requests = [request(1, ME, R::Completed, &[1, 2]), request(2, 3, R::Approved, &[2])];
+        assert_eq!(
+            told(&rows(&infos, &requests, &user(true))),
+            [row("Season 1", "8 episodes · requested by you", "In library", "D"), row("Season 2", "8 episodes · requested by Sam", "Requested", "D")]
+        );
+    }
+
+    #[test]
+    fn a_request_whose_seasons_were_all_deleted_is_over() {
+        let mut infos = [season(1, M::Available, false)];
+        infos[0].status_4k = M::Deleted;
+        let mut r = request(1, ME, R::Completed, &[1]);
+        (r.is_4k, r.media_status_4k) = (true, M::PartiallyAvailable);
+        assert_eq!(rows(&infos, &[r.clone()], &user(true)).len(), 1, "only the season itself");
+        infos[0].status_4k = M::Available;
+        assert_eq!(rows(&infos, &[r], &user(true)).len(), 2);
     }
 
     #[test]

@@ -15,7 +15,7 @@ use std::time::Duration;
 use jellyfin::ItemKind;
 use kuragari_core::again::{Again, Passes, noting, said};
 use kuragari_core::messages::MessageGroup;
-use kuragari_core::request_list::{Action, Key, List, Row, arr, fetch, key_of, named_item, read_title, refusal, waiting};
+use kuragari_core::request_list::{Action, Key, List, Row, arr, fetch, key_of, named_item, overtaken, read_title, refusal, waiting};
 use seerr::{Error, MediaRequest, MediaType};
 use slint::{ComponentHandle, Model, VecModel};
 
@@ -336,15 +336,18 @@ pub fn change(app: &AppRef, w: &AppWindow, id: u64, key: Key, name: String, acti
                     Action::Delete => app2.toast_about(MessageGroup::Requests, format!("Deleted the request for {name}")),
                 }
             }
-            // Someone was quicker, here or in Seerr.
-            Err(Error::NotFound(_)) => {
-                with(|l| l.apply(id, Action::Delete));
-                crate::calendar::changed();
-                app2.toast_info(format!("The request for {name} is no longer on Seerr"));
-            }
             Err(e) => {
-                log::warn!("seerr request {id}, {action:?}: {e}");
-                app2.toast(format!("Couldn't {} the request for {name}: {}.", action.verb(), refusal(&e)), true);
+                if matches!(e, Error::NotFound(_)) {
+                    with(|l| l.apply(id, Action::Delete));
+                    crate::calendar::changed();
+                }
+                match overtaken(&e, action, &name) {
+                    Some(message) => app2.toast_info(message),
+                    None => {
+                        log::warn!("seerr request {id}, {action:?}: {e}");
+                        app2.toast(format!("Couldn't {} the request for {name}: {}.", action.verb(), refusal(&e)), true);
+                    }
+                }
             }
         }
         // Also after a failure: the row may offer what no longer works.

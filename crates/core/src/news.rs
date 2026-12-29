@@ -278,15 +278,15 @@ pub async fn arrived_requests(c: &seerr::Client, last: &mut Option<Requests>) ->
         };
         if !there {
             waiting.insert(r.id);
-        } else if last.is_some() {
+        } else if last.is_some() && !r.is_gone() {
             let movie = r.media_type == MediaType::Movie;
-            let title = if movie {
-                c.movie_details(r.tmdb_id).await.map(|d| d.title)
+            let details = if movie {
+                c.movie_details(r.tmdb_id).await.map(|d| (d.title, Vec::new()))
             } else {
-                c.tv_details(r.tmdb_id).await.map(|d| d.name)
+                c.tv_details(r.tmdb_id).await.map(|d| (d.name, d.seasons))
             };
-            let title = match title {
-                Ok(t) => t,
+            let (title, known) = match details {
+                Ok(d) => d,
                 Err(e) => {
                     // The next check tries again; the others don't wait for it.
                     log::info!("title of seerr request {}: {e}", r.id);
@@ -294,7 +294,15 @@ pub async fn arrived_requests(c: &seerr::Client, last: &mut Option<Requests>) ->
                     continue;
                 }
             };
-            let mut seasons = r.seasons.clone();
+            // One that was deleted before it came counts as complete too.
+            let is_gone = |n: &u32| {
+                let status = |s: &seerr::SeasonInfo| if r.is_4k { s.status_4k } else { s.status };
+                known.iter().any(|s| s.season_number == *n && status(s) == MediaStatus::Deleted)
+            };
+            let mut seasons: Vec<u32> = r.seasons.iter().copied().filter(|n| !is_gone(n)).collect();
+            if seasons.is_empty() && !r.seasons.is_empty() {
+                continue;
+            }
             seasons.sort_unstable();
             arrived.push(Arrived { movie, tmdb: r.tmdb_id, title, seasons });
         }
@@ -688,6 +696,22 @@ mod tests {
         let _m = seerr_answers(&server, &[(5, "movie", 5, 5, &[]), (2, "movie", 5, 5, &[])]).await;
         let got = arrived_requests(&c, &mut last).await.unwrap();
         assert_eq!(got.iter().map(|a| a.tmdb).collect::<Vec<_>>(), [20]);
+    }
+
+    #[tokio::test]
+    async fn what_was_deleted_before_it_came_has_not_arrived() {
+        let (server, c) = seerr().await;
+        let mut last = None;
+        let m = seerr_answers(&server, &[(2, "movie", 2, 3, &[]), (3, "tv", 2, 4, &[1, 2])]).await;
+        let tv = show_with_seasons(&server, &[(1, 5), (2, 3)]).await;
+        assert!(arrived_requests(&c, &mut last).await.unwrap().is_empty());
+        drop((m, tv));
+        // Seerr calls them complete, although one season is all that is there.
+        let _m = seerr_answers(&server, &[(2, "movie", 5, 7, &[]), (3, "tv", 5, 4, &[1, 2])]).await;
+        let _tv = show_with_seasons(&server, &[(1, 5), (2, 7)]).await;
+        let show = Arrived { movie: false, tmdb: 30, title: "Show".into(), seasons: vec![1] };
+        assert_eq!(arrived_requests(&c, &mut last).await.unwrap(), [show]);
+        assert!(arrived_requests(&c, &mut last).await.unwrap().is_empty());
     }
 
     #[test]

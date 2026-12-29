@@ -745,6 +745,7 @@ mod tests {
         for (info, why) in [
             (request(1), "waits for approval"),
             (request(3), "declined"),
+            (request(4), "failed, and Seerr takes no other"),
             (json!({ "status": 4, "seasons": [{ "seasonNumber": 2, "status": 5 }] }), "there"),
         ] {
             s.tv["mediaInfo"] = info;

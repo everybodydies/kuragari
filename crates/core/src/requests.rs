@@ -634,7 +634,8 @@ pub fn problem(e: &Error) -> String {
         e if e.is_away() => "it can't be reached".into(),
         Error::Unauthorized(_) | Error::InvalidApiKey => "Seerr rejected the API key. Reconnect in Settings".into(),
         Error::Api { status, .. } if *status >= 500 => format!("the server is having problems (HTTP {status})"),
-        other => other.to_string(),
+        // Seerr's own words are a sentence already.
+        other => other.to_string().trim_end_matches('.').into(),
     }
 }
 
@@ -649,6 +650,11 @@ pub fn load_error_text(e: &Error, can_search: bool, device: &str) -> String {
     }
 }
 
+/// A show's last request isn't with Seerr yet, and another one can't go out.
+pub fn still_sending(title: &str) -> String {
+    format!("Your last request for {title} is still on its way to Seerr. Try again in a moment.")
+}
+
 pub fn request_error_text(title: &str, e: &Error) -> String {
     match e {
         Error::AlreadyRequested(_) => format!("{title} was already requested"),
@@ -656,6 +662,10 @@ pub fn request_error_text(title: &str, e: &Error) -> String {
             format!("Nothing to request for {title}: every season is already requested or available")
         }
         Error::QuotaExceeded(m) => format!("Couldn't request {title}: you've reached your request quota ({m})"),
+        // "This media is blocklisted.", in older versions "blacklisted".
+        Error::Forbidden(m) if ["blocklisted", "blacklisted"].iter().any(|w| m.contains(w)) => {
+            format!("{title} is on Seerr's blocklist, so it can't be requested")
+        }
         Error::Forbidden(m) => format!("Couldn't request {title}: you don't have permission ({m})"),
         Error::Unauthorized(_) => "Seerr rejected the API key. Reconnect in Settings.".into(),
         e if e.may_have_arrived() => format!("Seerr didn't answer in time, so {title} may not be requested"),
@@ -1048,6 +1058,8 @@ mod tests {
         let late = Error::Api { status: 504, message: "no".into() };
         assert_eq!(request_error_text("Dune", &late), "Seerr didn't answer in time, so Dune may not be requested");
         assert!(request_error_text("Dune", &Error::Forbidden("no".into())).contains("permission"));
+        let blocked = Error::Forbidden("This media is blocklisted.".into());
+        assert_eq!(request_error_text("Dune", &blocked), "Dune is on Seerr's blocklist, so it can't be requested");
     }
 
     #[tokio::test]

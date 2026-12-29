@@ -884,10 +884,17 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
 /// Your Seerr requests on all their release dates.
 async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow::Result<Vec<Entry>> {
     let requests = c.requests(REQUESTS).await?;
+    let in_library = |r: &seerr::MediaRequest| {
+        lib.and_then(|l| l.by_tmdb(if r.media_type == seerr::MediaType::Movie { ItemKind::Movie } else { ItemKind::Series }, r.tmdb_id))
+    };
     // One title can have several requests (more seasons later): look it up
     // once, with the seasons of all of them (none listed means every season).
     let mut titles: Vec<seerr::MediaRequest> = Vec::new();
     for r in requests {
+        // It came and was deleted: nobody waits for it any more.
+        if r.is_gone() && in_library(&r).is_none() {
+            continue;
+        }
         let movie = r.media_type == seerr::MediaType::Movie;
         match titles.iter_mut().find(|t| (t.media_type == seerr::MediaType::Movie) == movie && t.tmdb_id == r.tmdb_id) {
             Some(t) => {
@@ -918,7 +925,7 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
         keep(missed);
         let Some(info) = info else { continue };
         let movie = r.media_type == seerr::MediaType::Movie;
-        let item = lib.and_then(|l| l.by_tmdb(if movie { ItemKind::Movie } else { ItemKind::Series }, r.tmdb_id));
+        let item = in_library(&r);
         // A film that is here is here, whatever Seerr has heard of it.
         let available = r.media_status == seerr::MediaStatus::Available || (movie && item.is_some());
         let anime = item.is_some_and(|i| i.provider_id("AniList").is_some() || i.provider_id("AniDB").is_some());
@@ -1148,6 +1155,28 @@ mod tests {
 
     fn d(y: i32, m: u32, day: u32) -> Date {
         crate::dates::date(y, m, day).unwrap()
+    }
+
+    #[tokio::test]
+    async fn what_came_and_was_deleted_is_no_longer_requested() {
+        use serde_json::json;
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        let answer = |p: &str, body| Mock::given(path(p)).respond_with(ResponseTemplate::new(200).set_body_json(body));
+        let film = |id: u64, tmdb: u64, status: u32, is_4k: bool, media: [u32; 2]| {
+            json!({ "id": id, "type": "movie", "status": status, "is4k": is_4k,
+                "media": { "tmdbId": tmdb, "mediaType": "movie", "status": media[0], "status4k": media[1] } })
+        };
+        // The first was deleted. Of the second only the version in 4K was, and it is still waited for.
+        let requests = [film(3, 990_001, 5, false, [7, 1]), film(2, 990_002, 5, true, [3, 7]), film(1, 990_002, 2, false, [3, 7])];
+        answer("/api/v1/request", json!({ "results": requests })).mount(&server).await;
+        for id in [990_001, 990_002] {
+            answer(&format!("/api/v1/movie/{id}"), json!({ "id": id, "title": "Film", "releaseDate": "2027-01-02" })).mount(&server).await;
+        }
+        let c = seerr::Client::new(&server.uri(), "key").unwrap();
+        let listed = seerr_entries(&c, None).await.unwrap();
+        assert_eq!(listed.iter().map(|e| (e.key.as_str(), e.status)).collect::<Vec<_>>(), [("se:m:990002:2027-01-02", Status::Requested)]);
     }
 
     fn entry(key: &str, date: Date, sources: u8, status: Status, lib: Option<&str>) -> Entry {

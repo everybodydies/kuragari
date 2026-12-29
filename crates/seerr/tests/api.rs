@@ -444,16 +444,17 @@ async fn discover_lists() {
 }
 
 #[tokio::test]
-async fn deleted_seasons_and_4k_requests_stay_requestable() {
+async fn a_season_can_be_requested_unless_seerr_has_a_request_for_it() {
     let (server, client) = setup().await;
     Mock::given(path("/api/v1/tv/1399"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "id": 1399, "name": "Show", "numberOfSeasons": 4,
+            "id": 1399, "name": "Show", "numberOfSeasons": 5,
             "seasons": [
                 { "id": 1, "episodeCount": 10, "name": "Season 1", "seasonNumber": 1 },
                 { "id": 2, "episodeCount": 10, "name": "Season 2", "seasonNumber": 2 },
                 { "id": 3, "episodeCount": 10, "name": "Season 3", "seasonNumber": 3 },
-                { "id": 4, "episodeCount": 10, "name": "Season 4", "seasonNumber": 4 }
+                { "id": 4, "episodeCount": 10, "name": "Season 4", "seasonNumber": 4 },
+                { "id": 5, "episodeCount": 10, "name": "Season 5", "seasonNumber": 5 }
             ],
             "mediaInfo": {
                 "status": 4,
@@ -463,13 +464,15 @@ async fn deleted_seasons_and_4k_requests_stay_requestable() {
                     { "seasonNumber": 4, "status": 5 }
                 ],
                 "requests": [
-                    // Old requests for seasons that were then deleted.
+                    // Came, and was then deleted.
                     { "id": 1, "status": 5, "seasons": [ { "seasonNumber": 1 } ] },
+                    // Deleted, and asked for again: it stays deleted until it is back.
                     { "id": 2, "status": 2, "seasons": [ { "seasonNumber": 2 } ] },
                     // A 4K request doesn't block the standard version.
                     { "id": 3, "status": 1, "is4k": true, "seasons": [ { "seasonNumber": 3 } ] },
-                    // A failed one doesn't count as open either.
-                    { "id": 4, "status": 4, "seasons": [ { "seasonNumber": 3 } ] },
+                    // One that failed does: Seerr takes no other until that is sent
+                    // again or deleted.
+                    { "id": 4, "status": 4, "seasons": [ { "seasonNumber": 5 } ] },
                     // Season 4 is available: its approved request is done.
                     { "id": 5, "status": 2, "seasons": [ { "seasonNumber": 4 } ] }
                 ]
@@ -481,8 +484,9 @@ async fn deleted_seasons_and_4k_requests_stay_requestable() {
     assert_eq!(d.seasons[0].status, MediaStatus::Deleted);
     // Status 7 (Jellyseerr's DELETED after BLOCKLISTED was added) is known.
     assert_eq!(d.seasons[1].status, MediaStatus::Deleted);
-    assert!(d.seasons.iter().all(|s| !s.requested), "{:?}", d.seasons);
-    assert_eq!(d.requestable_seasons(), vec![1, 2, 3]);
+    let requested: Vec<u32> = d.seasons.iter().filter(|s| s.requested).map(|s| s.season_number).collect();
+    assert_eq!(requested, [2, 5]);
+    assert_eq!(d.requestable_seasons(), vec![1, 3]);
 }
 
 #[tokio::test]

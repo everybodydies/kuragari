@@ -18,11 +18,11 @@ use kuragari_core::errors::log_failure;
 use kuragari_core::lists::{EntryId, Of, Sources, Target, Wish, library_for_search, page_on_seerr};
 use kuragari_core::lists::pages::{edited, pages_of};
 use kuragari_core::people::initials;
-use kuragari_core::request_list::{self, Action, Key, List, arr, key_of, refusal};
+use kuragari_core::request_list::{self, Action, Key, List, arr, key_of, overtaken, refusal};
 use kuragari_core::request_window::{self, WindowRow};
 use kuragari_core::requests::{
     self, Held, MIN_QUERY_CHARS, Qualities, QualityFor, Request, media_type_str, missing_label, parse_id, problem,
-    quality_options, request_error_text, search_rows, season_rows_for, seerr_name, status_of,
+    quality_options, request_error_text, search_rows, season_rows_for, seerr_name, status_of, still_sending,
 };
 use crate::next_season::SeasonOffer;
 use kuragari_core::next_season::{self, Host as _, How, Next};
@@ -1452,10 +1452,7 @@ impl Inner {
                 // The same film can only be the same request.
                 return match req.seasons {
                     None => Ok(()),
-                    Some(_) => Err(Error::failed(format!(
-                        "Your last request for {} is still on its way to Seerr. Try again in a moment.",
-                        req.title
-                    ))),
+                    Some(_) => Err(Error::failed(still_sending(&req.title))),
                 };
             }
             let before = desk.requested.contains(&id);
@@ -1505,6 +1502,8 @@ impl Inner {
         });
         if started {
             self.rt.spawn(self.clone().send(asked));
+        } else if asked.req.seasons.is_some() {
+            self.say_seerr(still_sending(&asked.req.title), true, None);
         }
     }
 
@@ -1661,6 +1660,28 @@ impl Inner {
         self.seerr_client().is_ok_and(|c| c.base_url() == seerr.base_url())
     }
 
+    /// Which parts of the title `id` are still asked for without `request`. None
+    /// of them where the list doesn't say which seasons that one is for. `None`:
+    /// it was for 4K, which nothing here is.
+    fn still_asked(&self, id: &str, request: u64) -> Option<HashSet<String>> {
+        let (gone, parts) = {
+            let desk = self.seerr();
+            let Some(gone) = desk.list.get(request).filter(|r| r.is_4k || !r.seasons.is_empty()).cloned() else { return Some(HashSet::new()) };
+            (gone, desk.parts.get(id).cloned().unwrap_or_default())
+        };
+        if gone.is_4k {
+            return None;
+        }
+        let season = |part: &str| match part.strip_prefix(id).and_then(|n| n.strip_prefix('/')) {
+            Some(n) => n.parse().ok(),
+            None => match EntryId::parse(part).and_then(|e| self.target_of(e)).and_then(|t| t.of()) {
+                Some(Of::Season(n)) => Some(n),
+                _ => None,
+            },
+        };
+        Some(parts.into_iter().filter(|p| season(p).is_some_and(|n| !gone.seasons.contains(&n))).collect())
+    }
+
     /// Changes request `id`, for the title `key` called `name`. False when
     /// nothing was asked of Seerr, or it is no longer connected.
     async fn change_request(self: &Arc<Self>, id: u64, key: Key, name: String, action: Action) -> bool {
@@ -1679,16 +1700,21 @@ impl Inner {
             Err(SeerrError::NotFound(_)) => Some(Action::Delete),
             Err(_) => None,
         };
+        let title_id = format!("{}:{}", media_type_str(key.0), key.1);
+        let left = done.filter(|a| matches!(a, Action::Delete | Action::Decline)).and_then(|_| self.still_asked(&title_id, id));
         self.show_seerr(|d| {
             d.list.end(id);
             if let Some(action) = done {
                 d.list.apply(id, action);
                 d.shown.changes += 1;
             }
-            if matches!(done, Some(Action::Delete | Action::Decline)) {
-                let id = format!("{}:{}", media_type_str(key.0), key.1);
-                d.requested.remove(&id);
-                d.parts.remove(&id);
+            match left {
+                Some(left) if left.is_empty() => {
+                    d.requested.remove(&title_id);
+                    d.parts.remove(&title_id);
+                }
+                Some(left) => drop(d.parts.insert(title_id, left)),
+                None => {}
             }
         });
         self.requests_changed();
@@ -1702,14 +1728,14 @@ impl Inner {
                 };
                 self.tell_seerr(message, false, None, Some(MessageGroup::Requests));
             }
-            Err(SeerrError::NotFound(_)) => {
-                self.say_seerr(format!("The request for {name} is no longer on Seerr"), false, None);
-            }
-            Err(e) => {
-                log::warn!("seerr request {id}, {action:?}: {e}");
-                let message = format!("Couldn't {} the request for {name}: {}.", action.verb(), refusal(&e));
-                self.say_seerr(message, true, None);
-            }
+            Err(e) => match overtaken(&e, action, &name) {
+                Some(message) => self.say_seerr(message, false, None),
+                None => {
+                    log::warn!("seerr request {id}, {action:?}: {e}");
+                    let message = format!("Couldn't {} the request for {name}: {}.", action.verb(), refusal(&e));
+                    self.say_seerr(message, true, None);
+                }
+            },
         }
         true
     }

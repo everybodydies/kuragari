@@ -508,6 +508,68 @@ async fn a_request_is_answered_from_its_titles_window() {
 }
 
 #[tokio::test]
+async fn a_request_someone_else_answered_says_so() {
+    let server = seerr_server().await;
+    let film = json!({ "id": 3, "type": "movie", "status": 1, "media": { "tmdbId": 550, "mediaType": "movie", "status": 2 } });
+    answer(&server, "GET", "/api/v1/request", json!({ "pageInfo": { "results": 1 }, "results": [film] })).await;
+    answer(&server, "GET", "/api/v1/movie/550", json!({ "id": 550, "title": "Fight Club" })).await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/request/3/approve"))
+        .respond_with(ResponseTemplate::new(409).set_body_json(json!({ "message": "Only pending requests can be approved or declined." })))
+        .mount(&server)
+        .await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.load_seerr_requests(false).await.expect("load");
+    until("the title", async || app.seerr_requests().rows[0].title == "Fight Club").await;
+    app.change_request(3, RequestChange::Approve).await;
+    let said: Vec<(String, bool)> = ear.said.lock().unwrap().iter().map(|(m, error, _)| (m.clone(), *error)).collect();
+    assert_eq!(said, [("The request for Fight Club was already answered".to_string(), false)]);
+}
+
+#[tokio::test]
+async fn deleting_a_request_leaves_the_shows_others() {
+    let server = seerr_server().await;
+    takes_requests(&server).await;
+    let of = |id: u32, season: u32| json!({ "id": id, "type": "tv", "status": 2, "seasons": [{ "seasonNumber": season }],
+        "media": { "tmdbId": 1399, "mediaType": "tv", "status": 3 } });
+    answer(&server, "GET", "/api/v1/request", json!({ "pageInfo": { "results": 2 }, "results": [of(4, 3), of(3, 2)] })).await;
+    answer(&server, "GET", "/api/v1/tv/1399", show("Thrones")).await;
+    for id in [3, 4] {
+        Mock::given(method("DELETE")).and(path(format!("/api/v1/request/{id}"))).respond_with(ResponseTemplate::new(204)).mount(&server).await;
+    }
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    for season in [2, 3] {
+        app.request_title("tv:1399".into(), "Thrones".into(), vec![season], None, 0, None).expect("request");
+        until("sending", async || all_answered(&app)).await;
+    }
+    app.load_seerr_requests(false).await.expect("load");
+    app.change_request(3, RequestChange::Delete).await;
+    assert_eq!(app.seerr().requested, ["tv:1399", "tv:1399/3"]);
+    app.load_seerr_requests(false).await.expect("load");
+    app.change_request(4, RequestChange::Delete).await;
+    assert_eq!(app.seerr().requested, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn trying_again_beside_another_request_says_why_not() {
+    let server = seerr_server().await;
+    Mock::given(method("POST")).and(path("/api/v1/request")).respond_with(ResponseTemplate::new(500)).mount(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("tv:1399".into(), "Thrones".into(), vec![2], None, 0, None).expect("request");
+    until("failing", async || all_answered(&app) && ear.last_offer().label == "Try again").await;
+    let again = ear.last_offer();
+    app.request_title("tv:1399".into(), "Thrones".into(), vec![3], None, 60, None).expect("request");
+    app.take_offer(again.id);
+    assert_eq!(ear.words().last().unwrap(), "Your last request for Thrones is still on its way to Seerr. Try again in a moment.");
+}
+
+#[tokio::test]
 async fn a_title_seerr_did_not_name_is_read_with_the_next_load() {
     let server = seerr_server().await;
     let film = json!({ "id": 3, "type": "movie", "status": 1, "requestedBy": { "id": 7, "displayName": "Mia" },

@@ -40,11 +40,13 @@ pub async fn waiting(c: &Client) -> Result<u32, Error> {
 /// A title on Seerr.
 pub type Key = (MediaType, u64);
 
-/// The seasons that are all there, and those that are in part.
+/// The seasons that are all there, those that are in part, and those that were
+/// there.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Seasons {
     there: Vec<u32>,
     begun: Vec<u32>,
+    deleted: Vec<u32>,
 }
 
 /// A title, from its details.
@@ -316,12 +318,7 @@ pub fn arr(t: MediaType) -> &'static str {
 fn asks_seasons(r: &MediaRequest) -> bool {
     !r.seasons.is_empty()
         && matches!(r.status, RequestStatus::Approved | RequestStatus::Unknown)
-        && matches!(media_of(r), MediaStatus::PartiallyAvailable | MediaStatus::Available)
-}
-
-/// How much is there of the version asked for.
-fn media_of(r: &MediaRequest) -> MediaStatus {
-    if r.is_4k { r.media_status_4k } else { r.media_status }
+        && matches!(r.version_status(), MediaStatus::PartiallyAvailable | MediaStatus::Available)
 }
 
 /// Where a request stands: a code for the row's icon and colour, and the
@@ -334,12 +331,20 @@ pub(crate) fn status_of(r: &MediaRequest, title: Option<&Title>) -> (&'static st
         RequestStatus::Approved | RequestStatus::Completed | RequestStatus::Unknown => {}
     }
     let completed = r.status == RequestStatus::Completed;
-    let media = media_of(r);
-    if completed && media == MediaStatus::Deleted {
+    let media = r.version_status();
+    if r.is_gone() {
         return ("gone", "No longer on the server".into());
     }
     let wanted = r.seasons.len();
-    let known = title.filter(|_| asks_seasons(r)).map(|t| if r.is_4k { &t.seasons_4k } else { &t.seasons });
+    let known = title.map(|t| if r.is_4k { &t.seasons_4k } else { &t.seasons });
+    if completed && let Some(k) = known {
+        match r.seasons.iter().filter(|n| k.deleted.contains(n)).count() {
+            0 => {}
+            all if all == wanted => return ("gone", "No longer on the server".into()),
+            some => return ("partial", format!("Partly in library · {} of {wanted} seasons", wanted - some)),
+        }
+    }
+    let known = known.filter(|_| asks_seasons(r));
     let has = |list: fn(&Seasons) -> &Vec<u32>| known.map_or(0, |k| r.seasons.iter().filter(|n| list(k).contains(n)).count());
     let done = r.seasons_done.max(has(|t| &t.there));
     // A show stays available when another season of it is requested.
@@ -483,7 +488,7 @@ fn add(list: &mut Vec<MediaRequest>, page: Vec<MediaRequest>) {
 pub(crate) fn title_of(name: String, year: Option<i32>, poster: Option<String>, seasons: &[SeasonInfo]) -> Title {
     let with = |of: fn(&SeasonInfo) -> MediaStatus| {
         let which = |status| seasons.iter().filter(|s| of(s) == status).map(|s| s.season_number).collect();
-        Seasons { there: which(MediaStatus::Available), begun: which(MediaStatus::PartiallyAvailable) }
+        Seasons { there: which(MediaStatus::Available), begun: which(MediaStatus::PartiallyAvailable), deleted: which(MediaStatus::Deleted) }
     };
     Title {
         name,
@@ -515,7 +520,9 @@ pub(crate) fn note_title(e: &Error) {
 
 /// Whether `r`'s title is still to be read, or to be read again.
 fn wants_title(r: &MediaRequest, have: Option<&Title>) -> bool {
-    have.is_none_or(|t| (t.name.is_empty() || asks_seasons(r)) && t.at.elapsed() >= SEASONS_FRESH)
+    // Seasons that came can be deleted, and come back.
+    let came = r.status == RequestStatus::Completed && !r.seasons.is_empty() && !r.is_gone();
+    have.is_none_or(|t| (t.name.is_empty() || asks_seasons(r) || came) && t.at.elapsed() >= SEASONS_FRESH)
 }
 
 // ----- Acting --------------------------------------------------------------
@@ -561,6 +568,17 @@ impl Action {
     }
 }
 
+/// What to say when Seerr didn't do it because someone was quicker, here or
+/// there. The request then stands as they wanted it.
+pub fn overtaken(e: &Error, action: Action, name: &str) -> Option<String> {
+    match (e, action) {
+        (Error::NotFound(_), _) => Some(format!("The request for {name} is no longer on Seerr")),
+        (Error::AlreadyRequested(_), Action::Approve | Action::Decline) => Some(format!("The request for {name} was already answered")),
+        (Error::AlreadyRequested(_), Action::Retry) => Some(format!("The request for {name} was already sent again")),
+        _ => None,
+    }
+}
+
 /// Why Seerr didn't do it, to end a sentence with.
 pub fn refusal(e: &Error) -> String {
     match e {
@@ -583,6 +601,21 @@ pub async fn named_item(jf: &jellyfin::Client, r: &MediaRequest) -> Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn someone_who_was_quicker_is_no_failure() {
+        let answered = Error::AlreadyRequested("Only pending requests can be approved or declined.".into());
+        let told = |e, action| overtaken(e, action, "Dune");
+        assert_eq!(told(&answered, Action::Approve).as_deref(), Some("The request for Dune was already answered"));
+        assert_eq!(told(&answered, Action::Decline).as_deref(), Some("The request for Dune was already answered"));
+        let sent = Error::AlreadyRequested("Only failed requests can be retried.".into());
+        assert_eq!(told(&sent, Action::Retry).as_deref(), Some("The request for Dune was already sent again"));
+        let gone = Error::NotFound("Request not found.".into());
+        assert_eq!(told(&gone, Action::Delete).as_deref(), Some("The request for Dune is no longer on Seerr"));
+        assert_eq!(told(&Error::Unauthorized("no".into()), Action::Delete), None);
+        // It ends a sentence.
+        assert!(!refusal(&answered).ends_with('.'));
+    }
 
     #[tokio::test]
     async fn a_title_tmdb_removed_is_not_asked_for_again() {
@@ -613,7 +646,7 @@ mod tests {
     }
 
     fn title(there: &[u32], begun: &[u32]) -> Title {
-        Title { name: "T".into(), year: Some(2024), poster: None, seasons: Seasons { there: there.to_vec(), begun: begun.to_vec() }, seasons_4k: Seasons::default(), at: Instant::now() }
+        Title { name: "T".into(), year: Some(2024), poster: None, seasons: Seasons { there: there.to_vec(), begun: begun.to_vec(), deleted: Vec::new() }, seasons_4k: Seasons::default(), at: Instant::now() }
     }
 
     fn user(id: u64, permissions: u64) -> User {
@@ -631,6 +664,7 @@ mod tests {
         assert_eq!(code(R::Completed, M::Available), "available");
         // Taken off the server later; asked for again it is on its way.
         assert_eq!(code(R::Completed, M::Deleted), "gone");
+        assert_eq!(code(R::Completed, M::Processing), "gone", "deleted, and asked for again since");
         assert_eq!(code(R::Approved, M::Deleted), "approved");
         assert_eq!(status_of(&request(R::Failed, M::Unknown, &[]), None).1, "Failed: Seerr couldn't send it to Radarr");
         let mut r = request(R::Approved, M::Processing, &[]);
@@ -664,6 +698,21 @@ mod tests {
         assert_eq!(status_of(&r, Some(&t)).0, "approved");
         t.seasons_4k.there.push(4);
         assert_eq!(status_of(&r, Some(&t)).0, "available");
+        // All of it came, and some was deleted since.
+        let done = request(R::Completed, M::PartiallyAvailable, &[1, 2]);
+        let mut t = title(&[1], &[]);
+        assert_eq!(status_of(&done, Some(&t)).0, "available");
+        t.seasons.deleted = vec![2];
+        assert_eq!(status_of(&done, Some(&t)), ("partial", "Partly in library · 1 of 2 seasons".into()));
+        t.seasons.deleted = vec![1, 2, 3];
+        assert_eq!(status_of(&done, Some(&t)).0, "gone");
+        // That can change again, so it is looked up again.
+        assert!(!wants_title(&done, Some(&t)));
+        if let Some(earlier) = Instant::now().checked_sub(SEASONS_FRESH) {
+            t.at = earlier;
+            assert!(wants_title(&done, Some(&t)));
+            assert!(!wants_title(&request(R::Completed, M::Available, &[]), Some(&t)));
+        }
         // A newer Seerr says it itself.
         let mut told = request(R::Approved, M::Processing, &[1, 2, 3]);
         told.seasons_done = 1;

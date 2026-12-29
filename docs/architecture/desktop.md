@@ -80,6 +80,8 @@ more than 5 minutes ago or something changed since (`LibraryState::behind`).
   one that was there is not. It is announced when any episode of its show is
   watched or started.
 - A request has arrived when Seerr marks it completed or its movie available.
+  Seerr also completes one whose movie or season was deleted before it came; that
+  isn't announced.
   Seerr versions that don't mark requests as completed are asked for the
   requested seasons, at most every 30 minutes.
 - `downloads.rs` announces a movie when it finishes and a show when none of its

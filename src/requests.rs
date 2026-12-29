@@ -20,7 +20,7 @@ use kuragari_core::requests::{
     Held, MIN_QUERY_CHARS, Qualities, QualityFor, REQUESTED, Request, SearchRow, hidden_note,
     instead_note, load_error_text, media_type_str, quality_options, search_rows, season_rows_for, status_of,
 };
-pub use kuragari_core::requests::{problem, request_error_text, seerr_name};
+pub use kuragari_core::requests::{problem, request_error_text, seerr_name, still_sending};
 use kuragari_core::seerr_link::{self, Host, Link, News, State};
 use seerr::{Error, MediaType, Quality, User};
 use slint::{ComponentHandle, Model, SharedString};
@@ -834,6 +834,10 @@ fn sent(app: &AppRef, w: &AppWindow, asked: Asked, result: Option<Result<(), Err
                 "Try again",
                 move |app, w| {
                     if held(again.req.tmdb_id, again.req.media_type()).is_some() {
+                        // The same film can only be the same request.
+                        if again.req.seasons.is_some() {
+                            app.toast(still_sending(&again.req.title), true);
+                        }
                         return;
                     }
                     send_in_background(app, w, again.clone());
