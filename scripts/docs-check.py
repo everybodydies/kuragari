@@ -27,8 +27,8 @@ CODE = ("src/", "ui/", "crates/", "ios/", "scripts/", "packaging/", ".github/")
 PATH = r"(?:src|ui|crates|ios|scripts|docs|packaging)/[\w./-]*"
 # In the documents on purpose, though not in the repository.
 NOT_HERE = {"docs/adr/", "ios/Config/Local.xcconfig"}
-# Skills that were taken over unchanged from others.
-OUR_SKILLS = ("break-ui", "diagnosing-bugs", "interrupt-ui", "rust-testing")
+# The other skills were taken over unchanged from others.
+OUR_SKILLS = ("break-ui", "consistency-check", "diagnosing-bugs", "interrupt-ui", "rust-testing")
 
 
 def git(*args):

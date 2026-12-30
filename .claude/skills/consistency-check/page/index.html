@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Consistency check</title>
+<meta name="claude:search" content="A numbered list of places where an app looks, reads or behaves differently from itself, most bothersome first. Each point shows how it is now next to the suggested change. The reader ticks points, writes a note beside any of them and copies it all as text. Dark page with violet accents; a UI consistency check or before and after review.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Copy this folder for each check. Change only the <title> above and points.js. -->
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark}
+body{margin:0;background:#070709;color:#e6e6e6;font:16px/1.55 Inter,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header,main{max-width:900px;margin:auto;padding:0 max(16px,4vw)}
+header{padding-top:40px}main{padding-bottom:170px}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0 0 14px;text-wrap:balance}
+h2{font-size:20px;line-height:1.2;color:#a08fff;margin:48px 0 8px}
+h3{font-size:21px;line-height:1.2;margin:0;text-wrap:balance}
+p{margin:0 0 10px;max-width:66ch}
+.small,figcaption,dt{color:#a0a0a8;font-size:14px}
+article{padding:24px 0 28px;border-bottom:1px solid #26262c}
+.pick{display:flex;gap:12px;align-items:center;min-height:52px;margin-bottom:6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pick input{width:26px;height:26px;flex:none;margin:0;accent-color:#6152df}
+.pick b{color:#a08fff;font-size:22px}
+.off h3{color:#a0a0a8}.off>:not(.pick):not(.note){opacity:.5}
+.do{color:#fff}.do b{color:#a08fff}
+.pictures{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;margin-top:16px;align-items:end}
+.pictures:has(figure:only-child){max-width:calc(50% - 6px)}.pictures.wide:has(figure:only-child){max-width:444px}
+@media(max-width:620px){.pictures.wide{grid-auto-flow:row}}
+figure{margin:0}figcaption{margin-bottom:6px}
+figure button{all:unset;display:block;width:100%;cursor:zoom-in;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px #2c2c33}
+img{display:block;width:100%;height:auto}
+dl{margin:14px 0 0;max-width:66ch}dl div{padding:10px 0;border-top:1px solid #26262c}dd{margin:2px 0 0;color:#fff}
+.note{display:block;margin-top:16px;color:#a0a0a8;font-size:14px}
+textarea{display:block;width:100%;min-height:48px;margin-top:6px;padding:11px 14px;border-radius:12px;border:1px solid #44444d;background:#16161a;color:#fff;font-family:inherit;font-size:16px;line-height:1.5;resize:none;overflow:hidden}
+textarea::placeholder{color:#8b8b95}
+.bar{position:fixed;inset:auto 0 0;background:#17171b;border-top:1px solid #34343b;padding:10px 12px;display:flex;gap:10px;justify-content:center;align-items:center}
+.bar button{font:600 16px Inter,-apple-system,sans-serif;min-height:48px;padding:0 16px;border-radius:24px;border:1px solid #3a3a42;background:#232329;color:#fff;cursor:pointer;white-space:nowrap}
+#copy{background:#6152df;border-color:#6152df}#say{min-width:4.6em;font-size:14px;line-height:1.3}
+:focus-visible,figure button:focus-visible{outline:3px solid #a08fff;outline-offset:2px}
+dialog{border:0;padding:0;background:none;max-width:96vw;max-height:96vh;overflow:auto}
+dialog::backdrop{background:#000d}
+#large img{width:auto;max-width:96vw;border-radius:12px;cursor:zoom-out}
+#byhand{background:#17171b;color:#e6e6e6;padding:18px;border-radius:16px}#byhand textarea{width:min(84vw,520px);height:46vh;overflow:auto}
+#wrong{background:#4a1016;color:#fff;padding:14px 18px;border-radius:12px;margin-bottom:24px}#wrong[hidden]{display:none}#wrong ul{margin:6px 0 0;padding-left:20px}
+</style></head><body>
+<header>
+<div id="wrong" role="alert" hidden><b>Not ready to publish</b><ul></ul></div>
+<h1 id="title"></h1>
+<p>The most bothersome come first, and nothing in the app has changed yet. All are ticked: untick what you don't want, write a note where you like, then press “Copy my picks” and paste it in the chat.</p>
+<p class="small"><span id="about"></span> Tap a picture to enlarge it. Your ticks and notes stay in this browser.</p>
+</header>
+<main id="list"></main>
+<dialog id="large"><img alt=""></dialog>
+<dialog id="byhand"><p>Copying was refused here. Select the text and copy it yourself.</p><textarea id="text" readonly aria-label="Your picks"></textarea></dialog>
+<div class="bar"><span id="say" role="status"></span><button id="all" type="button">Untick all</button><button id="copy" type="button">Copy my picks</button></div>
+<script src="points.js"></script>
+<script>{
+const $=id=>document.getElementById(id),C=window.CHECK,KEY='consistency-'+C.id,list=$('list'),say=$('say'),points=[],wrong=new Set();
+const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
+// What would leave the reader guessing stands in red at the top until it is fixed.
+const complain=text=>{if(wrong.has(text))return;wrong.add(text);$('wrong').hidden=false;$('wrong').lastChild.append(el('li','',text))};
+const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};
+
+const start=kept=>{
+ let was={};try{was=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+ if(kept?.[KEY])was=kept[KEY];
+ const noteField=(id,label,hint)=>{const l=el('label','note',label),t=el('textarea');t.id='note-'+id;t.rows=1;t.placeholder=hint;t.value=was[id]?.note||'';l.append(t);return[l,t]};
+ const picture=([file,caption],point,row)=>{
+  const f=el('figure'),b=el('button'),i=el('img');b.type='button';b.setAttribute('aria-label','Enlarge: '+point.title+', '+caption);
+  i.alt=point.title+': '+caption;
+  i.onload=()=>{if(i.naturalWidth>i.naturalHeight*1.2)row.classList.add('wide')};
+  i.onerror=()=>complain(point.title+': the picture '+file+' is missing');i.src=window.PICTURES?.[file]||'img/'+file;
+  b.onclick=()=>{const big=$('large').firstElementChild;big.src=i.src;big.alt=i.alt;$('large').showModal()};
+  b.append(i);f.append(el('figcaption','',caption),b);return f};
+
+ $('title').textContent=C.title;$('about').textContent=C.about;
+ for(const section of C.sections){
+  list.append(el('h2','',section.name));
+  for(const p of section.points){
+   const n=points.length+1,a=el('article'),pick=el('label','pick'),box=el('input');
+   if(points.some(o=>o.id===p.id)||p.id==='else')complain(p.title+': the id '+p.id+' is used twice');
+   if(!p.pictures?.length&&!p.words?.length&&!p.unseen)complain(p.title+': needs pictures, words or the reason why it has none');
+   box.type='checkbox';box.id='pick-'+p.id;box.checked=!was[p.id]?.off;
+   pick.append(box,el('b','',String(n)),el('h3','',p.title));
+   const todo=el('p','do');todo.append(el('b','','Suggestion: '),p.suggestion);
+   a.append(pick,el('p','',p.now),todo);
+   if(p.unseen)a.append(el('p','small',p.unseen));
+   for(const row of p.pictures||[]){const r=el('div','pictures');r.append(...row.map(x=>picture(x,p,r)));a.append(r)}
+   if(p.words?.length){const d=el('dl');for(const [now,after] of p.words){const r=el('div');r.append(el('dt','','Now: '+now),el('dd','','After: '+after));d.append(r)}a.append(d)}
+   const [label,note]=noteField(p.id,'Your note on '+n,'Optional');a.append(label);list.append(a);
+   points.push({id:p.id,n,a,box,note});
+  }}
+ for(const [name,text] of [['Looked at and fine',C.fine],['Left out',C.left]])if(text)list.append(el('h2','',name),el('p','',text));
+ const [label,other]=noteField('else','Anything else','Something I missed, or for all points');label.style.marginTop='40px';list.append(label);
+
+ const state=()=>Object.fromEntries([...points.map(p=>[p.id,{off:!p.box.checked,note:p.note.value}]),['else',{note:other.value}]]);
+ const show=()=>{const k=points.filter(p=>p.box.checked).length;say.textContent=k+' of '+points.length;$('all').textContent=k?'Untick all':'Tick all';points.forEach(p=>p.a.classList.toggle('off',!p.box.checked))};
+ const changed=()=>{show();try{localStorage.setItem(KEY,JSON.stringify(state()))}catch{}};
+ const text=()=>{
+  const said=t=>t.value.trim(),on=points.filter(p=>p.box.checked),off=points.filter(p=>!p.box.checked);
+  return[C.name+' picks: '+(on.map(p=>p.n).join(', ')||'none'),
+   ...on.filter(p=>said(p.note)).map(p=>p.n+': '+said(p.note)),
+   ...off.filter(p=>said(p.note)).map(p=>'Not picked, '+p.n+': '+said(p.note)),
+   ...(said(other)?['Anything else: '+said(other)]:[])].join('\n')};
+ const fields=[...list.querySelectorAll('textarea')],fit=()=>fields.forEach(grow);
+ list.addEventListener('input',e=>{if(e.target.matches('textarea'))grow(e.target);changed()});
+ addEventListener('resize',fit);
+ $('all').onclick=()=>{const on=!points.some(p=>p.box.checked);points.forEach(p=>p.box.checked=on);changed()};
+ $('copy').onclick=async()=>{const t=text();try{await navigator.clipboard.writeText(t);say.textContent='Copied'}catch{$('text').value=t;$('byhand').showModal();$('text').focus();$('text').select()}};
+ for(const d of document.querySelectorAll('dialog'))d.onclick=e=>{if(d.id==='large'||e.target===d)d.close()};
+ self.claude?.hot?.snapshot?.(()=>({[KEY]:state()}));
+ show();fit();
+};
+const hot=self.claude?.hot;hot?.ready?hot.ready(start):start(hot?.data);
+}</script></body></html>

@@ -175,6 +175,7 @@ Only when the owner asks:
 | Work | Use |
 |---|---|
 | Restructuring code, or finding what to restructure | `improve-codebase-architecture`, by reading its `SKILL.md`. Its helpers `codebase-design`, `domain-modeling` and `grilling` are only used through it |
+| Checking an app for consistency, or a list of suggestions to pick from | `consistency-check` |
 | Checking the iPhone app for one thing | the Axiom agent that fits: `liquid-glass-auditor`, `swiftui-performance-analyzer`, `concurrency-auditor`, `energy-auditor`, `accessibility-auditor` |
 
 - Skills from plugins that do the same work as one here (debugging, testing,
