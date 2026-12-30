@@ -1535,6 +1535,35 @@ fn hundred_point_scores_round_for_simkl() {
 }
 
 #[test]
+fn a_given_score_shows_as_the_service_keeps_it() {
+    for (on, kept) in [(Service::AniList, 83), (Service::MyAnimeList, 80), (Service::Simkl, 80)] {
+        let mut t = RatingTarget::made_up(on);
+        t.rated(Some(83));
+        assert_eq!((t.current, t.waiting), (Some(kept), true), "{on:?}");
+        t.rated(None);
+        assert_eq!((t.current, t.waiting), (None, true), "{on:?}");
+    }
+}
+
+#[test]
+fn another_season_is_never_rated_on_the_last_ones_entry() {
+    for button in [true, false] {
+        let mut targets: Vec<_> = Service::ALL.map(RatingTarget::made_up).into();
+        leave_season(&mut targets, button);
+        assert_eq!(targets.iter().map(|t| t.service).collect::<Vec<_>>(), ["Simkl"], "button: {button}");
+    }
+}
+
+#[test]
+fn the_rate_button_stays_while_another_season_is_looked_up() {
+    let stays = |on: &[Service], button| leave_season(&mut on.iter().map(|s| RatingTarget::made_up(*s)).collect(), button);
+    assert!(stays(&[Service::AniList], true));
+    assert!(stays(&[Service::MyAnimeList], true));
+    assert!(stays(&[], true), "a third season picked before the second was known");
+    assert!(!stays(&[Service::AniList], false), "there was none, or nobody can be asked");
+}
+
+#[test]
 fn only_an_error_of_the_server_itself_is_about_one_title() {
     let away = |status| Away::from(&jellyfin::Error::Status { status, body: String::new() }).map(|a| a.this_title);
     assert_eq!(away(500), Some(true));

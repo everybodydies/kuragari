@@ -230,14 +230,10 @@ pub fn load(app: &AppRef, w: &AppWindow, page: Page, item: &Item, season_id: Opt
         && let Some(open) = o[page as usize].as_mut().filter(|o| o.season_id != season_id)
     {
         open.season_id.clone_from(&season_id);
-        // Until the new season's entry is known, never offer the last one's.
-        // The button stays, so it doesn't blink: the server answers soon, and
-        // its sheet fills in then.
+        // The server answers soon, and the sheet fills in then.
         let st = w.global::<AppState>();
         let away = st.get_details_saved() || st.get_offline();
-        // Without any, that is already so from the season picked before.
-        let stays = !away && st.get_rate_available() && (open.targets.is_empty() || open.targets.iter().any(|t| t.anilist_media().is_some()));
-        open.targets.retain(|t| !t.one_season());
+        let stays = tracking::leave_season(&mut open.targets, !away && st.get_rate_available());
         let score = if stays { st.get_rate_current() } else { shown_score(&open.targets) };
         page.set_button(&st, stays || !open.targets.is_empty(), score);
         if st.get_rate_sheet_open() && sheet_page() == page {
@@ -474,8 +470,7 @@ fn send(app: &AppRef, w: &AppWindow, score: Option<u8>) {
     }
     st.set_rate_error(Default::default());
     for &i in &picked {
-        open.targets[i].current = score.map(|s| open.targets[i].keeps(s));
-        open.targets[i].waiting = true;
+        open.targets[i].rated(score);
     }
     page.set_button(&st, true, shown_score(&open.targets));
     st.set_rate_sheet_open(false);
@@ -486,8 +481,7 @@ fn send(app: &AppRef, w: &AppWindow, score: Option<u8>) {
         if let Some(open) = o[other as usize].as_mut().filter(|o| o.item.id == id) {
             for t in &mut open.targets {
                 if chosen.iter().any(|c| c.same_place(t)) {
-                    t.current = score.map(|s| t.keeps(s));
-                    t.waiting = true;
+                    t.rated(score);
                 }
             }
             other.set_button(&st, !open.targets.is_empty(), shown_score(&open.targets));

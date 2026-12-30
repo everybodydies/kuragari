@@ -316,8 +316,7 @@ impl Rating {
         let copies: Vec<RatingTarget> = chosen.iter().map(|t| (**t).clone()).collect();
         core::rate(&self.inner, &self.item, &copies, score).map_err(Error::failed)?;
         for t in &mut chosen {
-            t.current = score.map(|s| t.keeps(s));
-            t.waiting = true;
+            t.rated(score);
         }
         Ok(())
     }

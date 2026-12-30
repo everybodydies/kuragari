@@ -268,6 +268,12 @@ impl RatingTarget {
         }
     }
 
+    /// `score` (`None`: clear) was given to it and waits to be sent.
+    pub fn rated(&mut self, score: Option<u8>) {
+        self.current = score.map(|s| self.keeps(s));
+        self.waiting = true;
+    }
+
     /// Whether it rates what the tracker pill for `entry` of `service` is
     /// about, on the page of `item_id`.
     pub fn is_pill(&self, item_id: &str, service: &str, entry: &str) -> bool {
@@ -337,6 +343,17 @@ impl RatingTarget {
             _ => false,
         }
     }
+}
+
+/// Another season was picked on the page of a show: until its entries are known,
+/// none of the last one's can be rated. `button`: the page has a Rate button,
+/// and the services can be asked. Returns whether it stays meanwhile, so that
+/// it doesn't blink.
+pub fn leave_season(targets: &mut Vec<RatingTarget>, button: bool) -> bool {
+    // Without any, that is already so from the season picked before.
+    let stays = button && (targets.is_empty() || targets.iter().any(|t| t.anilist_media().is_some()));
+    targets.retain(|t| !t.one_season());
+    stays
 }
 
 /// Whether a service that takes ratings is connected.
