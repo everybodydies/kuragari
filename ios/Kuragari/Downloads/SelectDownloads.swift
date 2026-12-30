@@ -36,6 +36,9 @@ struct SelectDownloads: ViewModifier {
     }
 
     @Environment(AppModel.self) private var app
+    /// The bar goes a moment after the tabs are back. With neither, the page is
+    /// shorter, and one scrolled to its end would jump.
+    @State private var keepsBar = false
 
     private var isOn: Bool { mode == .active }
 
@@ -53,6 +56,8 @@ struct SelectDownloads: ViewModifier {
                         .tint(.primary)
                     }
                     ToolbarItem(placement: .confirmationAction) { Button("Done", action: leave).tint(Theme.accent) }
+                }
+                if isOn || keepsBar {
                     ToolbarItemGroup(placement: .bottomBar) {
                         ForEach(actions.first, id: \.name) { choice in
                             Button(choice.name, systemImage: choice.symbol) { act(choice.act) }
@@ -87,6 +92,10 @@ struct SelectDownloads: ViewModifier {
             .onChange(of: isOn) {
                 app.downloads.isSelecting = isOn
                 if !isOn { picked = [] }
+            }
+            .task(id: isOn) {
+                if !isOn { try? await Task.sleep(for: .milliseconds(50)) }
+                if !Task.isCancelled { keepsBar = isOn }
             }
             .onDisappear { app.downloads.isSelecting = false }
     }

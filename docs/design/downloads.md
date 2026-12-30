@@ -142,7 +142,8 @@ the trackers' pills need a connection; Rate doesn't. When the last download goes
   a poster has only the menu. On a film's page that line is grey, under the version's,
   and opens the menu. Without the server
   none of it shows.
-  A download or a delete offers Undo instead of asking first. Only a choice
+  Deleted posters fade first, and 0.15 s later those that stay glide to their new places
+  (`Theme.move`). A download or a delete offers Undo instead of asking first. Only a choice
   under After watching that deletes something at once asks, as that has no
   Undo.
 - **What a show is set to** (auto-download, after watching, quality) is one

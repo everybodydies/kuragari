@@ -12,6 +12,10 @@ struct DownloadPosters<Top: View>: View {
     /// What stands over them.
     @ViewBuilder let top: Top
 
+    /// Posters are deleted here, so they mustn't be lazy. More than most have, but
+    /// not all of them: each of these keeps its picture in memory.
+    private static var rows: Int { 20 }
+
     /// Of Shows, whose grid goes when there are none.
     @State private var shows = PosterPlaces()
     /// Of Movies, which is under Shows and goes likewise.
@@ -38,13 +42,15 @@ struct DownloadPosters<Top: View>: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeading(title: title)
-                PosterGrid(items: cards, id: \.key, filters: String(describing: page.filters), places: places) { card, size in
+                PosterGrid(items: cards, id: \.key, filters: String(describing: page.filters), places: places, rows: Self.rows) { card, size in
                     DownloadPoster(card: card, size: size, zoom: zoom, isPicked: isPicking ? picked.contains(card.key) : nil, open: open) {
                         if picked.remove(card.key) == nil { picked.insert(card.key) }
                     }
                 }
             }
             .id(id)
+            // As its posters go when only some of them do.
+            .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Theme.appear)))
         }
     }
 }
@@ -61,7 +67,9 @@ private struct DownloadPoster: View {
     var body: some View {
         // As in `DownloadRow`: each step in here would make the open menu anew.
         let face = DownloadPosterFace(shown: card, size: size, zoom: zoom, isPicked: isPicked, open: open, pick: pick)
-        if isPicked == nil { face.liftsWhole().holdMenu { DownloadCardMenu(card: card, open: open) } } else { face }
+        // Without anything in it there is no menu. With and without one would be two
+        // posters, and the old one would fade where it was instead of gliding.
+        face.liftsWhole().holdMenu { if isPicked == nil { DownloadCardMenu(card: card, open: open) } }
     }
 }
 

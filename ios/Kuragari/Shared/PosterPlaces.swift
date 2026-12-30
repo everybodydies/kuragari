@@ -103,8 +103,8 @@ struct Arrival: ViewModifier {
                 places.arrived(id)
             }
             .transition(AnyTransition.asymmetric(
-                insertion: isIn ? .opacity : .identity,
-                removal: reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)).animation(Theme.appear)
+                insertion: isIn ? .opacity.animation(Theme.appear) : .identity,
+                removal: (reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .scale(scale: 0.94))).animation(Theme.appear)
             ))
     }
 }

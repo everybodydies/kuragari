@@ -668,6 +668,10 @@ struct PosterGrid<Item, Poster: View>: View {
     var filters: String?
     /// For whoever jumps to a poster, or has several walls.
     var places: PosterPlaces?
+    /// How many rows are there at once, with `filters`. The rest is lazy, and when
+    /// a poster on the screen leaves that part, iOS moves the page after it, by a
+    /// row and without gliding.
+    var rows = PosterPlaces.rows
     @ViewBuilder let poster: (Item, CGSize) -> Poster
 
     @Environment(AppModel.self) private var app
@@ -717,13 +721,17 @@ struct PosterGrid<Item, Poster: View>: View {
         if let filters {
             // What the screen shows is there at once: in a lazy grid, all that
             // comes after the last poster that stays slides in from below.
-            let all = width > 0 ? placed(filters, grid) : [], first = PosterPlaces.rows * grid.columns
+            let all = width > 0 ? placed(filters, grid) : [], first = rows * grid.columns
             VStack(alignment: .leading, spacing: 20) {
                 GridRows(columns: grid.columns, side: grid.poster.width) {
                     ForEach(all.prefix(first)) { poster($0.item, grid.poster).modifier(Arrival(id: $0.id, places: places ?? own)) }
                 }
                 if all.count > first {
-                    lazily(grid) { ForEach(all.dropFirst(first)) { poster($0.item, grid.poster) } }
+                    // Each at its own time, as in the rows above: those that stay
+                    // may wait until the others are gone.
+                    lazily(grid) { ForEach(all.dropFirst(first)) { poster($0.item, grid.poster).transition(.opacity.animation(Theme.appear)) } }
+                        // The last of them take it along.
+                        .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Theme.appear)))
                 }
             }
         } else {

@@ -469,7 +469,8 @@ final class DownloadsModel {
     }
 
     private func offerUndo(_ deleted: Deleted, _ rust: Kuragari) {
-        refresh()
+        // The deleted ones fade first, or those that stay would glide over them.
+        refresh(Theme.move.delay(0.15))
         let going = Task {
             // A moment more than Undo shows. Then the files go for good.
             try? await Task.sleep(for: .seconds(Int(Toasts.offerSeconds) + 1))
@@ -479,7 +480,7 @@ final class DownloadsModel {
             going.cancel()
             rust.undoDelete(batch: deleted.batch)
             self?.asked()
-            self?.refresh()
+            self?.refresh(Theme.move)
         }
     }
 
