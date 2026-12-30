@@ -5,6 +5,9 @@ which number comes next, is in [DEVELOPMENT.md](DEVELOPMENT.md#versions-and-chan
 
 ## Make a release
 
+First go through the `release-check` skill (`.claude/skills/release-check/SKILL.md`): it
+says whether something still stands in the way. It covers more than the steps here.
+
 1. Pick the number. Write it into `Cargo.toml` (`[workspace.package]`)
    and `ios/Config/Kuragari.xcconfig` (`MARKETING_VERSION`), and run
    `cargo check` once, which updates `Cargo.lock`.
@@ -22,6 +25,8 @@ which number comes next, is in [DEVELOPMENT.md](DEVELOPMENT.md#versions-and-chan
    Releases page by itself.
 6. Add the iPhone app, as [below](#release-the-iphone-app). Not for 0.9.0: the iPhone app
    follows later.
+7. MyAnimeList's agreement (4b) asks for a notice when the app is released, and again with
+   each major upgrade. The owner sends it through their support form.
 
 A beta has a tag such as `v0.10.0-beta.1`, with the same number in `Cargo.toml`,
 and only `0.10.0` in the xcconfig, as iOS takes no more. Its heading in

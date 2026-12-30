@@ -174,7 +174,8 @@ Only when the owner asks:
 
 | Work | Use |
 |---|---|
-| Restructuring code, or finding what to restructure | `improve-codebase-architecture`, by reading its `SKILL.md`. Its helpers `codebase-design`, `domain-modeling` and `grilling` are only used through it |
+| Restructuring code, or finding what to restructure | `improve-codebase-architecture`: read its `SKILL.md`, the Skill tool can't start it. Its helpers `codebase-design`, `domain-modeling` and `grilling` are only used through it |
+| Checking whether a version can go out | `release-check`. It starts no GitHub build and releases nothing |
 | Checking an app for consistency, or a list of suggestions to pick from | `consistency-check` |
 | Checking the iPhone app for one thing | the Axiom agent that fits: `liquid-glass-auditor`, `swiftui-performance-analyzer`, `concurrency-auditor`, `energy-auditor`, `accessibility-auditor` |
 
@@ -186,10 +187,8 @@ Only when the owner asks:
 - When skills disagree (for how the iPhone app looks, see `.claude/rules/ios.md`):
   the owner's words, then `docs/DESIGN.md`, `docs/ARCHITECTURE.md` and the files they name, then
   Impeccable for how it looks and moves, then the other skills.
-- `improve-codebase-architecture` can't be started with the Skill tool: read its
-  `SKILL.md` and follow it. It changes nothing until the owner has picked one
-  of its proposals. Decisions and their reasons are in `docs/ARCHITECTURE.md`,
-  so record new ones there and not in `docs/adr/`.
+- `improve-codebase-architecture` changes nothing until the owner has picked one of its
+  proposals. Decisions and their reasons go in `docs/ARCHITECTURE.md`, not in `docs/adr/`.
 - The skills may find problems that were there before. Fix what is in the code
   you're changing, and report the rest instead of widening the change.
 - In the pull request, say which checks you ran and what they found.
