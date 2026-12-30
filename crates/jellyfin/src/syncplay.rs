@@ -310,7 +310,13 @@ pub struct TimeSync {
 impl TimeSync {
     const KEEP: usize = 8;
 
+    /// How far a clock may drift between the oldest sample and the newest.
+    const DRIFT_MS: f64 = 50.0;
+
     pub fn add(&mut self, s: TimeSample) {
+        // The true offset lies within half a round trip of each sample. Where
+        // two can't both be right, a clock was set: the older one is void.
+        self.samples.retain(|old| (old.offset_ms - s.offset_ms).abs() <= (old.rtt_ms + s.rtt_ms) / 2.0 + Self::DRIFT_MS);
         if self.samples.len() == Self::KEEP {
             self.samples.remove(0);
         }
@@ -658,5 +664,21 @@ mod tests {
         let back = sync.to_local(sync.to_server(now));
         let diff = back.duration_since(now).unwrap_or_else(|e| e.duration());
         assert!(diff < Duration::from_millis(1));
+    }
+
+    #[test]
+    fn a_clock_that_was_set_counts_at_once() {
+        let mut sync = TimeSync::default();
+        for _ in 0..TimeSync::KEEP {
+            sync.add(TimeSample { offset_ms: 5000.0, rtt_ms: 10.0 });
+        }
+        // This computer's clock was corrected by 5 s. The connection is
+        // slower than before, which must not make the old samples win.
+        sync.add(TimeSample { offset_ms: 20.0, rtt_ms: 80.0 });
+        assert_eq!((sync.offset_ms(), sync.sample_count()), (20.0, 1));
+
+        // A slow answer that the others don't contradict changes nothing.
+        sync.add(TimeSample { offset_ms: 300.0, rtt_ms: 700.0 });
+        assert_eq!((sync.offset_ms(), sync.sample_count()), (20.0, 2));
     }
 }
