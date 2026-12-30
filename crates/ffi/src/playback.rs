@@ -22,7 +22,7 @@ use kuragari_core::play::{
     settle_stream, stream_options, with_audio,
 };
 use kuragari_core::progress::{end_mark, eof_is_end, past_mark, playing_length, reported_position};
-use kuragari_core::tracks::{self, TrackChoice, audio_to_ask_for, audio_to_play, choice_key, choose_audio, choose_subtitle};
+use kuragari_core::tracks::{self, TrackChoice, audio_to_ask_for, audio_to_play, choice_key, choose_audio, choose_subtitle, subtitle_for_audio};
 use kuragari_core::trickplay::{Origin, Previews};
 use kuragari_core::versions::{self, Which};
 use tokio::runtime::Handle;
@@ -524,15 +524,17 @@ impl Playback {
     }
 
     /// The mpv options for this video, to set before it is opened: for the
-    /// languages of its library, if that has its own, and for its stream. Empty
-    /// if it needs none.
+    /// languages of its library, if that has its own, for the audio picked for
+    /// the show, and for its stream. Empty if it needs none.
     pub fn options(&self) -> HashMap<String, String> {
         let settings = self.inner.player_settings();
         let own = settings.clone().for_library(self.library.as_deref());
         let languages = if own == settings { Vec::new() } else { own.track_options() };
+        let picked = self.inner.track_choice(&self.item).and_then(|c| c.audio_languages(&own.audio_codes()));
         // Each video has a player of its own, so 0 needn't be said.
         let before = Some(reads_before(&self.start)).filter(|s| *s != "0").map(|s| (READS_BEFORE, s.to_owned()));
-        languages.into_iter().chain(before).map(|(name, value)| (name.into(), value)).collect()
+        // The last one counts.
+        languages.into_iter().chain(picked.map(|l| ("alang", l))).chain(before).map(|(name, value)| (name.into(), value)).collect()
     }
 
     /// The chapters, and the intro, recap and credits: those the server has
@@ -617,6 +619,27 @@ impl Playback {
         let file = choose_subtitle(&self.start.external_subtitles, &settings.subtitle_codes(), settings.subtitle_mode(), heard);
         let track = tracks.iter().find(|t| !t.audio && file.is_some() && t.file == file);
         track.map_or(SubtitlePick::Keep, |t| SubtitlePick::Track { id: t.id })
+    }
+
+    /// Whether the subtitles go by the audio when another is picked: with "Only
+    /// for other languages", unless some were picked for the show, or turned
+    /// off. Not to be asked when that was done in this video.
+    pub fn subtitles_follow(&self, tracks: Vec<PlayerTrack>) -> bool {
+        self.settings().subtitle_mode() == 1
+            && self.inner.track_choice(&self.item).and_then(|c| c.subtitle_in(&self.known(&tracks))).is_none()
+    }
+
+    /// The subtitles to switch to with the audio track `audio`, when they
+    /// [follow](Self::subtitles_follow) it.
+    pub fn subtitles_for(&self, tracks: Vec<PlayerTrack>, audio: i64) -> SubtitlePick {
+        let known = self.known(&tracks);
+        let heard = known.iter().find(|t| t.kind == "audio" && t.id == audio).and_then(|t| t.lang.as_deref());
+        let settings = self.settings();
+        match subtitle_for_audio(&known, &settings.subtitle_codes(), settings.subtitle_mode(), heard) {
+            Some(Some(id)) => SubtitlePick::Track { id },
+            Some(None) => SubtitlePick::Off,
+            None => SubtitlePick::Keep,
+        }
     }
 
     /// Keeps the picked track for the show or film. `picked`: `None` when
@@ -924,6 +947,11 @@ impl Playback {
     /// `tracks` with what the server knows of their files. One taken out of
     /// the video counts as inside it.
     fn known(&self, tracks: &[PlayerTrack]) -> Vec<tracks::Track> {
+        // Both list the subtitles inside the video in its order.
+        let mine: Vec<i64> = tracks.iter().filter(|t| !t.audio && t.file.is_none()).map(|t| t.id).collect();
+        let theirs = self.start.media_source.media_streams.iter().filter(|s| s.kind == StreamKind::Subtitle && !s.is_external);
+        let theirs: Vec<bool> = theirs.map(|s| s.is_default).collect();
+        let is_default = |t: &PlayerTrack| mine.len() == theirs.len() && mine.iter().position(|id| !t.audio && *id == t.id).is_some_and(|at| theirs[at]);
         let known = |t: &PlayerTrack| {
             let file = self.start.external_subtitles.iter().find(|s| Some(s.index) == t.file);
             let inside = file.filter(|f| f.inside_video);
@@ -942,6 +970,7 @@ impl Playback {
                     .filter(|t| !t.is_empty()),
                 external: t.file.is_some() && inside.is_none() && beside.is_none(),
                 forced: t.forced || file.is_some_and(|f| f.is_forced),
+                default: file.map_or_else(|| is_default(t), |f| f.is_default),
                 selected: t.selected,
                 ..tracks::Track::default()
             }

@@ -72,7 +72,7 @@ anime on the user's lists).
 Which tracks a video starts with (`tracks`), what is skipped (`skips`), what
 happens at such a part while it plays (`skipping`) and how subtitles look (`subtitles`) are in `core`, for both apps. Swift lists mpv's
 tracks and chapters to `playback.rs`, which answers with what to pick
-(`audio_pick`, `subtitle_pick`), the chapters and the parts to skip (`marks`).
+(`audio_pick`, `subtitle_pick`, `subtitles_for`), the chapters and the parts to skip (`marks`).
 `parts.rs` is "Parts to skip" for the season that plays, by the rules and in the
 words of `core`'s `marks`; each change answers with what to skip from now on.
 `skipping.rs` is `SkipRules`, one for each video in `PlayerModel`: the rules of

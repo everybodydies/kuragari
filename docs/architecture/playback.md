@@ -49,9 +49,13 @@ How a video starts, plays and counts as watched, for both apps.
    was last moved (`Session::starts_here`). The track languages come
    from the item's library where Settings gives it its own
    (`prefs::library_options`), otherwise from the settings for everything; a
-   track remembered for the show wins over both. It is matched by language and
+   track remembered for the show wins over both. For audio, mpv has its language
+   before it opens the file, as which subtitles show depends on what is heard. A
+   remembered track is matched by language and
    title, then by whether it is forced or a file, then by its place among
-   tracks alike. mpv can't tell that a subtitle file is forced, so that comes
+   tracks alike. With "Only for other languages", picking another audio track
+   chooses the subtitles again (`subtitle_for_audio`), unless some were picked or
+   turned off in this video or for the show before. mpv can't tell that a subtitle file is forced, so that comes
    from Jellyfin's stream list, which a download keeps.
 4. Every 10 s, and on pause / seek, a progress report goes to Jellyfin from
    tokio. A downloaded file also updates its download entry.

@@ -204,8 +204,12 @@ async fn tracks_are_kept_for_the_show() {
     let tracks = [track(1, true, "eng", None), track(2, true, "jpn", None), track(1, false, "eng", None), track(2, false, "eng", Some(0))].to_vec();
     let playback = play().await;
     assert_eq!((playback.audio_pick(tracks.clone()), playback.subtitle_pick(tracks.clone())), (None, SubtitlePick::Keep));
+    let languages = async || play().await.options().get("alang").cloned();
+    assert_eq!(languages().await, None);
     playback.keep_track(tracks.clone(), true, Some(2));
     assert_eq!(playback.subtitle_pick(tracks.clone()), SubtitlePick::Keep, "only the audio was picked");
+    // The player opens the next one with it, and with the subtitles for it.
+    assert_eq!(languages().await.as_deref(), Some("ja,jpn"));
     // The file with the signs, which only the server says it is.
     playback.keep_track(tracks.clone(), false, Some(2));
     let next = play().await;
@@ -216,11 +220,32 @@ async fn tracks_are_kept_for_the_show() {
     assert_eq!(play().await.subtitle_pick(other.clone()), SubtitlePick::Off);
     // Without the setting they are neither used nor changed.
     set(&app, |s| s.remember_tracks = false);
+    assert_eq!(languages().await, None);
     let last = play().await;
     last.keep_track(other.clone(), true, Some(2));
     assert_eq!((last.audio_pick(other.clone()), last.subtitle_pick(other.clone())), (None, SubtitlePick::Keep));
     set(&app, |s| s.remember_tracks = true);
     assert_eq!(play().await.audio_pick(other), Some(1));
+}
+
+#[tokio::test]
+async fn subtitles_follow_the_audio_until_some_are_picked() {
+    let (_server, app) = with_episode().await;
+    set(&app, |s| (s.subtitle_languages, s.subtitles_shown) = (vec!["en".into()], SubtitlesShown::OtherLanguage));
+    let play = async || app.play("one".into(), true).await.expect("play");
+    let tracks = [track(1, true, "eng", None), track(2, true, "jpn", None), track(1, false, "ger", None), track(2, false, "eng", None)].to_vec();
+    let playback = play().await;
+    assert!(playback.subtitles_follow(tracks.clone()));
+    assert_eq!(playback.subtitles_for(tracks.clone(), 2), SubtitlePick::Track { id: 2 });
+    assert_eq!(playback.subtitles_for(tracks.clone(), 1), SubtitlePick::Off, "understood");
+    playback.keep_track(tracks.clone(), true, Some(2));
+    assert!(playback.subtitles_follow(tracks.clone()), "only the audio was picked");
+    playback.keep_track(tracks.clone(), false, None);
+    assert!(!play().await.subtitles_follow(tracks.clone()), "turned off for the show");
+    set(&app, |s| s.remember_tracks = false);
+    assert!(play().await.subtitles_follow(tracks.clone()));
+    set(&app, |s| s.subtitles_shown = SubtitlesShown::Always);
+    assert!(!play().await.subtitles_follow(tracks));
 }
 
 #[tokio::test]

@@ -363,8 +363,9 @@ fn left(app: &AppRef, w: &AppWindow, message: Option<&str>) {
     let was_in = GROUP.with(|g| g.borrow_mut().take()).is_some();
     LINE.stop_clock();
     RECONNECTED.set(false);
+    // What plays may not have been the group's, and then has a speed of its own.
     if let Some(mpv) = crate::player::mpv() {
-        crate::player::try_set(mpv, "speed", 1.0);
+        crate::player::own_speed(w, mpv);
     }
     show_group(w);
     if was_in {
@@ -515,7 +516,7 @@ fn do_queued(app: &AppRef, w: &AppWindow, queued: Queued) {
                 line::report(&**app, client, report);
             }
             if let Some(mpv) = crate::player::mpv() {
-                crate::player::try_set(mpv, "speed", 1.0);
+                crate::player::set_speed(mpv, 1.0);
             }
             crate::player::play_for_group(app, w, item, at);
         }
@@ -594,7 +595,7 @@ fn apply(mpv: &Mpv, act: Act) {
             crate::player::ordered_jump(mpv, secs);
         }
         Act::Pause(pause) => crate::player::pause_for_group(mpv, pause),
-        Act::Speed(speed) => crate::player::try_set(mpv, "speed", speed),
+        Act::Speed(speed) => crate::player::set_speed(mpv, speed),
     }
 }
 

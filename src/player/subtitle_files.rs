@@ -70,8 +70,11 @@ fn next(app: &AppRef, w: &AppWindow, mpv: &'static Mpv, client: Mpv, mut adding:
     let Some(file) = adding.left.pop_front() else {
         w.global::<AppState>().set_subtitles_loading(false);
         // Only now all that could have been picked before are there.
-        if prefs::get().remember_tracks && !PICKED.get() {
-            restore_subtitles(app, mpv);
+        if !PICKED.get() {
+            if prefs::get().remember_tracks {
+                restore_subtitles(app, mpv);
+            }
+            follow_audio(app, mpv);
             refresh_tracks(w, mpv);
         }
         return;

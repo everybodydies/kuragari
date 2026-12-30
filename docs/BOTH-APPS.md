@@ -94,6 +94,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Send what was watched offline while the app is closed | No, the next time it's open | Yes, when iOS lets it, which can take hours; otherwise the next time it's open |
 | Rewind when resuming: continuing a video, and the whole length after every pause, unless it hasn't played since it was moved | Yes; not after a pause in Watch Together | Yes; not after a pause in Watch Together |
 | Audio and subtitle tracks, speed | Yes | Yes |
+| With "Only for other languages", the subtitles go by the audio you switch to, until you pick some or turn them off | Yes | Yes |
 | Keep the speed for the next videos you start | Yes, a setting, until the app is closed | Yes, a setting, also after the app was closed |
 | Hold for 2× speed | Yes | Yes, a finger on the picture; not in Watch Together |
 | Italic, outline colour and no styling at all, for subtitles | Yes | Yes |

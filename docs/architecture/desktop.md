@@ -7,7 +7,8 @@ What is particular to `src/` and `ui/`. What each file does stands at its top.
 ## Threading model
 
 - **UI thread.** The Slint event loop runs on the main thread. mpv is also
-  only touched there, and so is all group state in `syncplay.rs` and all
+  only touched there (except for `glide_to` in `player.rs`, which changes the
+  speed little by little), and so is all group state in `syncplay.rs` and all
   player state in `player.rs`. Slint types (`Image`, models) are only
   created on this thread.
 - **One tokio runtime.** `main` builds a multi-thread runtime with two

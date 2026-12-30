@@ -2,11 +2,13 @@
 //! intro / credits skipping, the up-next countdown and reporting progress
 //! to Jellyfin.
 //!
-//! mpv is only touched on the UI thread. Progress reports go to the server
-//! from the tokio runtime. Settings come from [`crate::prefs`].
+//! mpv is only touched on the UI thread, except to change the speed little by
+//! little ([`glide_to`]). Progress reports go to the server from the tokio
+//! runtime. Settings come from [`crate::prefs`].
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use std::collections::{BTreeMap, HashSet};
@@ -57,6 +59,7 @@ use kuragari_core::play::{READS_BEFORE, neighbours, reads_before, settle_stream,
 use kuragari_core::progress::eof_is_end;
 use kuragari_core::skipping::Skipping;
 use kuragari_core::skips::{ShowSkips, show_skips};
+use kuragari_core::tracks::TrackChoice;
 use kuragari_core::trickplay::{Origin, Previews};
 pub(crate) use tracks::audio_to_keep;
 use landing::Landing;
@@ -119,6 +122,11 @@ struct Session {
     forced_files: Vec<i64>,
     /// The server's index of the audio track playing, for its reports.
     audio: Option<i32>,
+    /// Someone picked subtitles or turned them off, so they no longer go by
+    /// the audio.
+    subtitles_picked: bool,
+    /// Someone picked another audio track.
+    audio_picked: bool,
     /// Another audio track of a converted video is on its way.
     switching: Option<Switching>,
     /// How much to load when playback runs dry.
@@ -245,9 +253,14 @@ thread_local! {
     static PLAY_GEN: Cell<u64> = const { Cell::new(0) };
     /// Send a progress report on the next poll (after a seek).
     static FORCE_REPORT: Cell<bool> = const { Cell::new(false) };
+    /// The speed picked last, which a group doesn't change, for "Keep the
+    /// playback speed".
+    static KEPT_SPEED: Cell<f32> = const { Cell::new(1.0) };
     /// The library of the item played last, whose track languages mpv has.
     static LIBRARY: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// What mpv had before that library's own options, to put back.
+    /// The tracks picked for that item's show. mpv has the language of the audio.
+    static PICKED: RefCell<Option<TrackChoice>> = const { RefCell::new(None) };
+    /// What mpv had before the options for those two, to put back.
     static REPLACED: RefCell<Vec<(&'static str, String)>> = const { RefCell::new(Vec::new()) };
     static MPV: RefCell<Option<&'static Mpv>> = const { RefCell::new(None) };
     /// What the last play asked for, so "Try again" can repeat it: the id,
@@ -510,40 +523,169 @@ pub fn apply_prefs(w: &AppWindow, old: &Prefs, new: &Prefs, custom: bool) {
     }
 }
 
-/// Gives mpv the track languages of the library `item` is in, for the file
-/// about to load, and returns the settings as they apply to it.
+/// Gives mpv the track languages of the library `item` is in, and that of the
+/// audio picked for its show, for the file about to load, and returns the
+/// settings as they apply to it.
 fn use_library_of(app: &AppRef, mpv: &Mpv, item: &Item) -> Prefs {
     let p = prefs::get();
     let library = if p.library_langs.is_empty() { None } else { crate::item_library::known(app, item) };
     let applied = p.for_library(library.as_deref());
     drop_library_options(mpv);
     LIBRARY.with(|l| *l.borrow_mut() = library);
+    PICKED.set(tracks::choice_for(app, item));
     set_library_options(mpv, &p);
     applied
 }
 
-/// Sets what the current library sets itself, keeping the values it
-/// replaces for [`drop_library_options`].
+/// Sets what the current library sets itself, and puts the language of the
+/// audio picked for the show first. Keeps the values that replaces for
+/// [`drop_library_options`].
 fn set_library_options(mpv: &Mpv, p: &Prefs) {
     let library = LIBRARY.with(|l| l.borrow().clone());
     for (name, value) in prefs::library_options(p, library.as_deref()) {
-        match mpv.get_property::<String>(name) {
-            Ok(shared) => {
-                REPLACED.with(|r| r.borrow_mut().push((name, shared)));
+        replace_option(mpv, name, |_| Some(value));
+    }
+    if p.remember_tracks {
+        PICKED.with_borrow(|picked| {
+            if let Some(picked) = picked {
+                replace_option(mpv, "alang", |langs| picked.audio_languages(langs));
+            }
+        });
+    }
+}
+
+/// Sets `name` to what `new` makes of its value, until
+/// [`drop_library_options`].
+fn replace_option(mpv: &Mpv, name: &'static str, new: impl FnOnce(&str) -> Option<String>) {
+    match mpv.get_property::<String>(name) {
+        Ok(was) => {
+            if let Some(value) = new(&was) {
+                REPLACED.with(|r| r.borrow_mut().push((name, was)));
                 set_option(mpv, name, &value);
             }
-            // Couldn't be put back afterwards.
-            Err(e) => log::warn!("mpv option {name} couldn't be read, so the library's isn't used: {e}"),
+        }
+        // Couldn't be put back afterwards.
+        Err(e) => log::warn!("mpv option {name} couldn't be read, so it stays as it is: {e}"),
+    }
+}
+
+/// Puts back the options replaced for the current library or show. They are
+/// mpv's own values, so custom mpv lines and profiles come back as they were.
+fn drop_library_options(mpv: &Mpv) {
+    // One can have been replaced twice.
+    for (name, shared) in REPLACED.with(|r| r.take()).into_iter().rev() {
+        set_option(mpv, name, &shared);
+    }
+}
+
+/// How often [`glide_to`] changes the speed, and how long 1x to 2x takes. In
+/// steps of 20 ms, videos with 60 frames a second still dropped some.
+const GLIDE_TICK: Duration = Duration::from_millis(5);
+const GLIDE_TIME: Duration = Duration::from_millis(400);
+
+/// How long the picture still has to catch up after that.
+const GLIDE_SETTLES: Duration = Duration::from_millis(300);
+
+/// How many seconds it may be behind meanwhile. More, and the computer is too
+/// slow to show every frame: the longer mpv has to, the further it leaps after.
+const GLIDE_BEHIND: f64 = 0.15;
+
+struct SpeedChanges {
+    /// How many there were: a glide stops when there was another one.
+    count: u64,
+    /// mpv's `framedrop`, to put back after the glide.
+    framedrop: Option<String>,
+}
+
+static SPEED: Mutex<SpeedChanges> = Mutex::new(SpeedChanges { count: 0, framedrop: None });
+
+impl SpeedChanges {
+    fn settled(&mut self, mpv: &Mpv) {
+        if let Some(framedrop) = self.framedrop.take() {
+            try_set(mpv, "framedrop", framedrop);
         }
     }
 }
 
-/// Puts back the options the current library replaced. They are mpv's own
-/// values, so custom mpv lines and profiles come back as they were.
-fn drop_library_options(mpv: &Mpv) {
-    for (name, shared) in REPLACED.with(|r| r.take()) {
-        set_option(mpv, name, &shared);
+fn speed_changes() -> MutexGuard<'static, SpeedChanges> {
+    SPEED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Plays at `speed` at once, also when the speed was still changing.
+pub(crate) fn set_speed(mpv: &Mpv, speed: f64) {
+    let mut changes = speed_changes();
+    changes.count += 1;
+    changes.settled(mpv);
+    try_set(mpv, "speed", speed);
+}
+
+/// Goes to `speed` in small steps. Slowed down in one go, the picture is up to
+/// 0.3 s behind the sound that was already on its way, and mpv drops frames to
+/// catch up. With small steps it is 0.1 s, and mpv shows them all a little
+/// faster instead, if the computer can. Sped up, the picture is ahead and waits
+/// for the sound, which small steps make shorter. On a thread of its own, as
+/// drawing would hold up the steps.
+fn glide_to(mpv: &'static Mpv, speed: f64) {
+    let from = mpv.get_property::<f64>("speed").unwrap_or(speed);
+    let mut changes = speed_changes();
+    changes.count += 1;
+    if speed > from {
+        changes.settled(mpv);
+    } else if changes.framedrop.is_none() {
+        changes.framedrop = mpv.get_property("framedrop").ok();
+        try_set(mpv, "framedrop", "no");
     }
+    let mine = changes.count;
+    drop(changes);
+    // Nothing once there was another change. Locked meanwhile, so that it
+    // can't overwrite that one.
+    let unless_changed = move |then: &dyn Fn(&mut SpeedChanges)| {
+        let mut changes = speed_changes();
+        let still = changes.count == mine;
+        if still {
+            then(&mut changes);
+        }
+        still
+    };
+    let is_behind = move || mpv.get_property::<f64>("avsync").is_ok_and(|by| by > GLIDE_BEHIND);
+    let glide = move || {
+        let start = Instant::now();
+        loop {
+            let now = glide_at(from, speed, start.elapsed());
+            let step = |changes: &mut SpeedChanges| {
+                try_set(mpv, "speed", now);
+                if is_behind() {
+                    changes.settled(mpv);
+                }
+            };
+            if !unless_changed(&step) {
+                return;
+            }
+            if now == speed {
+                break;
+            }
+            std::thread::sleep(GLIDE_TICK);
+        }
+        let reached = Instant::now();
+        while reached.elapsed() < GLIDE_SETTLES && !is_behind() {
+            std::thread::sleep(GLIDE_TICK);
+        }
+        unless_changed(&|changes| changes.settled(mpv));
+    };
+    if std::thread::Builder::new().name("speed".into()).spawn(glide).is_err() {
+        set_speed(mpv, speed);
+    }
+}
+
+/// The speed `elapsed` after a glide began.
+fn glide_at(from: f64, to: f64, elapsed: Duration) -> f64 {
+    let way = elapsed.as_secs_f64() / GLIDE_TIME.as_secs_f64();
+    if way >= (to - from).abs() { to } else { from + way.copysign(to - from) }
+}
+
+/// Back to the speed that was picked, after another one for a while.
+pub(crate) fn own_speed(w: &AppWindow, mpv: &'static Mpv) {
+    glide_to(mpv, w.global::<AppState>().get_speed() as f64);
 }
 
 pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint::SetRenderingNotifierError> {
@@ -670,6 +812,7 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
                 return;
             }
             try_set(mpv, "aid", id as i64);
+            subtitles_for_audio(&app, mpv);
             rebuffer::reloading(mpv);
             refresh_tracks(&w, mpv);
             remember_choice(&app, mpv, "audio");
@@ -691,11 +834,11 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
     }
     {
         let app = app.clone();
-        st.on_cycle_audio(move || cycle_track(&app, mpv, "audio"));
+        st.on_cycle_audio(move || cycle_audio(&app, mpv));
     }
     {
         let app = app.clone();
-        st.on_cycle_subtitle(move || cycle_track(&app, mpv, "sub"));
+        st.on_cycle_subtitle(move || cycle_subtitle(&app, mpv));
     }
     {
         let app = app.clone();
@@ -719,7 +862,8 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
                 return;
             }
             let v = v.clamp(0.25, 4.0);
-            try_set(mpv, "speed", v as f64);
+            KEPT_SPEED.set(v);
+            glide_to(mpv, v as f64);
             if let Some(w) = ui.upgrade() {
                 w.global::<AppState>().set_speed(v);
             }
@@ -732,14 +876,14 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
                 if crate::syncplay::refuse_speed_change() {
                     return false;
                 }
-                try_set(mpv, "speed", HOLD_SPEED);
+                glide_to(mpv, HOLD_SPEED);
                 return true;
             }
             // A group joined meanwhile runs the speed itself.
             if !crate::syncplay::in_group()
                 && let Some(w) = ui.upgrade()
             {
-                try_set(mpv, "speed", w.global::<AppState>().get_speed() as f64);
+                own_speed(&w, mpv);
             }
             false
         });

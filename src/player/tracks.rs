@@ -1,7 +1,7 @@
 //! Audio and subtitle tracks: the menus, and choices remembered per show.
 
 use jellyfin::{MediaSource, MediaStream, StreamKind};
-use kuragari_core::tracks::{TrackChoice, audio_to_play, choice_key, choose_audio, choose_subtitle};
+use kuragari_core::tracks::{TrackChoice, audio_to_play, choice_key, choose_audio, choose_subtitle, subtitle_for_audio};
 pub(super) use kuragari_core::tracks::Track as MpvTrack;
 
 use super::*;
@@ -17,8 +17,9 @@ pub(super) fn track_id(mpv: &Mpv, i: i64) -> Option<i64> {
 
 thread_local! {
     /// File and title of the subtitles that were inside the playing video
-    /// before the server converted it. They count as tracks of the video.
-    static FROM_INSIDE: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    /// before the server converted it, and whether they were its default. They
+    /// count as tracks of the video.
+    static FROM_INSIDE: RefCell<Vec<(String, String, bool)>> = const { RefCell::new(Vec::new()) };
     /// The audio tracks of a download that has some in files of their own, by
     /// file. The one in the video, which doesn't say what it is, has none.
     static AUDIO: RefCell<Vec<(Option<String>, MediaStream)>> = const { RefCell::new(Vec::new()) };
@@ -26,7 +27,7 @@ thread_local! {
 
 pub(super) fn set_from_inside(start: &PlaybackStart) {
     let files = start.external_subtitles.iter().filter(|s| s.inside_video);
-    FROM_INSIDE.set(files.map(|s| (s.url.clone(), s.title.clone())).collect());
+    FROM_INSIDE.set(files.map(|s| (s.url.clone(), s.title.clone(), s.is_default)).collect());
     let stream = |index: Option<i32>| start.audio_streams().find(|s| Some(s.index) == index).cloned();
     let own = stream(start.media_source.default_audio_stream_index).filter(|_| !start.more_audio.is_empty());
     let beside = start.more_audio.iter().filter_map(|a| Some((Some(a.url.clone()), stream(Some(a.index))?)));
@@ -46,11 +47,13 @@ pub(super) fn track_list(mpv: &Mpv) -> Vec<MpvTrack> {
             let (kind, id) = (p("type")?, track_id(mpv, i).unwrap_or(0));
             let file = p("external-filename");
             let audio = AUDIO.with_borrow(|all| all.iter().find(|(f, _)| kind == "audio" && *f == file).map(|(_, s)| s.clone()));
+            let taken_out = file.filter(|_| audio.is_none()).and_then(|file| {
+                FROM_INSIDE.with_borrow(|files| files.iter().find(|(f, ..)| *f == file).map(|(_, title, default)| (title.clone(), *default)))
+            });
+            let default = taken_out.as_ref().map_or_else(|| flag("default"), |(_, default)| *default);
             let inside = match &audio {
                 Some(s) => Some(s.title.clone().unwrap_or_default()),
-                None => file.and_then(|file| {
-                    FROM_INSIDE.with_borrow(|files| files.iter().find(|(f, _)| *f == file).map(|(_, title)| title.clone()))
-                }),
+                None => taken_out.map(|(title, _)| title),
             };
             Some(MpvTrack {
                 forced: flag("forced") || (kind == "sub" && forced_files.contains(&id)),
@@ -66,10 +69,54 @@ pub(super) fn track_list(mpv: &Mpv) -> Vec<MpvTrack> {
                 },
                 codec: p("codec"),
                 channels: mpv.get_property::<i64>(&format!("track-list/{i}/demux-channel-count")).ok(),
+                default,
                 selected: flag("selected"),
             })
         })
         .collect()
+}
+
+fn with_session(change: impl FnOnce(&mut Session)) {
+    SESSION.with(|s| {
+        if let Some(s) = s.borrow_mut().as_mut() {
+            change(s);
+        }
+    });
+}
+
+/// Another audio track was picked: with "Only for other languages" the
+/// subtitles go by it.
+pub(super) fn subtitles_for_audio(app: &AppRef, mpv: &Mpv) {
+    with_session(|s| s.audio_picked = true);
+    follow_audio(app, mpv);
+}
+
+/// Shows the subtitles for the audio that was picked, if they follow it.
+pub(super) fn follow_audio(app: &AppRef, mpv: &Mpv) {
+    if !SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.audio_picked)) || !subtitles_follow(app, mpv) {
+        return;
+    }
+    let tracks = track_list(mpv);
+    let heard = tracks.iter().find(|t| t.kind == "audio" && t.selected).and_then(|t| t.lang.as_deref());
+    let p = library_prefs();
+    match subtitle_for_audio(&tracks, &p.sub_lang, p.sub_mode, heard) {
+        Some(Some(id)) => try_set(mpv, "sid", id),
+        Some(None) => try_set(mpv, "sid", "no"),
+        None => {}
+    }
+}
+
+/// Whether the subtitles go by the audio: with "Only for other languages",
+/// unless some were picked, or turned off, now or for the show before.
+pub(super) fn subtitles_follow(app: &AppRef, mpv: &Mpv) -> bool {
+    let picked = SESSION.with(|s| s.borrow().as_ref().is_none_or(|s| s.subtitles_picked));
+    let p = library_prefs();
+    p.sub_mode == 1 && !picked && !(p.remember_tracks && saved_choice(app).is_some_and(|c| c.subtitle_in(&track_list(mpv)).is_some()))
+}
+
+/// The settings as they apply to what plays.
+fn library_prefs() -> Prefs {
+    LIBRARY.with_borrow(|library| prefs::get().for_library(library.as_deref()))
 }
 
 /// Where the choice for what plays is saved.
@@ -83,6 +130,7 @@ pub(super) fn remember_choice(app: &AppRef, mpv: &Mpv, kind: &str) {
     // With none there yet, nothing was picked.
     if kind == "sub" && tracks.iter().any(|t| t.kind == kind) {
         subtitle_files::picked();
+        with_session(|s| s.subtitles_picked = true);
     }
     if !prefs::get().remember_tracks {
         return;
@@ -101,6 +149,11 @@ pub(super) fn restore_choice(app: &AppRef, mpv: &Mpv) {
         try_set(mpv, "aid", id);
     }
     restore_subtitles(app, mpv);
+}
+
+/// The tracks picked for the show or film `item` is.
+pub(super) fn choice_for(app: &AppRef, item: &Item) -> Option<TrackChoice> {
+    app.store.get(&choice_key(item)).ok().flatten()
 }
 
 fn saved_choice(app: &AppRef) -> Option<TrackChoice> {
@@ -124,7 +177,7 @@ pub(super) fn restore_subtitles(app: &AppRef, mpv: &Mpv) {
 pub(crate) fn audio_to_keep(app: &AppRef, item: &Item, source: &MediaSource) -> Option<i32> {
     let p = prefs::get();
     let picked = if p.remember_tracks {
-        app.store.get::<TrackChoice>(&choice_key(item)).ok().flatten().and_then(|c| c.audio)
+        choice_for(app, item).and_then(|c| c.audio)
     } else {
         None
     };
@@ -138,7 +191,7 @@ pub(crate) fn audio_to_keep(app: &AppRef, item: &Item, source: &MediaSource) -> 
 pub(super) fn audio_file_to_play(app: &AppRef, start: &PlaybackStart) -> Option<i32> {
     let item = SESSION.with(|s| s.borrow().as_ref().map(|s| s.item.clone()))?;
     let p = prefs::get();
-    let picked = if p.remember_tracks { app.store.get::<TrackChoice>(&choice_key(&item)).ok().flatten().and_then(|c| c.audio) } else { None };
+    let picked = if p.remember_tracks { choice_for(app, &item).and_then(|c| c.audio) } else { None };
     let library = crate::item_library::known(app, &item);
     audio_to_play(start, picked.as_ref(), &p.for_library(library.as_deref()).audio_lang)
 }
@@ -177,31 +230,40 @@ pub(super) fn subtitle_to_show(app: &AppRef, mpv: &Mpv, start: &PlaybackStart, a
     choose_subtitle(&start.external_subtitles, &p.sub_lang, p.sub_mode, heard)
 }
 
-/// A / S keys: next audio or subtitle track, with a toast naming it.
-pub(super) fn cycle_track(app: &AppRef, mpv: &'static Mpv, kind: &str) {
-    if kind == "audio"
-        && let Some(w) = app.ui.upgrade()
-        && stream_audio::pick_next(app, &w, mpv)
-    {
+/// A key: the next audio track, with a toast naming it. Never none: silence is
+/// the volume's job.
+pub(super) fn cycle_audio(app: &AppRef, mpv: &'static Mpv) {
+    let Some(w) = app.ui.upgrade() else { return };
+    if stream_audio::pick_next(app, &w, mpv) {
         return;
     }
-    try_command(mpv, "cycle", &[if kind == "audio" { "aid" } else { "sid" }]);
-    if kind == "audio" {
-        rebuffer::reloading(mpv);
-    }
-    if let Some(w) = app.ui.upgrade() {
-        refresh_tracks(&w, mpv);
-    }
-    remember_choice(app, mpv, kind);
     let tracks = track_list(mpv);
-    let label = tracks
-        .iter()
-        .find(|t| t.kind == kind && t.selected)
-        .map(describe_track)
-        .unwrap_or_else(|| "Off".into());
-    if let Some(w) = app.ui.upgrade() {
-        show_hud(&w, &format!("{}: {label}", if kind == "audio" { "Audio" } else { "Subtitles" }));
+    let next = next_audio(&tracks);
+    if let Some(track) = next.filter(|t| !t.selected) {
+        try_set(mpv, "aid", track.id);
+        subtitles_for_audio(app, mpv);
+        rebuffer::reloading(mpv);
+        refresh_tracks(&w, mpv);
+        remember_choice(app, mpv, "audio");
     }
+    show_hud(&w, &format!("Audio: {}", next.map_or_else(|| "None".into(), describe_track)));
+}
+
+/// The one after the playing audio track, or the first after the last.
+pub(super) fn next_audio(tracks: &[MpvTrack]) -> Option<&MpvTrack> {
+    let audio = || tracks.iter().filter(|t| t.kind == "audio");
+    audio().skip_while(|t| !t.selected).nth(1).or_else(|| audio().next())
+}
+
+/// S key: the next subtitle track or none, with a toast naming it.
+pub(super) fn cycle_subtitle(app: &AppRef, mpv: &'static Mpv) {
+    let Some(w) = app.ui.upgrade() else { return };
+    try_command(mpv, "cycle", &["sid"]);
+    refresh_tracks(&w, mpv);
+    remember_choice(app, mpv, "sub");
+    let tracks = track_list(mpv);
+    let label = tracks.iter().find(|t| t.kind == "sub" && t.selected).map_or_else(|| "Off".into(), describe_track);
+    show_hud(&w, &format!("Subtitles: {label}"));
 }
 
 /// Shows `text` in the player's top HUD.

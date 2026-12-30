@@ -4,7 +4,7 @@
 use jellyfin::{ExternalSubtitle, Item, MediaStream, PlayMethod, PlaybackStart};
 use serde::{Deserialize, Serialize};
 
-use crate::language::same_language;
+use crate::language::{all_codes, same_language};
 
 /// Where the choice for a show or film is saved: `tracks.<id>`.
 const KEY_PREFIX: &str = "tracks.";
@@ -28,6 +28,8 @@ pub struct Track {
     pub channels: Option<i64>,
     pub external: bool,
     pub forced: bool,
+    /// The file marks it as the one to play. Only subtitles need it.
+    pub default: bool,
     pub selected: bool,
 }
 
@@ -100,6 +102,15 @@ impl TrackChoice {
         find_track(tracks, "audio", self.audio.as_ref()?).map(|t| t.id)
     }
 
+    /// `langs` ("ja,jpn"), the preferred ones, with the language of the picked
+    /// audio before them. mpv chooses by it as it opens a video, and which
+    /// subtitles belong to it depends on what is heard. `None`: as they are.
+    pub fn audio_languages(&self, langs: &str) -> Option<String> {
+        let picked = all_codes(self.audio.as_ref()?.lang.as_deref()?);
+        let all = [picked.as_str(), langs];
+        Some(all.into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join(","))
+    }
+
     /// The subtitles in `tracks` that were picked, `Some(None)` when they
     /// were turned off, `None` when there is nothing to change.
     pub fn subtitle_in(&self, tracks: &[Track]) -> Option<Option<i64>> {
@@ -163,16 +174,11 @@ pub fn find_track<'a>(tracks: &'a [Track], kind: &str, want: &TrackKey) -> Optio
 /// The audio to play from `audio`: what was `picked` for the show, else the
 /// first of the preferred `langs` ("ja,jpn,en"). `None`: the file's own.
 pub fn choose_audio(audio: &[&MediaStream], picked: Option<&TrackKey>, langs: &str) -> Option<i32> {
-    let speaks = |s: &MediaStream, lang: &str| s.language.as_deref().is_some_and(|l| same_language(l, lang));
-    if let Some(want) = picked
-        && let Some(lang) = want.lang.as_deref()
-        && let Some(s) = audio
-            .iter()
-            .find(|s| speaks(s, lang) && s.title == want.title)
-            .or_else(|| audio.iter().find(|s| speaks(s, lang)))
-    {
-        return Some(s.index);
+    let tracks: Vec<Track> = audio.iter().map(|s| Track::from(*s)).collect();
+    if let Some(track) = picked.and_then(|want| find_track(&tracks, "audio", want)) {
+        return track.index;
     }
+    let speaks = |s: &MediaStream, lang: &str| s.language.as_deref().is_some_and(|l| same_language(l, lang));
     langs.split(',').map(str::trim).filter(|l| !l.is_empty()).find_map(|lang| {
         let same = || audio.iter().filter(|s| speaks(s, lang));
         same().find(|s| s.is_default).or_else(|| same().next()).map(|s| s.index)
@@ -225,31 +231,55 @@ pub fn audio_to_play(start: &PlaybackStart, picked: Option<&TrackKey>, langs: &s
 ///
 /// [`subtitles::languages`]: crate::subtitles::languages
 pub fn choose_subtitle(subs: &[ExternalSubtitle], langs: &str, mode: u8, heard: Option<&str>) -> Option<i32> {
+    let inside = subs.iter().filter(|s| s.inside_video);
+    let inside = inside.map(|s| Subtitle { of: s.index, lang: s.language.as_deref(), forced: s.is_forced, default: s.is_default });
+    choose(&inside.collect::<Vec<_>>(), langs, mode, heard)
+}
+
+/// The subtitles for another audio track that was picked while the video
+/// plays, `Some(None)` for off. `None`: they stay as they are, as only those
+/// for audio in another language (`mode` 1) depend on it, or there are none.
+/// Not to be asked once someone picked subtitles or turned them off. The rest
+/// as in [`choose_subtitle`].
+pub fn subtitle_for_audio(tracks: &[Track], langs: &str, mode: u8, heard: Option<&str>) -> Option<Option<i64>> {
+    let inside = tracks.iter().filter(|t| t.kind == "sub" && !t.external);
+    let inside: Vec<_> = inside.map(|t| Subtitle { of: t.id, lang: t.lang.as_deref(), forced: t.forced, default: t.default }).collect();
+    (mode == 1 && !inside.is_empty()).then(|| choose(&inside, langs, mode, heard))
+}
+
+struct Subtitle<'a, T> {
+    of: T,
+    lang: Option<&'a str>,
+    forced: bool,
+    default: bool,
+}
+
+/// By the rules mpv follows when it opens a video.
+fn choose<T: Copy>(inside: &[Subtitle<T>], langs: &str, mode: u8, heard: Option<&str>) -> Option<T> {
     // Off.
     if mode == 2 {
         return None;
     }
-    let inside = || subs.iter().filter(|s| s.inside_video);
     let langs: Vec<&str> = langs.split(',').map(str::trim).filter(|l| !l.is_empty()).collect();
-    let speaks = |s: &ExternalSubtitle, lang: &str| s.language.as_deref().is_some_and(|l| same_language(l, lang));
+    let speaks = |s: &Subtitle<T>, lang: &str| s.lang.is_some_and(|l| same_language(l, lang));
     // "Only when the audio is in another language": just the forced ones
     // (signs) otherwise.
     let understood = mode == 1 && heard.is_some_and(|h| langs.iter().any(|l| same_language(h, l)));
     let by_language = langs.iter().find_map(|lang| {
-        let same = || inside().filter(|s| speaks(s, lang) && s.is_forced == understood);
+        let same = || inside.iter().filter(|s| speaks(s, lang) && s.forced == understood);
         same()
-            .find(|s| s.is_default)
+            .find(|s| s.default)
             .or_else(|| same().next())
             // Only a forced one in this language is better than none.
-            .or_else(|| inside().find(|s| speaks(s, lang) && s.is_forced))
+            .or_else(|| inside.iter().find(|s| speaks(s, lang) && s.forced))
     });
     if understood {
-        return by_language.map(|s| s.index);
+        return by_language.map(|s| s.of);
     }
     by_language
-        .or_else(|| inside().find(|s| s.is_default))
-        .or_else(|| inside().next().filter(|_| mode == 0))
-        .map(|s| s.index)
+        .or_else(|| inside.iter().find(|s| s.default))
+        .or_else(|| inside.first().filter(|_| mode == 0))
+        .map(|s| s.of)
 }
 
 #[cfg(test)]
@@ -341,6 +371,28 @@ mod tests {
         let mut choice = TrackChoice::default();
         choice.note_stream(&streams, 2);
         assert_eq!(choose_audio(&streams, choice.audio.as_ref(), "ja"), Some(2));
+        // Also where language and title don't tell the tracks apart, or there
+        // are none, as a video that plays as it is has it.
+        let unknown = |index| MediaStream { index, kind: StreamKind::Audio, ..MediaStream::default() };
+        let all = [stream(1, "eng"), stream(2, "eng"), unknown(3), unknown(4)];
+        let streams: Vec<_> = all.iter().collect();
+        for index in 1..=4 {
+            choice.note_stream(&streams, index);
+            assert_eq!(choose_audio(&streams, choice.audio.as_ref(), "en"), Some(index));
+        }
+    }
+
+    #[test]
+    fn the_picked_audio_goes_before_the_preferred_languages() {
+        let picked = |lang: Option<&str>| {
+            let audio = Some(TrackKey { lang: lang.map(Into::into), ..TrackKey::default() });
+            TrackChoice { audio, ..TrackChoice::default() }
+        };
+        assert_eq!(picked(Some("eng")).audio_languages("ja,jpn").as_deref(), Some("en,eng,ja,jpn"));
+        assert_eq!(picked(Some("eng")).audio_languages("").as_deref(), Some("en,eng"));
+        // Nobody knows what it speaks, or none was picked.
+        assert_eq!(picked(None).audio_languages("ja"), None);
+        assert_eq!(TrackChoice::default().audio_languages("ja"), None);
     }
 
     #[test]
@@ -435,5 +487,19 @@ mod tests {
         // Files next to the video are left for the user to turn on.
         let beside = ExternalSubtitle { inside_video: false, ..subs[0].clone() };
         assert_eq!(choose_subtitle(&[beside], langs, mode, None), None);
+    }
+
+    #[test]
+    fn subtitles_follow_the_audio_only_for_other_languages() {
+        let t = |id, lang: &str, forced, default| Track { id, kind: "sub".into(), lang: Some(lang.into()), forced, default, ..Track::default() };
+        let tracks = [t(1, "eng", false, false), t(2, "ger", false, false), t(3, "deu", false, true), t(4, "ger", true, false)];
+        let langs = "de,deu,ger";
+        assert_eq!(subtitle_for_audio(&tracks, langs, 1, Some("jpn")), Some(Some(3)));
+        assert_eq!(subtitle_for_audio(&tracks, langs, 1, Some("ger")), Some(Some(4)), "only the signs");
+        assert_eq!(subtitle_for_audio(&tracks[..3], langs, 1, Some("ger")), Some(None));
+        assert_eq!(subtitle_for_audio(&tracks, langs, 0, Some("ger")), None, "always on");
+        assert_eq!(subtitle_for_audio(&tracks, langs, 2, Some("jpn")), None, "never on");
+        let beside = [Track { external: true, ..t(5, "ger", false, false) }];
+        assert_eq!(subtitle_for_audio(&beside, langs, 1, Some("jpn")), None, "a file next to the video");
     }
 }

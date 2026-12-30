@@ -478,7 +478,7 @@ fn on_end_of_file(app: &AppRef, w: &AppWindow) {
     // The sleep timer was set to the end of this one, or its card was. One
     // set in minutes keeps running.
     let sleeps_here = play_options::sleep_at_end();
-    if sleeps_here || (stops_here && !crate::syncplay::active()) {
+    if sleeps_here || (stops_here && !crate::syncplay::playing_for_group()) {
         if sleeps_here {
             play_options::clear_sleep(w);
         }

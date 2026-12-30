@@ -211,7 +211,7 @@ pub(super) fn update_segments(app: &AppRef, w: &AppWindow, mpv: &Mpv, position: 
         return;
     }
     let p = prefs::get();
-    let in_group = crate::syncplay::active();
+    let in_group = crate::syncplay::playing_for_group();
     let sleeping = play_options::sleep_at_end();
     let st = w.global::<AppState>();
     let pointed = st.get_skip_pointed();

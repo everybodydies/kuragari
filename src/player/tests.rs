@@ -124,6 +124,8 @@ fn session(method: jellyfin::PlayMethod, mpv_duration: f64, source_runtime: Opti
         file_started: true,
         forced_files: Vec::new(),
         audio: None,
+        subtitles_picked: false,
+        audio_picked: false,
         switching: None,
         rebuffer: Rebuffer::Off,
         landing: None,
@@ -245,6 +247,27 @@ fn playing_on_goes_all_the_way_back_once_it_has_played() {
     assert_eq!(s.play_on_from(10), Some(295.0));
     s.position = 393.0;
     assert_eq!(s.play_on_from(10), Some(390.0));
+}
+
+#[test]
+fn mpv_opens_a_video_with_the_language_of_the_picked_audio() {
+    let mpv = create_mpv(&Prefs::default()).unwrap();
+    let languages = || mpv.get_property::<String>("alang").unwrap();
+    set_option(mpv, "alang", "fr");
+    let own = prefs::LibraryLangs { audio: Some("ja,jpn".into()), ..Default::default() };
+    let mut p = Prefs { library_langs: [("anime".to_string(), own)].into(), ..Prefs::default() };
+    LIBRARY.set(Some("anime".into()));
+    let audio = Some(kuragari_core::tracks::TrackKey { lang: Some("eng".into()), ..Default::default() });
+    PICKED.set(Some(TrackChoice { audio, ..TrackChoice::default() }));
+    set_library_options(mpv, &p);
+    assert_eq!(languages(), "en,eng,ja,jpn");
+    drop_library_options(mpv);
+    assert_eq!(languages(), "fr", "replaced twice, and back to what it was");
+    p.remember_tracks = false;
+    set_library_options(mpv, &p);
+    assert_eq!(languages(), "ja,jpn");
+    LIBRARY.set(None);
+    PICKED.set(None);
 }
 
 /// A minute of silence as a WAV file.
@@ -511,6 +534,53 @@ fn a_download_does_not_skip_episodes_the_server_has() {
     assert!(keeps_to_downloads(&eps(&["9"]), &[]));
     // Nothing downloaded comes after it.
     assert!(!keeps_to_downloads(&[], &eps(&["6"])));
+}
+
+#[test]
+fn the_a_key_only_goes_through_the_audio_tracks() {
+    let t = |id, kind: &str, selected| MpvTrack { id, kind: kind.into(), selected, ..MpvTrack::default() };
+    let next = |playing: i64| {
+        let tracks = [t(1, "video", true), t(1, "audio", playing == 1), t(2, "audio", playing == 2), t(1, "sub", true)];
+        next_audio(&tracks).map(|t| (t.kind.clone(), t.id))
+    };
+    assert_eq!(next(1), Some(("audio".into(), 2)));
+    assert_eq!(next(2), Some(("audio".into(), 1)));
+    // Turned off by a mpv option.
+    assert_eq!(next(0), Some(("audio".into(), 1)));
+    assert_eq!(next_audio(&[t(1, "audio", true), t(1, "sub", true)]).map(|t| t.id), Some(1));
+    assert!(next_audio(&[t(1, "video", true)]).is_none());
+}
+
+#[test]
+fn the_speed_changes_little_by_little() {
+    let at = |from, to, ms| (glide_at(from, to, Duration::from_millis(ms)) * 1000.0).round() / 1000.0;
+    assert_eq!([0, 100, 200, 399, 400, 900].map(|ms| at(1.0, 2.0, ms)), [1.0, 1.25, 1.5, 1.998, 2.0, 2.0]);
+    assert_eq!([0, 100, 299, 300].map(|ms| at(2.0, 1.25, ms)), [2.0, 1.75, 1.253, 1.25]);
+    assert_eq!(at(1.0, 1.0, 0), 1.0);
+}
+
+#[test]
+fn a_new_speed_ends_the_change_to_another() {
+    let mpv: &'static Mpv = Box::leak(Box::new(Mpv::with_initializer(|init| init.set_option("vo", "null")).unwrap()));
+    let speed = || mpv.get_property::<f64>("speed").unwrap();
+    let framedrop = || mpv.get_property::<String>("framedrop").unwrap();
+    mpv.set_property("framedrop", "decoder").unwrap();
+    glide_to(mpv, 2.0);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!((1.05..2.0).contains(&speed()), "{}", speed());
+    assert_eq!(framedrop(), "decoder", "only slowing down leaves the picture behind");
+    glide_to(mpv, 0.5);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!((0.5..1.2).contains(&speed()), "{}", speed());
+    assert_eq!(framedrop(), "no");
+    set_speed(mpv, 1.0);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!((speed(), framedrop().as_str()), (1.0, "decoder"));
+    glide_to(mpv, 2.0);
+    std::thread::sleep(Duration::from_millis(100));
+    glide_to(mpv, 1.5);
+    std::thread::sleep(Duration::from_millis(900));
+    assert_eq!((speed(), framedrop().as_str()), (1.5, "decoder"));
 }
 
 #[test]

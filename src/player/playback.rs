@@ -478,10 +478,15 @@ fn begin(
     // Track picks made on the last file must not carry over.
     try_set(mpv, "aid", "auto");
     try_set(mpv, "sid", if p.sub_mode == 2 { "no" } else { "auto" });
+    if !p.keep_speed {
+        KEPT_SPEED.set(1.0);
+    }
     // A group always plays at normal speed.
-    if !p.keep_speed || group {
-        try_set(mpv, "speed", 1.0);
-        st.set_speed(1.0);
+    let speed = if group { 1.0 } else { KEPT_SPEED.get() };
+    // The same speed is left alone: one from an mpv line, or held at 2x.
+    if !p.keep_speed || group || st.get_speed() != speed {
+        set_speed(mpv, f64::from(speed));
+        st.set_speed(speed);
     }
     let rebuffer = Rebuffer::begin(mpv, &p);
     read_before(mpv, &p, &start);
@@ -554,6 +559,8 @@ fn begin(
             file_started: false,
             forced_files: Vec::new(),
             audio: None,
+            subtitles_picked: false,
+            audio_picked: false,
             switching: None,
             rebuffer,
             landing: None,

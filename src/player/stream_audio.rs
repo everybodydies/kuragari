@@ -175,11 +175,13 @@ fn remember(app: &AppRef, session: &Session, index: i32) {
 fn go_on(app: &AppRef, w: &AppWindow, mpv: &'static Mpv, start: PlaybackStart, index: i32) {
     let file = mpv.get_property::<String>("current-tracks/sub/external-filename").ok();
     let url = start.stream_url.clone();
+    // Then they are chosen for the new track once it has loaded.
+    let follow = subtitles_follow(app, mpv);
     let switched = SESSION.with(|s| {
         let mut s = s.borrow_mut();
         let session = s.as_mut()?;
         let shown = session.start.external_subtitles.iter().find(|s| Some(&s.url) == file.as_ref()).map(|s| s.index);
-        let undecided = subtitle_files::starts_over(w) && shown.is_none();
+        let undecided = subtitle_files::starts_over(w) && shown.is_none() || follow;
         PICKED.set(Some((session.item.id.clone(), index)));
         let old = session.start.play_session_id.clone();
         playback::read_before(mpv, &prefs::get(), &start);

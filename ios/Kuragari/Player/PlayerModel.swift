@@ -179,6 +179,11 @@ final class PlayerModel: Identifiable {
     /// The audio files beside the video are there, or there are none.
     @ObservationIgnored private var audioDone = true
     @ObservationIgnored private var owesSubtitles = true
+    /// Someone picked subtitles or turned them off, so they no longer go by
+    /// the audio.
+    @ObservationIgnored private var subtitlesPicked = false
+    /// The audio track that was picked, by mpv's number.
+    @ObservationIgnored private var audioPicked: Int64?
     @ObservationIgnored private var followedAt = ContinuousClock.now
     @ObservationIgnored private let nowPlaying = NowPlaying()
     /// Takes the player to another episode.
@@ -360,8 +365,12 @@ final class PlayerModel: Identifiable {
         // For trying again: it did play.
         hasOpened = true
         wantedAudio = playback.source().convertedAudio
-        // While they are still to be chosen, that goes on.
-        if !before.owesSubtitles {
+        subtitlesPicked = before.subtitlesPicked
+        // While they are still to be chosen, that goes on. So it does when they
+        // go by the audio.
+        if before.subtitlesFollow {
+            shownBefore = nil
+        } else if !before.owesSubtitles {
             let shown = before.player.selectedSubtitle()
             shownBefore = shown.map { $0.clientID.map(ShownBefore.file) } ?? .off
         }
@@ -576,6 +585,8 @@ final class PlayerModel: Identifiable {
                 guard !Task.isCancelled, let self else { return }
                 filesDone = true
                 switchTracks()
+                // Better ones may have been in a file that came after the pick.
+                followAudio()
             },
         ]
     }
@@ -888,8 +899,21 @@ final class PlayerModel: Identifiable {
             guard let track = player.audioTracks.first(where: { $0.id == newValue }) else { return }
             owesAudio = false
             player.selectTrack(track.id)
-            playback?.keepTrack(tracks: tracks, audio: true, picked: Int64(track.mpvID))
+            audioPicked = Int64(track.mpvID)
+            followAudio()
+            playback?.keepTrack(tracks: tracks, audio: true, picked: audioPicked)
         }
+    }
+
+    /// Shows the subtitles for the audio that was picked, if they go by it.
+    private func followAudio() {
+        guard let playback, let audioPicked, subtitlesFollow else { return }
+        showSubtitles(playback.subtitlesFor(tracks: tracks, audio: audioPicked))
+    }
+
+    /// With "Only for other languages", until some are picked.
+    private var subtitlesFollow: Bool {
+        !subtitlesPicked && playback?.subtitlesFollow(tracks: tracks) == true
     }
 
     /// `nil`: off.
@@ -897,6 +921,7 @@ final class PlayerModel: Identifiable {
         get { player.selectedSubtitle()?.id }
         set {
             owesSubtitles = false
+            subtitlesPicked = true
             player.selectSubtitle(newValue)
             let picked = player.subtitleTracks.first { $0.id == newValue }
             playback?.keepTrack(tracks: tracks, audio: false, picked: picked.map { Int64($0.mpvID) })
@@ -944,6 +969,10 @@ final class PlayerModel: Identifiable {
         let pick = playback.subtitlePick(tracks: tracks)
         // Better ones may be in a file that is still loading: then once more.
         owesSubtitles = !filesDone && pick != .off
+        showSubtitles(pick)
+    }
+
+    private func showSubtitles(_ pick: SubtitlePick) {
         switch pick {
         case .keep: break
         case .off: player.selectSubtitle(nil)
