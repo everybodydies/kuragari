@@ -122,10 +122,29 @@ the screen changes a few seconds after you save the file:
 SLINT_LIVE_PREVIEW=1 cargo run --bin ui-preview --features slint/live-preview -- home
 ```
 
-The first build with it takes as long as any other. It reads the `.slint` files
-while it runs, so it is only for trying things out: a property or callback that
-the Rust code uses still needs a build when it is added, renamed or removed, and
-the final look is checked without it. Don't add the feature to `Cargo.toml`.
+The real app does it too, with your own server and settings:
+
+```
+SLINT_LIVE_PREVIEW=1 cargo run --bin kuragari --features slint/live-preview
+```
+
+The first build with it takes as long as any other. After that, save a file in `ui/`
+and look at the window:
+
+- The page you are on stays open and a video plays on. What only the `.slint` files
+  remember starts over: Settings goes back to its first page.
+- In the player, keys do nothing after a change until you leave it and start again.
+  The mouse works.
+- With a mistake in the file, the last look stays and the terminal says what is wrong.
+- A property or callback that the Rust code uses still needs a build when it is added,
+  renamed or removed.
+
+It is only for trying things out: check the final look without it, and don't add the
+feature to `Cargo.toml`.
+
+Slint's extension for VS Code shows one component beside its code, without building
+Kuragari. It has no data, so it suits Settings, sign-in and small parts such as buttons.
+Home stays empty there: use `ui-preview` for pages that show titles.
 
 ### See one iPhone screen as a picture
 
