@@ -83,6 +83,13 @@ enum Theme {
     /// Something slides, grows or opens. With Reduce Motion it is over sooner
     /// and doesn't glide.
     static var move: Animation { UIAccessibility.isReduceMotionEnabled ? appear : .smooth(duration: 0.4) }
+    /// A symbol that becomes another one: they shrink and grow, or only fade with Reduce Motion.
+    static var symbolChange: ContentTransition { UIAccessibility.isReduceMotionEnabled ? .opacity : .symbolEffect(.replace) }
+    /// Digits that change: they roll, or only fade with Reduce Motion.
+    static func numberChange(to value: Double? = nil) -> ContentTransition {
+        if UIAccessibility.isReduceMotionEnabled { return .opacity }
+        return value.map { .numericText(value: $0) } ?? .numericText()
+    }
     /// A page as wide as the screen that turns by itself, calmer than a swipe.
     static let turn = Animation.smooth(duration: 0.8)
     /// Something is picked.

@@ -280,7 +280,7 @@ struct ServiceView: View {
                 copied = text
             }
             .labelStyle(.iconOnly)
-            .contentTransition(.symbolEffect(.replace))
+            .contentTransition(Theme.symbolChange)
             .frame(minWidth: 44, minHeight: 44)
             .buttonStyle(.borderless)
             .accessibilityLabel(copied == text ? "Copied" : "Copy redirect URL")

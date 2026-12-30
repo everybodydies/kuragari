@@ -544,7 +544,7 @@ struct DetailsView: View {
             if let details, !details.rewatchLabel.isEmpty {
                 Label(details.rewatchLabel, systemImage: "repeat")
                     .font(.footnote.weight(.semibold))
-                    .contentTransition(.numericText())
+                    .contentTransition(Theme.numberChange())
                     .transition(.opacity)
             }
             if details != nil || awaits {
@@ -1145,7 +1145,7 @@ struct ToolSymbol: View {
             Image(systemName: symbol)
                 .fontWeight(.semibold)
                 .foregroundStyle(on ? Theme.accent : Theme.text)
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(Theme.symbolChange)
                 // All the same size, whatever symbol is in them.
                 .frame(maxWidth: .infinity, minHeight: 30)
                 // A checkmark says "selected" by itself. Only the button knows.

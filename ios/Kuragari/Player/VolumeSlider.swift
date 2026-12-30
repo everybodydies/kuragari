@@ -25,7 +25,7 @@ struct VolumeSymbol: View {
         Image(systemName: volume > 0 ? "speaker.wave.3.fill" : "speaker.slash.fill", variableValue: Double(volume))
             .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(.white)
-            .contentTransition(.symbolEffect(.replace))
+            .contentTransition(Theme.symbolChange)
             .animation(Theme.appear, value: volume > 0)
             // The same for both, so nothing beside it moves.
             .frame(width: 26)

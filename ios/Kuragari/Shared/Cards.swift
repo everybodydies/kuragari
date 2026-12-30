@@ -437,6 +437,8 @@ struct CardView: View {
             .accessibilityLabel(([app.marked(card).spoken(title, subtitle), stand.label].filter { !$0.isEmpty } + (scores?.spoken ?? [])).joined(separator: ", "))
             .accessibilityHint(playsOnTap ? "Plays it" : "")
             .accessibilityAddTraits(.isButton)
+            // VoiceOver's double tap lands on this point: beside the triangle, or it would play.
+            .accessibilityActivationPoint(plays && card.canPlay ? UnitPoint(x: 0.08, y: 0.5) : .center)
             .overlay(alignment: .topLeading) {
                 if plays, card.canPlay { playButton }
             }

@@ -40,7 +40,7 @@ struct ScoreRows: View {
         return layout {
             Text(score > 0 ? "\(shown)" : "–")
                 .font(.title2.bold().monospacedDigit())
-                .contentTransition(.numericText(value: Double(score)))
+                .contentTransition(Theme.numberChange(to: Double(score)))
             Text(word).foregroundStyle(.secondary)
         }
         .animation(Theme.press, value: score)
