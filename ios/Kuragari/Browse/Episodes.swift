@@ -843,7 +843,7 @@ struct EpisodeLine: View {
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if mark != nil {
                         // Without the role, which would take the row out of the list.
-                        Button("Delete Download", systemImage: "trash") { app.downloads.delete([episode.id]) }.tint(.red)
+                        Button("Delete Download", systemImage: "trash") { app.downloads.delete([episode.id]) }.tint(Theme.danger)
                     } else if !shown.isMissing {
                         Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(episode.id) }.tint(.blue)
                     }

@@ -465,25 +465,12 @@ struct MissingTitleView: View {
         .tint(.primary)
     }
 
-    /// Its pages on the services that have it. A single one is named at once.
-    @ViewBuilder private var openIn: some View {
+    private var openIn: some View {
         let own = isFromSeerr ? pages.map { (service: $0.service, url: $0.url) } : entries.map { (service: $0.service, url: $0.url) }
         let others = (standings ?? []).filter { one in !one.url.isEmpty && !own.contains { $0.service == one.service } }.map { (service: $0.service, url: $0.url) }
         let all = (own + others).compactMap { one in WebPage(one.url).map { (service: one.service, page: $0) } }
-        let onSeerr = isFromSeerr || app.seerr.connected
-        if all.count + (onSeerr ? 1 : 0) > 1 {
-            Menu("Open in", systemImage: "arrow.up.right") {
-                ForEach(all, id: \.service) { one in
-                    Button { visit(one.page) } label: { Label(one.service, image: one.service) }
-                }
-                if onSeerr { Button(action: openOnSeerr) { Label("Seerr", image: "Seerr") } }
-            }
-            .menuOrder(.fixed)
-        } else if let one = all.first {
-            Button("Open in \(one.service)", systemImage: "arrow.up.right") { visit(one.page) }
-        } else if onSeerr {
-            Button("Open in Seerr", systemImage: "arrow.up.right", action: openOnSeerr)
-        }
+        let onSeerr: (() -> Void)? = isFromSeerr || app.seerr.connected ? { openOnSeerr() } : nil
+        return OpenInMenu(pages: all, visit: visit, onSeerr: onSeerr)
     }
 
     private func edit(_ entry: String) { edited = EntryPick(id: entry, title: name) }

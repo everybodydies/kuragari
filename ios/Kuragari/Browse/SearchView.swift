@@ -246,7 +246,7 @@ struct SearchView: View {
                     }
                     .listRowBackground(Color.clear)
                     .accessibilityLabel("Search for \(one)")
-                    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { forget(one) }.tint(.red) }
+                    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { forget(one) }.tint(Theme.danger) }
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {

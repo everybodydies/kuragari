@@ -683,9 +683,7 @@ struct DetailsView: View {
                 Button("Rewatch", systemImage: "repeat") { rewatch(details, all) }
             }
             Section {
-                Button(details.favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: details.favourite ? "heart.slash" : "heart") {
-                    setFavourite(!details.favourite)
-                }
+                FavouriteButton(isFavourite: details.favourite) { setFavourite(!details.favourite) }
                 if let trailer = details.trailer {
                     Button("Trailer", systemImage: "movieclapper") { watch(trailer, of: details) }.disabled(findsTrailer)
                 }
@@ -718,26 +716,9 @@ struct DetailsView: View {
         .tint(.primary)
     }
 
-    /// Its pages on the connected services that have it. A single one is named
-    /// at once.
-    @ViewBuilder private var openIn: some View {
+    private var openIn: some View {
         let pages = (tracked?.standings ?? []).compactMap { one in WebPage(one.url).map { (service: one.service, page: $0) } }
-        if pages.count + (onSeerr == nil ? 0 : 1) > 1 {
-            Menu("Open in", systemImage: "arrow.up.right") {
-                ForEach(pages, id: \.service) { one in
-                    Button { visit(one.page) } label: { Label(one.service, image: one.service) }
-                        .disabled(!pagesFit)
-                }
-                if let onSeerr {
-                    Button { visit(onSeerr) } label: { Label("Seerr", image: "Seerr") }
-                }
-            }
-            .menuOrder(.fixed)
-        } else if let one = pages.first {
-            Button("Open in \(one.service)", systemImage: "arrow.up.right") { visit(one.page) }.disabled(!pagesFit)
-        } else if let onSeerr {
-            Button("Open in Seerr", systemImage: "arrow.up.right") { visit(onSeerr) }
-        }
+        return OpenInMenu(pages: pages, fit: pagesFit, visit: visit, onSeerr: onSeerr.map { one in { visit(one) } })
     }
 
     /// Not the last season's, or those of a match that was corrected since.

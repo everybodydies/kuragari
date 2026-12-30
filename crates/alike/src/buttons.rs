@@ -203,7 +203,7 @@ fn every_page_reloads_with_f5() {
     let screen = Regex::new(r"Screen\.([a-z]+)").unwrap();
     let reload: BTreeSet<&str> = app
         .lines()
-        .filter(|l| l.contains("Key.F5"))
+        .filter(|l| l.contains("KeyLayout.is-reload("))
         .flat_map(|l| screen.captures_iter(l))
         .map(|c| c.get(1).unwrap().as_str())
         .collect();

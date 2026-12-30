@@ -122,7 +122,7 @@ struct SecondaryButtonStyle: PrimitiveButtonStyle {
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
         .controlSize(size)
-        .tint(configuration.role == .destructive ? .red : .primary)
+        .tint(configuration.role == .destructive ? Theme.danger : .primary)
     }
 }
 

@@ -239,7 +239,7 @@ private struct DownloadRow: View {
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 Button("Delete", systemImage: "trash", role: .destructive) { app.downloads.delete(card.ids, shows: true) }
                     // The app's own tint would win over the role.
-                    .tint(.red)
+                    .tint(Theme.danger)
             }
             .holdMenu { DownloadCardMenu(card: card, open: open) }
     }
@@ -263,7 +263,7 @@ struct DownloadCardMenu: View {
                 .accessibilityRemoveTraits(.isSelected)
         }
         if let favourite = card.favourite {
-            Button(favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: favourite ? "heart.slash" : "heart") {
+            FavouriteButton(isFavourite: favourite) {
                 Task { await app.setFavourite(card.key, !favourite) }
             }
         }

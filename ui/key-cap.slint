@@ -42,6 +42,10 @@ export global KeyLayout {
             || (event.text == Key.Return && event.modifiers.shift && !event.repeat
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta);
     }
+    // Loads the page again: F5, or Ctrl+R (⌘R on a Mac).
+    public pure function is-reload(event: KeyEvent) -> bool {
+        return event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"));
+    }
 }
 
 export component KeyCap inherits Rectangle {

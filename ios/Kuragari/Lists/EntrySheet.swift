@@ -142,7 +142,7 @@ private struct EntrySheet: View {
             }
             if page.listed || page.goesAlong {
                 Button("Remove from List", systemImage: "trash", role: .destructive) { asksToRemove = true }
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.danger)
                     .confirmationDialog(page.removal, isPresented: $asksToRemove, titleVisibility: .visible) {
                         Button("Remove from List", role: .destructive) { model.remove(app) }
                     }
@@ -223,7 +223,7 @@ private struct EntrySheet: View {
             if let left, left < 40 {
                 Text(left < 0 ? "\(-left) too many" : "\(left) left")
                     .monospacedDigit()
-                    .foregroundStyle(left < 0 ? Color.red : Color.secondary)
+                    .foregroundStyle(left < 0 ? Theme.danger : Color.secondary)
             }
         }
     }

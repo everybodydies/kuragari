@@ -572,7 +572,7 @@ struct CardMenu: View {
             .accessibilityRemoveTraits(.isSelected)
         }
         if card.kind == "movie" || card.kind == "series" || card.kind == "collection" {
-            Button(card.favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: card.favourite ? "heart.slash" : "heart") {
+            FavouriteButton(isFavourite: card.favourite) {
                 Task { await app.setFavourite(card.id, !card.favourite) }
             }
         }
@@ -746,7 +746,7 @@ struct SheetFailure: View {
     let retry: () -> Void
 
     var body: some View {
-        Label(message, systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
+        Label(message, systemImage: "exclamationmark.circle.fill").foregroundStyle(Theme.danger)
         Button("Try Again", action: retry)
     }
 }

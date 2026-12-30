@@ -1,4 +1,4 @@
-//! The iPhone's shared parts. The desktop's colours and spacing are checked by
+//! The iPhone's shared parts and colours. The desktop's colours and spacing are checked by
 //! `src/own_values.rs`.
 
 use regex::Regex;
@@ -6,11 +6,18 @@ use regex::Regex;
 use crate::source::{File, IPHONE, Lang, none};
 
 /// What only the shared part writes, where that is, and what to use elsewhere.
-const PARTS: &[(&str, &str, &str)] = &[(
-    r"\.contextMenu\b|\bcontextMenu \{",
-    "ios/Kuragari/Shared/HoldMenu.swift",
-    "holdMenu, or its symbols take the accent",
-)];
+const PARTS: &[(&str, &str, &str)] = &[
+    (
+        r"\.contextMenu\b|\bcontextMenu \{",
+        "ios/Kuragari/Shared/HoldMenu.swift",
+        "holdMenu, or its symbols take the accent",
+    ),
+    (
+        r"\bColor\.(red|green|yellow)\b|[(:?] ?\.(red|green|yellow)\b",
+        "ios/Kuragari/Shared/Theme.swift",
+        "Theme.danger, Theme.success or Theme.warning",
+    ),
+];
 
 fn own(files: &[File]) -> Vec<String> {
     let mut found = Vec::new();
@@ -36,11 +43,14 @@ fn the_iphone_uses_its_shared_parts() {
 }
 
 #[test]
-fn finds_a_menu_of_its_own() {
+fn finds_a_menu_and_a_colour_of_its_own() {
     let count = |src: &str| own(&[File::new("x", src, Lang::Swift)]).len();
     assert_eq!(count("x.contextMenu { a }"), 1);
     assert_eq!(
         count("x.holdMenu { a }.contentShape(.contextMenuPreview, b)"),
         0
     );
+    assert_eq!(count(".tint(.red)"), 1);
+    assert_eq!(count("on ? .green : .primary"), 1);
+    assert_eq!(count(".tint(Theme.danger)"), 0);
 }

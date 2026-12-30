@@ -63,7 +63,7 @@ struct QuickCodeView: View {
                 .padding(.bottom, 8)
         } footer: {
             Text(next)
-                .foregroundStyle(code.state == .approved ? Color.green : Color.secondary)
+                .foregroundStyle(code.state == .approved ? Theme.success : Color.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }

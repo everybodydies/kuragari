@@ -48,7 +48,7 @@ struct RateSheet: View {
                 } header: {
                     Text(title)
                 } footer: {
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Theme.danger) }
                 }
                 Section {
                     ForEach(places.indices, id: \.self) { index in
@@ -61,7 +61,7 @@ struct RateSheet: View {
                 }
                 if places.contains(where: { $0.score != nil }) {
                     Button("Remove Rating", systemImage: "trash", role: .destructive) { asksToClear = true }
-                        .foregroundStyle(clearable.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.red))
+                        .foregroundStyle(clearable.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Theme.danger))
                         .disabled(clearable.isEmpty)
                         .confirmationDialog("Remove the rating from \(clearableNames)?", isPresented: $asksToClear, titleVisibility: .visible) {
                             Button("Remove Rating", role: .destructive) { send(nil, to: clearable) }

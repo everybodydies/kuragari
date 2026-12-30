@@ -10,7 +10,7 @@
 //! | `names.rs` | One icon for one name, and the names of the settings in both apps |
 //! | `menus.rs` | The order of the menus, and that `docs/ACTIONS.md` knows every entry |
 //! | `buttons.rs` | Which button of a pair is left, the key hints, the reload keys |
-//! | `parts.rs` | The iPhone's shared parts |
+//! | `parts.rs` | The iPhone's shared parts and colours |
 //!
 //! A difference that is meant to be there stands in the list beside its test, with the
 //! reason. An entry that fits nothing any more fails too, so the lists stay short.

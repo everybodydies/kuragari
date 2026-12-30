@@ -286,7 +286,7 @@ private struct MatchResultPage: View {
                 }
                 .accessibilityElement(children: .combine)
             } footer: {
-                if start == nil, let problem { Text(problem).foregroundStyle(.red) } else { Text(match.scope()) }
+                if start == nil, let problem { Text(problem).foregroundStyle(Theme.danger) } else { Text(match.scope()) }
             }
             if let start {
                 Section {
@@ -302,7 +302,7 @@ private struct MatchResultPage: View {
                             .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 72)
                     }
                 } footer: {
-                    if let problem { Text(problem).foregroundStyle(.red) } else { Text(start.short.isEmpty ? "The number this title on \(service.name) gives that episode." : start.short) }
+                    if let problem { Text(problem).foregroundStyle(Theme.danger) } else { Text(start.short.isEmpty ? "The number this title on \(service.name) gives that episode." : start.short) }
                 }
             }
         }

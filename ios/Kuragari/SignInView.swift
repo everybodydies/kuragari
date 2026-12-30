@@ -128,7 +128,7 @@ struct SignInView: View {
             }
         } footer: {
             if let problem {
-                Label(problem.message, systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
+                Label(problem.message, systemImage: "exclamationmark.circle.fill").foregroundStyle(Theme.danger)
             } else {
                 Text("The address you open Jellyfin at, and the account you use there.")
             }
@@ -142,7 +142,7 @@ struct SignInView: View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             Text(label)
-                .foregroundStyle(problem?.field == id ? Color.red : Color.primary)
+                .foregroundStyle(problem?.field == id ? Theme.danger : Color.primary)
                 .frame(width: textSize.isAccessibilitySize ? nil : labels, alignment: .leading)
                 .accessibilityHidden(true)
             input().focused($focus, equals: id)

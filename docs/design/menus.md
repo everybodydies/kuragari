@@ -130,7 +130,7 @@ list that needs narrowing.
   the request in the menu of a season have none.
 - **Symbols** are white in every menu, and red like the words for what deletes. What
   opens by holding goes through `holdMenu`, and deletes with `DeleteButton`
-  (`ios/Kuragari/Shared/HoldMenu.swift`), as the accent would win otherwise.
+  (`ios/Kuragari/Shared/HoldMenu.swift`, with `FavouriteButton` and `OpenInMenu`), as the accent would win otherwise.
 - **Sorting and filtering** a page is one button at the top right, the same three
   lines everywhere, in a filled circle in the accent once something is left out. Only the button
   says so, not a word on the page. Its menu stays open

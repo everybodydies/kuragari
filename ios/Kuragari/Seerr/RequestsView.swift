@@ -277,7 +277,7 @@ private struct RequestRow: View {
         .swipeActions(edge: .leading) {
             if request.canAnswer, !request.busy { Button("Approve", systemImage: "checkmark") { change(.approve) }.tint(Theme.brand) }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) { if request.canDelete, !request.busy { delete.tint(.red) } }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { if request.canDelete, !request.busy { delete.tint(Theme.danger) } }
     }
 
     /// 44 points high with what the style adds.

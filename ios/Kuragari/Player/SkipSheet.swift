@@ -37,7 +37,7 @@ struct SkipSheet: View {
                                 Text(part.detail).font(.subheadline).foregroundStyle(Theme.secondary)
                             }
                             .accessibilityElement(children: .combine)
-                            .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { remove(part) }.tint(.red) }
+                            .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { remove(part) }.tint(Theme.danger) }
                             .holdMenu { DeleteButton("Remove") { remove(part) } }
                         }
                     } header: {

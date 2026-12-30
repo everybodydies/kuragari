@@ -72,7 +72,7 @@ struct SelectDownloads: ViewModifier {
                         }
                         Spacer()
                         Button("Delete", systemImage: "trash", role: .destructive) { act(actions.delete) }
-                            .tint(.red)
+                            .tint(Theme.danger)
                             .disabled(actions.delete == nil)
                     }
                 }

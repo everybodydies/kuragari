@@ -671,15 +671,15 @@ export component AppWindow inherits Window {
                 return accept;
             }
             // Reload Home (it also reloads by itself when you come back to it).
-            if AppState.screen == Screen.home && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+            if AppState.screen == Screen.home && KeyLayout.is-reload(event) {
                 AppState.refresh-home();
                 return accept;
             }
-            if AppState.screen == Screen.library && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+            if AppState.screen == Screen.library && KeyLayout.is-reload(event) {
                 AppState.library-refresh();
                 return accept;
             }
-            if AppState.screen == Screen.calendar && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+            if AppState.screen == Screen.calendar && KeyLayout.is-reload(event) {
                 AppState.calendar-refresh();
                 return accept;
             }
@@ -700,16 +700,16 @@ export component AppWindow inherits Window {
                     return accept;
                 }
             }
-            if AppState.screen == Screen.lists && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+            if AppState.screen == Screen.lists && KeyLayout.is-reload(event) {
                 AppState.lists-refresh();
                 return accept;
             }
             // Held down it is still one.
-            if (AppState.screen == Screen.details || AppState.screen == Screen.person || AppState.screen == Screen.browse) && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+            if (AppState.screen == Screen.details || AppState.screen == Screen.person || AppState.screen == Screen.browse) && KeyLayout.is-reload(event) {
                 if !event.repeat { AppState.page-refresh(); }
                 return accept;
             }
-            if AppState.screen == Screen.downloads && AppState.downloads-tab == 2 && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+            if AppState.screen == Screen.downloads && AppState.downloads-tab == 2 && KeyLayout.is-reload(event) {
                 AppState.requests-refresh();
                 return accept;
             }
