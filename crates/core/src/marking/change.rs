@@ -9,13 +9,13 @@ use std::time::Duration;
 use jellyfin::{Client, Item, ItemKind};
 
 use super::later::{self, Later};
-use super::{Failed, Scope, Was, apply, episodes_for, in_scope, message, restore, to_change, unmark};
+use super::{Failed, Scope, Was, apply, episodes_for, in_scope, message, never_played, restore, to_change, unmark};
 use crate::cards::episode_code;
 use crate::downloads::{Before, Downloads, Dropped, Target};
 use crate::elsewhere::{self, Looks};
 use crate::play::has_file;
-use crate::{rewatch, set_back};
-use crate::tracking::{any_tracking, on_marked, on_unmarked, restored};
+use crate::{rewatch, set_back, versions};
+use crate::tracking::{any_tracking, on_marked, on_rewatch_undone, on_unmarked, restored};
 use crate::versions::ResumePoints;
 
 /// Right after the start, it isn't known yet who is signed in to Simkl and
@@ -130,6 +130,10 @@ impl<H: Host> Marked<H> {
         self.client.session().map(|s| (s.server_id, s.user_id))
     }
 
+    pub fn client(&self) -> &Client {
+        &self.client
+    }
+
     /// All of [`Self::ids`] changed. Else only the server knows which did.
     pub fn is_done(&self) -> bool {
         self.done
@@ -150,7 +154,7 @@ impl<H: Host> Marked<H> {
 }
 
 /// `ids` name the title, its season or its show.
-fn is_in(i: &Item, ids: &[String]) -> bool {
+pub fn is_in(i: &Item, ids: &[String]) -> bool {
     [Some(&i.id), i.season_id.as_ref(), i.series_id.as_ref()].into_iter().flatten().any(|id| ids.contains(id))
 }
 
@@ -300,15 +304,15 @@ pub async fn undo<H: Host>(app: &Arc<H>, mut marked: Marked<H>, undo_seconds: u3
         // The next look tells of these.
         elsewhere::marked(app, &stay, true);
         app.unsent_again(&marked.dropped, is_back);
-        rewatch::put_back(&**app, marked.rewatch.clone());
+        rewatch::undone(&**app, marked.rewatch.clone(), &back);
         let still: Vec<Item> = marked.items.iter().filter(|i| !is_back(&i.id)).cloned().collect();
         if marked.done {
             tell_with_undo(app, &now_watched(still), undo_seconds).await;
         }
     } else {
         set_back::undone(&**app, &marked.client, &back);
-        let (back, left_out): (Vec<_>, Vec<_>) = std::mem::take(&mut marked.downloads).into_iter().partition(|b| is_back(&b.id));
-        app.downloads_rewatched(&back);
+        let (downloads, left_out): (Vec<_>, Vec<_>) = std::mem::take(&mut marked.downloads).into_iter().partition(|b| is_back(&b.id));
+        app.downloads_rewatched(&downloads);
         marked.downloads = left_out;
         // After that, which takes them for sent.
         app.unsent_again(&marked.dropped, is_back);
@@ -318,7 +322,7 @@ pub async fn undo<H: Host>(app: &Arc<H>, mut marked: Marked<H>, undo_seconds: u3
         restored(RESTORE_WAIT).await;
         tell(app, &again, 0, any_tracking(&app.rules()) == Some(true));
         // After that: what was seen before isn't sent again.
-        rewatch::put_back(&**app, marked.rewatch.clone());
+        rewatch::undone(&**app, marked.rewatch.clone(), &back);
         rewatch::marked(&**app, &stay, false);
     }
     marked.retain(|i| left.contains(&i.id));
@@ -398,6 +402,15 @@ impl<H: Host> One<H> {
         self.client.session().map(|s| (s.server_id, s.user_id))
     }
 
+    pub fn client(&self) -> &Client {
+        &self.client
+    }
+
+    /// It was watched before too, so the mark only took where it was left.
+    pub fn was_watched(&self) -> bool {
+        self.item.as_ref().is_some_and(Item::played)
+    }
+
     /// The server has it as watched, also after an Undo that failed.
     pub fn is_watched(&self) -> bool {
         !self.unwatched
@@ -452,8 +465,9 @@ async fn mark_one_now<H: Host>(app: &Arc<H>, client: Client, id: String, played:
     let changing = elsewhere::changing();
     restored(RESTORE_WAIT).await;
     let items = if played && !app.look_tells() { about_to_mark(app, &client, &id).await } else { Vec::new() };
-    let rewatch = match items.first() {
-        Some(first) => rewatch::keep_for(&**app, first),
+    let rewatch = match item.as_ref().or(items.first()) {
+        // An episode belongs to its show's.
+        Some(known) => rewatch::keep_for(&**app, known),
         None => rewatch::keep(&**app, &id),
     };
     let mut one = One { id: id.clone(), item, client, told: items, left_at, dropped: Dropped::default(), rewatch, noted: elsewhere::keep(), unwatched: false, hold };
@@ -485,17 +499,25 @@ async fn mark_one_now<H: Host>(app: &Arc<H>, client: Client, id: String, played:
     Ok(one)
 }
 
-/// Unwatched again, at the resume point it had. When that fails it can be
-/// tried again. `_turn`: from before `one` was taken from its offer.
+/// As it was before it was marked watched, at the resume point it had. When
+/// that fails it can be tried again. `_turn`: from before `one` was taken from
+/// its offer.
 pub async fn undo_one<H: Host>(app: &Arc<H>, one: &mut One<H>, undo_seconds: u32, _turn: Turn<'_>) -> jellyfin::Result<()> {
     let _changing = elsewhere::changing();
     if one.unwatched {
         return one.left_at.restore(&one.client).await;
     }
     let ids = std::slice::from_ref(&one.id);
+    if one.was_watched() {
+        one.left_at.restore(&one.client).await?;
+        app.unsent_again(&one.dropped, |_| true);
+        rewatch::undone(&**app, one.rewatch.clone(), ids);
+        elsewhere::put_back(app, &one.noted, ids);
+        return Ok(());
+    }
     // Before the requests, which can take longer than it waits.
     take_back_marks(app, ids);
-    if let Err(e) = one.client.unwatch(&one.id, 0, None).await {
+    if let Err(e) = not_watched(&one.client, &one.id, one.item.as_ref()).await {
         // It stays watched, so they are to hear of it after all.
         if sends(app) {
             queue(app, &one.told, undo_seconds);
@@ -503,10 +525,41 @@ pub async fn undo_one<H: Host>(app: &Arc<H>, one: &mut One<H>, undo_seconds: u32
         return Err(e);
     }
     app.unsent_again(&one.dropped, |_| true);
-    rewatch::put_back(&**app, one.rewatch.clone());
+    rewatch::marked(&**app, ids, false);
+    rewatch::undone(&**app, one.rewatch.clone(), ids);
     elsewhere::put_back(app, &one.noted, ids);
     one.unwatched = true;
     one.left_at.restore(&one.client).await
+}
+
+/// Makes `id` unwatched, with the date it was last played on in `was`.
+async fn not_watched(client: &Client, id: &str, was: Option<&Item>) -> jellyfin::Result<()> {
+    let Some(was) = was else { return client.unwatch(id, 0, None).await };
+    let date = was.user_data.as_ref().and_then(|u| u.last_played_date.as_deref());
+    if date.is_none() {
+        return never_played(client, id).await;
+    }
+    // The date can be of another version, which keeps its own.
+    let own = versions::place(was).is_none_or(|at| at == id);
+    client.unwatch(id, 0, date.filter(|_| own)).await
+}
+
+/// Undo for a rewatch that has just begun: every episode is as it was. If that
+/// fails, the rewatch goes on. `noted`: from before it began. `_turn`: as for
+/// [`undo`].
+pub async fn undo_rewatch<H: Host>(app: &Arc<H>, client: &Client, begun: &rewatch::Started, noted: &elsewhere::Kept, _turn: Turn<'_>) -> jellyfin::Result<()> {
+    let _changing = elsewhere::changing();
+    rewatch::undo(app, client, begun).await?;
+    // What was marked in it since is as before, too, and counts for nothing.
+    let ids = begun.changed();
+    if !app.look_tells()
+        && let Err(e) = on_rewatch_undone(app, &ids, begun.started())
+    {
+        log::warn!("updating the sync queue: {e}");
+    }
+    app.marked_again(&ids);
+    elsewhere::put_back(app, noted, begun.episodes());
+    Ok(())
 }
 
 // ----- Simkl and AniList ---------------------------------------------------

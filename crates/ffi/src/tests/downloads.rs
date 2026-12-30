@@ -1622,7 +1622,7 @@ async fn a_mark_deletes_nothing_while_it_can_be_taken_back() {
 async fn a_download_never_hears_of_a_mark_that_was_half_undone() {
     let t = Test::new().await;
     t.have("m1").await;
-    let data = json!({ "Played": false, "PlaybackPositionTicks": 77 });
+    let data = json!({ "Played": false, "PlaybackPositionTicks": 77, "LastPlayedDate": "2026-01-01" });
     let film = json!({ "Id": "m1", "Name": "Meridian", "Type": "Movie", "MediaSources": [{ "Id": "m1" }], "UserData": data });
     Mock::given(path("/Items/m1")).respond_with(ResponseTemplate::new(200).set_body_json(film)).with_priority(1).mount(&t.server).await;
     answer(&t.server, "POST", "/UserPlayedItems/m1", json!({ "Played": true })).await;

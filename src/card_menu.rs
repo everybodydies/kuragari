@@ -24,6 +24,9 @@ use crate::library::{refresh_current, report};
 use crate::versions::ResumePoints;
 use crate::{AppState, AppWindow, Card, HomeRow};
 
+/// An Undo that failed is offered again: nobody else knows how it was.
+const TRY_AGAIN: &str = "Couldn't put it back. Press Undo to try again";
+
 pub fn init(app: &AppRef, w: &AppWindow) {
     let a = app.clone();
     w.global::<AppState>().on_card_action(move |action, id, kind| {
@@ -236,45 +239,59 @@ fn set_watched(app: &AppRef, w: &AppWindow, id: String, kind: String, played: bo
 
 /// "Marked Dune as watched", with Undo back to the resume point it had.
 pub(crate) fn offer_undo_watched(app: &AppRef, title: &str, before: One<App>) {
+    offer_back(app, marked(title, true), ToastKind::Success, before);
+}
+
+fn offer_back(app: &AppRef, message: String, kind: ToastKind, before: One<App>) {
     // Pressed once.
     let before = Mutex::new(Some(before));
-    app.toast_with_action(marked(title, true), ToastKind::Success, "Undo", move |app, w| {
+    app.toast_with_action(message, kind, "Undo", move |app, w| {
         if let Some(before) = before.lock().unwrap_or_else(PoisonError::into_inner).take() {
             undo_watched(app, w, before);
         }
     });
 }
 
-/// Undo for Mark watched: unwatched again, at the resume point it had.
+/// Undo for Mark watched: as it was, at the resume point it had.
 fn undo_watched(app: &AppRef, w: &AppWindow, mut before: One<App>) {
+    if !crate::watched::still_signed_in(app, before.client()) {
+        return;
+    }
     let id = before.id.clone();
     let app2 = app.clone();
-    let key = park(Pending::Cards(change_cards(w, &id, |c| mark(c, false))));
+    // Begun again, it was watched before too: only its progress comes back.
+    let watched = before.was_watched();
+    let key = park(Pending::Cards(change_cards(w, &id, |c| mark(c, watched))));
     // The details page's own check, when it was marked there.
-    crate::library::set_played_everywhere(w, &id, false);
+    crate::library::set_played_everywhere(w, &id, watched);
     let undo = async move {
         // Also while it waits: its Undo is no longer offered, which held up a look.
         let _changing = elsewhere::changing();
         let turn = app2.marking_turn().lock().await;
-        change::undo_one(&app2, &mut before, 0, turn).await?;
-        Ok(before.hold)
+        let undone = change::undo_one(&app2, &mut before, 0, turn).await;
+        (undone, before)
     };
     app.spawn_change(undo, {
         let app = app.clone();
-        move |w, result| match result {
-            Ok(hold) => {
+        move |w, (undone, before)| match undone {
+            Ok(()) => {
                 unpark(key);
-                crate::person::set_played(&id, false);
+                crate::person::set_played(&id, watched);
                 crate::downloads::finished::unmark_now();
-                app.release(hold);
+                app.release(before.hold);
                 crate::library::watched_mark_undone(&app, w);
                 crate::favourites::mark_home_behind();
                 refresh_current(&app, w);
             }
             Err(e) => {
                 undo_change(w, key);
-                crate::library::set_played_everywhere(w, &id, true);
-                report(&app, w, "Couldn't undo that", &e);
+                crate::library::set_played_everywhere(w, &id, before.is_watched());
+                if matches!(e, jellyfin::Error::Unauthorized) {
+                    report(&app, w, "Couldn't undo that", &e);
+                } else {
+                    log::warn!("couldn't undo a watched mark: {e}");
+                    offer_back(&app, TRY_AGAIN.into(), ToastKind::Error, before);
+                }
                 // Its progress on the details page, as the server has it.
                 refresh_current(&app, w);
             }
@@ -350,7 +367,7 @@ fn remove_from_resume(app: &AppRef, w: &AppWindow, id: String) {
     let undoes = unsent.clone();
     app.spawn_change(
         {
-            let id = id.clone();
+            let (id, client) = (id.clone(), client.clone());
             async move {
                 let _turn = crate::watched::ONE_AT_A_TIME.lock().await;
                 // For Undo.
@@ -372,12 +389,8 @@ fn remove_from_resume(app: &AppRef, w: &AppWindow, id: String) {
                 Ok(left_at) => {
                     unpark(key);
                     if !left_at.is_empty() || !undoes.is_empty() {
-                        app.toast_with_action(
-                            "Removed from Continue Watching",
-                            ToastKind::Success,
-                            "Undo",
-                            move |app, w| restore_resume(app, w, left_at.clone(), undoes.clone()),
-                        );
+                        let taken = Taken { client, left_at, unsent: undoes };
+                        offer_resume(&app, "Removed from Continue Watching", ToastKind::Success, taken);
                     } else {
                         app.toast("Removed from Continue Watching", false);
                     }
@@ -393,16 +406,47 @@ fn remove_from_resume(app: &AppRef, w: &AppWindow, id: String) {
     );
 }
 
+/// What Remove from Continue Watching took, for its Undo.
+struct Taken {
+    /// Who removed it.
+    client: jellyfin::Client,
+    left_at: ResumePoints,
+    unsent: std::sync::Arc<crate::downloads::Dropped>,
+}
+
+fn offer_resume(app: &AppRef, message: &str, kind: ToastKind, taken: Taken) {
+    // Pressed once.
+    let taken = Mutex::new(Some(taken));
+    app.toast_with_action(message, kind, "Undo", move |app, _| {
+        if let Some(taken) = taken.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            restore_resume(app, taken);
+        }
+    });
+}
+
 /// Undo for Remove from Continue Watching: the resume point comes back.
-fn restore_resume(app: &AppRef, _w: &AppWindow, left_at: ResumePoints, unsent: std::sync::Arc<crate::downloads::Dropped>) {
-    let Some(client) = app.jf() else { return };
+fn restore_resume(app: &AppRef, taken: Taken) {
+    if !crate::watched::still_signed_in(app, &taken.client) {
+        return;
+    }
     // Where it stopped on this computer needs no server.
-    crate::downloads::unsent_again(app, &unsent, |_| true);
-    app.spawn_change(async move { left_at.restore(&client).await }, {
+    crate::downloads::unsent_again(app, &taken.unsent, |_| true);
+    let work = async move {
+        let _turn = crate::watched::ONE_AT_A_TIME.lock().await;
+        (taken.left_at.restore(&taken.client).await, taken)
+    };
+    app.spawn_change(work, {
         let app = app.clone();
-        move |w, result| match result {
-            Ok(()) => refresh_current(&app, w),
-            Err(e) => report(&app, w, "Couldn't undo that", &e),
+        move |w, (result, taken)| match result {
+            Ok(()) => {
+                crate::favourites::mark_home_behind();
+                refresh_current(&app, w);
+            }
+            Err(e @ jellyfin::Error::Unauthorized) => report(&app, w, "Couldn't undo that", &e),
+            Err(e) => {
+                log::warn!("couldn't put back a resume point: {e}");
+                offer_resume(&app, TRY_AGAIN, ToastKind::Error, taken);
+            }
         }
     });
 }

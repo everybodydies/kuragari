@@ -109,12 +109,16 @@ pub fn to_change(episodes: Vec<Item>, played: bool) -> Vec<Was> {
     episodes
         .into_iter()
         .filter(|e| markable(e) && e.played() != played)
-        .map(|e| {
-            let place = versions::place(&e);
-            let u = e.user_data.unwrap_or_default();
-            Was { place, id: e.id, played: u.played, ticks: u.playback_position_ticks, last_played: u.last_played_date }
-        })
+        .map(Was::from)
         .collect()
+}
+
+impl From<Item> for Was {
+    fn from(e: Item) -> Self {
+        let place = versions::place(&e);
+        let u = e.user_data.unwrap_or_default();
+        Was { place, id: e.id, played: u.played, ticks: u.playback_position_ticks, last_played: u.last_played_date }
+    }
 }
 
 /// Why [`apply`] failed.
@@ -177,6 +181,16 @@ pub async fn unmark(client: &jellyfin::Client, id: &str) -> Result<bool, jellyfi
     client.unwatch(id, 0, date.as_deref()).await.map(|()| played)
 }
 
+/// Makes a title unwatched that was never played before it was marked: only
+/// this clears the play count and date that the mark gave it.
+pub(crate) async fn never_played(client: &jellyfin::Client, id: &str) -> Result<(), jellyfin::Error> {
+    // Still watched by another of its versions.
+    if client.mark_unplayed(id).await?.played {
+        return client.unwatch(id, 0, None).await;
+    }
+    Ok(())
+}
+
 /// Puts every episode back as it was; tries them all, and returns the ones
 /// that failed.
 pub async fn restore(client: &jellyfin::Client, episodes: &[Was]) -> Vec<(String, jellyfin::Error)> {
@@ -188,10 +202,8 @@ pub async fn restore(client: &jellyfin::Client, episodes: &[Was]) -> Vec<(String
             .map(|e| {
                 let client = client.clone();
                 async move {
-                    // Never played: only this clears the play count and date
-                    // that marking it watched gave it.
                     if !e.played && e.last_played.is_none() {
-                        client.mark_unplayed(&e.id).await?;
+                        never_played(&client, &e.id).await?;
                         if e.ticks == 0 {
                             return Ok(());
                         }

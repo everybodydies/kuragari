@@ -253,11 +253,21 @@ impl<'a, T> Placed<'a, T> {
 /// to say they were watched isn't sent. Ratings are. Returns the items that
 /// was about.
 pub fn on_unmarked(app: &Arc<impl Host>, ids: &[String]) -> store::Result<HashSet<String>> {
+    not_sent(app, ids, |_| true)
+}
+
+/// The rewatch from `started` is undone: [`on_unmarked`] for what was watched
+/// in it. What waits from before it stays.
+pub fn on_rewatch_undone(app: &Arc<impl Host>, ids: &[String], started: i64) -> store::Result<()> {
+    not_sent(app, ids, |p| p["rewatch"]["started"].as_i64() == Some(started)).map(|_| ())
+}
+
+fn not_sent(app: &Arc<impl Host>, ids: &[String], of_it: impl Fn(&serde_json::Value) -> bool) -> store::Result<HashSet<String>> {
     let Some(t) = TRACKER.get() else { return Ok(HashSet::new()) };
     let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let of_item = |i: &Item| [Some(i.id.as_str()), i.season_id.as_deref(), i.series_id.as_deref()].into_iter().flatten().any(|id| ids.contains(id));
-    let later = |p: &serde_json::Value| LaterJob::deserialize(p).is_ok_and(|j| of_item(&j.item));
-    let matched = |p: &serde_json::Value| ["item_id", "season_id", "series_id"].iter().any(|of| p[of].as_str().is_some_and(|id| ids.contains(id)));
+    let later = |p: &serde_json::Value| of_it(p) && LaterJob::deserialize(p).is_ok_and(|j| of_item(&j.item));
+    let matched = |p: &serde_json::Value| of_it(p) && ["item_id", "season_id", "series_id"].iter().any(|of| p[of].as_str().is_some_and(|id| ids.contains(id)));
     let mut dropped = HashSet::new();
     for it in app.store().pending(usize::MAX)? {
         // Those to rate, or to complete a season for a rating, stay.

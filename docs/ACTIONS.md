@@ -269,7 +269,7 @@ group) only the last card asks.
 |---|---|---|
 | Marked a movie or an episode watched | Yes from a cover; on its page only if it had been started, as the button puts back the rest | Yes, wherever it was marked |
 | Marked one unwatched | No: marking it watched again puts it back | No: marking it watched again puts it back |
-| Marked a series, a season, several picked or up to an episode | Yes | Yes |
+| Marked a series, a season, several picked or up to an episode | Yes; a season only on its series' page | Yes |
 | Marked something while the server is away | Yes | Yes |
 | Removed from Continue Watching | Yes | Yes |
 | Changed a favourite | Yes | No: the same button puts it back |

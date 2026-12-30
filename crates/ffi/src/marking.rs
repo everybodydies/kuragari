@@ -11,7 +11,7 @@ use kuragari_core::cards::episode_code;
 use kuragari_core::marking::change::{self, Host, Marked, MarkedOne, One, Outcome, Place};
 use kuragari_core::marking::{Scope, marked};
 use kuragari_core::marking::later::{self, Later};
-use kuragari_core::rewatch::{self, Started};
+use kuragari_core::rewatch::Started;
 use kuragari_core::versions::ResumePoints;
 
 use crate::downloads::Held;
@@ -50,8 +50,8 @@ enum BackTo {
     One(Box<One<Inner>>),
     /// Kept until the server is back.
     Later(Later),
-    /// A title in Continue Watching.
-    Resume { client: Client, left_at: ResumePoints, unsent: Dropped },
+    /// `item`, taken out of Continue Watching.
+    Resume { item: Box<Item>, client: Client, left_at: ResumePoints, unsent: Dropped },
     /// All of a show or season watched, as before it was started over.
     Finished { client: Client, started: Started, noted: elsewhere::Kept, hold: Option<Held> },
 }
@@ -60,7 +60,7 @@ enum BackTo {
 impl Kuragari {
     /// Marks a film, episode, season or show watched or unwatched. Undo is
     /// offered for `undo_seconds`, if not 0, where it can be: for a film or an
-    /// episode that wasn't watched, and while the server is away. Else the
+    /// episode that wasn't watched or was begun again, and while the server is away. Else the
     /// message is empty.
     pub async fn set_played(&self, id: String, played: bool, undo_seconds: u32) -> Result<MarkDone> {
         let inner = self.inner.clone();
@@ -101,7 +101,8 @@ impl Kuragari {
         let inner = self.inner.clone();
         self.ask(move |client| async move {
             let _turn = inner.marking_turn.lock().await;
-            let left_at = ResumePoints::of(&client, &client.item(&id).await?).await;
+            let item = Box::new(client.item(&id).await?);
+            let left_at = ResumePoints::of(&client, &item).await;
             let unsent = inner.drop_place(&id);
             let cleared = if left_at.is_empty() {
                 // It may be kept with a version that didn't answer.
@@ -114,7 +115,7 @@ impl Kuragari {
             }
             cleared?;
             let undo = (!left_at.is_empty() || !unsent.is_empty())
-                .then(|| inner.offer_undo(BackTo::Resume { client, left_at, unsent }, undo_seconds));
+                .then(|| inner.offer_undo(BackTo::Resume { item, client, left_at, unsent }, undo_seconds));
             Ok(MarkDone { message: "Removed from Continue Watching".into(), error: false, undo })
         })
         .await
@@ -162,7 +163,7 @@ impl Kuragari {
                         false => MarkDone { message: "Too late to undo that".into(), error: true, undo: None },
                     })
                 }
-                Some(BackTo::Resume { client, left_at, unsent }) => {
+                Some(BackTo::Resume { item, client, left_at, unsent }) => {
                     // Where it stopped on this device needs no server.
                     inner.unsent_again(&unsent, |_| true);
                     match left_at.restore(&client).await {
@@ -171,16 +172,13 @@ impl Kuragari {
                         Err(e) => {
                             log::warn!("couldn't put back a resume point: {e}");
                             // Nobody else knows where it was.
-                            let undo = inner.offer_undo(BackTo::Resume { client, left_at, unsent }, undo_seconds);
+                            let undo = inner.offer_undo(BackTo::Resume { item, client, left_at, unsent }, undo_seconds);
                             Ok(MarkDone { message: "Couldn't put it back. Tap Undo to try again".into(), error: true, undo: Some(undo) })
                         }
                     }
                 }
                 Some(BackTo::Finished { client, started, noted, hold }) => {
-                    let _changing = elsewhere::changing();
-                    // When it fails, the rewatch goes on.
-                    rewatch::undo(&inner, &client, &started).await?;
-                    elsewhere::put_back(&inner, &noted, started.episodes());
+                    change::undo_rewatch(&inner, &client, &started, &noted, turn).await?;
                     inner.release(hold);
                     Ok(MarkDone { message: "Put back as it was".into(), error: false, undo: None })
                 }
@@ -240,8 +238,9 @@ impl Inner {
                 return Ok(MarkDone { message, error: false, undo });
             }
         };
-        // Of a season or show, what each episode was isn't kept.
-        let title = one.item.as_ref().filter(|i| !i.played()).and_then(|i| match i.kind {
+        // Of a season or show, what each episode was isn't kept. One that was
+        // watched already can have been begun again.
+        let title = one.item.as_ref().filter(|i| !i.played() || one.resumes()).and_then(|i| match i.kind {
             // Its name can say too much.
             ItemKind::Episode => Some(episode_code(i)),
             ItemKind::Movie | ItemKind::Video | ItemKind::Trailer | ItemKind::MusicVideo => Some(i.name.clone()),
@@ -366,7 +365,12 @@ impl Host for Inner {
                 marked.forget(ids);
             }
         }
-        let over: Vec<Offer> = desk.offers.extract_if(|_, o| matches!(&o.back_to, BackTo::One(one) if one.is_in(ids))).map(|(_, o)| o).collect();
+        let ends = |o: &Offer| match &o.back_to {
+            BackTo::One(one) => one.is_in(ids),
+            BackTo::Resume { item, .. } => change::is_in(item, ids),
+            _ => false,
+        };
+        let over: Vec<Offer> = desk.offers.extract_if(|_, o| ends(o)).map(|(_, o)| o).collect();
         drop(desk);
         // Whoever marked it now holds its download too.
         drop(over);

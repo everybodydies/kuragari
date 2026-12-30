@@ -20,7 +20,7 @@ use store::Store;
 
 use crate::downloads::{Before, now_unix, set_back, sync_targets};
 use crate::lists::about::thousands;
-use crate::marking::{AT_ONCE, join_all};
+use crate::marking::{AT_ONCE, Failed, Was, apply, join_all, restore};
 use crate::play::has_file;
 use crate::tracking::{Seen, Service, Services};
 
@@ -150,11 +150,6 @@ impl Rewatch {
         self.seen.retain(|e| e != id && !of_season.contains(e));
     }
 
-    /// Its episodes, each with when it was last played before.
-    fn dated(&self) -> Vec<Dated> {
-        self.episodes.iter().cloned().zip(self.last_played.iter().cloned().chain(std::iter::repeat(None))).collect()
-    }
-
     /// Whether it still waits to be counted, now that nothing is left to
     /// watch. `looks`: what was watched elsewhere is looked for.
     fn waits(&self, looks: bool, now: i64) -> bool {
@@ -164,13 +159,6 @@ impl Rewatch {
     fn over(&self) -> bool {
         self.seen.len() >= self.episodes.len()
     }
-}
-
-/// An episode, and when it was last played.
-type Dated = (String, Option<String>);
-
-fn dated(e: &Item) -> Dated {
-    (e.id.clone(), e.user_data.as_ref().and_then(|u| u.last_played_date.clone()))
 }
 
 /// The rewatches going on, by [`key`].
@@ -415,6 +403,21 @@ pub fn put_back(host: &impl Host, kept: Kept) {
     });
 }
 
+/// [`put_back`] for the Undo of a mark of `ids`: the other episodes stay as
+/// they are now, as an Undo of theirs may have come first.
+pub fn undone(host: &impl Host, mut kept: Kept, ids: &[String]) {
+    // All of them were marked again since.
+    if ids.is_empty() {
+        return;
+    }
+    if let Some((key, r)) = &mut kept.0
+        && host.rewatches().with(|all| all.contains_key(key)) == Some(true)
+    {
+        r.seen.retain(|e| ids.contains(e));
+    }
+    put_back(host, kept);
+}
+
 /// What the details page shows of a rewatch.
 #[derive(Debug, Default)]
 pub struct Shown {
@@ -495,9 +498,11 @@ async fn finish_start<H: Host>(host: &Arc<H>, client: &Client, key: &str, id: &s
     let work = async {
         let episodes = client.episodes(id, None).await?;
         // One that is unwatched already may have been begun: its position stays.
-        let watched: Vec<Dated> = r.left(&episodes).into_iter().filter(|e| e.played()).map(dated).collect();
-        mark_all(client, &watched, false).await.map_err(|(_, e)| e)?;
-        let watched: Vec<String> = watched.into_iter().map(|(id, _)| id).collect();
+        let watched: Vec<Was> = r.left(&episodes).into_iter().filter(|e| e.played()).cloned().map(Was::from).collect();
+        for chunk in watched.chunks(AT_ONCE) {
+            unwatch(client, chunk).await.into_iter().collect::<jellyfin::Result<()>>()?;
+        }
+        let watched: Vec<String> = watched.into_iter().map(|e| e.id).collect();
         let begun = episodes.iter().filter(|e| !e.played() && r.episodes.contains(&e.id) && !r.seen.contains(&e.id));
         Ok::<_, jellyfin::Error>((watched, begun.map(|e| e.id.clone()).collect::<Vec<_>>()))
     };
@@ -738,12 +743,24 @@ pub fn start_film<H: Host>(host: &Arc<H>, id: &str) {
 pub struct Started {
     key: String,
     rewatch: Rewatch,
+    /// Those that starting over changed, as they were.
+    was: Vec<Was>,
     downloads: Vec<Before>,
 }
 
 impl Started {
     pub fn episodes(&self) -> &[String] {
         &self.rewatch.episodes
+    }
+
+    /// When, which tells it from the title's other rewatches.
+    pub(crate) fn started(&self) -> i64 {
+        self.rewatch.started
+    }
+
+    /// Those that starting over changed.
+    pub(crate) fn changed(&self) -> Vec<String> {
+        self.was.iter().map(|e| e.id.clone()).collect()
     }
 
     /// "Rewatching Severance, Season 2". `syncs`: it auto-downloads.
@@ -780,22 +797,24 @@ pub async fn start<H: Host>(host: &Arc<H>, client: &Client, id: &str, season: Op
         season_ids: list.iter().map(|e| e.season_id.clone().unwrap_or_default()).collect(),
         seen: Vec::new(),
         starting: true,
-        last_played: list.iter().map(|e| dated(e).1).collect(),
+        last_played: list.iter().map(|e| e.user_data.as_ref().and_then(|u| u.last_played_date.clone())).collect(),
         ended: None,
     };
+    // One that came out since has nothing to begin again.
+    let was: Vec<Was> = list.into_iter().map(Was::from).filter(|e| e.played || e.ticks > 0).collect();
     // First, so quitting halfway doesn't lose it.
     change(&**host, |all| all.insert(key.clone(), rewatch.clone()));
-    match set_played(client, &rewatch.dated(), false).await {
+    match apply(client, &was, false).await {
         Ok(()) => {
             host.unwatched_here(&rewatch.episodes);
             // Here, not once the page hears of it: quitting comes first then.
             let downloads = host.unwatch_downloads(&rewatch.episodes);
             started_fully(&**host, &key, started);
-            Ok(Started { key, rewatch, downloads })
+            Ok(Started { key, rewatch, was, downloads })
         }
-        Err(Failed { error, put_back }) => {
+        Err(Failed { error, left }) => {
             // With some left unwatched it goes on later instead.
-            if put_back {
+            if left.is_empty() {
                 forget(&**host, &key, started);
             } else {
                 host.unwatched_here(&rewatch.episodes);
@@ -805,69 +824,36 @@ pub async fn start<H: Host>(host: &Arc<H>, client: &Client, id: &str, season: Op
     }
 }
 
-/// Undo: everything is watched again, as it was. If that fails the rewatch
-/// goes on.
+/// Undo: every episode is as it was. If that fails the rewatch goes on.
 pub async fn undo<H: Host>(host: &Arc<H>, client: &Client, begun: &Started) -> jellyfin::Result<()> {
-    set_played(client, &begun.rewatch.dated(), true).await.map_err(|f| f.error)?;
+    let mut tried = 0;
+    for chunk in begun.was.chunks(AT_ONCE) {
+        tried += chunk.len();
+        if let Some((_, error)) = restore(client, chunk).await.into_iter().next() {
+            // To be watched again after all.
+            for again in begun.was[..tried].chunks(AT_ONCE) {
+                for e in unwatch(client, again).await.into_iter().filter_map(Result::err) {
+                    log::warn!("couldn't go on with a rewatch: {e}");
+                }
+            }
+            return Err(error);
+        }
+    }
     forget(&**host, &begun.key, begun.rewatch.started);
     host.downloads_rewatched(&begun.downloads);
     Ok(())
 }
 
-/// Why [`set_played`] failed, and whether everything is as it was before.
-struct Failed {
-    error: jellyfin::Error,
-    put_back: bool,
-}
-
-/// Marks every episode watched or not. When one fails, those already
-/// changed are put back.
-async fn set_played(client: &Client, episodes: &[Dated], played: bool) -> Result<(), Failed> {
-    let Err((tried, error)) = mark_all(client, episodes, played).await else { return Ok(()) };
-    let mut put_back = true;
-    for back in episodes[..tried].chunks(AT_ONCE) {
-        for e in mark(client, back, !played).await.into_iter().filter_map(Result::err) {
-            log::warn!("couldn't put back a watched mark: {e}");
-            put_back = false;
-        }
-    }
-    Err(Failed { error, put_back })
-}
-
-/// Marks each episode on its own: that keeps its play count and last-played
-/// date, which marking a whole show unwatched clears. Stops at the first
-/// batch with an error, and says how many were tried.
-async fn mark_all(client: &Client, episodes: &[Dated], played: bool) -> Result<(), (usize, jellyfin::Error)> {
-    let mut tried = 0;
-    for chunk in episodes.chunks(AT_ONCE) {
-        tried += chunk.len();
-        if let Some(e) = mark(client, chunk, played).await.into_iter().find_map(Result::err) {
-            return Err((tried, e));
-        }
-    }
-    Ok(())
-}
-
-async fn mark(client: &Client, episodes: &[Dated], played: bool) -> Vec<jellyfin::Result<()>> {
-    join_all(
-        episodes
-            .iter()
-            .cloned()
-            .map(|(id, date)| {
-                let client = client.clone();
-                // With its date: without, Jellyfin drops the date and the
-                // count of one that was only marked watched.
-                async move {
-                    if played {
-                        client.update_user_data(&id, 0, Some(true), date.as_deref()).await
-                    } else {
-                        client.unwatch(&id, 0, date.as_deref()).await
-                    }
-                }
-            })
-            .collect(),
-    )
-    .await
+/// Makes episodes unwatched, each on its own: that keeps its play count and
+/// last-played date, which marking a whole show unwatched clears.
+async fn unwatch(client: &Client, episodes: &[Was]) -> Vec<jellyfin::Result<()>> {
+    let one = |e: &Was| {
+        let (client, id, date) = (client.clone(), e.id.clone(), e.last_played.clone());
+        // With its date: without, Jellyfin drops the date and the count of
+        // one that was only marked watched.
+        async move { client.unwatch(&id, 0, date.as_deref()).await }
+    };
+    join_all(episodes.iter().map(one).collect()).await
 }
 
 #[cfg(test)]
@@ -1086,17 +1072,16 @@ mod tests {
         assert_eq!(asked.iter().map(|(.., over)| *over).collect::<Vec<_>>(), [vec![true; HOME_MAX], vec![false]].concat());
     }
 
-    /// Two batches of episodes; the last one is refused, so all the others
-    /// are put back.
-    #[tokio::test]
-    async fn a_failed_start_changes_nothing() {
+    /// Two batches of episodes, and the last one isn't changed to `refused`:
+    /// all the others are changed and put back.
+    async fn refusing(refused: bool) -> (wiremock::MockServer, Vec<Was>) {
         use wiremock::matchers::{body_partial_json, method, path};
         use wiremock::{Mock, MockServer, ResponseTemplate};
         let srv = MockServer::start().await;
         let ids: Vec<String> = (1..=AT_ONCE + 2).map(|n| format!("e{n}")).collect();
         for (i, id) in ids.iter().enumerate() {
             for played in [false, true] {
-                let refuse = i + 1 == ids.len() && !played;
+                let refuse = i + 1 == ids.len() && played == refused;
                 Mock::given(method("POST"))
                     .and(path(format!("/UserItems/{id}/UserData")))
                     .and(body_partial_json(serde_json::json!({ "Played": played, "LastPlayedDate": "2026-01-01" })))
@@ -1106,9 +1091,44 @@ mod tests {
                     .await;
             }
         }
-        let episodes: Vec<Dated> = ids.into_iter().map(|id| (id, Some("2026-01-01".into()))).collect();
-        assert!(set_played(&client(&srv), &episodes, false).await.is_err_and(|f| f.put_back));
+        let was = |id| Was { id, played: true, ticks: 0, last_played: Some("2026-01-01".into()), place: None };
+        (srv, ids.into_iter().map(was).collect())
+    }
+
+    #[tokio::test]
+    async fn a_failed_start_changes_nothing() {
+        let (srv, was) = refusing(false).await;
+        assert!(apply(&client(&srv), &was, false).await.is_err_and(|f| f.left.is_empty()));
         srv.verify().await;
+    }
+
+    #[tokio::test]
+    async fn a_rewatch_goes_on_when_its_undo_fails() {
+        let (srv, was) = refusing(true).await;
+        let app = app(rewatch(&["e1"]));
+        let begun = Started { key: "u/show".into(), rewatch: rewatch(&["e1"]), was, downloads: Vec::new() };
+        assert!(undo(&app, &client(&srv), &begun).await.is_err());
+        assert!(is_active(&*app, "show"));
+        srv.verify().await;
+    }
+
+    /// One Undo came before that of a later mark, which remembers what the
+    /// first one took back.
+    #[test]
+    fn an_undo_brings_back_only_its_own_episodes() {
+        let mut r = rewatch(&["e1", "e2", "e3"]);
+        r.see("e1");
+        r.see("e3");
+        let app = app(r);
+        let kept = keep(&*app, "show");
+        let seen = |id: &str| app.rewatches.with(|all| all.values().any(|r| r.seen.iter().any(|e| e == id))) == Some(true);
+        marked(&*app, &["e1".into(), "e3".into()], false);
+        undone(&*app, kept.clone(), &["e3".into()]);
+        assert_eq!([seen("e1"), seen("e3")], [false, true]);
+        // Gone meanwhile, all of it comes back.
+        marked(&*app, &["show".into()], true);
+        undone(&*app, kept, &["e3".into()]);
+        assert_eq!([seen("e1"), seen("e3")], [true, true]);
     }
 
     struct App {

@@ -270,6 +270,7 @@ async fn one_title_goes_back_to_where_it_was_left() {
     let (server, app) = signed_in().await;
     let mut film = episode(1, 2, false, 77);
     (film["Id"], film["Type"], film["Name"]) = ("film".into(), "Movie".into(), "Dune".into());
+    film["UserData"]["LastPlayedDate"] = "2026-01-01".into();
     takes_marks(&server, film).await;
     let done = app.set_played("film".into(), true, 6).await.expect("marked");
     assert_eq!((done.message.as_str(), done.error), ("Marked Dune as watched", false));
@@ -349,11 +350,63 @@ async fn one_that_is_marked_again_has_no_undo() {
 async fn a_failed_undo_of_one_can_be_tried_again() {
     let (server, app) = signed_in().await;
     Mock::given(method("POST")).and(path("/UserItems/e1-2/UserData")).respond_with(ResponseTemplate::new(400)).up_to_n_times(1).mount(&server).await;
-    takes_marks(&server, episode(1, 2, false, 77)).await;
+    let mut left = episode(1, 2, false, 77);
+    left["UserData"]["LastPlayedDate"] = "2026-01-01".into();
+    takes_marks(&server, left).await;
     let undo = app.set_played("e1-2".into(), true, 6).await.expect("marked").undo.expect("an offer");
     let failed = app.undo_mark(undo, 6).await.expect("undo");
     assert!(failed.error);
     let back = app.undo_mark(failed.undo.expect("another offer"), 6).await.expect("undo");
     assert_eq!((back.error, back.undo), (false, None));
     assert_eq!(unmarked(&server).await, 2);
+}
+
+/// What was sent to change a film that is `was`, marked watched and undone:
+/// method, watched, place and date.
+async fn sent_by_undo(was: Value) -> (String, Vec<(String, Value, Value, Value)>) {
+    let (server, app) = signed_in().await;
+    takes_marks(&server, json!({ "Id": "film", "Name": "Dune", "Type": "Movie", "UserData": was })).await;
+    answer(&server, "DELETE", "/UserPlayedItems/film", json!({ "Played": false })).await;
+    let done = app.set_played("film".into(), true, 6).await.expect("marked");
+    let before = server.received_requests().await.expect("recording").len();
+    assert!(!app.undo_mark(done.undo.expect("an offer"), 6).await.expect("undo").error);
+    let sent = server.received_requests().await.expect("recording");
+    let of = |r: &wiremock::Request| {
+        let body = r.body_json::<Value>().unwrap_or_default();
+        (r.method.to_string(), body["Played"].clone(), body["PlaybackPositionTicks"].clone(), body["LastPlayedDate"].clone())
+    };
+    (done.message, sent[before..].iter().filter(|r| r.method.as_str() != "GET").map(of).collect())
+}
+
+/// Only then does Jellyfin forget the play that the mark counted.
+#[tokio::test]
+async fn undo_leaves_no_play_of_one_never_played() {
+    let (_, sent) = sent_by_undo(json!({ "Played": false })).await;
+    assert_eq!(sent, [("DELETE".into(), Value::Null, Value::Null, Value::Null)]);
+}
+
+#[tokio::test]
+async fn undo_keeps_when_one_was_last_played() {
+    let (_, sent) = sent_by_undo(json!({ "Played": false, "PlaybackPositionTicks": 77, "LastPlayedDate": "2026-01-02" })).await;
+    assert_eq!(sent, [("POST".into(), json!(false), json!(0), json!("2026-01-02")), ("POST".into(), Value::Null, json!(77), Value::Null)]);
+}
+
+/// A mark takes only the place of one that was watched before.
+#[tokio::test]
+async fn one_begun_again_goes_back_to_its_place() {
+    let (message, sent) = sent_by_undo(json!({ "Played": true, "PlaybackPositionTicks": 77, "LastPlayedDate": "2026-01-02" })).await;
+    assert_eq!(message, "Marked Dune as watched");
+    assert_eq!(sent, [("POST".into(), Value::Null, json!(77), Value::Null)]);
+}
+
+/// Else it would come back to Continue Watching.
+#[tokio::test]
+async fn a_mark_ends_the_undo_of_removing() {
+    let (server, app) = signed_in().await;
+    takes_marks(&server, episode(1, 2, false, 77)).await;
+    for (marked, ends) in [("e1-2", true), ("s1", true), ("show", true), ("e1-1", false)] {
+        let undo = app.remove_from_resume("e1-2".into(), 6).await.expect("removed").undo.expect("an offer");
+        app.set_played(marked.into(), true, 0).await.expect("marked");
+        assert_eq!(app.can_undo(undo), !ends, "{marked}");
+    }
 }

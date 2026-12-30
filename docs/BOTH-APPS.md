@@ -65,7 +65,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Mark an episode, season or series watched, or unwatched again, which keeps when and how often it was played | Yes | Yes, episodes also in the season's list |
 | Mark one season watched or unwatched from the series' page, also once all of them are watched | Yes | Yes |
 | Mark everything up to an episode watched, with Undo | Yes | Yes |
-| Undo after marking one movie or episode watched, back to where it was left | Yes; on its own page only if it had been started | Yes |
+| Undo after marking one movie or episode watched, back to where it was left, also when it was watched before | Yes; on its own page only if it had been started | Yes |
 | Rewatch | Yes | Yes. Each app goes on only with what was started in it |
 | "Start a rewatch?" when the first episode of a finished series is played | Yes | Yes. Neither asks in Watch Together, offline or for a movie |
 | Keep rewatches on Simkl (PRO and VIP) | Yes | Yes, under Settings > Simkl |

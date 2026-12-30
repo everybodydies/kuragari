@@ -2,13 +2,15 @@
 //! page: the button, and what [`kuragari_core::rewatch`] needs from this app.
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use jellyfin::Item;
+use kuragari_core::marking::change;
 use kuragari_core::rewatch::{self as core, Host, Rewatches, Started};
 use slint::{ComponentHandle, Model};
 
 use crate::app::{App, AppRef, model};
+use crate::downloads::Hold;
 use crate::tracking::Seen;
 use crate::{AppState, AppWindow, Opt};
 
@@ -167,21 +169,28 @@ pub fn start_show(
     let app2 = app.clone();
     let work = async move {
         kuragari_core::marking::later::none_left(&app2, &client, &id).await?;
+        let _turn = crate::watched::ONE_AT_A_TIME.lock().await;
+        // Nor are its episodes downloaded again while Undo is offered.
+        let hold = crate::downloads::hold_marked(&app2, std::slice::from_ref(&id));
         let noted = crate::elsewhere::keep();
-        core::start(&app2, &client, &id, season).await.map(|started| (id, started, noted))
+        let started = core::start(&app2, &client, &id, season).await?;
+        Ok((id, started, noted, client, hold))
     };
     app.spawn(until_exit(app, work), {
         let app = app.clone();
         move |w, result| {
             let worked = result.is_ok();
             match result {
-                Ok((id, started, noted)) => {
+                Ok((id, started, noted, client, hold)) => {
+                    // Either Undo is pressed or its offer ends.
+                    let hold = Arc::new(Mutex::new(Some(hold)));
+                    let left = hold.clone();
+                    let take = |h: &Mutex<Option<Hold>>| h.lock().unwrap_or_else(PoisonError::into_inner).take();
                     app.toast_undo(
                         started.message(&title, crate::downloads::rule(&id).sync > 0),
                         crate::app::UNDO_DELETE,
-                        move |app, _| undo(app, started, noted),
-                        // Not before the offer ends, so Undo leaves no downloads behind.
-                        |_| crate::downloads::check_finished_soon(),
+                        move |app, _| undo(app, client, started, noted, take(&hold)),
+                        move |_| drop(take(&left)),
                     );
                 }
                 Err(e) => crate::library::report(&app, w, "Couldn't start the rewatch", &e),
@@ -193,15 +202,17 @@ pub fn start_show(
     });
 }
 
-/// Undo: everything is watched again, as it was. If that fails the rewatch
-/// goes on.
-fn undo(app: &AppRef, started: Started, noted: crate::elsewhere::Kept) {
-    let Some(client) = app.jf() else { return };
+/// Undo: every episode is as it was. If that fails the rewatch goes on.
+/// `client`: who started it.
+fn undo(app: &AppRef, client: jellyfin::Client, started: Started, noted: crate::elsewhere::Kept, hold: Option<Hold>) {
+    if !crate::watched::still_signed_in(app, &client) {
+        return;
+    }
     let app2 = app.clone();
     let work = async move {
-        core::undo(&app2, &client, &started).await?;
-        crate::elsewhere::put_back(&app2, &noted, started.episodes());
-        Ok(())
+        let _hold = hold;
+        let turn = crate::watched::ONE_AT_A_TIME.lock().await;
+        change::undo_rewatch(&app2, &client, &started, &noted, turn).await
     };
     app.spawn(until_exit(app, work), {
         let app = app.clone();

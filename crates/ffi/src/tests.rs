@@ -26,6 +26,7 @@ mod skipping;
 mod together;
 mod shared_log;
 mod transfer;
+mod undo_in_rewatch;
 
 use crate::{Account, Error, Kuragari, QuickConnectListener, SignInField};
 

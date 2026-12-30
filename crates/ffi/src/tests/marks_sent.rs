@@ -15,7 +15,7 @@ const JELLYFIN: &str = "KURAGARI_TEST_MARKS_JELLYFIN";
 
 /// A Jellyfin that remembers what is watched, by id.
 #[derive(Clone)]
-struct Library(Arc<Mutex<BTreeSet<String>>>);
+pub(super) struct Library(pub(super) Arc<Mutex<BTreeSet<String>>>);
 
 impl Library {
     fn item(&self, id: &str) -> Value {
@@ -36,7 +36,7 @@ impl Library {
         item
     }
 
-    fn answer(&self, asked: &Request) -> ResponseTemplate {
+    pub(super) fn answer(&self, asked: &Request) -> ResponseTemplate {
         let at: Vec<&str> = asked.url.path().trim_matches('/').split('/').collect();
         let list = |ids: &[&str]| {
             let items: Vec<_> = ids.iter().map(|id| self.item(id)).collect();

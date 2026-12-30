@@ -410,9 +410,18 @@ fn run(app: &AppRef, series: String, scope: Scope, played: bool, done: impl FnOn
     });
 }
 
+/// Whether an Undo can go on: whoever changed it with `client` is still signed
+/// in. Else says why not.
+pub(crate) fn still_signed_in(app: &AppRef, client: &jellyfin::Client) -> bool {
+    let is = crate::downloads::account(app) == client.session().map(|s| (s.server_id, s.user_id));
+    if !is {
+        app.toast("Couldn't undo that: it was done with another account", true);
+    }
+    is
+}
+
 fn undo(app: &AppRef, m: Marked<App>) {
-    if crate::downloads::account(app) != m.account() {
-        app.toast("Couldn't undo that: it was marked with another account", true);
+    if !still_signed_in(app, m.client()) {
         return;
     }
     // The show, and how many episodes it had left.
