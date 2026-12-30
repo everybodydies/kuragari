@@ -443,6 +443,7 @@ async fn mark_one_now<H: Host>(app: &Arc<H>, client: Client, id: String, played:
         Place::Needed => Some(client.item(&id).await?),
     };
     let left_at = match &item {
+        Some(item) if place == Place::Needed => ResumePoints::all_of(&client, item).await?,
         Some(item) => ResumePoints::of(&client, item).await,
         None => ResumePoints::default(),
     };

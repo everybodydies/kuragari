@@ -70,7 +70,7 @@ struct SeerrCardView: View {
                 .accessibilityHint(canRequest ? "Shows it, to request it" : "Shows what Seerr knows of it")
                 .accessibilityAddTraits(.isButton)
                 .liftsWhole()
-                .contextMenu {
+                .holdMenu {
                     let pick = SeerrPick(card.card)
                     if app.seerr.canRequest(stand, isFilm: pick.isFilm) { RequestButton(isAsked: stand.isAsked) { requested = pick } }
                 }

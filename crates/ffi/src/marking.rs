@@ -227,7 +227,8 @@ impl Inner {
     }
 
     async fn mark_one(self: &Arc<Self>, client: Client, id: String, played: bool, undo_seconds: u32) -> jellyfin::Result<MarkDone> {
-        let place = if played && undo_seconds > 0 { Place::IfKnown } else { Place::Goes };
+        // Nobody was asked: without the resume point there would be no way back.
+        let place = if played && undo_seconds > 0 { Place::Needed } else { Place::Goes };
         let one = match change::mark_one(self, client, id, played, place, undo_seconds).await? {
             MarkedOne::Now(one) => one,
             MarkedOne::Later(kept) => {

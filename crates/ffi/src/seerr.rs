@@ -264,6 +264,8 @@ pub struct SeerrWindowRow {
     pub detail: String,
     /// "In library", "Waiting", empty when it can be requested.
     pub status: String,
+    /// `status` says that it failed.
+    pub failed: bool,
     pub request: Option<SeerrWindowRequest>,
 }
 
@@ -284,6 +286,7 @@ impl From<WindowRow> for SeerrWindowRow {
             name: r.name,
             // The phone has no room for the buttons beside more words.
             detail: if r.request.is_some() { r.by } else { r.detail },
+            failed: r.status == "failed",
             status: match (r.status, r.status_label.as_str()) {
                 ("waiting", "") => "Waiting".into(),
                 ("failed", "") => "Failed".into(),

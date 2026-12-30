@@ -26,7 +26,7 @@ struct ExtrasRow: View {
                 .accessibilityHint("Plays it")
                 .accessibilityAddTraits(.isButton)
                 .liftsWhole()
-                .contextMenu { CardMenu(card: card) }
+                .holdMenu { CardMenu(card: card) }
             }
         }
     }

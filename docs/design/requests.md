@@ -167,6 +167,7 @@ requested", or "Partly in library". Cards open, play and request as on the Anime
   With Seerr the white button is only about getting the title: "Request", "Request More" with where the
   title stands in small words under that (`StandLine`, in the brand colour once it was requested) and "Requested"
   all open the same sheet, for a film too, with the seasons, the quality and the requests there are.
+  How a season or request stands is grey there, but "Failed" is red, as in the list.
   The sheet (`RequestSheet`) is as high as what is in it, or the whole screen for many seasons. Opened from anywhere but the
   title's own page, it says the year under the title, for films and shows.
   "Open in Library" takes its place once all of it is there. For an

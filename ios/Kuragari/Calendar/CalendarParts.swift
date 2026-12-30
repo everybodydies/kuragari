@@ -96,10 +96,10 @@ private struct EntryRow: View {
             if inLibrary {
                 NavigationLink(value: route) { row }
                     // Its page marks a show as watched, not a single date.
-                    .contextMenu { CardMenu(card: entry.card, marks: entry.card.kind != "series") }
+                    .holdMenu { CardMenu(card: entry.card, marks: entry.card.kind != "series") }
             } else {
                 Button(action: open) { row }
-                    .contextMenu { missingMenu }
+                    .holdMenu { missingMenu }
             }
         }
         .buttonStyle(CardButtonStyle())

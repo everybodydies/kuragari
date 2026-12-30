@@ -127,6 +127,8 @@ struct AfterWatchingPicker: View {
 struct ShowDownloadsForm: View {
     let key: String
     let title: String
+    /// Like Skip Settings, not a page of Settings.
+    var inSheet = false
 
     @Environment(AppModel.self) private var app
 
@@ -143,6 +145,8 @@ struct ShowDownloadsForm: View {
                             .font(.subheadline)
                             .foregroundStyle(Theme.danger)
                     }
+                } header: {
+                    if inSheet { Text(title) }
                 } footer: {
                     Text("Keeps the next episodes you haven't watched on this iPhone. As you watch, the ones after them download. Specials aren't included.")
                 }
@@ -165,9 +169,18 @@ struct ShowDownloadsForm: View {
                 }
             }
         }
-        .settingsList()
-        .navigationTitle(title)
+        .modifier(Ground(inSheet: inSheet))
+        .navigationTitle(inSheet ? "Download Settings" : title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Black in Settings, and the sheet's own in one.
+    private struct Ground: ViewModifier {
+        let inSheet: Bool
+
+        func body(content: Content) -> some View {
+            if inSheet { content.listStyle(.insetGrouped) } else { content.settingsList() }
+        }
     }
 }
 
@@ -180,17 +193,13 @@ struct ShowDownloadsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ShowDownloadsForm(key: key, title: title)
+            ShowDownloadsForm(key: key, title: title, inSheet: true)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
                 }
         }
         .tint(Theme.accent)
         .presentationDetents([.medium, .large])
-        // Its rows are on black anyway. On the glass behind that, iOS draws them
-        // darker at half height than at full height.
-        .presentationBackground(Theme.background)
-        .presentationDragIndicator(.visible)
         .showsToasts()
     }
 }

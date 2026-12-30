@@ -60,28 +60,37 @@ struct DownloadGlyph: View {
     var body: some View {
         ZStack {
             switch state {
-            case "downloading":
-                Circle().stroke(Theme.hairline, lineWidth: 2.5)
-                Circle()
-                    .trim(from: 0, to: max(CGFloat(progress), 0.02))
-                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.5), value: progress)
-                Image(systemName: "pause.fill")
-                    .font(.system(size: size * 0.36))
-                    .foregroundStyle(Theme.accent)
+            // Inside is what comes next: the arrow goes on with one that is paused.
+            case "downloading": ring("pause.fill", size * 0.36, .regular, Theme.accent)
+            case "paused": ring("arrow.down", size * 0.46, .bold, Theme.text)
             // What a tap does, where the words beside it say how it stands.
             case "pauses": symbol("pause.circle", Theme.text)
             case "retries": symbol("arrow.clockwise.circle", Theme.danger)
             case "queued", "no-space": symbol("clock", Theme.secondary)
-            case "paused": symbol("pause.circle", Theme.text)
             case "failed": symbol("exclamationmark.circle", Theme.danger)
             case "done": symbol("arrow.down.circle.fill", Theme.accent)
             default: symbol("arrow.down.circle", Theme.text)
             }
         }
         .frame(width: size, height: size)
+        // Whoever changes it, the signs fade: one that goes on would else be cut.
+        .animation(Theme.appear, value: state)
+        // Where the words beside it move it, the ring goes along whole.
+        .geometryGroup()
         .accessibilityHidden(true)
+    }
+
+    /// As far round as the download is.
+    @ViewBuilder private func ring(_ name: String, _ inside: CGFloat, _ weight: Font.Weight, _ colour: Color) -> some View {
+        Circle().stroke(Theme.hairline, lineWidth: 2.5)
+        Circle()
+            .trim(from: 0, to: max(CGFloat(progress), 0.02))
+            .stroke(colour, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .animation(.linear(duration: 0.5), value: progress)
+        Image(systemName: name)
+            .font(.system(size: inside, weight: weight))
+            .foregroundStyle(colour)
     }
 
     private func symbol(_ name: String, _ colour: Color) -> some View {
@@ -216,9 +225,10 @@ struct WholeShowActions: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        // Its own section, as there it says how much of it is here.
-        if let card = app.downloads.show(id)?.card { DownloadedShowActions(card: card) }
         Button("Download All Episodes", systemImage: "arrow.down.circle") { app.downloads.download(id) }
+        // Its own section, as there it says how much of it is here. Last, as it
+        // ends with Delete.
+        if let card = app.downloads.show(id)?.card { DownloadedShowActions(card: card) }
     }
 }
 
@@ -230,10 +240,26 @@ private struct DownloadedShowActions: View {
 
     var body: some View {
         Section(card.subtitle) {
-            if card.canPause { Button("Pause Downloads", systemImage: "pause") { app.downloads.pause(card.ids) } }
-            if card.canResume { Button("Resume Downloads", systemImage: "arrow.down") { app.downloads.resume(card.ids) } }
+            CardDownloadSwitch(card: card)
             if !card.newer.isEmpty { AgainButton(ids: card.ids, isShow: true) }
-            Button("Delete Downloads", systemImage: "trash", role: .destructive) { app.downloads.delete(card.ids, shows: true) }
+            DeleteButton("Delete Downloads") { app.downloads.delete(card.ids, shows: true) }
+        }
+    }
+}
+
+/// Pauses what is coming of a film or show, and goes on with the rest, in a
+/// menu. Not only "Resume", which plays elsewhere.
+struct CardDownloadSwitch: View {
+    let card: DownloadCard
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let what = card.series ? "Downloads" : "Download"
+        if card.canPause { Button("Pause \(what)", systemImage: "pause") { app.downloads.pause(card.ids) } }
+        if card.canResume {
+            let failed = card.state == "failed"
+            Button(failed ? "Try Again" : "Resume \(what)", systemImage: failed ? "arrow.clockwise" : "arrow.down") { app.downloads.resume(card.ids) }
         }
     }
 }
@@ -297,7 +323,7 @@ struct DownloadActions: View {
                 Button(mark.state == "failed" ? "Try Again" : "Resume Download", systemImage: mark.state == "failed" ? "arrow.clockwise" : "arrow.down") { app.downloads.resume([id]) }
             }
             if !mark.newer.isEmpty { AgainButton(ids: [id]) }
-            Button("Delete Download", systemImage: "trash", role: .destructive) { app.downloads.delete([id]) }
+            DeleteButton("Delete Download") { app.downloads.delete([id]) }
         } else {
             Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(id) }
         }

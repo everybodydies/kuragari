@@ -283,6 +283,31 @@ async fn one_title_goes_back_to_where_it_was_left() {
     assert!(app.undo_mark(undo, 6).await.expect("late").error, "only once");
 }
 
+/// The app doesn't ask first, so there has to be a way back.
+#[tokio::test]
+async fn without_its_place_a_title_is_not_marked() {
+    let (server, app) = signed_in().await;
+    Mock::given(method("GET")).and(path_regex("/Items/film$")).respond_with(ResponseTemplate::new(500)).mount(&server).await;
+    assert!(app.set_played("film".into(), true, 6).await.is_err());
+    assert!(marked(&server).await.is_empty());
+}
+
+/// The place may be in another file of it. One that is gone has none.
+#[tokio::test]
+async fn without_the_place_in_each_file_a_title_is_not_marked() {
+    for (status, is_marked) in [(500, false), (404, true)] {
+        let (server, app) = signed_in().await;
+        let film = json!({
+            "Id": "film", "Name": "Dune", "Type": "Movie", "UserData": { "Played": false },
+            "MediaSources": [{ "Id": "film" }, { "Id": "film4k" }]
+        });
+        takes_marks(&server, film).await;
+        Mock::given(method("GET")).and(path_regex("/Items/film4k$")).respond_with(ResponseTemplate::new(status)).mount(&server).await;
+        assert_eq!(app.set_played("film".into(), true, 6).await.is_ok_and(|done| done.undo.is_some()), is_marked, "{status}");
+        assert_eq!(!marked(&server).await.is_empty(), is_marked, "{status}");
+    }
+}
+
 /// Its name could say what happens in it.
 #[tokio::test]
 async fn an_episode_is_named_by_its_number() {

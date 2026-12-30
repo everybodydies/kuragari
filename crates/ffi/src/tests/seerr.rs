@@ -519,6 +519,7 @@ async fn a_season_whose_request_failed_says_so() {
     let title = app.seerr_title("tv:1399".into(), String::new(), None).await.expect("title");
     let told: Vec<_> = title.seasons.iter().map(|s| (s.status.as_str(), s.stand, s.can_request)).collect();
     assert_eq!(told, [("In library", Stand::InLibrary, false), ("Failed", Stand::Requested, false)]);
+    assert_eq!(title.rows.iter().map(|r| r.failed).collect::<Vec<_>>(), [false, true]);
     assert_eq!(title.year, "2011");
 }
 

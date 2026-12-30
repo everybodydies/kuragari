@@ -118,18 +118,48 @@ fn place_resume_points(episodes: &mut [Item], resumed: &[Item]) {
 pub struct ResumePoints(Vec<(String, UserData)>);
 
 impl ResumePoints {
-    /// Those of `item`, as the server has it now.
+    /// Those of `item`, as the server has it now. A version that can't be
+    /// read is left out.
     pub async fn of(client: &Client, item: &Item) -> Self {
+        let (points, failed) = Self::read(client, item).await;
+        if let Some(e) = failed {
+            log::info!("a version of {}: {e}", item.id);
+        }
+        points
+    }
+
+    /// The same, but an error when one can't be read.
+    pub async fn all_of(client: &Client, item: &Item) -> jellyfin::Result<Self> {
+        match Self::read(client, item).await {
+            (points, None) => Ok(points),
+            (_, Some(e)) => Err(e),
+        }
+    }
+
+    /// With the first error, if a version couldn't be read.
+    async fn read(client: &Client, item: &Item) -> (Self, Option<jellyfin::Error>) {
         let own = item.user_data.clone().map(|u| (item.id.clone(), u));
         let others = item.media_sources.iter().filter(|s| has_versions(item) && s.id != item.id && !s.id.is_empty()).take(MOST).map(|s| {
             let (client, id) = (client.clone(), s.id.clone());
             async move {
-                let v = client.item(&id).await.inspect_err(|e| log::info!("version {id}: {e}")).ok()?;
-                Some((id, v.user_data?))
+                match client.item(&id).await {
+                    Ok(v) => Ok(v.user_data.map(|u| (id, u))),
+                    // One that is gone was left nowhere.
+                    Err(jellyfin::Error::NotFound(_)) => Ok(None),
+                    Err(e) => Err(e),
+                }
             }
         });
-        let others = crate::marking::join_all(others.collect()).await;
-        Self(own.into_iter().chain(others.into_iter().flatten()).filter(|(_, u)| u.playback_position_ticks > 0).collect())
+        let mut failed = None;
+        let mut points: Vec<_> = own.into_iter().collect();
+        for one in crate::marking::join_all(others.collect()).await {
+            match one {
+                Ok(point) => points.extend(point),
+                Err(e) => failed = failed.or(Some(e)),
+            }
+        }
+        points.retain(|(_, u)| u.playback_position_ticks > 0);
+        (Self(points), failed)
     }
 
     pub fn is_empty(&self) -> bool {

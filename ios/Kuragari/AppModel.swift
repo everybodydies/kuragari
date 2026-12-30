@@ -603,8 +603,9 @@ final class AppModel {
         changes += 1
     }
 
-    /// Asks before marking a whole season, or one that would lose its resume
-    /// point. A show doesn't need it: that has Undo. `nil`: nothing to ask.
+    /// Asks before marking a whole season, or before one marked unwatched loses
+    /// its resume point. Marked watched, that has Undo, and so has a show.
+    /// `nil`: nothing to ask.
     static func question(id: String, kind: String, played: Bool, started: Bool) -> Question? {
         let title = played ? "watched" : "unwatched"
         if kind == "season" {
@@ -613,7 +614,7 @@ final class AppModel {
                 message: "This changes all its episodes and can't be undone."
             )
         }
-        guard started, kind != "series" else { return nil }
+        guard started, !played, kind != "series" else { return nil }
         return Question(id: id, played: played, title: "Mark as \(title)?", message: "This forgets where you stopped.")
     }
 

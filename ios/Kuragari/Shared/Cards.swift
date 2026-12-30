@@ -441,9 +441,8 @@ struct CardView: View {
                 if plays, card.canPlay { playButton }
             }
             .liftsWhole()
-            .contextMenu {
-                CardMenu(card: card, marks: marks, resumes: resumes, opens: playsOnTap ? { path?.wrappedValue.append(route) } : nil)
-                if let listed { ListButtons(link: listed) }
+            .holdMenu {
+                CardMenu(card: card, marks: marks, resumes: resumes, opens: playsOnTap ? { path?.wrappedValue.append(route) } : nil, listed: listed)
             }
     }
 
@@ -550,9 +549,12 @@ struct CardMenu: View {
     var resumes = false
     /// Opens its page, if a tap doesn't.
     var opens: (() -> Void)?
+    /// Its entry on a service, on Lists.
+    var listed: ListLink?
 
     @Environment(AppModel.self) private var app
 
+    /// Its download comes last, as that ends with Delete.
     var body: some View {
         let card = app.marked(self.card)
         if card.canPlay {
@@ -560,7 +562,6 @@ struct CardMenu: View {
             // Of a show or season it says how much was watched, not where Play goes on.
             if card.progress > 0, card.kind != "series", card.kind != "season" { FromStartButton(id: card.id) }
         }
-        if let opens { Button("Open Its Page", systemImage: "info.circle", action: opens) }
         if marks, card.kind != "collection", card.kind != "folder" {
             Button(card.played ? "Mark Unwatched" : "Mark Watched", systemImage: card.played ? "circle" : "checkmark.circle") {
                 app.askPlayed(card.id, kind: card.kind, !card.played, started: card.started)
@@ -568,6 +569,13 @@ struct CardMenu: View {
             // A checkmark says "selected" by itself.
             .accessibilityRemoveTraits(.isSelected)
         }
+        if card.kind == "movie" || card.kind == "series" || card.kind == "collection" {
+            Button(card.favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: card.favourite ? "heart.slash" : "heart") {
+                Task { await app.setFavourite(card.id, !card.favourite) }
+            }
+        }
+        if let opens { Button("Open Its Page", systemImage: "info.circle", action: opens) }
+        if let listed { ListButtons(link: listed) }
         if resumes {
             Button("Remove from Continue Watching", systemImage: "rectangle.stack.badge.minus") { Task { await app.removeFromResume(card.id) } }
         }
@@ -575,11 +583,6 @@ struct CardMenu: View {
             DownloadActions(id: card.id, mark: app.downloads.page?.marks[card.id])
         } else if card.kind == "series", !card.missing {
             WholeShowActions(id: card.id)
-        }
-        if card.kind == "movie" || card.kind == "series" || card.kind == "collection" {
-            Button(card.favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: card.favourite ? "heart.slash" : "heart") {
-                Task { await app.setFavourite(card.id, !card.favourite) }
-            }
         }
     }
 }

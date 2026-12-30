@@ -307,8 +307,17 @@ private extension SeerrWindowRow {
     /// finds a season by its number.
     var id: UInt64 { season.map(UInt64.init) ?? request.map { $0.id + 1_000_000 } ?? UInt64(truncatingIfNeeded: name.hashValue) }
 
-    /// "In library · by Sam"
-    var about: String { [request == nil ? detail : status, request == nil ? status : detail].filter { !$0.isEmpty }.joined(separator: " · ") }
+    var hasAbout: Bool { !status.isEmpty || !detail.isEmpty }
+
+    /// "In library · by Sam", in grey, but red for what failed.
+    var about: some View {
+        let stands = Text(status).foregroundStyle(failed ? Theme.danger : Theme.secondary)
+        let rest = Text(detail)
+        let dot = status.isEmpty || detail.isEmpty ? "" : " · "
+        return (request == nil ? Text("\(rest)\(dot)\(stands)") : Text("\(stands)\(dot)\(rest)"))
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondary)
+    }
 }
 
 /// A request that this account may answer, send again or delete.
@@ -340,7 +349,7 @@ private struct RequestedRow: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.name)
-            if !row.about.isEmpty { Text(row.about).font(.subheadline).foregroundStyle(Theme.secondary) }
+            if row.hasAbout { row.about }
         }
         .accessibilityElement(children: .combine)
     }
@@ -382,7 +391,7 @@ private struct SeasonRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     // Not `.primary`, which is the tint in a button.
                     Text(row.name).foregroundStyle(enabled ? Color.primary : Color.secondary)
-                    if !row.about.isEmpty { Text(row.about).font(.subheadline).foregroundStyle(Color.secondary) }
+                    if row.hasAbout { row.about }
                 }
                 Spacer(minLength: 8)
                 if ticked, enabled { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.accent) }

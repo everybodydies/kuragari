@@ -293,7 +293,7 @@ for: the letters beside a library, the week in the Calendar, the timeline.
 - **What a tap does**: a card opens its page. In a row of episodes the first tap picks one
   and the next plays it ([episodes.md](design/episodes.md)), unless Appearance says
   otherwise. What a tap doesn't do is in the card's menu.
-- What can't be undone (a whole show or season, a lost resume point) asks first.
+- What can't be undone asks first. What offers Undo happens at once.
 
 ## One name, one icon, one part
 

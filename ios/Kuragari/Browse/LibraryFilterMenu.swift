@@ -45,11 +45,11 @@ struct LibraryFilterMenu: View, Equatable {
                 }
                 OrderSection(words: order, descending: filters.descending) { new in picks.change { $0.descending = new } }
             }
-            MenuGroup("Show", picked: watchedName.map { [$0] } ?? []) {
+            MenuGroup("Watched", picked: watchedName.map { [$0] } ?? []) {
                 picks.one("All", \.watched, "")
                 picks.one("Unwatched", \.watched, "unwatched")
-                picks.one("Watched", \.watched, "watched")
                 if films { picks.one("In Progress", \.watched, "progress") }
+                picks.one("Watched", \.watched, "watched")
             }
             MenuGroup("Only", picked: only, otherwise: "None") {
                 picks.only("Favourites", \.favourites)

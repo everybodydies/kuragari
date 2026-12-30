@@ -241,7 +241,7 @@ private struct DownloadRow: View {
                     // The app's own tint would win over the role.
                     .tint(.red)
             }
-            .contextMenu { DownloadCardMenu(card: card, open: open) }
+            .holdMenu { DownloadCardMenu(card: card, open: open) }
     }
 }
 
@@ -257,7 +257,6 @@ struct DownloadCardMenu: View {
             Button(card.playLabel, systemImage: "play") { app.play(id) }
             if card.started { FromStartButton(id: id) }
         }
-        Button("Open Details", systemImage: "info.circle") { open(card.route) }
         if !card.markable.isEmpty {
             Button(markLabel, systemImage: card.unmarks ? "circle" : "checkmark.circle", action: mark)
                 // A checkmark says "selected" by itself.
@@ -268,12 +267,12 @@ struct DownloadCardMenu: View {
                 Task { await app.setFavourite(card.key, !favourite) }
             }
         }
-        if card.canPause { Button("Pause", systemImage: "pause") { app.downloads.pause(card.ids) } }
-        if card.canResume { Button("Resume", systemImage: "arrow.down") { app.downloads.resume(card.ids) } }
+        Button("Open Details", systemImage: "info.circle") { open(card.route) }
+        CardDownloadSwitch(card: card)
         if card.series { AutoDownloadPicker(key: card.key, title: card.title, inMenu: true) }
         Section(card.sizeInMenu) {
             if !card.newer.isEmpty { AgainButton(ids: card.ids, isShow: card.series) }
-            Button(card.series ? "Delete Show" : "Delete Download", systemImage: "trash", role: .destructive) { app.downloads.delete(card.ids, shows: true) }
+            DeleteButton(card.series ? "Delete Downloads" : "Delete Download") { app.downloads.delete(card.ids, shows: true) }
         }
     }
 }
@@ -411,7 +410,7 @@ struct DownloadSwitch: View {
 
     var body: some View {
         Button { pauses ? app.downloads.pause(ids) : app.downloads.resume(ids) } label: {
-            DownloadGlyph(state: pauses ? (state == "downloading" ? state : "pauses") : state == "failed" ? "retries" : "", progress: progress, size: 28)
+            DownloadGlyph(state: pauses ? (state == "downloading" ? state : "pauses") : state == "failed" ? "retries" : "paused", progress: progress, size: 28)
                 // Any larger, it would take the text's room.
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(minWidth: 44, minHeight: 44)

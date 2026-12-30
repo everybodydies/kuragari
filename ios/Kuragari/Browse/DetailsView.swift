@@ -693,7 +693,7 @@ struct DetailsView: View {
             if details.kind == "series" {
                 Section {
                     Button("Skip Settings", systemImage: "forward.end") { setsSkips = true }
-                    Button("Download Settings", systemImage: "arrow.down.circle") { setsDownloads = true }
+                    Button("Download Settings", systemImage: "slider.horizontal.3") { setsDownloads = true }
                 }
             }
             Section {
@@ -710,7 +710,7 @@ struct DetailsView: View {
             }
             if details.canDelete {
                 Section {
-                    Button("Delete from Server…", systemImage: ServerDeletePick.symbol, role: .destructive) { deleted = ServerDeletePick(id: details.id, isShow: show != nil) }
+                    DeleteButton("Delete from Server…", symbol: ServerDeletePick.symbol) { deleted = ServerDeletePick(id: details.id, isShow: show != nil) }
                 }
             }
         }

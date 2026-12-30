@@ -134,8 +134,9 @@ the trackers' pills need a connection; Rate doesn't. When the last download goes
   Download Settings, then what is here already. While a show auto-downloads and nothing is on its way, that
   button has Auto-download's two arrows in the accent. A download's
   icon is the state everywhere: arrow (not here), clock (waiting), filling ring
-  (coming, a tap in the list pauses), pause, exclamation mark, filled arrow
-  (here). An episode has it before its runtime.
+  with the pause sign (coming, a tap in the list pauses), white ring that stands
+  still with the arrow (paused), exclamation mark, filled arrow
+  (here). The pause sign is only on what can be paused. An episode has it before its runtime.
   With a newer file on the server, a line in the accent with a turned arrow says so
   under a film or episode, and "Download Again" is in every menu that has Delete;
   a poster has only the menu. On a film's page that line is grey, under the version's,
@@ -146,7 +147,7 @@ the trackers' pills need a connection; Rate doesn't. When the last download goes
   Undo.
 - **What a show is set to** (auto-download, after watching, quality) is one
   sheet, "Download Settings", in the show's download menu, in the "…" of
-  its page and in the season list. Auto-download is also in the menus themselves. Its icon is two
+  its page and in the season list, on the same ground as Skip Settings. Auto-download is also in the menus themselves. Its icon is two
   arrows in a circle, with "Next 3 episodes" under the show's line in the list.
 - **"Finished with Meridian?"** is a card above the bar of tabs, like the
   desktop's in the corner: it can come during something else, so it is neither

@@ -26,11 +26,11 @@ struct EpisodeFilterMenu: View, Equatable {
                 picks.one(OrderWords.episode.ascending, \.descending, false)
                 picks.one(OrderWords.episode.descending, \.descending, true)
             }
-            MenuGroup("Show", picked: seenName.map { [$0] } ?? []) {
+            MenuGroup("Watched", picked: seenName.map { [$0] } ?? []) {
                 picks.one("All", \.seen, nil)
                 picks.one("Unwatched", \.seen, .unwatched)
-                picks.one("Watched", \.seen, .watched)
                 picks.one("In Progress", \.seen, .progress)
+                picks.one("Watched", \.seen, .watched)
             }
             Section("Only") { picks.only("Downloaded", \.downloaded) }
             // Always there and never off: when it came or turned off, the open menu would go back to its top.

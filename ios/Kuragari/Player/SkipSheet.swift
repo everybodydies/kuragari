@@ -38,7 +38,7 @@ struct SkipSheet: View {
                             }
                             .accessibilityElement(children: .combine)
                             .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { remove(part) }.tint(.red) }
-                            .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { remove(part) } }
+                            .holdMenu { DeleteButton("Remove") { remove(part) } }
                         }
                     } header: {
                         Text("Set in the Player")
@@ -77,7 +77,7 @@ struct SkipSheet: View {
     }
 
     private func part(_ title: String, _ part: WritableKeyPath<ShowSkipping, SkipMode?>, _ usual: SkipMode) -> some View {
-        let inSettings = "As in Settings: \(usual.name)"
+        let inSettings = "As in Settings (\(usual.name))"
         return ChoiceRow(name: title, value: own[keyPath: part]?.name ?? inSettings, picked: Binding { own[keyPath: part] } set: { new in
             var changed = own
             changed[keyPath: part] = new

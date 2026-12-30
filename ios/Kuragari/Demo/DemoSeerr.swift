@@ -115,12 +115,12 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
                 stand: here ? .inLibrary : asked ? approved.contains(2) ? .onItsWay : .requested : .missing, canRequest: !here && !asked, ticked: n == (partial ? 4 : entry != nil ? 3 : 1)
             )
         }
-        var rows = seasons.map { SeerrWindowRow(season: $0.canRequest ? $0.number : nil, name: $0.name, detail: $0.detail, status: $0.status, request: nil) }
+        var rows = seasons.map { SeerrWindowRow(season: $0.canRequest ? $0.number : nil, name: $0.name, detail: $0.detail, status: $0.status, failed: $0.status == "Failed", request: nil) }
         // Requests with each kind of button, unless they were deleted.
         let asked = [(film && stand == .requested ? "Requested" : "In library", "by you", false, false), ("Waiting", "by \(kind == .worst ? names[3] : "Sam")", !approved.contains(1), false), ("Failed", "by Mia", false, true)]
         for (n, (status, by, waits, failed)) in asked.enumerated() where !deleted.contains(UInt64(n)) && (film ? stand == .inLibrary || stand == .requested && n == 0 : partial) {
             let request = SeerrWindowRequest(id: UInt64(n), canAnswer: waits, canRetry: failed && !approved.contains(UInt64(n)), canDelete: true, deleteNote: "Delete this request? Its files stay on the server.")
-            let row = SeerrWindowRow(season: nil, name: film ? "Requested \(by)" : "Season \(n + 1)", detail: film ? "" : by, status: approved.contains(UInt64(n)) ? "On its way" : status, request: request)
+            let row = SeerrWindowRow(season: nil, name: film ? "Requested \(by)" : "Season \(n + 1)", detail: film ? "" : by, status: approved.contains(UInt64(n)) ? "On its way" : status, failed: failed && !approved.contains(UInt64(n)), request: request)
             if film { rows.append(row) } else { rows[n] = row }
         }
         return SeerrTitle(

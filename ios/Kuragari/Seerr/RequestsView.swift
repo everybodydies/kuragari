@@ -256,8 +256,8 @@ private struct RequestRow: View {
             if request.canAnswer || request.canRetry {
                 HStack(spacing: 10) {
                     if request.canAnswer {
-                        answer("Approve") { change(.approve) }
                         answer("Decline") { change(.decline) }.tint(.primary)
+                        answer("Approve") { change(.approve) }
                     } else {
                         answer("Try Again") { change(.retry) }
                     }
@@ -273,9 +273,9 @@ private struct RequestRow: View {
         .opacity(request.busy ? 0.5 : 1)
         .allowsHitTesting(!request.busy)
         .animation(Theme.appear, value: request.busy)
-        .contextMenu { if request.canDelete { delete } }
+        .holdMenu { if request.canDelete { DeleteButton("Delete Request") { change(.delete) } } }
         .swipeActions(edge: .leading) {
-            if request.canAnswer, !request.busy { Button("Approve", systemImage: "checkmark") { change(.approve) }.tint(.green) }
+            if request.canAnswer, !request.busy { Button("Approve", systemImage: "checkmark") { change(.approve) }.tint(Theme.brand) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { if request.canDelete, !request.busy { delete.tint(.red) } }
     }

@@ -155,6 +155,6 @@ struct ListTitleCard: View {
         .accessibilityHint("Shows what \(one.service) knows of it")
         .accessibilityAddTraits(.isButton)
         .liftsWhole()
-        .contextMenu { ListButtons(link: opener.link(one, app)) }
+        .holdMenu { ListButtons(link: opener.link(one, app)) }
     }
 }

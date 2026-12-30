@@ -22,19 +22,21 @@ request.
 
 Hold a cover to open its menu. Home's covers, libraries, Search, a person's
 page, a movie's collection, similar titles and extras share one menu
-(`CardMenu`). In Seerr's rows, a title you already have gets it too.
+(`CardMenu`). In Seerr's rows, a title you already have gets it too. Holding a download
+([below](#downloads)) has the same order: play, mark, favourite, the page, the entry on your
+list, the download, and Delete last.
 
 | Action | Those covers | Lists | Calendar |
 |---|---|---|---|
 | Play or Resume | Yes | Yes | Yes |
 | Play from Start | Yes for a movie, an episode or an extra. No for a series: its cover doesn't know where Play goes on | Yes for a movie | Yes for a movie or an episode |
-| Open Its Page | Yes in Continue Watching when a tap plays there (a setting). No elsewhere: a tap does it | No: a tap does it | No: a tap does it |
 | Mark Watched or Unwatched | Yes | No: it could be taken for the entry on the list. The title's page does it | Yes for a movie or an episode. No for a series: the row is a single date |
 | Add to or Remove from Favourites | Yes for a movie, series or collection | Yes | Yes |
+| Open Its Page | Yes in Continue Watching when a tap plays there (a setting). No elsewhere: a tap does it | No: a tap does it | No: a tap does it |
+| Request More, Add to Planning, Edit List Entry, Open AniList or Simkl | No: they need the entry on the list | Yes | No: they need the entry on the list |
+| Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
 | Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes for a movie or an episode | Yes for a movie | Yes for a movie or an episode |
 | Download All Episodes, and Pause, Resume, newer files or Delete for a series' downloads | Yes for a series | Yes for a series | Yes for a series |
-| Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
-| Request More, Add to Planning, Edit List Entry, Open AniList or Simkl | No: they need the entry on the list | Yes | No: they need the entry on the list |
 
 Home's banner has no menu: its buttons and the title's page do the same.
 
@@ -91,6 +93,9 @@ What is needed now and then. The buttons on the page do the rest.
 
 | Action | Movie | Series |
 |---|---|---|
+| Play from Start, or Rewatch once it is watched | Yes | Yes |
+| Add to or Remove from Favourites | Yes | Yes |
+| Trailer | Yes, if there is one | Yes, if there is one |
 | Skip Settings, Download Settings | No: they are for a series' episodes | Yes |
 | Fix Match | Yes, while a service is connected | Yes, while a service is connected |
 | Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
@@ -103,10 +108,10 @@ What is needed now and then. The buttons on the page do the rest.
 |---|---|---|---|
 | Play or Resume | Yes | No: a tap does it, or opens the series | No: one at a time |
 | Play from Start | Yes | No: rarely used | No: one at a time |
-| Open Details | Yes | No: rarely used | No: one at a time |
 | Mark Watched or Unwatched | Yes; of a series the downloaded episodes | No: Delete is the one swipe here | No: it is for the files |
 | Add to or Remove from Favourites | Yes, with the server | No: rarely used | No: it is for the files |
-| Pause, Resume | Yes | No: the row has a button | Yes |
+| Open Details | Yes | No: rarely used | No: one at a time |
+| Pause, Resume, Try Again | Yes | No: the row has a button | Yes, Pause and Resume |
 | Auto-download | Yes for a series | No: it is a choice of several | No: it is set for each series |
 | Download Again, newer files | Yes | No: rarely used | No: rarely used |
 | Delete | Yes | Yes | Yes |

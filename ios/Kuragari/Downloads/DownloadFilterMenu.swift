@@ -13,6 +13,7 @@ struct DownloadFilterMenu: View, Equatable {
     /// the menu back to its top.
     static func == (one: Self, other: Self) -> Bool { one.filters == other.filters && one.posters == other.posters }
 
+    private var picks: MenuPicks<DownloadFilters> { MenuPicks(filters: filters, set: set) }
     private var isOn: Bool { filters.seen != nil || filters.auto != nil }
 
     private var order: OrderWords {
@@ -52,20 +53,22 @@ struct DownloadFilterMenu: View, Equatable {
                     sort("Title", .title, descends: false)
                     sort("Size", .size, descends: true)
                 }
-                OrderSection(words: order, descending: filters.descending) { new in change { $0.descending = new } }
+                OrderSection(words: order, descending: filters.descending) { new in picks.change { $0.descending = new } }
             }
             MenuGroup("Watched", picked: seenName.map { [$0] } ?? []) {
-                pick("Unwatched", \.seen, .unwatched)
-                pick("In Progress", \.seen, .progress)
-                pick("Watched", \.seen, .watched)
+                picks.one("All", \.seen, nil)
+                picks.one("Unwatched", \.seen, .unwatched)
+                picks.one("In Progress", \.seen, .progress)
+                picks.one("Watched", \.seen, .watched)
             }
             MenuGroup("Auto-download", picked: filters.auto.map { [$0 ? "On" : "Off"] } ?? []) {
-                pick("On", \.auto, true)
-                pick("Off", \.auto, false)
+                picks.one("All", \.auto, nil)
+                picks.one("On", \.auto, true)
+                picks.one("Off", \.auto, false)
             }
             // Always there and never off: when it came or turned off, the open menu would go back to its top.
             Button("Clear Filters") {
-                change {
+                picks.change {
                     $0.seen = nil
                     $0.auto = nil
                 }
@@ -76,25 +79,14 @@ struct DownloadFilterMenu: View, Equatable {
         .filterMenu(isOn: isOn)
     }
 
-    private func change(_ edit: (inout DownloadFilters) -> Void) {
-        var new = filters
-        edit(&new)
-        set(new)
-    }
-
     private func sort(_ name: String, _ by: DownloadSort, descends: Bool) -> some View {
         Toggle(name.titleCased, isOn: Binding { filters.sort == by } set: { _ in
             // Picked again, it keeps its direction.
             guard filters.sort != by else { return }
-            change {
+            picks.change {
                 $0.sort = by
                 $0.descending = descends
             }
         })
-    }
-
-    /// One of a group at most: a second tap lets all of it show again.
-    private func pick<Value: Equatable>(_ name: String, _ which: WritableKeyPath<DownloadFilters, Value?>, _ value: Value) -> some View {
-        Toggle(name, isOn: Binding { filters[keyPath: which] == value } set: { on in change { $0[keyPath: which] = on ? value : nil } })
     }
 }

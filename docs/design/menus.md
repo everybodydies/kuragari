@@ -1,6 +1,6 @@
 # Menus, filters and the keyboard
 
-Code: `ui/menu.slint`, `ui/card-menu.slint`, `ui/filter-menu.slint`, `ui/filter-tags.slint`, `ui/shortcuts-sheet.slint`, `ios/Kuragari/Shared/FilterMenu.swift`
+Code: `ui/menu.slint`, `ui/card-menu.slint`, `ui/filter-menu.slint`, `ui/filter-tags.slint`, `ui/shortcuts-sheet.slint`, `ios/Kuragari/Shared/FilterMenu.swift`, `ios/Kuragari/Shared/HoldMenu.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
@@ -126,10 +126,13 @@ list that needs narrowing.
   the ticks and puts icons in another one after it, so the words of a single row
   with an icon start further right than all others. That is why Clear Filters and
   the request in the menu of a season have none.
+- **Symbols** are white in every menu, and red like the words for what deletes. What
+  opens by holding goes through `holdMenu`, and deletes with `DeleteButton`
+  (`ios/Kuragari/Shared/HoldMenu.swift`), as the accent would win otherwise.
 - **Sorting and filtering** a page is one button at the top right, the same three
   lines everywhere, filled once something is left out; the line under the page's
   name says "Filtered". Its menu stays open
-  while picking. Each group (Sort By, Show, Genre) is a menu of its own with the
+  while picking. Each group (Sort By, Watched, Genre) is a menu of its own with the
   picks under its name ("All" without any, so no row moves), and Clear Filters is always last. So the menu always fits:
   in one that scrolls, iOS moves the list with every pick. For the same reason
   Clear Filters never turns grey, which would send the open menu back to its top.

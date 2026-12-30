@@ -25,7 +25,7 @@ struct SelectDownloads: ViewModifier {
         let act: (() -> Void)?
 
         static func pause(_ act: (() -> Void)?) -> Self { .init(name: "Pause", symbol: "pause", act: act) }
-        static func resume(_ act: (() -> Void)?) -> Self { .init(name: "Resume", symbol: "play", act: act) }
+        static func resume(_ act: (() -> Void)?) -> Self { .init(name: "Resume", symbol: "arrow.down", act: act) }
         static func download(_ act: (() -> Void)?) -> Self { .init(name: "Download", symbol: "arrow.down.circle", act: act) }
     }
 

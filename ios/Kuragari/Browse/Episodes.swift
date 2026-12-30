@@ -790,7 +790,7 @@ struct EpisodeLine: View {
 
     var body: some View {
         if isCard {
-            button.liftsWhole().contextMenu { menu }.sheet(isPresented: $isRead) { sheet }
+            button.liftsWhole().holdMenu { menu }.sheet(isPresented: $isRead) { sheet }
         } else {
             // One view for the list, whichever of the two is in it: it would take
             // the other for a new row, and forget how high all of them are.
@@ -811,7 +811,7 @@ struct EpisodeLine: View {
                         Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(episode.id) }.tint(.blue)
                     }
                 }
-                .contextMenu { menu }
+                .holdMenu { menu }
                 .sheet(isPresented: $isRead) { sheet }
         }
     }
@@ -989,7 +989,7 @@ struct EpisodeMenu: View {
         if mark != nil || !shown.isMissing { DownloadActions(id: episode.id, mark: mark) }
         if let deleted, !shown.isMissing {
             Section {
-                Button("Delete from Server…", systemImage: ServerDeletePick.symbol, role: .destructive) { deleted.wrappedValue = ServerDeletePick(id: episode.id) }
+                DeleteButton("Delete from Server…", symbol: ServerDeletePick.symbol) { deleted.wrappedValue = ServerDeletePick(id: episode.id) }
             }
         }
     }
