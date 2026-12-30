@@ -103,8 +103,9 @@ keeps what was watched (by watched-state key, which outlives a replaced
 file) and compares at start, on focus (on the iPhone: when the app comes to the
 front), after a mark made here and every 10
 minutes. The 50 newest and the count are enough when nothing was marked
-here; otherwise it reads the whole list. New items wait in the queue as
-unresolved entries, like an episode finished offline.
+here; otherwise it reads the whole list, in pages that overlap: when they
+don't fit together, something changed meanwhile, and it reads them again. New items wait in the queue as unresolved entries, like an episode
+finished offline.
 
 - Code that changes watched marks holds `elsewhere::changing()` until it is
   done (`rewatch::until_exit` does). A look waits for that and 10 s more,

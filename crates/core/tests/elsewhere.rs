@@ -243,7 +243,7 @@ impl Test {
     /// Whether it was asked for all that is watched the last time, not only
     /// for the newest.
     async fn looked_at_all(&self) -> bool {
-        self.jellyfin.received_requests().await.unwrap().last().unwrap().url.query_pairs().all(|(k, _)| k != "limit")
+        self.jellyfin.received_requests().await.unwrap().last().unwrap().url.query_pairs().all(|(k, v)| k != "limit" || v != "50")
     }
 
     /// The films Simkl has heard of, each time it did.

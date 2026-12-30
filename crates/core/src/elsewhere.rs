@@ -66,6 +66,10 @@ const NEWEST: u32 = 50;
 const PLAYING_AGAIN: Duration = Duration::from_secs(30);
 /// How far (seconds) the server's clock may be ahead of this one.
 const CLOCKS: i64 = 2 * 60;
+/// For the whole list. The client takes 64 MiB at most, about 65,000 items.
+const PAGES: Pages = Pages { size: 20_000, overlap: 500 };
+/// How often the whole list is read again at once when it changed meanwhile.
+const TRIES: u32 = 3;
 /// Ids per request (they go in the address).
 const IDS: usize = 100;
 
@@ -450,10 +454,33 @@ fn key_of(item: &Item) -> &str {
     item.user_data.as_ref().and_then(|u| u.key.as_deref()).filter(|k| !k.is_empty()).unwrap_or(&item.id)
 }
 
+/// All that is watched.
+#[derive(Default)]
+struct All {
+    /// The key and id of each.
+    ids: Vec<(String, String)>,
+    /// Those that may be news. All of them would fill the memory.
+    items: Vec<Item>,
+    /// By the server's count.
+    total: u32,
+}
+
+impl All {
+    fn add(&mut self, items: Vec<Item>, news: impl Fn(&Item) -> bool) {
+        self.ids.extend(items.iter().map(|i| (key_of(i).to_owned(), i.id.clone())));
+        self.items.extend(items.into_iter().filter(news));
+    }
+}
+
 impl Known {
-    fn first(account: String, all: &[Item], total: u32) -> Self {
-        let watched = all.iter().map(|i| (key_of(i).to_owned(), i.id.clone())).collect();
-        Known { account, total, watched, gone: HashMap::new() }
+    fn first(account: String, all: All) -> Self {
+        Known { account, total: all.total, watched: all.ids.into_iter().collect(), gone: HashMap::new() }
+    }
+
+    /// Tells whether an item is here just as it was, so there is nothing to add.
+    fn unchanged(&self) -> impl Fn(&Item) -> bool {
+        let gone: HashSet<&str> = self.gone.iter().flat_map(|(key, g)| [key.as_str(), g.id.as_str()]).collect();
+        move |i| self.watched.get(key_of(i)) == Some(&i.id) && !gone.contains(key_of(i)) && !gone.contains(i.id.as_str())
     }
 
     /// Forgets that those of `items` were watched for which `again` says so.
@@ -494,28 +521,26 @@ impl Known {
     }
 
     /// The ids of what was watched and isn't in the whole list `all`.
-    fn missing(&self, all: &[Item]) -> Vec<String> {
-        let keys: HashSet<&str> = all.iter().map(key_of).collect();
-        let ids: HashSet<&str> = all.iter().map(|i| i.id.as_str()).collect();
+    fn missing(&self, all: &All) -> Vec<String> {
+        let (keys, ids): (HashSet<&str>, HashSet<&str>) = all.ids.iter().map(|(k, id)| (k.as_str(), id.as_str())).unzip();
         let missing = self.watched.iter().filter(|(k, id)| !keys.contains(k.as_str()) && !ids.contains(id.as_str()));
         missing.map(|(_, id)| id.clone()).collect()
     }
 
     /// Takes in the whole list. `found`: those of [`Known::missing`] that
     /// are still on the server. Returns what is new.
-    fn add_all(&mut self, all: &[Item], total: u32, missing: &[String], found: &[Item], now: i64) -> Vec<Item> {
+    fn add_all(&mut self, all: &All, missing: &[String], found: &[Item], now: i64) -> Vec<Item> {
         let unwatched: HashSet<&str> = found.iter().filter(|i| !i.played()).map(|i| i.id.as_str()).collect();
         let there: HashSet<&str> = found.iter().map(|i| i.id.as_str()).collect();
         let missing: HashSet<&str> = missing.iter().map(String::as_str).collect();
-        let new = self.add(all);
+        let new = self.add(&all.items);
         self.watched.retain(|_, id| !unwatched.contains(id.as_str()));
         let gone = self.watched.extract_if(|_, id| missing.contains(id.as_str()) && !there.contains(id.as_str()));
         self.gone.extend(gone.map(|(key, id)| (key, Gone { id, since: now })));
         // The id under an older key.
-        let keys: HashSet<&str> = all.iter().map(key_of).collect();
-        let ids: HashSet<&str> = all.iter().map(|i| i.id.as_str()).collect();
+        let (keys, ids): (HashSet<&str>, HashSet<&str>) = all.ids.iter().map(|(k, id)| (k.as_str(), id.as_str())).unzip();
         self.watched.retain(|k, id| keys.contains(k.as_str()) || !ids.contains(id.as_str()));
-        self.total = total;
+        self.total = all.total;
         new
     }
 }
@@ -533,25 +558,67 @@ fn watched_query() -> ItemsQuery {
     q
 }
 
-/// Every watched film and episode, and the server's count of them. In one
-/// request: with pages, a change between two of them would leave one out,
-/// which would then look new later.
-async fn all_watched(client: &jellyfin::Client) -> jellyfin::Result<(Vec<Item>, u32)> {
-    let page = client.items_within(&watched_query(), WHOLE_TIMEOUT).await?;
-    Ok((page.items, page.total_record_count))
+#[derive(Clone, Copy)]
+struct Pages {
+    size: u32,
+    /// So many of the next page's items each page has too. Titles from the same
+    /// moment can stand in another order on each, and a change meanwhile moves
+    /// those after it along: one left out would look new later.
+    overlap: u32,
+}
+
+/// Every watched film and episode, with those in full that `news` picks.
+async fn all_watched(client: &jellyfin::Client, pages: Pages, news: impl Fn(&Item) -> bool) -> anyhow::Result<All> {
+    for _ in 0..TRIES {
+        if let Some(all) = read_pages(client, pages, &news).await? {
+            return Ok(all);
+        }
+    }
+    anyhow::bail!("what is watched changed while it was read")
+}
+
+/// `None`: it changed between two pages.
+async fn read_pages(client: &jellyfin::Client, pages: Pages, news: impl Fn(&Item) -> bool) -> jellyfin::Result<Option<All>> {
+    let mut all = All::default();
+    let mut seen: HashSet<String> = HashSet::new();
+    // By the server's places: it leaves out what it can't read, so a page may
+    // have fewer items than were asked for.
+    for start in (0..).step_by(pages.size as usize) {
+        let limit = pages.size + pages.overlap;
+        let query = watched_query().sort([SortBy::DateCreated, SortBy::SortName], SortOrder::Ascending).page(start, limit);
+        let ItemsPage { mut items, total_record_count: total, .. } = client.items_within(&query, WHOLE_TIMEOUT).await?;
+        if start > 0 {
+            let joins = items.first().is_some_and(|i| seen.contains(&i.id));
+            if total != all.total || !joins {
+                return Ok(None);
+            }
+            items.retain(|i| !seen.contains(&i.id));
+        }
+        all.total = total;
+        seen.extend(items.iter().map(|i| i.id.clone()));
+        all.add(items, &news);
+        if start + limit >= total {
+            // One that was marked unwatched meanwhile would stay known as watched.
+            let stale = start > 0 && all.ids.len() > total as usize;
+            return Ok((!stale).then_some(all));
+        }
+    }
+    Ok(None)
 }
 
 /// Compares, and returns what is newly watched. Changes `known` to match.
 /// `whole`: don't try with the newest items only.
-async fn compare(client: &jellyfin::Client, known: &mut Known, whole: bool, here: &Here) -> jellyfin::Result<Vec<Item>> {
+async fn compare(client: &jellyfin::Client, known: &mut Known, whole: bool, here: &Here) -> anyhow::Result<Vec<Item>> {
     if !whole {
         let newest = watched_query().sort([SortBy::DatePlayed], SortOrder::Descending).limit(NEWEST);
         if let Some(new) = known.add_newest(&client.items(&newest).await?) {
             return Ok(new);
         }
     }
-    let (all, total) = all_watched(client).await?;
-    known.forget(&all, |i| here.seen_again(i));
+    let unchanged = known.unchanged();
+    let all = all_watched(client, PAGES, |i| !unchanged(i) || here.seen_again(i)).await?;
+    drop(unchanged);
+    known.forget(&all.items, |i| here.seen_again(i));
     let missing = known.missing(&all);
     let mut found = Vec::new();
     for ids in missing.chunks(IDS) {
@@ -559,7 +626,7 @@ async fn compare(client: &jellyfin::Client, known: &mut Known, whole: bool, here
         q.enable_image_types = Vec::new();
         found.extend(client.items(&q).await?.items);
     }
-    Ok(known.add_all(&all, total, &missing, &found, store::unix_now()))
+    Ok(known.add_all(&all, &missing, &found, store::unix_now()))
 }
 
 async fn look(app: &Arc<impl Looks>) -> anyhow::Result<()> {
@@ -577,10 +644,7 @@ async fn look(app: &Arc<impl Looks>) -> anyhow::Result<()> {
             let new = compare(&client, &mut known, whole, &here).await?;
             (known, new)
         }
-        None => {
-            let (all, total) = all_watched(&client).await?;
-            (Known::first(account, &all, total), Vec::new())
-        }
+        None => (Known::first(account, all_watched(&client, PAGES, |_| false).await?), Vec::new()),
     };
     let _saving = SAVING.lock();
     // Changed here, or switched off, meanwhile: this may be half of it. The
@@ -659,7 +723,13 @@ mod tests {
     }
 
     fn known(ids: &[&str]) -> Known {
-        Known::first("s/u".into(), &watched(ids), ids.len() as u32)
+        Known::first("s/u".into(), all(&watched(ids)))
+    }
+
+    fn all(items: &[Item]) -> All {
+        let mut all = All { total: items.len() as u32, ..All::default() };
+        all.add(items.to_vec(), |_| true);
+        all
     }
 
     fn ids(items: &[Item]) -> Vec<&str> {
@@ -681,29 +751,29 @@ mod tests {
     #[test]
     fn unwatched_and_watched_again_counts() {
         let mut k = known(&["a", "b"]);
-        let all = watched(&["a"]);
+        let all = all(&watched(&["a"]));
         let missing = k.missing(&all);
         assert_eq!(missing, ["b"]);
-        assert!(k.add_all(&all, 1, &missing, &[item("b", "key-b", false)], 100).is_empty());
+        assert!(k.add_all(&all, &missing, &[item("b", "key-b", false)], 100).is_empty());
         assert_eq!(ids(&k.add_newest(&page(watched(&["b", "a"]), 2)).unwrap()), ["b"]);
     }
 
     #[test]
     fn a_disk_that_was_away_is_no_news() {
         let mut k = known(&["a", "b", "c"]);
-        let missing = k.missing(&[]);
-        assert!(k.add_all(&[], 0, &missing, &[], 100).is_empty());
-        let back = watched(&["a", "b", "c"]);
+        let missing = k.missing(&All::default());
+        assert!(k.add_all(&All::default(), &missing, &[], 100).is_empty());
+        let back = all(&watched(&["a", "b", "c"]));
         let missing = k.missing(&back);
         assert!(missing.is_empty());
-        assert!(k.add_all(&back, 3, &missing, &[], 200).is_empty());
+        assert!(k.add_all(&back, &missing, &[], 200).is_empty());
         assert_eq!(k, known(&["a", "b", "c"]));
     }
 
     #[test]
     fn watched_again_after_it_was_away_counts() {
         let mut k = known(&["a", "b"]);
-        k.add_all(&[], 0, &k.missing(&[]), &[], 1_000);
+        k.add_all(&All::default(), &k.missing(&All::default()), &[], 1_000);
         let mut back = watched(&["a", "b"]);
         for (item, date) in back.iter_mut().zip(["1970-01-01T00:10:00Z", "1970-01-01T00:20:00Z"]) {
             item.user_data.as_mut().unwrap().last_played_date = Some(date.into());
@@ -715,9 +785,9 @@ mod tests {
     fn a_replaced_file_or_new_metadata_is_no_news() {
         let mut k = known(&["a", "b"]);
         // Another file, so another id; and other metadata, so another key.
-        let all = [item("a2", "key-a", true), item("b", "key-b2", true)];
+        let all = all(&[item("a2", "key-a", true), item("b", "key-b2", true)]);
         let missing = k.missing(&all);
-        assert!(k.add_all(&all, 2, &missing, &[], 100).is_empty());
+        assert!(k.add_all(&all, &missing, &[], 100).is_empty());
         assert_eq!(k.watched.len(), 2);
         assert!(k.missing(&all).is_empty());
     }
@@ -770,14 +840,14 @@ mod tests {
             e.series_id = Some("show".into());
             e
         };
-        let all = [episode("a", now + 3_600), episode("b", now - 3_600), dated(item("c", "key-c", true), now + 3_600)];
+        let items = [episode("a", now + 3_600), episode("b", now - 3_600), dated(item("c", "key-c", true), now + 3_600)];
         let mut k = known(&["a", "b", "c"]);
-        k.forget(&all, |i| h.seen_again(i));
-        assert_eq!(ids(&k.add_all(&all, 3, &[], &[], now)), ["a"], "not the one with its old date, nor another title");
+        k.forget(&items, |i| h.seen_again(i));
+        assert_eq!(ids(&k.add_all(&all(&items), &[], &[], now)), ["a"], "not the one with its old date, nor another title");
         // Marked by hand, which keeps the old date.
         h.marked("b", false);
         h.marked("b", true);
-        assert!(h.seen_again(&all[1]));
+        assert!(h.seen_again(&items[1]));
     }
 
     #[test]
@@ -878,7 +948,7 @@ mod tests {
         assert!(k.add(&[item("a2", "key-a", true), item("b", "key-b2", true)]).is_empty());
         // Away and back with new metadata.
         let mut k = known(&["a"]);
-        k.add_all(&[], 0, &["a".into()], &[], 1_000);
+        k.add_all(&All::default(), &["a".into()], &[], 1_000);
         assert!(k.add(&[item("other", "key-other", true)]).len() == 1 && k.gone.len() == 1);
         assert!(k.add(&[item("a", "key-a2", true)]).is_empty());
         assert!(k.gone.is_empty());
@@ -914,7 +984,7 @@ mod tests {
         // "a" is unwatched now, and "d" is new.
         newest().respond_with(list(&watched(&["d", "c", "b"]), 3)).expect(1).mount(&srv).await;
         items()
-            .and(query_param_is_missing("sortBy"))
+            .and(query_param("sortBy", "DateCreated,SortName"))
             .and(query_param("filters", "IsPlayed"))
             .respond_with(list(&watched(&["b", "c", "d"]), 3))
             .expect(1)
@@ -929,6 +999,110 @@ mod tests {
             .await;
         assert_eq!(ids(&compare(&client, &mut k, false, &Here::default()).await.unwrap()), ["d"]);
         assert_eq!(k, known(&["b", "c", "d"]));
+    }
+
+    /// Answers with the pages of what `list` holds. `then` changes the list after
+    /// each request, and gets the number of it.
+    async fn pages(srv: &MockServer, list: Vec<Item>, then: impl Fn(&mut Vec<Item>, usize) + Send + Sync + 'static) {
+        let list = Mutex::new((list, 0));
+        let answer = move |r: &wiremock::Request| {
+            let number = |name: &str| r.url.query_pairs().find(|(k, _)| k == name).map_or(0, |(_, v)| v.parse().unwrap());
+            let (list, asked) = &mut *list.lock().unwrap();
+            let items: Vec<Item> = list.iter().skip(number("startIndex")).take(number("limit")).cloned().collect();
+            let body = serde_json::json!({ "Items": items, "TotalRecordCount": list.len(), "StartIndex": 0 });
+            *asked += 1;
+            then(list, *asked);
+            ResponseTemplate::new(200).set_body_json(body)
+        };
+        Mock::given(method("GET")).and(path("/Items")).respond_with(answer).mount(srv).await;
+    }
+
+    async fn requests(srv: &MockServer) -> usize {
+        srv.received_requests().await.unwrap().len()
+    }
+
+    const SMALL: Pages = Pages { size: 3, overlap: 2 };
+
+    #[tokio::test]
+    async fn a_long_list_is_read_in_pages() {
+        for (count, asked) in [(0, 1), (3, 1), (5, 1), (6, 2), (8, 2), (9, 3)] {
+            let srv = MockServer::start().await;
+            let names: Vec<String> = (0..count).map(|n| n.to_string()).collect();
+            let list = watched(&names.iter().map(String::as_str).collect::<Vec<_>>());
+            pages(&srv, list.clone(), |_, _| ()).await;
+            let read = all_watched(&client(&srv.uri()), SMALL, |i| i.id == "2").await.unwrap();
+            assert_eq!(read.ids, all(&list).ids, "{count}");
+            assert_eq!(ids(&read.items), if count > 2 { vec!["2"] } else { vec![] });
+            assert_eq!((read.total, requests(&srv).await), (count, asked), "{count}");
+        }
+    }
+
+    const NAMES: [&str; 9] = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+
+    /// What is read of [`NAMES`] when the list changes so after the first page,
+    /// sorted, and the requests it took.
+    async fn read_while(change: impl Fn(&mut Vec<Item>) + Send + Sync + 'static) -> (String, usize) {
+        let srv = MockServer::start().await;
+        pages(&srv, watched(&NAMES), move |list, asked| {
+            if asked == 1 {
+                change(list);
+            }
+        })
+        .await;
+        let read = all_watched(&client(&srv.uri()), SMALL, |_| false).await.unwrap();
+        let mut ids: Vec<String> = read.ids.into_iter().map(|(_, id)| id).collect();
+        ids.sort();
+        (ids.concat(), requests(&srv).await)
+    }
+
+    #[tokio::test]
+    async fn nothing_is_left_out_when_the_list_changes_between_two_pages() {
+        let unwatched = read_while(|list| _ = list.remove(1)).await;
+        assert_eq!(unwatched, ("acdefghi".into(), 4), "read again");
+        // Another count wouldn't tell: one more, one less.
+        let swapped = read_while(|list| {
+            list.remove(1);
+            list.extend(watched(&["j"]));
+        })
+        .await;
+        assert_eq!(swapped, ("acdefghij".into(), 6));
+        // More than the pages overlap by.
+        let (read, asked) = read_while(|list| {
+            list.drain(..4);
+            list.extend(watched(&["j", "k", "l", "m"]));
+        })
+        .await;
+        assert_eq!((read.as_str(), asked), ("efghijklm", 5));
+    }
+
+    /// Titles added at the same moment.
+    #[tokio::test]
+    async fn titles_that_change_places_are_all_read() {
+        assert_eq!(read_while(|list| list.swap(4, 5)).await, ("abcdefghi".into(), 3));
+        assert_eq!(read_while(|list| list.swap(3, 4)).await, ("abcdefghi".into(), 3));
+    }
+
+    /// Jellyfin counts what it can't read, but leaves it out of the page.
+    #[tokio::test]
+    async fn an_unreadable_title_does_not_end_the_list() {
+        let srv = MockServer::start().await;
+        let answer = |r: &wiremock::Request| {
+            let number = |name: &str| r.url.query_pairs().find(|(k, _)| k == name).map_or(0, |(_, v)| v.parse().unwrap());
+            let page = NAMES.iter().skip(number("startIndex")).take(number("limit")).copied().filter(|n| *n != "b" && *n != "d");
+            let items = watched(&page.collect::<Vec<_>>());
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "Items": items, "TotalRecordCount": 9, "StartIndex": 0 }))
+        };
+        Mock::given(method("GET")).and(path("/Items")).respond_with(answer).mount(&srv).await;
+        let read = all_watched(&client(&srv.uri()), SMALL, |_| false).await.unwrap();
+        assert_eq!(read.ids, all(&watched(&["a", "c", "e", "f", "g", "h", "i"])).ids);
+    }
+
+    #[tokio::test]
+    async fn a_list_that_keeps_changing_is_left_for_the_next_look() {
+        let srv = MockServer::start().await;
+        pages(&srv, watched(&NAMES), |list, _| _ = list.pop()).await;
+        assert!(all_watched(&client(&srv.uri()), Pages { size: 2, overlap: 1 }, |_| true).await.is_err());
+        assert_eq!(requests(&srv).await, 2 * TRIES as usize);
     }
 
     #[tokio::test]
@@ -1088,16 +1262,24 @@ mod clash_tests {
             all.sort_by_key(|i| std::cmp::Reverse(crate::tracking::watched_at(i)));
             let total = all.len() as u32;
             let first = self.known.is_none();
-            let known = self.known.get_or_insert_with(|| Known::first("me".into(), &all, total));
+            let read = |news: &dyn Fn(&Item) -> bool| {
+                let mut read = All { total, ..All::default() };
+                read.add(all.clone(), news);
+                read
+            };
+            let known = self.known.get_or_insert_with(|| Known::first("me".into(), read(&|_| false)));
             let mut new = None;
             if !whole && !self.whole {
                 new = known.add_newest(&ItemsPage { items: all.clone(), total_record_count: total, start_index: 0 });
             }
             let new = new.unwrap_or_else(|| {
-                known.forget(&all, |i| self.here.seen_again(i));
+                let unchanged = known.unchanged();
+                let all = read(&|i| !unchanged(i) || self.here.seen_again(i));
+                drop(unchanged);
+                known.forget(&all.items, |i| self.here.seen_again(i));
                 let missing = known.missing(&all);
                 let found: Vec<Item> = there.iter().filter(|i| missing.contains(&i.id)).cloned().collect();
-                known.add_all(&all, total, &missing, &found, self.clock)
+                known.add_all(&all, &missing, &found, self.clock)
             });
             let new = news(new, &self.here, self.looked, |_| false);
             let then = self.here.clone();
