@@ -1,6 +1,6 @@
 # Breaking UI on the iPhone
 
-What differs from [SKILL.md](SKILL.md) for a screen in `ios/`. Steps 1, 5 and 6 and [CATALOG.md](CATALOG.md) apply as they are.
+What differs from [SKILL.md](SKILL.md) for a screen in `ios/`. Steps 1, 5 and 6, "Then use it" in step 3 and [CATALOG.md](CATALOG.md) apply as they are.
 
 ## Where the worst case goes
 

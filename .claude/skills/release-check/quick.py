@@ -190,7 +190,7 @@ def known_holes():
     try:
         found = json.loads(done.stdout)
     except (AttributeError, ValueError):
-        say("Not run", "Known holes in the Rust libraries: needs `cargo install cargo-audit --locked`, once")
+        say("Not run", "Known holes in the Rust libraries: needs cargo-audit, ready-made from the releases of github.com/rustsec/rustsec or with `cargo install cargo-audit --locked`")
     else:
         holes = [f"{v['advisory']['id']} {v['package']['name']} {v['package']['version']}: {v['advisory']['title']}"
                  for v in found["vulnerabilities"]["list"]]
@@ -303,9 +303,16 @@ def on_github(since):
     if isinstance(issues, list):
         bugs = [f"{i['number']}: {i['title']}" for i in issues if "pull_request" not in i]
         say("Look at" if bugs else "Fine", "Open bug reports", bugs)
-    linked = [f"{p['number']}: {p['title']}" for p in pulls if "claude.ai/code/" in (p["body"] or "")]
-    if linked:
-        say("Look at", "Open pull requests whose text has a link to a session", linked)
+    # The closed ones can be read by everybody, too.
+    every, page = [], 1
+    while (more := github(f"repos/{name}/pulls?state=all&per_page=100&page={page}")):
+        every += more
+        page += 1
+    linked = [f"{p['number']} ({p['state']}): {p['title']}" for p in every if re.search(r"claude\.ai/(code|chat|share)/\w", p["body"] or "")]
+    if more is None:
+        say("Not run", "Links to sessions in all pull requests: GitHub stopped answering", linked)
+    else:
+        say("Look at" if linked else "Fine", f"Links to a session in the text of all {len(every)} pull requests", linked)
     runs = github(f"repos/{name}/actions/workflows/release.yml/runs?per_page=1")
     if runs and not runs.get("workflow_runs"):
         say("Look at", "GitHub has never built it in this repository")

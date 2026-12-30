@@ -13,7 +13,7 @@ Tests here should fail when Kuragari would misbehave for the person using it, an
 ## Order of work
 
 1. **Name the behaviour** in one sentence: "a special never raises AniList progress". That is the test's name.
-2. **Write the test and watch it fail** for the expected reason. A test you have never seen fail proves nothing. For code that already works, break the code briefly to see the test go red, then restore it.
+2. **Write the test and watch it fail** for the expected reason. A test you have never seen fail proves nothing. For code that already works, put one mistake at a time into it, the ones somebody could really make: the sign turned round, the limit off by one, the wrong one of two values, the guard gone. Each has to turn a test red. One that stays green names the test that is missing. Then restore the code.
 3. **Write the least code** that passes.
 4. **Clean up** with the tests green.
 
@@ -34,23 +34,9 @@ If logic can only be tested through the window, move the decision into a plain f
 
 ## Unit tests
 
-```rust
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plural_labels_cover_none_one_and_many() {
-        for (n, expected) in [(0, "0 episodes"), (1, "1 episode"), (2, "2 episodes")] {
-            assert_eq!(episodes_label(n), expected, "n = {n}");
-        }
-    }
-}
-```
-
 - A table with a message per row is enough; `rstest` isn't needed.
 - `assert_eq!` over `assert!(a == b)`: it prints both sides.
-- Compare against a value you wrote down, not one computed the same way as the code.
+- Compare against a value you wrote down, not one computed the same way as the code. Pick values where a wrong rule gives another answer: if the smallest is also the first, the test can't tell which one the code took.
 - For errors, match the variant: `assert!(matches!(err, Error::Unauthorized))`. Test `is_transient()` (jellyfin) or `is_retryable()` (trackers) where a retry depends on it.
 - Cover the edges the services really produce: missing field, `null`, empty string, unknown enum value, 0, negative, NaN.
 
@@ -83,6 +69,7 @@ async fn server_error_is_retried_later() {
 
 - Never `sleep` to wait for something. Await the result, a channel, or a condition with a `tokio::time::timeout` around it.
 - Pass "now" into the function instead of reading the clock inside it. The queue's `due(now, limit)` is the model.
+- The time of day can jump: a corrected clock, a computer waking up. Measure how long something took with `Instant`, and give code that compares times of day a test in which the clock moves.
 - For code that must use tokio timers, `#[tokio::test(start_paused = true)]` needs tokio's `test-util` feature in that crate's dev-dependencies. Don't combine it with `wiremock`: real sockets and a paused clock make timeouts fire early.
 - For stale-result bugs, finish the calls in the wrong order on purpose and check that the newest one wins.
 
@@ -145,3 +132,4 @@ Coverage (`cargo llvm-cov`, if installed) is for finding code nobody tested. The
 - [ ] Error paths and empty input are covered where the code has them
 - [ ] No sleeps, no real services, no order between tests, no shared files
 - [ ] No test was weakened, ignored or deleted to get to green
+- [ ] A bug that the tests brought up is reported or fixed, not written into a test as if it were right

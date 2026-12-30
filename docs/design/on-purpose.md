@@ -24,6 +24,8 @@ true or the owner changes their mind, take it out in the same pull request.
 | What differs | Why |
 |---|---|
 | Titles that aren't in the library are dark in a movie collection, and bright on every other page | In a collection they stand between movies that are there. Elsewhere a heading or a pill says it |
+| The rating window has both "Clear score" and "Remove rating" | The first empties the field, the second takes the rating off the services |
+| The links in Settings that reset something are grey | The owner looked at them and left them |
 | F5 does nothing on sign-in, Search, Settings and in the player | `NOTHING_TO_RELOAD` in `crates/alike/src/buttons.rs` says why for each |
 
 ## iPhone
@@ -36,4 +38,7 @@ true or the owner changes their mind, take it out in the same pull request.
 
 | What differs | Why |
 |---|---|
+| The iPhone asks before a title you started is marked as unwatched, the desktop doesn't | The owner looked at it and left it |
 | Buttons, headings and menus are "Clear filters" on the desktop and "Clear Filters" on the iPhone | iOS writes them in Title Case |
+| "Clicking an episode" on the desktop is "Tap on an Episode" on the iPhone | A mouse clicks, a finger taps |
+| Cancel stands elsewhere in the iPhone's questions | iOS places it |

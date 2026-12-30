@@ -22,13 +22,13 @@ If the redacted output is not enough to diagnose the bug, say so and ask the use
 
 **This is the skill.** Everything else is mechanical. If you have a **tight** pass/fail signal for the bug (one that goes red on _this_ bug), you will find the cause; bisection, hypothesis-testing, and instrumentation all just consume it. If you don't have one, no amount of staring at code will save you.
 
-Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give up.**
+Spend disproportionate effort here. If one way doesn't reach the bug, try the next.
 
 ### Ways to construct one, in roughly this order
 
 1. **Failing test** at whatever seam reaches the bug: a unit test in the module, or a `wiremock` test in `crates/*/tests` with the server response that triggers it.
-2. **`ui-preview`** for anything visible: `cargo run --bin ui-preview -- <screen> <WIDTHxHEIGHT>` under `xvfb-run`, with `PREVIEW_CLICK`, `PREVIEW_KEYS` and the other `PREVIEW_…` variables (top of `src/bin/ui-preview.rs`) to drive it. For flicker and jumps, record frames as in the `interrupt-ui` skill; one screenshot won't show them.
-3. **Local Jellyfin**: `scripts/dev-jellyfin.sh`, then the `live` and `syncplay_live` tests. It needs Docker.
+2. **`ui-preview`** for anything visible: `cargo run --bin ui-preview -- <screen> <WIDTHxHEIGHT>` for a look, and `.claude/skills/break-ui/drive.sh <screen> <WIDTHxHEIGHT> <step>…` to click, type, take pictures and record without a display. The `PREVIEW_…` variables (top of `src/bin/ui-preview.rs`) set the state. For flicker and jumps, look at frames as in the `interrupt-ui` skill; one screenshot won't show them.
+3. **Local Jellyfin**: `scripts/dev-jellyfin.sh`, then the tests named `*live*.rs` in `crates/*/tests`. It needs Docker.
 4. **Test tracker API**: `KURAGARI_SIMKL_API` and `KURAGARI_ANILIST_API` point the app at a stand-in server. They change only the address: the app still opens the usual profile, and would send its waiting updates to the stand-in and mark them done. So also give it an empty profile (on Linux, `XDG_DATA_HOME` and `XDG_CACHE_HOME` set to temporary folders) and test sign-ins, because the keychain is shared. Never do this on a computer where the person uses Kuragari, and never reproduce a bug against their real accounts or server.
 5. **Replay a captured response.** Save the JSON to a fixture, with secrets removed, and run it through the code path alone.
 6. **Throwaway harness.** The smallest piece that exercises the bug: one crate, a temporary SQLite store, no window.
@@ -37,8 +37,6 @@ Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give
 9. **Differential loop.** Run the same input through the old and new version, or two settings, and compare.
 10. **Ask the person to run it.** Last resort, for what this machine can't show: a real GPU, Windows, macOS, audio, their own library. Send one message with numbered steps, the exact command, and what to paste back.
 
-Build the right feedback loop, and the bug is 90% fixed.
-
 ### Tighten the loop
 
 Treat the loop as a product. Once you have _a_ loop, **tighten** it:
@@ -46,8 +44,6 @@ Treat the loop as a product. Once you have _a_ loop, **tighten** it:
 - Can I make it faster? (Test one crate, `cargo test -p <crate> <name>`; reuse a built `ui-preview`.)
 - Can I make the signal sharper? (Assert on the specific symptom, not "didn't crash".)
 - Can I make it more deterministic? (Pass the time in, seed randomness, use a temporary folder, use `wiremock`.)
-
-A 30-second flaky loop is barely better than no loop; a 2-second deterministic one is tight, a debugging superpower.
 
 ### Non-deterministic bugs
 
@@ -66,7 +62,11 @@ Phase 1 is done when the loop is **tight** and **red-capable**: you can name **o
 - [ ] **Fast**: seconds, not minutes.
 - [ ] **Agent-runnable**: you can run it unattended, unless it is way 10.
 
-If you catch yourself reading code to build a theory before this command exists, **stop: jumping straight to a hypothesis is the exact failure this skill prevents.** No red-capable command, no Phase 2.
+Reading code to find where to attach the loop is fine. Settling on a cause before the loop goes red isn't: the first fault you find by reading is often real and still not the one that was reported.
+
+### A report without its trace
+
+Often there is only "it crashes when I join". Look for what fits, and fix it when a test goes red, but keep two things apart: **a fault in that place** and **the fault they have**. They are the same once the conditions match: their version, their values, their steps. If yours needs a rarer condition than theirs, say so, say which likely values you tried that did not fail, and ask for the one thing that would decide it, with the exact steps to get it.
 
 ## Phase 2: Reproduce + minimise
 
@@ -112,7 +112,7 @@ Tool preference:
 
 **Tag every debug log** with a unique prefix, e.g. `[DEBUG-a4f2]`. Cleanup at the end becomes a single grep. Untagged logs survive; tagged logs die.
 
-**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (`Instant` around the suspect in a release build, `SLINT_DEBUG_PERFORMANCE=refresh_lazy,console`, `perf`, `EXPLAIN QUERY PLAN` for SQLite), then bisect. Debug builds are not a baseline. Measure first, fix second.
+**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (`Instant` around the suspect in a release build, `PREVIEW_BENCH=<ms>` in a release `ui-preview` for how a screen draws, `SLINT_DEBUG_PERFORMANCE=refresh_lazy,console`, `perf`, `EXPLAIN QUERY PLAN` for SQLite), then bisect. Debug builds are not a baseline. Measure first, fix second.
 
 ## Phase 5: Fix + regression test
 
@@ -130,6 +130,10 @@ If a correct seam exists:
 4. Watch it pass.
 5. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario.
 
+### Look for its siblings
+
+A mistake that was made once was often made again: in the other app, in the screen that was copied from this one, at every other place that calls the same function or trusts the same value. Search for the pattern, not for the name. Fix the ones that the same change covers, and report the rest.
+
 ## Phase 6: Cleanup
 
 Required before declaring done:
@@ -138,4 +142,5 @@ Required before declaring done:
 - [ ] Regression test passes (or absence of seam is documented)
 - [ ] All `[DEBUG-...]` instrumentation removed (`grep` the prefix)
 - [ ] Throwaway harnesses, captured responses and recordings deleted
-- [ ] The hypothesis that turned out correct is stated in the commit / PR message, so the next debugger learns
+- [ ] The commit and pull request say what the cause was, and which earlier change brought it in, if you can tell (`git log -S`, `git blame`). "Unknown" is better than a guess
+- [ ] The message to the person says what was wrong as they saw it, what you tried, and what you couldn't
