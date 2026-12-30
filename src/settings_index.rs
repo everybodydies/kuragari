@@ -170,7 +170,7 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::TRACKING, "Ask for a rating when you finish", "After a movie or the last episode of a season, if you haven't rated it yet.", "rate score prompt tracking"),
     (section::TRACKING, "Rate on a scale of", "One score goes to every service: AniList keeps it exactly, the others get it rounded to 1 to 10.", "ratings score 100 tracking"),
     (section::TRACKING, "What gets updated", "Choose which libraries update which service.", "libraries to track exclude ignore separate tracking"),
-    (section::TRACKING, "Update automatically", "Off keeps you signed in but sends nothing.", "simkl anilist myanimelist mal scrobble tracking pause stop"),
+    (section::TRACKING, "Update automatically", "Off keeps you signed in but sends nothing you watch. Ratings are still sent.", "simkl anilist myanimelist mal scrobble tracking pause stop"),
     // Seerr
     (section::REQUESTS, "Seerr", "Request movies and shows that aren't on your server yet.", "jellyseerr overseerr requests"),
     (section::REQUESTS, "Show missing titles in the library", "Movies missing from a collection and seasons missing from a show, on their pages.", "seerr request hide collection requests"),

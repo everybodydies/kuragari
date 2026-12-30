@@ -925,7 +925,7 @@ export component TrackingPage inherits SettingsPage {
         // broken.
         if root.connected: SettingRow {
             title: "Update automatically";
-            description: "Off keeps you signed in but sends nothing.";
+            description: "Off keeps you signed in but sends nothing you watch. Ratings are still sent.";
             control-width: root.columns;
             ServiceColumns {
                 if root.simkl: ServiceSwitch {
