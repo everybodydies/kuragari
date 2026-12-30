@@ -92,6 +92,24 @@ struct ToastTests {
         #expect(toasts.shown.isEmpty)
     }
 
+    @Test func aDoubleTapTakesOnlyOneOffer() async throws {
+        var taken: [Int] = []
+        let (first, second) = (undo(1) { taken.append(1) }, undo(2) { taken.append(2) })
+        toasts.say("Deleted", error: false, offer: first)
+        try await Task.sleep(for: Toasts.settling)
+        toasts.say("Deleted another", error: false, offer: second)
+        toasts.take(second)
+        #expect(taken.isEmpty, "the tap was meant for the one before")
+        try await Task.sleep(for: Toasts.settling)
+        toasts.take(second)
+        toasts.take(first)
+        #expect(taken == [2])
+        #expect(words == ["Deleted"])
+        try await Task.sleep(for: Toasts.settling)
+        toasts.take(first)
+        #expect(taken == [2, 1])
+    }
+
     @Test func oneThatWasSwipedAwayMakesRoom() {
         toasts.say("A", error: false)
         toasts.say("B", error: false)

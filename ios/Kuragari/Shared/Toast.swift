@@ -42,6 +42,9 @@ final class Toasts {
     private static let glimpse = Duration.seconds(1.5)
     /// How long the stack stays spread out after a tap.
     private static let spreadTime = Duration.seconds(6)
+    /// How long a button waits that took the place of another one: the second
+    /// tap of two quick ones was not meant for it.
+    static let settling = Duration.milliseconds(400)
 
     /// The front one first.
     private var all: [Toast] = []
@@ -64,6 +67,8 @@ final class Toasts {
     /// The one whose time runs.
     @ObservationIgnored private var running: (id: Int, since: ContinuousClock.Instant, clock: Task<Void, Never>)?
     @ObservationIgnored private var closing: Task<Void, Never>?
+    /// Since when the front one is where another button was.
+    @ObservationIgnored private var tookPlace: (id: Int, at: ContinuousClock.Instant)?
 
     func isOnTop(_ place: UUID) -> Bool { places.last == place }
 
@@ -97,6 +102,7 @@ final class Toasts {
         UIAccessibility.say(offer.map { "\(message). There is a button to \($0.label.lowercased())." } ?? message)
 
         let at = offer == nil ? all.prefix { $0.offer != nil }.count : 0
+        let front = all.first
         let id: Int
         if let old, old == at {
             // In front of the others already: its words just change.
@@ -119,7 +125,13 @@ final class Toasts {
                 dismiss(id)
             }
         }
+        noteChange(from: front)
         turn()
+    }
+
+    private func noteChange(from old: Toast?) {
+        guard old?.offer != nil, let new = all.first, new.offer != nil, new.id != old?.id else { return }
+        tookPlace = (new.id, .now)
     }
 
     private func isSame(_ toast: Toast, _ message: String, _ error: Bool, _ about: MessageAbout?) -> Bool {
@@ -134,6 +146,7 @@ final class Toasts {
     }
 
     func take(_ offer: Offer) {
+        if let tookPlace, tookPlace.at.duration(to: .now) < Self.settling, all.first(where: { $0.id == tookPlace.id })?.offer == offer { return }
         end(offer: offer.id)
         offer.action()
     }
@@ -141,7 +154,9 @@ final class Toasts {
     /// Its time is up, or it was swiped away. What its button would have taken
     /// back goes on as if it had not been tapped.
     func dismiss(_ id: Int) {
+        let front = all.first
         remove(id)
+        noteChange(from: front)
         turn()
     }
 

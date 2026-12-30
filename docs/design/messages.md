@@ -163,7 +163,8 @@ which has the focus. Enter or Esc closes it.
   the accent for what was done, a grey info sign for what only tells something
   ("Nothing here starts with X"), a red one for what failed. A change that fails
   says so in a message too, never in a window. A tap spreads them out for 6 seconds, another
-  closes them. A swipe towards their edge sends one away. The time of one without
+  closes them. A swipe towards their edge sends one away. A button that takes the place of
+  another one waits 400 ms, so a double tap on Undo takes back one change. The time of one without
   a button runs only while it is in front and not spread out; that of a button
   always, since its change is carried out then. With VoiceOver or Switch Control
   they are always spread out. With Reduce Motion the closed and the spread stack
