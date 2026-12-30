@@ -3,8 +3,10 @@
 //! arrive. ui-preview uses this module too.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
+use kuragari_core::calendar::Entry;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::timeline::{self, Edge, Side, Timeline, Week, date};
@@ -118,6 +120,48 @@ pub fn fill(w: &AppWindow, t: &Timeline, today: i32, keep: bool, entries: impl F
     }
 }
 
+/// Changes a week's entries on screen in place; `f` says which it changed.
+pub fn each_entry(week: i32, f: impl Fn(&mut CalendarEntry) -> bool) {
+    let Some(week) = weeks().iter().find(|w| w.start == week) else { return };
+    for day in week.days.iter() {
+        for i in 0..day.entries.row_count() {
+            if let Some(mut e) = day.entries.row_data(i)
+                && f(&mut e)
+            {
+                day.entries.set_row_data(i, e);
+            }
+        }
+    }
+}
+
+/// What a card says about when its title airs, as of now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct When {
+    pub status_label: SharedString,
+    pub air_label: SharedString,
+    pub soon: bool,
+}
+
+impl When {
+    pub fn of(e: &Entry, now: i64) -> When {
+        When { status_label: e.status_label(now).into(), air_label: e.air_label(now).into(), soon: e.soon(now) }
+    }
+}
+
+/// Changes what the cards, by their keys, say about when they air.
+pub fn retime(labels: &HashMap<String, When>) {
+    for week in weeks().iter() {
+        each_entry(week.start, |e| {
+            let Some(when) = labels.get(e.key.as_str()) else { return false };
+            if (&e.status_label, &e.air_label, e.soon) == (&when.status_label, &when.air_label, when.soon) {
+                return false;
+            }
+            (e.status_label, e.air_label, e.soon) = (when.status_label.clone(), when.air_label.clone(), when.soon);
+            true
+        });
+    }
+}
+
 /// Moves everything to its place on the timeline and the view with it.
 /// `end` says what stands at an end: a title and a line under it.
 pub fn place(w: &AppWindow, t: &Timeline, today: i32, end: impl Fn(Side) -> (String, String)) {
@@ -193,5 +237,17 @@ mod tests {
         assert!(a.has_image && a.time == "19:00");
         let c = old.row_data(1).unwrap().entries.row_data(0).unwrap();
         assert!(c.key == "c" && !c.has_image);
+    }
+
+    #[test]
+    fn time_moves_on_what_the_cards_say() {
+        let card = |key: &str, air: &str| CalendarEntry { key: key.into(), air_label: air.into(), soon: true, has_image: true, ..Default::default() };
+        let day = CalendarDay { entries: ModelRc::new(VecModel::from(vec![card("a", "In 40 min"), card("b", "18:30")])), ..Default::default() };
+        weeks().set_vec(vec![CalendarWeek { start: 7, days: ModelRc::new(VecModel::from(vec![day])), ..Default::default() }]);
+        let aired = When { status_label: "Aired".into(), air_label: "Aired".into(), soon: false };
+        retime(&HashMap::from([("a".to_owned(), aired)]));
+        let entries = weeks().row_data(0).unwrap().days.row_data(0).unwrap().entries;
+        let says: Vec<_> = entries.iter().map(|e| (e.air_label.to_string(), e.soon, e.has_image)).collect();
+        assert_eq!(says, [("Aired".to_owned(), false, true), ("18:30".to_owned(), true, true)]);
     }
 }

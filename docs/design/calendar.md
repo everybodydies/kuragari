@@ -43,7 +43,8 @@ show's next episode is there too, as "Requested" only if its season was requeste
   watched on an episode that isn't here, since it would mark the show), with its
   status pill top left and when it airs bottom left: the time, "In 40 min"
   on `brand` within the hour, "Aired", "New episode" (a show's date
-  without a time) or "Time TBA". The time steps up over the Play button.
+  without a time) or "Time TBA". It moves on while the page is open, as today
+  does at midnight. The time steps up over the Play button.
   A season's last episode adds "Finale" with a small flag beside the time, or
   above it where the poster is too narrow for both. AniList says which that is
   for anime and Simkl for other shows. Without them there is no mark: what

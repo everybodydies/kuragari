@@ -69,6 +69,8 @@ struct State {
     missed: Option<Again>,
     /// All of it is being loaded: further weeks wait for that.
     opening: bool,
+    /// The day that is marked as today on the screen.
+    today: i32,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -102,7 +104,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     }
     let month = app.store.get::<bool>(MONTH_KEY).ok().flatten().unwrap_or(false);
     if let Ok(mut g) = STATE.lock() {
-        *g = Some(State { menu, timeline: Timeline::new(month), entries: Vec::new(), basis: None, failed: Vec::new(), missed: None, opening: false });
+        *g = Some(State { menu, timeline: Timeline::new(month), entries: Vec::new(), basis: None, failed: Vec::new(), missed: None, opening: false, today: today_id() });
     }
     show_menu(w, true);
 
@@ -165,6 +167,14 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     });
     on!(on_calendar_open, |app, w, key| open(app, w, &key));
     refit(w);
+    let a = app.clone();
+    let clock = Box::leak(Box::new(slint::Timer::default()));
+    clock.start(slint::TimerMode::Repeated, Duration::from_secs(30), move || {
+        let Some(w) = a.ui.upgrade() else { return };
+        if w.global::<AppState>().get_screen() == Screen::Calendar {
+            tick(&a, &w);
+        }
+    });
     {
         let a = app.clone();
         st.on_calendar_key(move |what| {
@@ -373,7 +383,7 @@ fn reload(w: &AppWindow) {
     if w.global::<AppState>().get_calendar_loading() {
         return;
     }
-    kuragari_core::calendar::ask_again();
+    core::forget_all();
     changed();
 }
 
@@ -744,9 +754,14 @@ fn fill(app: &AppRef, w: &AppWindow, keep: bool) {
         POSTERS.with(|p| p.borrow_mut().clear());
     }
     with_state(|s| {
+        // The weeks that are kept still have the day before marked.
+        if !keep {
+            s.today = today_id();
+        }
         let days = s.shown();
         let row = |e: &&Entry| {
             let (card_id, card_kind) = e.card();
+            let when = show::When::of(e, now);
             CalendarEntry {
                 key: e.key.as_str().into(),
                 time: e.time().into(),
@@ -754,14 +769,14 @@ fn fill(app: &AppRef, w: &AppWindow, keep: bool) {
                 detail: e.detail.as_str().into(),
                 safe_detail: e.shown_safely().into(),
                 status: e.status.key().into(),
-                status_label: e.status_label(now).into(),
+                status_label: when.status_label,
                 source: e.source_label().into(),
                 kind: e.kind.key().into(),
-                soon: e.soon(now),
+                soon: when.soon,
                 finale: e.ends_season(),
                 image: Default::default(),
                 has_image: false,
-                air_label: e.air_label(now).into(),
+                air_label: when.air_label,
                 card_id: card_id.as_ref().into(),
                 card_kind: card_kind.into(),
                 list_id: if let Open::Anime(id) = e.open { format!("al:{id}").into() } else { SharedString::new() },
@@ -779,6 +794,23 @@ fn fill(app: &AppRef, w: &AppWindow, keep: bool) {
         st.set_calendar_failed(said(&failed_note(&s.failed), s.missed).into());
     });
     place(app, w);
+}
+
+/// Time has passed with the page open: "In 40 min" moves on, and at midnight
+/// so does today.
+fn tick(app: &AppRef, w: &AppWindow) {
+    if with_state(|s| s.today != today_id()) == Some(true) {
+        fill(app, w, false);
+        return;
+    }
+    let now = store::unix_now();
+    // What has no time never changes.
+    let labels: HashMap<String, show::When> = with_state(|s| {
+        let timed = s.entries.iter().filter(|e| e.at.is_some());
+        timed.map(|e| (e.key.clone(), show::When::of(e, now))).collect()
+    })
+    .unwrap_or_default();
+    show::retime(&labels);
 }
 
 /// Gives every week its place, and the view its own.
@@ -825,7 +857,7 @@ fn posters(app: &AppRef) {
         (new, gone)
     });
     for week in gone {
-        each_entry(week, |e| {
+        show::each_entry(week, |e| {
             let had = e.has_image;
             e.image = Default::default();
             e.has_image = false;
@@ -849,7 +881,7 @@ fn posters(app: &AppRef) {
                 if !POSTERS.with(|p| p.borrow().contains(&week)) {
                     return;
                 }
-                each_entry(week, |e| {
+                show::each_entry(week, |e| {
                     // Also over the one it had: it can have changed.
                     let mine = keys.contains(e.key.as_str());
                     if mine {
@@ -859,20 +891,6 @@ fn posters(app: &AppRef) {
                     mine
                 });
             });
-        }
-    }
-}
-
-/// Changes a week's entries on screen in place; `f` says which it changed.
-fn each_entry(week: i32, f: impl Fn(&mut CalendarEntry) -> bool) {
-    let Some(week) = show::weeks().iter().find(|w| w.start == week) else { return };
-    for day in week.days.iter() {
-        for i in 0..day.entries.row_count() {
-            if let Some(mut e) = day.entries.row_data(i)
-                && f(&mut e)
-            {
-                day.entries.set_row_data(i, e);
-            }
         }
     }
 }
@@ -888,7 +906,7 @@ fn show_marks(about: impl Fn(&str) -> bool) {
         return;
     }
     for week in show::weeks().iter() {
-        each_entry(week.start, |e| {
+        show::each_entry(week.start, |e| {
             let Some((m, line)) = now.get(e.key.as_str()) else { return false };
             if (m.played, m.progress, m.favourite) == (e.played, e.progress, e.favourite) {
                 return false;

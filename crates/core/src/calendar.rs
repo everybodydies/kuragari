@@ -319,16 +319,12 @@ pub fn forget() {
     SCHEDULE.clear();
 }
 
-/// The same for a refresh by hand: also what is kept between starts.
-pub fn ask_again() {
+/// Asks everyone anew next time, for a refresh by hand: also what is kept
+/// between starts.
+pub fn forget_all() {
     crate::tracking::refresh_anilist(trackers::anilist::Refresh::Airing);
     FINALES.clear();
     forget();
-}
-
-/// Asks everyone anew next time: for a refresh by hand.
-pub fn forget_all() {
-    ask_again();
     crate::followed::forget();
     crate::anime_match::forget();
     if let Ok(mut g) = SEERR_CACHE.lock() {
@@ -828,8 +824,26 @@ struct SeerrInfo {
     title: String,
     poster: Option<String>,
     /// (date, detail, safe detail, season, episode) for each date in the
-    /// title's future or recent past.
+    /// title's future or recent past: of every season, asked for or not, the
+    /// next episode last.
     dates: Vec<SeerrDate>,
+}
+
+impl SeerrInfo {
+    /// The dates that go with a request for `seasons`, or for all when empty:
+    /// their premieres, and the next episode unless one of them is that day.
+    fn dates_of(&self, seasons: &[u32]) -> Vec<&SeerrDate> {
+        let asked = |season: &Option<u32>| seasons.is_empty() || season.is_none_or(|n| seasons.contains(&n));
+        let mut out: Vec<&SeerrDate> = Vec::new();
+        for date in &self.dates {
+            let (day, _, _, season, episode) = date;
+            let goes = if episode.is_some() { !out.iter().any(|d| d.0 == *day) } else { asked(season) };
+            if goes {
+                out.push(date);
+            }
+        }
+        out
+    }
 }
 
 async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrInfo> {
@@ -851,9 +865,6 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
         let d = c.tv_details(r.tmdb_id).await.inspect_err(note_title).map_err(|e| log::info!("seerr show {}: {e}", r.tmdb_id)).ok()?;
         let mut dates: Vec<SeerrDate> = Vec::new();
         for s in &d.seasons {
-            if !r.seasons.is_empty() && !r.seasons.contains(&s.season_number) {
-                continue;
-            }
             if s.season_number == 0 {
                 continue;
             }
@@ -864,7 +875,6 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
         }
         if let Some(n) = &d.next_episode
             && let Some(day) = n.air_date.as_deref().and_then(day_of)
-            && !dates.iter().any(|(d2, ..)| *d2 == day)
         {
             let code = format!("S{} · E{}", n.season, n.episode);
             let mut detail = code.clone();
@@ -929,7 +939,7 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
         // A film that is here is here, whatever Seerr has heard of it.
         let available = r.media_status == seerr::MediaStatus::Available || (movie && item.is_some());
         let anime = item.is_some_and(|i| i.provider_id("AniList").is_some() || i.provider_id("AniDB").is_some());
-        for &(date, ref detail, ref safe_detail, season, episode) in &info.dates {
+        for &(date, ref detail, ref safe_detail, season, episode) in info.dates_of(&r.seasons) {
             let kind = if movie { Kind::Movie } else if anime { Kind::Anime } else { Kind::Show };
             let open = match item {
                 Some(i) => Open::Item { id: i.id.clone(), kind: if movie { "movie" } else { "series" } },
@@ -1209,6 +1219,42 @@ mod tests {
         listed.sort_by(|a, b| a.key.cmp(&b.key));
         assert_eq!(listed.iter().map(|e| e.status).collect::<Vec<_>>(), [Status::Airing, Status::Requested, Status::Requested, Status::Airing]);
         assert_eq!(listed[0].status_label(0), "New episode");
+    }
+
+    /// Seerr's answer about a show is kept for a while, and must not keep the
+    /// seasons that were asked for by then.
+    #[tokio::test]
+    async fn another_season_shows_as_soon_as_it_is_asked_for() {
+        use serde_json::json;
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        let answer = |p: &str, body| Mock::given(path(p)).respond_with(ResponseTemplate::new(200).set_body_json(body));
+        let requests = |seasons: &[u32]| {
+            let seasons: Vec<_> = seasons.iter().map(|n| json!({ "seasonNumber": n, "status": 2 })).collect();
+            json!({ "results": [{ "id": 1, "type": "tv", "status": 2, "is4k": false, "seasons": seasons,
+                "media": { "tmdbId": 990_021, "mediaType": "tv", "status": 3 } }] })
+        };
+        let season = |n: u32, day: &str| json!({ "seasonNumber": n, "episodeCount": 8, "airDate": day, "name": "" });
+        answer(
+            "/api/v1/tv/990021",
+            json!({ "id": 990_021, "name": "Show", "seasons": [season(1, "2026-12-01"), season(2, "2027-01-02")],
+                "nextEpisodeToAir": { "seasonNumber": 2, "episodeNumber": 1, "airDate": "2027-01-02", "name": "" } }),
+        )
+        .mount(&server)
+        .await;
+        let c = seerr::Client::new(&server.uri(), "key").unwrap();
+        let mut seen = Vec::new();
+        for asked in [&[1][..], &[1, 2], &[2]] {
+            let guard = answer("/api/v1/request", requests(asked)).mount_as_scoped(&server).await;
+            let mut listed: Vec<_> = seerr_entries(&c, None).await.unwrap().into_iter().map(|e| (e.date, e.detail)).collect();
+            listed.sort();
+            seen.push(listed);
+            drop(guard);
+        }
+        let (first, second) = ((d(2026, 12, 1), "Season 1 premiere".to_owned()), (d(2027, 1, 2), "Season 2 premiere".to_owned()));
+        let next = (d(2027, 1, 2), "S2 · E1".to_owned());
+        assert_eq!(seen, [vec![first.clone(), next], vec![first, second.clone()], vec![second]]);
     }
 
     fn entry(key: &str, date: Date, sources: u8, status: Status, lib: Option<&str>) -> Entry {
