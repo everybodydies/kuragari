@@ -66,8 +66,9 @@ It has no Mark Watched, Download, Fix Match or Delete: there is no file, and its
 
 ### Episodes on a show's page
 
-Downloaded or not, an episode offers the same. In its menu Delete Download comes last,
-with only Delete from Server under it, below a line.
+Downloaded or not, an episode offers the same. In its menu Episode Details stands
+above the download's own actions, of which Delete Download comes last, with only Delete from
+Server under it, below a line.
 
 | Action | Side by side | As a list ("See All") |
 |---|---|---|
