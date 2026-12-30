@@ -149,6 +149,35 @@ export global PillRoom {
     }
 }
 
+// What was asked for, or is there, of a show the library lacks a part of:
+// "Season 3 requested".
+export component StandPill inherits Rectangle {
+    in property <string> text;
+    width: row.preferred-width;
+    height: 22px;
+    border-radius: self.height / 2;
+    background: Theme.surface-raised.with-alpha(0.9);
+    Rectangle { border-radius: parent.border-radius; background: Theme.fill-2; }
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: Theme.sp-1;
+        Rectangle {
+            width: 13px;
+            Icon { name: "clock"; size: 13px; weight: 1.8px; color: Theme.text-secondary; }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.size-small;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
 // Where the title stands on Simkl, AniList or MyAnimeList: the service's icon, then the
 // state, then the score you gave it there.
 // Completed carries a check, in progress a filled dot, planned a ring.

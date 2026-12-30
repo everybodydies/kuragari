@@ -62,8 +62,8 @@ can't, the row is only a line saying so and the default goes out. For a
 show Seerr has seen in Sonarr the line says that it keeps its quality
 there, since a request can't change it. While a sheet is open, another
 title's sheet waits for it to close. A movie's sheet is only the quality, and Enter requests. With
-"Ask for the quality of movies" off (Settings > Seerr), or only
-one profile in Radarr, a movie is requested at once. "Seasons ticked at
+"Ask for the quality of movies" off (Settings > Seerr), or only one profile in Radarr, a
+movie is requested at once from a cover; its own page always opens the sheet. "Seasons ticked at
 first" beside it picks All, First missing, Newest or None; the first and
 the newest pass over seasons that haven't started. The Undo toast names a
 picked quality ("Requested Dune in HD-1080p").
@@ -125,13 +125,16 @@ is Simkl's, and the other service fills in for one that lacks the title or
 doesn't answer. AniList opens the Anime page, a show at its first season.
 Otherwise the same page is filled from Simkl: meta
 "2026 · Series · Airing · TV-14 · 24 episodes · ★ 8.4", Simkl's pill (it
-opens the list editor), Request, Add to Planning until it is on a list,
-Trailer, Simkl, Seerr as on the Anime page, and AniList for anime,
+opens the list editor), the buttons of the Anime page,
 "Related" for anime, "More like this" and Details. The genres are
 chips that open Simkl's Browse, or a line in Details when Simkl can't filter by
 one of them. With neither service
-it holds what Seerr knows: no pill, trailer or rows, and the last button is
-Seerr. Cards open, play and request as on the Anime page.
+it holds what Seerr knows: no pill, trailer, Related or More like this.
+With Seerr it also has, first of all, a show's "Seasons" as posters with their state
+(a click opens the request sheet with only that one ticked), "Where to watch" in the
+country the computer is set to, and "Cast & crew". While more of a show can be
+requested, a pill with the clock before the services' pills says what was: "Season 3
+requested", or "Partly in library". Cards open, play and request as on the Anime page.
 
 - "Request season 3?" stands on the Up next card under a hairline, above the
   trackers' line, when a season that isn't on the server is worth asking for

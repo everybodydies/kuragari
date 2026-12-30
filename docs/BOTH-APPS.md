@@ -49,7 +49,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | File quality, when it ends, and the Details panel on title pages | Yes | Yes |
 | Search | Yes, narrowed to movies or shows, and to what is in the library or can be requested | Yes; only what the library has can be narrowed, to movies, shows or episodes |
 | Recent searches, of each Jellyfin user their own | Yes | Yes |
-| Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes | Yes, with the seasons of a show Seerr knows. For a title of Seerr's own rows, related and similar titles come from AniList or Simkl once one is connected |
+| Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes, with the seasons of a show Seerr knows | Yes, with the seasons of a show Seerr knows. For a title of Seerr's own rows, related and similar titles come from AniList or Simkl once one is connected |
 | Where a title the library lacks stands on your lists, with your own score | Yes | Yes, behind the bookmark on its page |
 | A title's line from a tracking service stays while that service doesn't answer | Yes | Yes |
 | Open Browse from a genre, on the page of a title the library lacks | Yes | Yes, from the line with its genres |
@@ -173,7 +173,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Send what you mark as watched | Yes | Yes |
 | Rate from 1 to 100 in the quick Rate sheet | Yes, a setting | Yes, in Settings > Tracking |
 | Change or remove a rating | Yes | Yes |
-| Rate a title the library lacks | Yes, in the list editor | Yes, with the star on its page or in the list editor |
+| Rate a title the library lacks | Yes, with Rate on its page or in the list editor | Yes, with the star on its page or in the list editor |
 | Send what was watched in another Jellyfin app | Yes, looks every 10 minutes | Yes, looks when you open the app |
 | Status on a title's page for each service, and ratings | Yes | Yes |
 | AniList scores out of 100, MyAnimeList's and Simkl's out of 10 | Yes | Yes |
@@ -218,14 +218,14 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Searching for a season or part by its own name finds the show under "Request" | Yes | Yes |
 | Search says how many titles it leaves out under "Request" for being in your library, with Show and Hide | Yes | Yes |
 | Missing seasons on a show's page | Yes | Yes, in the menu of the season's name |
-| A title's window on Seerr, also for one in your library: request more of its seasons, and see who asked for the others. Approve, decline, retry or delete those requests, as far as your account may | Yes, with "Manage on Seerr" in the title's menu | Yes, with "Manage on Seerr" in the "…" of the title's page, and with "Requested" on the page of one you don't have |
+| A title's window on Seerr, also for one in your library: request more of its seasons, and see who asked for the others. Approve, decline, retry or delete those requests, as far as your account may | Yes, with "Manage on Seerr" in the title's menu, and with "Requested" on the page of one you don't have | Yes, with "Manage on Seerr" in the "…" of the title's page, and with "Requested" on the page of one you don't have |
 | List of requests: approve, decline, retry, delete, and only your own | Yes | Yes |
 | How many requests wait for your answer | Yes, on Downloads in the rail, where the Requests tab is | Yes, on Home's Requests button |
 | A request that can't reach Seerr says that it wasn't sent, with Try again | Yes | Yes |
 | Missing films of a collection | Yes | Yes |
 | Open a Seerr title as Lists does | Yes, on the same page with the list editor | Yes, on the same page with the list editor |
-| Open a title the library lacks on Seerr's own site, or Seerr's search for its name if it isn't found | Yes, with a button beside AniList and Simkl | Yes, with "Open in" in the "…" of the page |
-| Request with one click, or ask for the quality first | Yes | No: Request always opens the sheet, with the quality and a show's seasons |
+| Open a title the library lacks on Seerr's own site, or Seerr's search for its name if it isn't found | Yes, with "Open on Seerr" in the sliders menu of the page | Yes, with "Open in" in the "…" of the page |
+| Request with one click, or ask for the quality first | Yes, from a cover; on a title's own page Request always opens the window | No: Request always opens the sheet, with the quality and a show's seasons |
 | Choose which seasons are ticked at first, and whether Seerr shows in Search and on title pages | Yes | Yes |
 | Request the next season near the end of one, two episodes before the last or as many as you pick: asked, automatic or off | Yes, on the Up next card, then on a card once the player has closed | Yes, in a message as the episode ends, then on a card once the player has closed |
 

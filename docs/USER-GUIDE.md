@@ -66,7 +66,7 @@ request the next one. In Settings > Seerr, under **While you watch**, set it to
 
 1. Open the title. If the library has it, open the menu behind the sliders button (on
    the iPhone the **…** at the top) and press **Manage on Seerr**. Otherwise press
-   **Request**, or on the iPhone the white button, also once it says **Requested**.
+   **Request**, also once it says **Requested**.
 2. Beside a request, press **Approve**, **Decline**, **Try again** or
    **Delete request**. You only see what your Seerr account may do.
 

@@ -1,7 +1,7 @@
 // The buttons on a details page: play, rate, mark, download and the rest.
 
 import { Theme } from "theme.slint";
-import { Anime, AppState, SeasonDownload } from "state.slint";
+import { Anime, AppState, Opt, SeasonDownload } from "state.slint";
 import { Prefs } from "prefs.slint";
 import { AutoDownload, ConfirmButtons, DownloadQuality, MenuButton, TitleOptionsButton } from "settings-widgets.slint";
 import { RateWords } from "rate-sheet.slint";
@@ -370,72 +370,96 @@ export component ToolActions inherits HorizontalLayout {
     }
 }
 
-// The head's actions for an anime the library lacks: Request, Add to
-// Planning, its trailer and its pages on AniList, Simkl and Seerr. Add to Planning and
-// the trailer lose their names when the column is too narrow for them, then the pages
-// become one menu. The
-// list editor isn't here: the AniList pill above opens it, as on every page.
+// The main button of a title the library lacks. With Seerr it is only about
+// getting the title, and without it only about the user's list.
+component AbsentMain inherits Button {
+    in property <Anime> a;
+    // It is on a list, whose entry can be edited.
+    in property <bool> listed;
+    property <string> does: root.a.request == "in-library" ? "open"
+        : root.a.request == "missing" || root.a.request == "more" || root.a.request == "requesting" ? "request"
+        : root.a.request == "requested" || root.a.request == "on-its-way" ? "requested"
+        : root.a.request == "refused" ? "refused"
+        : root.a.plan != "" ? "plan"
+        : root.listed ? "edit" : "";
+    callback edit(bool);
+    // It is refused: only said, as nothing can be done about it here.
+    enabled: self.does != "refused";
+    kind: self.does == "refused" ? "secondary" : "primary";
+    icon: self.does == "request" ? "plus" : self.does == "requested" ? "clock" : self.does == "open" ? "stack"
+        : self.does == "plan" ? "bookmark" : self.does == "edit" ? "edit" : "";
+    text: root.a.request == "in-library" ? "Open in library"
+        : root.a.request == "more" ? "Request more"
+        : root.a.request == "requesting" ? "Requesting"
+        : root.a.request == "requested" ? "Requested"
+        : root.a.request == "on-its-way" ? "On its way"
+        : root.does == "refused" ? "Can't be requested"
+        : root.does == "plan" ? "Add to Planning"
+        : root.does == "edit" ? "Edit list entry" : "Request";
+    busy: root.a.request == "requesting" || (root.does == "plan" && root.a.plan == "adding");
+    clicked => {
+        if root.does == "open" {
+            AppState.open-item(root.a.library-id, root.a.library-kind);
+        } else if root.does == "plan" {
+            AppState.lists-plan(root.a.id);
+        } else if root.does == "edit" {
+            root.edit(root.key-focused);
+        } else {
+            AppState.request-card(root.a.id);
+        }
+    }
+}
+
+// The head's actions for a title the library lacks: the main button, Add to
+// Planning, Rate, its trailer, and its pages behind the sliders. Add to
+// Planning and the trailer lose their names when the column is too narrow.
 export component AnimeActions inherits Rectangle {
     in property <length> room;
+    in property <int> rate-refocus;
+    callback rate-opened(bool);
+    callback edit(bool);
     property <Anime> a: AppState.anime;
     property <bool> named: all.preferred-width <= root.room;
-    property <string> plan-text: "Add to Planning";
-    // Its room is kept while Simkl is asked, so the others don't change.
-    property <bool> other-room: root.a.other != "" || ((root.a.service == "AniList" || root.a.service == "MyAnimeList") && AppState.simkl.connected);
-    property <string> other: root.a.other != "" ? root.a.other : "Simkl";
+    property <bool> listed: score >= 0;
+    // -1: no service has it.
+    property <int> score: AppState.pills-score(AppState.tracker-lines);
+    // The main button adds it, without Seerr.
+    property <bool> plans: root.a.plan != "" && root.a.request != "absent";
     // A page of Seerr's own has that link already.
     property <bool> on-seerr: AppState.seerr-enabled && root.a.service != "Seerr";
     property <bool> finding: AppState.seerr-opening != "" && AppState.seerr-opening == root.a.id;
-    property <bool> many-sites: root.on-seerr || root.a.other != "";
-    // As icons they would look the same, so they keep their names longest and
-    // then become one menu.
-    property <bool> sites-named: root.named || some.preferred-width <= root.room;
+    // Some of it is there, and the main button requests the rest.
+    property <bool> in-part: root.a.library-id != "" && root.a.request != "in-library";
     width: row.preferred-width;
     height: 40px;
     row := HorizontalLayout {
         height: 40px;
         spacing: 10px;
         alignment: start;
-        if root.a.library-id != "": Button {
-            kind: "primary";
-            // No play mark: it opens the title's page and starts nothing.
-            text: "Open in library";
-            clicked => { AppState.open-item(root.a.library-id, root.a.library-kind); }
+        if root.a.request != "absent" || root.a.plan != "" || root.listed: AbsentMain {
+            a: root.a;
+            listed: root.listed;
+            edit(by-key) => { root.edit(by-key); }
         }
-        if root.a.request == "missing" || root.a.request == "requesting": Button {
-            kind: "primary";
-            icon: "plus";
-            text: root.a.request == "requesting" ? "Requesting" : "Request";
-            busy: root.a.request == "requesting";
-            clicked => { AppState.request-card(root.a.id); }
-        }
-        // Sent: it says so, and there is nothing more to press.
-        if root.a.request == "requested": Rectangle {
-            width: sent.preferred-width;
-            border-radius: Theme.radius-control;
-            background: Theme.accent-soft;
-            accessible-role: AccessibleRole.text;
-            accessible-label: "Requested";
-            sent := HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 18px;
-                spacing: 8px;
-                Rectangle { width: 18px; Icon { name: "check"; size: 18px; weight: 2.4px; color: Theme.accent; } }
-                Text { text: "Requested"; color: Theme.accent; font-size: 15px; font-weight: 500; vertical-alignment: center; }
-            }
-        }
-        if root.a.plan != "" && root.named: Button {
+        if root.plans && root.named: Button {
             icon: "bookmark";
-            text: root.plan-text;
+            text: "Add to Planning";
             busy: root.a.plan == "adding";
             clicked => { AppState.lists-plan(root.a.id); }
         }
-        if root.a.plan != "" && !root.named: IconButton {
+        if root.plans && !root.named: IconButton {
             outlined: true;
             icon: "bookmark";
-            label: root.plan-text;
+            label: "Add to Planning";
             enabled: root.a.plan == "add";
             clicked => { AppState.lists-plan(root.a.id); }
+        }
+        if root.score >= 0: RateButton {
+            score: root.score;
+            // R requests it here.
+            tip-keys: [];
+            refocus: root.rate-refocus;
+            opened(by-key) => { root.rate-opened(by-key); }
         }
         if root.a.trailer != "" && root.named: Button {
             icon: "film";
@@ -448,72 +472,45 @@ export component AnimeActions inherits Rectangle {
             label: "Trailer";
             clicked => { AppState.open-url(root.a.trailer); }
         }
-        if root.sites-named: Button {
-            icon: "external";
-            text: root.a.service;
-            clicked => { AppState.open-url(root.a.url); }
-        }
-        if !root.sites-named && !root.many-sites: IconButton {
-            outlined: true;
-            icon: "external";
-            label: "Open on " + root.a.service;
-            clicked => { AppState.open-url(root.a.url); }
-        }
-        if !root.sites-named && root.many-sites: MenuButton {
+        MenuButton {
             icon-only: true;
-            icon: "external";
-            text: "Open its page on a website";
+            icon: "settings";
+            text: "More for this title";
             actions: true;
             enabled: !root.finding;
-            options: root.on-seerr && root.a.other != "" ? [{ label: root.a.service, value: 0 }, { label: "Seerr", value: 1 }, { label: root.a.other, value: 2 }]
-                : root.on-seerr ? [{ label: root.a.service, value: 0 }, { label: "Seerr", value: 1 }]
-                : [{ label: root.a.service, value: 0 }, { label: root.a.other, value: 2 }];
+            property <Opt> library: { label: "Open in library", value: 3, icon: "stack" };
+            property <Opt> own: { label: "Open on " + root.a.service, value: 0, icon: "external" };
+            property <Opt> seerr: { label: "Open on Seerr", value: 1, icon: "external" };
+            property <Opt> other: { label: "Open on " + root.a.other, value: 2, icon: "external" };
+            // One list for each case: Slint can't put one together.
+            options: root.in-part
+                ? (root.on-seerr && root.a.other != "" ? [self.library, self.own, self.other, self.seerr]
+                    : root.on-seerr ? [self.library, self.own, self.seerr]
+                    : root.a.other != "" ? [self.library, self.own, self.other] : [self.library, self.own])
+                : (root.on-seerr && root.a.other != "" ? [self.own, self.other, self.seerr]
+                    : root.on-seerr ? [self.own, self.seerr]
+                    : root.a.other != "" ? [self.own, self.other] : [self.own]);
             note: root.a.other-note;
             picked(i) => {
-                if i == 1 {
+                if i == 3 {
+                    AppState.open-item(root.a.library-id, root.a.library-kind);
+                } else if i == 1 {
                     AppState.open-on-seerr(root.a.id);
                 } else {
                     AppState.open-url(i == 2 ? root.a.other-url : root.a.url);
                 }
             }
         }
-        if root.on-seerr && root.sites-named: Button {
-            icon: "external";
-            text: "Seerr";
-            busy: root.finding;
-            clicked => { AppState.open-on-seerr(root.a.id); }
-        }
-        // Last: it can come a moment after the others.
-        if root.a.other != "" && root.sites-named: FadeIn {
-            hug: true;
-            Button {
-                icon: "external";
-                text: root.a.other;
-                tip: root.a.other-note;
-                clicked => { AppState.open-url(root.a.other-url); }
-            }
-        }
     }
-    // Hidden copies, measured to know which names fit.
+    // A hidden copy, measured to know whether the names fit.
     all := HorizontalLayout {
         visible: false;
         spacing: 10px;
-        if root.a.library-id != "" || root.a.request != "absent": Button { enabled: false; icon: root.a.library-id != "" ? "" : "plus"; text: root.a.library-id != "" ? "Open in library" : "Requesting"; }
-        if root.a.plan != "": Button { enabled: false; icon: "bookmark"; text: root.plan-text; }
+        if root.a.request != "absent" || root.a.plan != "" || root.listed: AbsentMain { enabled: false; a: root.a; listed: root.listed; }
+        if root.plans: Button { enabled: false; icon: "bookmark"; text: "Add to Planning"; }
+        if root.score >= 0: RateButton { enabled: false; score: root.score; }
         if root.a.trailer != "": Button { enabled: false; icon: "film"; text: "Trailer"; }
-        if root.other-room: Button { enabled: false; icon: "external"; text: root.other; }
-        Button { enabled: false; icon: "external"; text: root.a.service; }
-        if root.on-seerr: Button { enabled: false; icon: "external"; text: "Seerr"; }
-    }
-    some := HorizontalLayout {
-        visible: false;
-        spacing: 10px;
-        if root.a.library-id != "" || root.a.request != "absent": Button { enabled: false; icon: root.a.library-id != "" ? "" : "plus"; text: root.a.library-id != "" ? "Open in library" : "Requesting"; }
-        if root.a.plan != "": Rectangle { width: 50px; }
-        if root.a.trailer != "": Rectangle { width: 50px; }
-        if root.other-room: Button { enabled: false; icon: "external"; text: root.other; }
-        Button { enabled: false; icon: "external"; text: root.a.service; }
-        if root.on-seerr: Button { enabled: false; icon: "external"; text: "Seerr"; }
+        Rectangle { width: 40px; }
     }
 }
 

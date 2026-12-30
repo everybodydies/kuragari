@@ -19,8 +19,9 @@ use std::time::{Duration, Instant};
 use kuragari_core::again::{keep, note, noting, said};
 use kuragari_core::away::server_away;
 use kuragari_core::based_on::{self, BasedOn};
+use kuragari_core::request_list::seasons_text;
 use kuragari_core::lists::about::{self, day, dots, facts, kind_name, minutes, overview, plural, relation_name, relation_rank, stars};
-use seerr::{MediaStatus, MediaType, MovieDetails, TvDetails};
+use seerr::{MediaStatus, MediaType, MovieDetails, SeasonInfo, TvDetails};
 use slint::{ComponentHandle, Model, ModelRc};
 use trackers::Ids;
 use trackers::simkl::{self, Catalog, Linked, LookupKind, TitlePage};
@@ -28,21 +29,29 @@ use trackers::simkl::{self, Catalog, Linked, LookupKind, TitlePage};
 use crate::again::{self, Part};
 use crate::app::{AppRef, Route, model, update_rows};
 use crate::library::{CardData, THIS_DEVICE, ToCard, load_card_images, load_details_image};
+use crate::everywhere::Seasons;
+use crate::extras::Face;
 use crate::hop::ToAniList;
 use crate::lists::{InLibrary, Library, LoadedAnime};
 use crate::tracking::StatusLine;
 pub(crate) use crate::tracking::{simkl_id, simkl_page_id};
 use kuragari_core::lists::{EntryId, Of, Target as On, Wanted, request_target};
 use kuragari_core::my_list::AnimeOn;
-use crate::{Anime, AppState, AppWindow, Card};
+use crate::{Anime, AnimeLink, AppState, AppWindow, Card};
 
 /// How long a kept page is shown before it is read again.
 const TTL: Duration = Duration::from_secs(30 * 60);
 const KEPT: usize = 8;
+/// People in Cast & crew.
+const CAST: usize = 20;
+/// Starts the id of a season's card, before its show's id on TMDB and its
+/// number.
+const SEASON: &str = "season:";
 /// Cards in More like this.
 const MORE: usize = 20;
 const POSTER_W: u32 = 500;
 const BACKDROP_W: u32 = 1280;
+const FACE_W: u32 = 185;
 
 /// Bumped by every page that starts to load.
 static GEN: AtomicU64 = AtomicU64::new(0);
@@ -185,11 +194,13 @@ impl Title {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Asked {
     target: Target,
     requested: bool,
     at: Instant,
+    /// A show's seasons that were asked for, or no longer are, and when.
+    seasons: Vec<(u32, Ask, Instant)>,
 }
 
 struct Kept {
@@ -202,11 +213,125 @@ struct Kept {
     info: Info,
     /// Its entry on AniList, for an anime of Simkl's.
     hop: Option<ToAniList>,
+    /// Where it stands on Seerr, when that answered.
+    on_seerr: Option<OnSeerr>,
     /// Being put on Planning.
     planning: bool,
     /// Its year and whether it is a film, to find it on Seerr by name.
     year: Option<i32>,
     movie: bool,
+}
+
+/// Whether a season was asked for, and whether that failed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Ask {
+    requested: bool,
+    failed: bool,
+}
+
+impl Ask {
+    /// Just requested here, or that was undone.
+    fn now(requested: bool) -> Ask {
+        Ask { requested, failed: false }
+    }
+
+    fn of(s: &SeasonInfo) -> Ask {
+        Ask { requested: s.requested, failed: s.failed }
+    }
+}
+
+/// What Seerr says of the page's title.
+#[derive(Debug, Clone, Default)]
+struct OnSeerr {
+    on_its_way: bool,
+    /// Those a request can be for, of a show that isn't one season itself.
+    seasons: Vec<SeasonInfo>,
+    faces: Vec<Face>,
+    /// Where it streams in the user's country, and the page that says so.
+    streams: Vec<String>,
+    watch_page: String,
+}
+
+/// Where a season stands, as its card's status.
+fn season_status(s: &SeasonInfo) -> &'static str {
+    match s.status {
+        _ if s.is_requestable() => "missing",
+        MediaStatus::Available => "in-library",
+        MediaStatus::PartiallyAvailable => "partial",
+        MediaStatus::Processing => "on-its-way",
+        _ if s.failed => "failed",
+        _ => "requested",
+    }
+}
+
+/// One that failed is in the way of another request like any other.
+fn is_asked(s: &SeasonInfo) -> bool {
+    matches!(season_status(s), "requested" | "on-its-way" | "failed")
+}
+
+impl OnSeerr {
+    fn new(from: &FromSeerr, target: Target, one_season: bool) -> OnSeerr {
+        let (status, _) = from.standing();
+        let (cast, streams, seasons) = match from {
+            FromSeerr::Movie(m) => (&m.cast, &m.streams, &[][..]),
+            FromSeerr::Tv(t) => (&t.cast, &t.streams, t.seasons.as_slice()),
+        };
+        let country = country();
+        let mut seasons: Vec<_> = seasons.iter().filter(|s| s.season_number > 0 && !one_season).cloned().collect();
+        // Seerr doesn't know of a request yet that can still be undone.
+        crate::requests::with_held(|h| mark(&mut seasons, h.seasons(target.tmdb), Ask::now(true)));
+        OnSeerr {
+            on_its_way: status == MediaStatus::Processing,
+            seasons,
+            faces: cast
+                .iter()
+                .take(CAST)
+                .map(|c| Face { name: c.name.clone(), role: c.role.clone(), image: c.photo_path.as_deref().map(|p| seerr::poster_url(p, FACE_W)) })
+                .collect(),
+            streams: streams.iter().find(|s| s.country == country).map(|s| s.names.clone()).unwrap_or_default(),
+            watch_page: format!("https://www.themoviedb.org/{}/{}/watch?locale={country}", target.media, target.tmdb),
+        }
+    }
+
+    fn set_seasons(&mut self, now: &Seasons) {
+        match now {
+            Seasons::These { seasons, undone, .. } => mark(&mut self.seasons, seasons, Ask::now(!undone)),
+            Seasons::All(all) => {
+                for s in &mut self.seasons {
+                    if let Some(now) = all.iter().find(|n| n.season_number == s.season_number) {
+                        *s = now.clone();
+                    }
+                }
+            }
+        }
+    }
+
+    /// "Season 3 requested", for a show of which more can be requested.
+    fn stand(&self) -> String {
+        let those = |failed| -> Vec<u32> { self.seasons.iter().filter(|s| is_asked(s) && s.failed == failed).map(|s| s.season_number).collect() };
+        match (those(false).as_slice(), those(true).as_slice()) {
+            ([], []) => "Partly in library".into(),
+            ([], failed) => format!("{} failed", seasons_text(failed)),
+            (asked, _) => format!("{} requested", seasons_text(asked)),
+        }
+    }
+}
+
+/// Seasons `which` stand like that now.
+fn mark(seasons: &mut [SeasonInfo], which: &[u32], ask: Ask) {
+    seasons.iter_mut().filter(|s| which.contains(&s.season_number)).for_each(|s| (s.requested, s.failed) = (ask.requested, ask.failed));
+}
+
+/// The user's country as this computer has it, "DE". Empty when it doesn't say.
+fn country() -> String {
+    static COUNTRY: LazyLock<String> = LazyLock::new(|| country_of(&sys_locale::get_locale().unwrap_or_default()));
+    COUNTRY.clone()
+}
+
+/// Of a locale such as "de-DE" or "zh-Hant-TW".
+fn country_of(locale: &str) -> String {
+    let place = locale.split(['-', '_', '.', '@']).skip(1).find(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_alphabetic()));
+    place.map(str::to_uppercase).unwrap_or_default()
 }
 
 /// The page's own text and links, ready to show.
@@ -225,6 +350,48 @@ struct Info {
     trailer: String,
     standing: Option<StatusLine>,
     based_on: Option<BasedOn>,
+}
+
+impl Kept {
+    /// What its main button is about: `Title::status`, or of a show, for what
+    /// of it there is: "more" when some of it can still be requested,
+    /// "on-its-way", and "refused" when the account can't request it.
+    fn request(&self, seerr: bool, may: bool) -> &'static str {
+        let known = self.main.status(seerr);
+        let Some(on) = self.on_seerr.as_ref().filter(|_| seerr) else { return known };
+        // Seerr says that of the whole show, not of the anime's season.
+        let asked = if on.on_its_way && self.main.season().is_none() { "on-its-way" } else { "requested" };
+        let open = on.seasons.iter().any(SeasonInfo::is_requestable);
+        let status = match known {
+            _ if open && !on.seasons.iter().all(SeasonInfo::is_requestable) => "more",
+            // Requested, but Seerr has every season free: it doesn't say which.
+            _ if on.seasons.iter().any(is_asked) => asked,
+            "requested" => asked,
+            other => other,
+        };
+        if !may && matches!(status, "missing" | "more") { if self.main.hit.is_some() { "in-library" } else { "refused" } } else { status }
+    }
+
+    /// The seasons as cards. One's poster, or the show's.
+    fn seasons(&self) -> Vec<(CardData, &'static str)> {
+        let Some(on) = &self.on_seerr else { return Vec::new() };
+        let rows = kuragari_core::requests::season_rows(&on.seasons, 3, "");
+        on.seasons
+            .iter()
+            .zip(rows)
+            .map(|(s, row)| {
+                let data = CardData {
+                    id: format!("{SEASON}{}:{}", self.main.target.map_or(0, |t| t.tmdb), s.season_number),
+                    kind: "request",
+                    title: row.name,
+                    subtitle: row.detail,
+                    image_url: s.poster_path.as_deref().map(|p| seerr::poster_url(p, POSTER_W)).or_else(|| self.main.cover.clone()),
+                    ..Default::default()
+                };
+                (data, season_status(s))
+            })
+            .collect()
+    }
 }
 
 impl Info {
@@ -283,7 +450,7 @@ fn models(w: &AppWindow) -> Vec<ModelRc<Card>> {
         return Vec::new();
     }
     let st = w.global::<AppState>();
-    vec![st.get_collection(), st.get_similar()]
+    vec![st.get_title_seasons(), st.get_collection(), st.get_similar()]
 }
 
 /// How Seerr knows a title of Simkl's.
@@ -664,18 +831,20 @@ fn build(
         // of Simkl's if the library was checked.
         None => (matches!(key, Key::Tmdb(_)) || library.is_some(), target.is_some_and(Target::held)),
     };
-    let id = key.id();
+    let main = Title { id: key.id(), title, subtitle: String::new(), cover, target, offered, requested, hit };
+    let on_seerr = seerr.as_ref().zip(target).map(|(s, t)| OnSeerr::new(s, t, main.season().is_some()));
     related.sort_by_key(|r| relation_rank(&about::simkl_relation(r.relation.as_deref().unwrap_or_default())));
     let cards = |from: Vec<Linked>, most: usize| from.into_iter().take(most).map(|l| linked(l, library.as_ref())).collect::<Vec<_>>();
     let (related, more) = (cards(related, usize::MAX), cards(more, MORE));
     Ok(Kept {
         at: Instant::now(),
         fresh,
-        main: Title { id, title, subtitle: String::new(), cover, target, offered, requested, hit },
+        main,
         related,
         more,
         info,
         hop,
+        on_seerr,
         planning: false,
         year,
         movie,
@@ -693,12 +862,30 @@ fn plan_of(k: &Kept) -> &'static str {
     }
 }
 
+fn request_of(k: &Kept, seerr: bool) -> &'static str {
+    let movie = k.main.target.is_some_and(Target::is_movie);
+    k.request(seerr, crate::requests::may_request(movie))
+}
+
+fn streams(k: &Kept) -> Vec<AnimeLink> {
+    let link = |on: &OnSeerr, name: &String| AnimeLink { name: name.as_str().into(), url: on.watch_page.as_str().into() };
+    k.on_seerr.iter().flat_map(|on| on.streams.iter().map(|name| link(on, name))).collect()
+}
+
+fn season_cards(k: &Kept) -> (Vec<Card>, Vec<CardData>) {
+    k.seasons()
+        .into_iter()
+        .map(|(data, status)| (Card { status: status.into(), ..data.to_card() }, data))
+        .unzip()
+}
+
 fn head(k: &Kept, seerr: bool) -> Anime {
     let (library_id, library_kind) = k.main.hit.as_ref().map(|h| (h.id.as_str(), h.kind)).unwrap_or_default();
     let mut a = Anime {
         id: k.main.id.as_str().into(),
         service: k.info.service.into(),
-        request: k.main.status(seerr).into(),
+        request: request_of(k, seerr).into(),
+        stand: k.on_seerr.as_ref().map(OnSeerr::stand).unwrap_or_default().into(),
         trailer: k.info.trailer.as_str().into(),
         url: k.info.url.as_str().into(),
         library_id: library_id.into(),
@@ -706,6 +893,7 @@ fn head(k: &Kept, seerr: bool) -> Anime {
         genres: model(k.info.genres.iter().map(|g| g.as_str().into()).collect()),
         genre_key: k.info.genre_key.into(),
         plan: plan_of(k).into(),
+        streams: model(streams(k)),
         ..Default::default()
     };
     link(&mut a, k);
@@ -745,21 +933,30 @@ fn render(app: &AppRef, w: &AppWindow, id: &str, again: bool) {
         st.set_tracker_lines(model(k.info.standing.iter().map(crate::extras::tracker_row).collect()));
         st.set_facts(model(crate::extras::to_facts(k.info.facts.clone())));
         st.set_based_on(crate::extras::to_based_on(k.info.based_on.clone()));
-        let (related, mut datas) = cards(app, &k.related, seerr);
+        let (seasons, mut datas) = if seerr { season_cards(k) } else { Default::default() };
+        let (related, images) = cards(app, &k.related, seerr);
+        datas.extend(images);
         let (more, images) = cards(app, &k.more, seerr);
         datas.extend(images);
         st.set_collection_name("Related".into());
         if again {
+            crate::lists::set_cards(&st.get_title_seasons(), seasons, |m| st.set_title_seasons(m));
             crate::lists::set_cards(&st.get_collection(), related, |m| st.set_collection(m));
             crate::lists::set_cards(&st.get_similar(), more, |m| st.set_similar(m));
         } else {
+            st.set_title_seasons(model(seasons));
             st.set_collection(model(related));
             st.set_similar(model(more));
         }
-        (datas, k.main.cover.clone(), k.info.banner.clone())
+        let faces = k.on_seerr.as_ref().map(|on| on.faces.clone()).unwrap_or_default();
+        (datas, k.main.cover.clone(), k.info.banner.clone(), faces)
     });
-    let Some((datas, cover, banner)) = filled else { return };
+    let Some((datas, cover, banner, faces)) = filled else { return };
     st.set_details_loading(false);
+    // The ones that are there keep their photos.
+    if !again || st.get_cast().row_count() != faces.len() {
+        crate::extras::show_faces(app, w, id, faces);
+    }
     load_details_image(app, id.to_owned(), cover, true);
     load_details_image(app, id.to_owned(), banner, false);
     load_card_images(app, &datas, models);
@@ -818,6 +1015,15 @@ pub(crate) fn plan(app: &AppRef, w: &AppWindow, id: &str) -> bool {
         show_plan(w, &page);
     });
     true
+}
+
+/// Whether the page on screen, of a title the library lacks, is a film's.
+pub(crate) fn is_film(st: &AppState) -> bool {
+    let id = st.get_details().id;
+    match crate::lists::anilist_id(&id) {
+        Some(anilist) => crate::lists::is_film(anilist),
+        None => with_kept(&id, |k| k.movie || k.main.target.is_some_and(Target::is_movie)) == Some(true),
+    }
 }
 
 /// Sets the button of `page`, if it is on screen.
@@ -1004,11 +1210,33 @@ pub fn clear() {
 /// `id` isn't there, so the caller can look elsewhere.
 pub fn request(app: &AppRef, w: &AppWindow, id: &str) -> bool {
     let Some(page) = shown(w) else { return false };
+    if let Some(season) = id.strip_prefix(SEASON) {
+        let Some(season) = season.split_once(':').and_then(|(_, n)| n.parse::<u32>().ok()) else { return true };
+        let show = with_kept(&page, |k| {
+            let free = k.on_seerr.iter().flat_map(|on| &on.seasons).any(|s| s.season_number == season && s.is_requestable());
+            k.main.target.map(|t| (t.tmdb, k.main.title.clone(), free))
+        });
+        match show.flatten() {
+            Some((.., true)) if !crate::requests::may_request(false) => app.toast("Your Seerr account can't request shows", true),
+            Some((tmdb, title, _)) => crate::requests::open_season(app, tmdb, title, season),
+            None => {}
+        }
+        return true;
+    }
+    if id == page {
+        let main = with_kept(&page, |k| Some((k.main.target?, k.main.title.clone(), k.main.requested, wish_for(k, &k.main)))).flatten();
+        match main {
+            Some((.., Some(wanted))) => crate::requests::open_entry(app, wanted, None, true),
+            Some((t, title, asked, None)) => crate::requests::open_from_page(app, t.tmdb, t.media, title, asked),
+            None => {}
+        }
+        return true;
+    }
     let title = with_kept(&page, |k| each(k).find(|t| t.id == id && t.hit.is_none()).cloned()).flatten();
     let Some(title) = title else { return false };
     if let (Some(t), false) = (title.target, title.requested) {
         match with_kept(&page, |k| wish_for(k, &title)).flatten() {
-            Some(wanted) => crate::requests::open_entry(app, wanted, None),
+            Some(wanted) => crate::requests::open_entry(app, wanted, None, false),
             None => crate::requests::open_request(app, t.tmdb, t.media, title.title),
         }
     }
@@ -1064,6 +1292,11 @@ fn carry_over(page: &mut Kept, since: Instant, held: bool) {
     // Seerr answered for the page itself, unless the request came later.
     if let Some(a) = known(&page.main).filter(|a| held || a.at >= since) {
         page.main.requested = a.requested;
+        if let Some(on) = &mut page.on_seerr {
+            for &(n, ask, _) in a.seasons.iter().filter(|(.., at)| held || *at >= since) {
+                mark(&mut on.seasons, &[n], ask);
+            }
+        }
     }
     for t in page.related.iter_mut().chain(&mut page.more) {
         if let Some(a) = known(t) {
@@ -1072,24 +1305,38 @@ fn carry_over(page: &mut Kept, since: Instant, held: bool) {
     }
 }
 
-/// Mirrors a request's progress ("missing" or "requested") onto every page
-/// that has the title. `season`: the status of an anime that is one season of
-/// it, `None` when it stays.
-pub fn set_request_state(w: &AppWindow, tmdb: i32, media: &str, status: &str, season: impl Fn(EntryId, Of) -> Option<&'static str>) {
+/// Mirrors a request's progress onto every page that has the title. `status`:
+/// "missing" or "requested", and `on_its_way` of the latter. `seasons`: which
+/// changed.
+pub fn set_request_state(w: &AppWindow, tmdb: i32, media: &str, status: &'static str, on_its_way: bool, seasons_now: &Seasons) {
     if let Ok(mut asked) = REQUESTS.lock() {
         let target = Target { media: if media == "movie" { "movie" } else { "tv" }, tmdb };
-        asked.retain(|a| a.target != target);
-        asked.push(Asked { target, requested: status != "missing", at: Instant::now() });
+        let at = Instant::now();
+        let before = asked.iter().position(|a| a.target == target).map(|i| asked.remove(i));
+        let mut seasons = before.map(|a| a.seasons).unwrap_or_default();
+        match seasons_now {
+            Seasons::These { seasons: which, undone, .. } => {
+                seasons.retain(|(n, ..)| !which.contains(n));
+                seasons.extend(which.iter().map(|&n| (n, Ask::now(!undone), at)));
+            }
+            Seasons::All(all) => seasons = all.iter().map(|s| (s.season_number, Ask::of(s), at)).collect(),
+        }
+        asked.push(Asked { target, requested: status != "missing", at, seasons });
     }
     if media != "movie" {
         // Also those whose page isn't kept, for when it opens again.
         for (entry, s) in seasons().iter_mut().filter(|(_, s)| s.tmdb == tmdb) {
-            if let Some(status) = season(*entry, s.of) {
+            if let Some(status) = seasons_now.status(*entry, s.of, status) {
                 s.requested = status != "missing";
             }
         }
     }
     if let Ok(mut pages) = PAGES.lock() {
+        let about = |k: &&mut Kept| k.main.target.is_some_and(|t| t.tmdb == tmdb && t.media == media);
+        for on in pages.iter_mut().filter(about).filter_map(|k| k.on_seerr.as_mut()) {
+            on.on_its_way = on_its_way;
+            on.set_seasons(seasons_now);
+        }
         for t in pages.iter_mut().flat_map(each).filter(|t| t.target.is_some_and(|t| t.tmdb == tmdb && t.media == media)) {
             t.requested = t.season().map_or(status != "missing", season_requested);
         }
@@ -1104,12 +1351,13 @@ pub fn refresh_requests(w: &AppWindow) {
     let Some(id) = shown(w).filter(|_| !st.get_details_loading()) else { return };
     let seerr = st.get_seerr_enabled();
     let now = with_kept(&id, |k| {
-        let main = k.main.status(seerr);
-        (main, each(k).filter(|t| t.hit.is_none()).map(|t| (t.id.clone(), t.status(seerr))).collect::<Vec<_>>())
+        let (main, seasons) = (head(k, seerr), k.seasons());
+        let seasons = seasons.into_iter().map(|(data, status)| (data.id, status));
+        (main, seasons.chain(each(k).filter(|t| t.hit.is_none()).map(|t| (t.id.clone(), t.status(seerr)))).collect::<Vec<_>>())
     });
     let Some((main, cards)) = now else { return };
     let mut a = st.get_anime();
-    a.request = main.into();
+    (a.request, a.stand) = (main.request, main.stand);
     st.set_anime(a);
     for m in models(w) {
         for (id, status) in &cards {
@@ -1312,12 +1560,16 @@ mod tests {
         assert!(built(None, None).is_err());
     }
 
+    /// Tests that fill `REQUESTS` take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
     #[test]
     fn requests_made_here_reach_a_page_that_loads_later() {
+        let _turn = TURN.lock();
         let started = Instant::now();
         let ask = |requested| {
             *REQUESTS.lock().unwrap() =
-                [95479, 2].map(|tmdb| Asked { target: target("tv", tmdb), requested, at: started }).to_vec();
+                [95479, 2].map(|tmdb| Asked { target: target("tv", tmdb), requested, at: started, seasons: Vec::new() }).to_vec();
         };
         let load = |since, held| {
             let mut p = page();
@@ -1341,5 +1593,103 @@ mod tests {
         ask(false);
         assert_eq!(load(started, true), (false, vec![false, false]));
         REQUESTS.lock().unwrap().clear();
+    }
+
+    /// Seasons 1 and up, each requestable unless said otherwise.
+    fn seasons_of(statuses: &[(MediaStatus, bool)]) -> TvDetails {
+        let season = |(n, (status, requested)): (u32, &(MediaStatus, bool))| SeasonInfo {
+            season_number: n,
+            name: format!("Season {n}"),
+            episode_count: 8,
+            air_date: None,
+            poster_path: None,
+            status: *status,
+            status_4k: MediaStatus::Unknown,
+            requested: *requested,
+            failed: false,
+        };
+        TvDetails { seasons: (0..).zip(statuses).map(season).collect(), ..show(MediaStatus::Unknown) }
+    }
+
+    fn of_show(statuses: &[(MediaStatus, bool)]) -> Kept {
+        built(None, Some(Ok(FromSeerr::Tv(seasons_of(statuses))))).unwrap()
+    }
+
+    #[test]
+    fn the_main_button_goes_by_the_seasons() {
+        use MediaStatus::*;
+        let free = (Unknown, false);
+        // Specials don't count: the first is season 0.
+        let on = |s: &[(MediaStatus, bool)]| of_show(&[&[free], s].concat());
+        let request = |s: &[(MediaStatus, bool)]| on(s).request(true, true);
+        assert_eq!(request(&[free, free]), "missing");
+        assert_eq!(request(&[(Unknown, true), free]), "more");
+        assert_eq!(request(&[(Available, false), free]), "more");
+        assert_eq!(request(&[(Unknown, true), (Pending, false)]), "requested");
+        // Without Seerr, or when the account can't request it.
+        assert_eq!(on(&[free]).request(false, true), "absent");
+        assert_eq!(on(&[free]).request(true, false), "refused");
+        assert_eq!(on(&[(Unknown, true)]).request(true, false), "requested");
+        // The rest can be requested next to "Season 1 requested".
+        let k = on(&[(Unknown, true), free]);
+        assert_eq!(k.on_seerr.as_ref().unwrap().stand(), "Season 1 requested");
+        assert_eq!(on(&[(Available, false), free]).on_seerr.unwrap().stand(), "Partly in library");
+        let cards: Vec<_> = k.seasons().into_iter().map(|(c, status)| (c.id, status)).collect();
+        assert_eq!(cards, [("season:95479:1".to_owned(), "requested"), ("season:95479:2".to_owned(), "missing")]);
+    }
+
+    #[test]
+    fn a_season_whose_request_failed_says_so() {
+        let free = (MediaStatus::Unknown, false);
+        let mut show = seasons_of(&[free, (MediaStatus::Unknown, true), free]);
+        show.seasons[1].failed = true;
+        let mut k = built(None, Some(Ok(FromSeerr::Tv(show)))).unwrap();
+        assert_eq!((k.request(true, true), k.seasons()[0].1), ("more", "failed"));
+        let on = k.on_seerr.as_mut().unwrap();
+        assert_eq!(on.stand(), "Season 1 failed");
+        // Sent again.
+        on.set_seasons(&Seasons::These { seasons: &[1], from: None, undone: false });
+        assert_eq!(on.stand(), "Season 1 requested");
+    }
+
+    #[test]
+    fn a_request_and_its_undo_reach_the_seasons() {
+        let free = (MediaStatus::Unknown, false);
+        let mut k = of_show(&[free, free, free]);
+        let mut set = |undone| {
+            k.on_seerr.as_mut().unwrap().set_seasons(&Seasons::These { seasons: &[2], from: None, undone });
+            k.request(true, true)
+        };
+        assert_eq!((set(false), set(true)), ("more", "missing"));
+        let all = seasons_of(&[free, (MediaStatus::Processing, false), (MediaStatus::Unknown, true)]).seasons;
+        let on = k.on_seerr.as_mut().unwrap();
+        on.set_seasons(&Seasons::All(&all));
+        on.on_its_way = true;
+        assert_eq!(k.request(true, true), "on-its-way");
+    }
+
+    #[test]
+    fn a_request_sent_while_the_page_loads_reaches_its_seasons() {
+        let _turn = TURN.lock();
+        let free = (MediaStatus::Unknown, false);
+        let started = Instant::now();
+        let mut k = of_show(&[free, free, free]);
+        *REQUESTS.lock().unwrap() = vec![Asked { target: target("tv", 95479), requested: true, at: started, seasons: vec![(1, Ask::now(true), started)] }];
+        carry_over(&mut k, started + Duration::from_secs(1), false);
+        assert_eq!(k.request(true, true), "missing", "Seerr answered after it");
+        carry_over(&mut k, started, false);
+        assert_eq!(k.request(true, true), "more");
+        assert_eq!(k.on_seerr.as_ref().unwrap().stand(), "Season 1 requested");
+        REQUESTS.lock().unwrap()[0].seasons[0].1.failed = true;
+        carry_over(&mut k, started, false);
+        assert_eq!(k.on_seerr.unwrap().stand(), "Season 1 failed", "all of Seerr's seasons came meanwhile");
+        REQUESTS.lock().unwrap().clear();
+    }
+
+    #[test]
+    fn the_country_of_a_locale() {
+        for (locale, country) in [("de-DE", "DE"), ("en_us.UTF-8", "US"), ("zh-Hant-TW", "TW"), ("ca-ES-valencia", "ES"), ("de", ""), ("C.UTF-8", ""), ("es-419", ""), ("", "")] {
+            assert_eq!(country_of(locale), country, "{locale}");
+        }
     }
 }

@@ -19,7 +19,7 @@ use std::time::Duration;
 use jellyfin::{ImageType, Item, ItemKind};
 use kuragari_core::messages::MessageGroup;
 use kuragari_core::rating_offer::{self, Offer, unrated};
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelExt};
 use trackers::simkl::Catalog;
 
 use crate::app::{AppRef, model};
@@ -96,13 +96,20 @@ fn sheet_page() -> Page {
 pub fn init(app: &AppRef, w: &AppWindow) {
     let st = w.global::<AppState>();
     {
-        let ui = app.ui.clone();
+        let app = app.clone();
         st.on_rate_open(move || {
-            if let Some(w) = ui.upgrade() {
+            if let Some(w) = app.ui.upgrade() {
+                load_entry(&app, &w);
                 open_sheet(&w, Page::Details, None);
             }
         });
     }
+    st.on_pills_score(|lines| {
+        // Asked for from a binding: it is asked again when a line changes.
+        lines.model_tracker().track_row_count_changes();
+        let lines: Vec<_> = (0..lines.row_count()).filter_map(|i| lines.row_data_tracked(i)).collect();
+        entry_score(&lines, crate::tracking::can_rate())
+    });
     {
         let ui = app.ui.clone();
         st.on_rate_offer_pick(move |score| {
@@ -285,6 +292,44 @@ pub fn load(app: &AppRef, w: &AppWindow, page: Page, item: &Item, season_id: Opt
     );
 }
 
+/// Whether the details page is of a title the library lacks.
+fn is_entry(st: &AppState) -> bool {
+    matches!(st.get_details().kind.as_str(), "anime" | "title")
+}
+
+/// The score the Rate button of a title the library lacks shows, by its pills
+/// (0: none). -1: no service has it.
+fn entry_score(lines: &[crate::TrackerLine], can_rate: bool) -> i32 {
+    if !can_rate || !lines.iter().any(|l| EntryId::parse(&l.id).is_some()) {
+        return -1;
+    }
+    let of = |service: &str| {
+        let line = lines.iter().find(|l| l.service == service && !l.id.is_empty())?;
+        tracking::score_of_text(service, &line.score)
+    };
+    score_order().into_iter().find_map(of).map_or(0, i32::from)
+}
+
+/// For a title the library lacks: where a rating goes, by the pills on its
+/// page. Known without asking anyone, so only when the sheet opens.
+fn load_entry(app: &AppRef, w: &AppWindow) {
+    let st = w.global::<AppState>();
+    if !is_entry(&st) {
+        return;
+    }
+    let known: Vec<_> = st
+        .get_tracker_lines()
+        .iter()
+        .map(|l| tracking::EntryScore { entry: l.id.to_string(), scope: l.scope.to_string(), score: tracking::score_of_text(&l.service, &l.score) })
+        .collect();
+    let film = crate::titles::is_film(&st);
+    let found = tracking::entry_targets(app, &st.get_details().title, film, &known);
+    GEN[Page::Details as usize].fetch_add(1, Ordering::SeqCst);
+    if let Ok(mut o) = OPEN.lock() {
+        o[Page::Details as usize] = found.map(|(item, targets)| Open { item, season_id: None, targets });
+    }
+}
+
 /// The page on `service` of the anime that the season picked on the details
 /// page of `item_id` is there.
 pub fn page_of_season(item_id: &str, service: &str) -> Option<String> {
@@ -309,13 +354,13 @@ pub fn season_changed(app: &AppRef, w: &AppWindow, season_id: String, first: Opt
 /// AniList's. On the 100-point scale AniList's first, as only that keeps more
 /// than whole tens.
 fn shown_score(targets: &[RatingTarget]) -> i32 {
-    let hundred = crate::prefs::get().rating_scale == 100;
     let of = |service: &str| targets.iter().filter(|t| t.service == service).find_map(|t| t.current);
-    let mut order = ["Simkl", "MyAnimeList", "AniList"];
-    if hundred {
-        order.reverse();
-    }
-    order.into_iter().find_map(of).map_or(0, i32::from)
+    score_order().into_iter().find_map(of).map_or(0, i32::from)
+}
+
+fn score_order() -> [&'static str; 3] {
+    let order = ["Simkl", "MyAnimeList", "AniList"];
+    if crate::prefs::get().rating_scale == 100 { [order[2], order[1], order[0]] } else { order }
 }
 
 fn show(w: &AppWindow, page: Page, item: Item, season_id: Option<String>, targets: Vec<RatingTarget>) {
@@ -459,7 +504,7 @@ fn send(app: &AppRef, w: &AppWindow, score: Option<u8>) {
         }
         let catalog = if t.is_simkl_film() { Catalog::Movie } else { Catalog::Tv };
         let mut simkl: Vec<u64> = t.simkl_title().into_iter().collect();
-        if Page::Details.shows(&st, &id) {
+        if Page::Details.shows(&st, &id) || (page == Page::Details && is_entry(&st)) {
             let lines = st.get_tracker_lines();
             let about = |l: &crate::TrackerLine| t.is_pill(&id, &l.service, &l.id);
             // The rating may know the title only by its other ids.

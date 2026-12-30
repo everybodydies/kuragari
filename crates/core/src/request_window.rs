@@ -130,9 +130,10 @@ pub fn movie_rows(requests: &[MediaRequest], user: Option<&User>) -> Vec<WindowR
         .collect()
 }
 
-/// What the window says of a movie in the library without requests.
-pub fn movie_note(status: MediaStatus) -> &'static str {
+/// What the window says of a movie without requests.
+pub fn movie_note(status: MediaStatus, in_library: bool) -> &'static str {
     match status {
+        _ if !in_library => "There are no requests for it on Seerr.",
         MediaStatus::Available | MediaStatus::PartiallyAvailable => "It's in your library, and there are no requests for it.",
         _ => "There are no requests for it, and Seerr doesn't know yet that it's in your library.",
     }

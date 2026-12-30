@@ -180,8 +180,8 @@ pub struct Prefs {
     /// Seasons ticked when the season picker opens: 0 all, 1 the first
     /// missing one, 2 the newest, 3 none.
     pub request_seasons: u8,
-    /// Ask for the quality before each movie request. Off: a movie is
-    /// requested at once, in Seerr's default quality.
+    /// Ask for the quality before each movie request. Off: one from a
+    /// cover goes out at once, in Seerr's default quality.
     pub request_ask_quality: bool,
     /// The next season of a show, near the end of the one being watched:
     /// 0 off, 1 ask, 2 automatic (`kuragari_core::next_season::How`).

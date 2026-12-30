@@ -165,7 +165,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 
 | Key | What it does |
 |---|---|
-| `R` | Request it |
+| `R` | Request it, or see its requests |
 | `E` | Edit its entry on your list |
 | `Tab` | Move over the buttons and posters |
 

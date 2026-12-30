@@ -61,7 +61,7 @@ pub fn requested(w: &AppWindow, tmdb_id: i32, media_type: &str, status: &str, la
     crate::lists::set_request_state(w, tmdb_id, media_type, |entry, of| seasons.status(entry, of, card));
     crate::discover::set_request_state(w, tmdb_id, media_type, card);
     crate::person::set_request_state(w, tmdb_id, media_type, card);
-    crate::titles::set_request_state(w, tmdb_id, media_type, card, |entry, of| seasons.status(entry, of, card));
+    crate::titles::set_request_state(w, tmdb_id, media_type, card, status == "processing", seasons);
     update_rows(
         &w.global::<AppState>().get_search_seerr(),
         |r| r.tmdb_id == tmdb_id && r.media_type == media_type,

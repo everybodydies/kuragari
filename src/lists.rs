@@ -50,7 +50,7 @@ pub use kuragari_core::lists::anilist_id;
 pub use browse::{filter_changed as browse_filter_changed, returned as browse_returned};
 pub use search::{beside_changed as search_beside_changed, has as in_services, retry as retry_services, search as search_services, split_changed as search_split_changed};
 pub use shelf::{has as on_shelf, returned as shelf_returned, search as search_shelf};
-pub(crate) use page::{part as anime_part, wanted as anime_wanted};
+pub(crate) use page::{is_film, part as anime_part, wanted as anime_wanted};
 pub use page::{kept as anime_kept, open as open_anime, start as start_anime};
 pub(crate) use page::{Loaded as LoadedAnime, read as read_anime, ready as anime_ready, show as show_anime};
 pub use picks::plan;
@@ -629,6 +629,12 @@ pub(crate) fn entry_changed(anilist_id: u64, status: Option<ListStatus>) {
 pub(crate) fn scored(app: &AppRef, w: &AppWindow, entry: EntryId, score: Option<u8>) {
     if let EntryId::AniList(id) = entry {
         page::set_score(id, score);
+        // A score puts it on the list, as the queue does
+        // (`tracking::entry_targets`).
+        if score.is_some() && let Some(film) = page::on_no_list(id) {
+            picks::now_on(w, entry, Some(if film { Bucket::Completed } else { Bucket::Watching }), Some(score));
+            page::refresh_head(w, id);
+        }
     }
     picks::scored(app, w, entry, score);
 }
@@ -921,12 +927,21 @@ pub fn request(app: &AppRef, card_id: &str) {
     let Some(entry) = EntryId::parse(card_id) else { return };
     let Some(w) = app.ui.upgrade() else { return };
     let Some((wanted, request)) = want_of(entry) else { return };
+    // On its own page it says what was asked for, where that can be changed.
+    let page = crate::lists::page::shown(&w).map(EntryId::AniList) == Some(entry) && w.global::<AppState>().get_screen() == crate::Screen::Details;
     if request != Request::Missing {
+        if page && request == Request::Requested {
+            match wanted.target {
+                Target::Tmdb { media_type: "movie", id, .. } => crate::requests::open_from_page(app, id, "movie", wanted.title, true),
+                Target::Tmdb { .. } => crate::requests::open_entry(app, wanted, None, true),
+                Target::Search => {}
+            }
+        }
         return;
     }
     // The season picker names the show itself.
     if matches!(wanted.target, Target::Tmdb { media_type: "tv", .. }) {
-        crate::requests::open_entry(app, wanted, None);
+        crate::requests::open_entry(app, wanted, None, page);
         return;
     }
     let Some(c) = crate::requests::seerr_client() else {
@@ -956,7 +971,7 @@ pub fn request(app: &AppRef, card_id: &str) {
                 // Named as Seerr has it, so a wrong match shows while it
                 // can still be undone.
                 let name = crate::requests::seerr_name(&found.name, title);
-                crate::requests::open_entry(&app2, wanted, Some(name));
+                crate::requests::open_entry(&app2, wanted, Some(name), page);
             }
             Ok(None) => {
                 crate::requests::not_found(&app2, title);

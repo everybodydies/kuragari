@@ -1019,7 +1019,7 @@ export component RequestsPage inherits SettingsPage {
         ToggleRow {
             title: "Ask for the quality of movies";
             description: Prefs.request-ask-quality ? "Before each movie request."
-                : "Movies are requested at once, in Seerr's default quality.";
+                : "From a cover, movies go out at once in the default quality.";
             checked <=> Prefs.request-ask-quality;
             toggled => { Prefs.changed(); }
         }

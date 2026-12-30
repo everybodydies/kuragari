@@ -217,6 +217,7 @@ pub fn clear(w: &AppWindow) {
     crate::bonus::clear(w);
     st.set_facts(model(Vec::new()));
     st.set_anime(Default::default());
+    st.set_title_seasons(model(Vec::new()));
     st.set_missing_seasons_label(SharedString::new());
     st.set_on_seerr(false);
     st.set_details_can_delete(false);
@@ -739,6 +740,7 @@ fn load_photo(
 }
 
 /// Someone in the cast row.
+#[derive(Debug, Clone)]
 pub struct Face {
     pub name: String,
     pub role: String,

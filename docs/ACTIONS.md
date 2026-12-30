@@ -174,6 +174,22 @@ Right-click, or press the Menu key or `Shift`+`F10`. All screens share one menu
 | Edit the entry on your list | Yes for titles from your lists, also with `E` | Yes for an anime you don't have | Yes for an anime you don't have |
 | Add to Planning | On hover, for titles from AniList or Simkl. No in the menu: Edit entry does it | Open | Open |
 
+### The page of a title you don't have
+
+With Seerr the main button is only about getting the title, without it only about your list.
+
+| Action | Main button | Buttons beside it | The sliders menu |
+|---|---|---|---|
+| Request, Request more, Requested: the window on Seerr | Yes, with Seerr, also with `R` | No: it is the main button | No: it is the main button |
+| Open in library | Yes, once all of it is there | No: the main button or the menu has it | Yes, for a show that is partly there |
+| Add to Planning | Yes, without Seerr | Yes, until it is on a list | No: it has a button |
+| Edit the entry on your list | Yes, without Seerr, once it is on a list | Yes, the pills under the title and `E` | No: the pills are there |
+| Rate | No: it isn't about your scores | Yes | No: it has a button |
+| Trailer | No: it isn't what most come for | Yes, if there is one | No: it has a button |
+| Open on AniList, Simkl or Seerr | No | No: rarely used | Yes, those connected that have it |
+
+A click on one of a show's seasons opens the same window with only that one ticked.
+
 ### Episodes on a show's page
 
 | Action | All episodes | Downloaded |

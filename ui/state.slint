@@ -29,7 +29,7 @@ export struct Card {
     // Collection rows on details: "" (normal), "current" (the open title),
     // and for kind "request" (a film Seerr knows but the library lacks):
     // "missing" | "partial" | "requesting" | "requested" | "on-its-way" |
-    // "in-library" | "absent" (no Seerr). Home reloads (src/reflow.rs)
+    // "failed" (a season) | "in-library" | "absent" (no Seerr). Home reloads (src/reflow.rs)
     // mark cards "leaving" and "arriving" (CardRow fades them).
     status: string,
     // Library grid only: the card was on screen before a sort or filter
@@ -241,7 +241,8 @@ export struct AnimeLink {
 export struct Anime {
     id: string,              // "al:<AniList id>", or as src/titles.rs names it
     service: string,         // whose page it is: "AniList" | "Simkl" | "Seerr"
-    request: string,         // "missing" | "requesting" | "requested" | "absent" (Seerr off) | "in-library"
+    request: string,         // "missing" | "more" (some of it) | "requesting" | "requested" | "on-its-way" | "refused" | "absent" (Seerr off) | "in-library"
+    stand: string,           // with "more": "Season 3 requested"
     plan: string,            // Add to Planning: "add" | "adding" | "" (on a list)
     other: string,           // the other service that has it: "AniList" | "Simkl" | ""
     other-url: string,       // its page there
@@ -253,7 +254,7 @@ export struct Anime {
     library-kind: string,
     genres: [string],        // each opens Browse at `genre-key` + its name
     genre-key: string,
-    streams: [AnimeLink],
+    streams: [AnimeLink],    // for another title all open the one page that lists them
 }
 
 // A row of the Discover tab; `more` opens it in Browse ("" for none).
@@ -906,6 +907,10 @@ export global AppState {
     in property <[Card]> similar: [];
     in property <[Fact]> facts: [];
     in property <Anime> anime;                  // an anime the library lacks (details.kind "anime")
+    in property <[Card]> title-seasons: [];     // of a show the library lacks, for request-card
+    // The score the Rate button of such a title shows (0: none), given its
+    // pills. -1: it can't be rated.
+    pure callback pills-score([TrackerLine]) -> int;
     // Seerr: "Request 2 missing seasons" on a series, "" to hide.
     in property <string> missing-seasons-label: "";
     callback request-missing-seasons();

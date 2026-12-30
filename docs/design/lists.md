@@ -174,25 +174,28 @@ An anime the library lacks opens on the Details screen (from the lists,
 Discover, Browse, the Calendar, or another anime's page), filled from
 AniList: same head, poster handoff and arrival. Meta "2026 · TV · Airing
 · 24 episodes · ★ 8.4", the AniList pill and the airing pill. Actions:
-Request (primary, R; the accent-soft "Requested" once sent; none with
-Seerr off, and "Open in library" if the library has it by now), Add to
-Planning until it is on a list, Trailer, AniList, Seerr (while connected) and
-Simkl (these four open the browser). Too narrow, Add to Planning and Trailer
-become outlined icon buttons, and last the websites, which would look the same,
-become one, whose menu names them.
-The Seerr button opens the title's page on the user's own Seerr. Seerr is asked
-for it first, by its TMDB id or else by name, and the button is busy for at most
+the main one (primary), Add to Planning until it is on a list, Rate, Trailer, and
+the sliders, whose menu opens it on AniList, Simkl and Seerr (while connected), and in the
+library for a show that is partly there. Too narrow, Add to Planning and Trailer
+become outlined icon buttons.
+With Seerr the main button is only about getting the title: "Request" (also R),
+"Request more" while some of a show is there or asked for, and "Requested" or "On its
+way" (with the clock) all open the request sheet. "Open in library" takes its place once
+all of it is there. An account that can't request has a grey "Can't be requested",
+with why under the buttons. For an anime only the season whose page it is counts. Without Seerr it is only about your list:
+"Add to Planning", then "Edit list entry".
+"Open on Seerr" opens the title's page on the user's own Seerr. Seerr is asked
+for it first, by its TMDB id or else by name, and the sliders rest for at most
 4 seconds. If Seerr doesn't have it, its search opens with the title filled in.
 Nothing opens once the page was left.
 It is an anime's one page: a title of Simkl's opens it too, so Simkl's own page
 is only for movies and shows, for anime while AniList doesn't answer, and with
 Anime set to Only Simkl. Where it stands on Simkl is a pill beside AniList's,
-unless anime is only on AniList. The Simkl button comes last because it can fade
-in a moment after the page, while Simkl is asked. When the services cut a show up
+unless anime is only on AniList. When the services cut a show up
 differently, a title of Simkl's opens at the part the user is at, and one caption
 line under the buttons says so. Simkl's pill is then about the whole entry and
-opens it on Simkl. An anime Simkl has no entry for has a Simkl button that goes to the
-closest one, which its tooltip says. Under the description the genres as chips, each
+opens it on Simkl. For an anime Simkl has no entry for, "Open on Simkl" goes to the
+closest one, which a note in the menu says. Under the description the genres as chips, each
 opening Browse. Then "Where to watch" (streaming sites, open the
 browser), "Characters & voices" (the cast row: character over voice
 actor), "People you follow" (as on Details), "Related" (the franchise: "Prequel · 2023 · Completed", prequels

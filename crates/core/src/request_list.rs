@@ -366,7 +366,7 @@ pub(crate) fn status_of(r: &MediaRequest, title: Option<&Title>) -> (&'static st
 }
 
 /// "Season 2", "Seasons 1 to 4", "Seasons 1, 3 and 5", "7 seasons".
-pub(crate) fn seasons_text(seasons: &[u32]) -> String {
+pub fn seasons_text(seasons: &[u32]) -> String {
     let mut n = seasons.to_vec();
     n.sort_unstable();
     n.dedup();

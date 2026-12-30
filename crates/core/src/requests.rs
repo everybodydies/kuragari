@@ -145,6 +145,11 @@ impl Held {
         self.find(tmdb_id, media_type).is_some()
     }
 
+    /// The seasons of a show that are requested here.
+    pub fn seasons(&self, tmdb_id: i32) -> &[u32] {
+        self.find(tmdb_id, "tv").map_or(&[], |h| &h.seasons)
+    }
+
     /// Whether what a list has as `target` is requested here: a season only
     /// when the request is for it too.
     pub fn asks_for(&self, target: &Target) -> bool {

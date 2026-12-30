@@ -143,7 +143,7 @@
 //! simkl-down the one for Simkl, both (-differs, -new, -none, -asking) one for AniList and Simkl,
 //! three (the same endings) with MyAnimeList too. PREVIEW_PILLS=same has one pill for both services.
 //! PREVIEW_HOP_NOTE=1 (anime) shows the line for a title of Simkl's that opened one of its parts,
-//! PREVIEW_ANIME_LISTS=one|none is an anime on AniList alone, or on no list.
+//! PREVIEW_ANIME_LISTS=one|none is a title on no list, one with only AniList connected.
 //! PREVIEW_VERSIONS=two|downloaded|worst (details) or show (details-series) has several files.
 //! PREVIEW_REWATCH=one|seasons|active (details-series) or film (details) is for the Rewatch button.
 //! PREVIEW_MARKS=one|done|many (details-series) is for Mark watched.
@@ -3296,25 +3296,48 @@ fn set_title(st: &AppState, title: &str, request: &str, look: &str) {
     st.set_details(d);
     st.set_anime(Anime {
         id: s("tv:900"),
+        stand: s(if worst { "Seasons 1 to 9, 11, 13, 15, 17 and 19 to 23 requested" } else { "Season 3 requested" }),
         service: s(if seerr { "Seerr" } else { "Simkl" }),
-        plan: s(if film { "add" } else { "" }),
         other: s(if film || seerr { "" } else { "AniList" }),
         other_url: s("https://anilist.co/anime/900"),
         note: s(if worst { "Simkl has no entry of its own for this one. This is the closest." } else { "" }),
         trailer: s(if seerr || worst { "" } else { "https://example.com/trailer" }),
         url: s("https://example.com"),
         genres: if seerr { model(Vec::new()) } else { model(["Drama", "Fantasy", "Mystery"].map(s).to_vec()) },
-        streams: model(Vec::new()),
+        streams: if film { model(["Netflix", "Disney Plus"].map(|n| AnimeLink { name: s(n), url: s("https://example.com") }).to_vec()) } else { model(Vec::new()) },
         ..st.get_anime()
     });
     st.set_airing(Airing::default());
-    st.set_cast(model(Vec::new()));
+    if !film && request != "absent" {
+        let stands: &[&str] = match request {
+            "requested" => &["requested"; 5],
+            "in-library" => &["in-library"; 5],
+            "more" => &["in-library", "partial", "requested", "failed", "missing"],
+            _ => &["missing"; 5],
+        };
+        let names = ["Season 1", "Season 2", "Season 3", "Season 4", "Season 5"];
+        let season = |(i, status): (usize, &&str)| {
+            let name = if worst { "Season 1: The Unabridged Ashes of the Lamplighters' Union" } else { names[i % 5] };
+            let mut c = card(&format!("season:{}", i + 1), "request", name, if worst { "1,204 episodes · 1974" } else { "8 episodes · 2024" }, (!worst).then(|| poster(400 + i as u32)));
+            c.status = s(status);
+            c
+        };
+        st.set_title_seasons(model(stands.iter().cycle().take(if worst { 60 } else { 5 }).enumerate().map(season).collect()));
+    }
+    if !film {
+        st.set_cast(model(Vec::new()));
+    }
     st.set_tracker_lines(model(if seerr {
         Vec::new()
     } else {
-        let (state, label) = if worst { ("watching", "Watching · 1187 of 1204") } else { ("planned", "Planning") };
+        let (state, label) = match std::env::var("PREVIEW_ANIME_LISTS").as_deref() {
+            _ if worst => ("watching", "Watching · 1187 of 1204"),
+            Ok("one" | "none") => ("none", "Not on your list"),
+            _ => ("planned", "Planning"),
+        };
         vec![TrackerLine { service: s("Simkl"), state: s(state), label: s(label), id: s("sk:anime:1"), ..Default::default() }]
     }));
+    set_plan(st);
     // Simkl only names the franchise of anime.
     let kept = |cards: ModelRc<Card>| {
         model(
@@ -3348,6 +3371,13 @@ fn set_title(st: &AppState, title: &str, request: &str, look: &str) {
     }));
 }
 
+/// A title that is on no list, by its first pill, offers Add to Planning.
+fn set_plan(st: &AppState) {
+    let mut a = st.get_anime();
+    a.plan = s(if st.get_tracker_lines().row_data(0).is_some_and(|l| l.state == "none") { "add" } else { "" });
+    st.set_anime(a);
+}
+
 fn set_anime(st: &AppState, title: &str, request: &str) {
     st.set_details(Details {
         id: s("al:900"),
@@ -3369,7 +3399,6 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
         id: s("al:900"),
         service: s("AniList"),
         request: s(request),
-        plan: s("add"),
         trailer: s("https://example.com/trailer"),
         url: s("https://anilist.co/anime/900"),
         library_id: s(if request == "in-library" { "s1" } else { "" }),
@@ -3377,6 +3406,7 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
         genre_key: s("genre:"),
         genres: model(["Adventure", "Drama", "Fantasy", "Mystery", "Supernatural"].map(s).to_vec()),
         streams: model(["Crunchyroll", "Netflix", "HIDIVE", "Bilibili TV"].map(|n| AnimeLink { name: s(n), url: s("https://example.com") }).to_vec()),
+        ..Default::default()
     });
     st.set_quality_badges(model(Vec::new()));
     st.set_ends_at(s(""));
@@ -3393,6 +3423,7 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
         Ok("none") => vec![line("AniList", "al:154587", "none", "Not on your list"), line("Simkl", "", "none", "Not on your list")],
         _ => vec![line("AniList", "al:154587", "watching", "Watching · 7 of 24"), line("Simkl", "sk:anime:1", "planned", "Planning")],
     }));
+    set_plan(st);
     st.set_airing(Airing { episode: 11, when: s("in 3 days"), at: s("Fri 17:30"), soon: false });
     let faces = [
         ("Tamsin Vael", "Aoi Hoshino"), ("Corporal Idris Fenn", "Ren Takeda"), ("The Oldest Kite", "Michiko Oda"), ("Pell", "Sora Minami"),
@@ -4802,12 +4833,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_details_error(s("AniList can't be reached. Check that this computer is online."));
         }
         // A title the library lacks from Simkl, or with what Seerr knows.
-        "title" | "title-film" | "title-seerr" | "title-worst" | "title-requested" | "title-owned" => {
+        "title" | "title-film" | "title-seerr" | "title-more" | "title-worst" | "title-requested" | "title-owned" | "title-refused" | "title-noseerr" => {
             screen_enum = Screen::Details;
             st.set_can_go_back(true);
             let request = match screen.as_str() {
                 "title-requested" => "requested",
                 "title-owned" => "in-library",
+                "title-more" | "title-worst" => "more",
+                "title-refused" => "refused",
+                "title-noseerr" => "absent",
                 _ => "missing",
             };
             let look = match screen.strip_prefix("title-") {
@@ -4815,6 +4849,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 _ => "simkl",
             };
             set_title(&st, "Ember Kite Brigade", request, look);
+            st.set_seerr_enabled(request != "absent");
         }
         "settings-connected" => {
             screen_enum = Screen::Settings;
@@ -5871,7 +5906,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_seerr_sheet_has_requests(rows.iter().any(|r| r.request > 0));
             st.set_seerr_sheet_manages(film);
             if mode == "movie-none" {
-                st.set_seerr_sheet_note(s(kuragari_core::request_window::movie_note(M::Available)));
+                st.set_seerr_sheet_note(s(kuragari_core::request_window::movie_note(M::Available, true)));
             }
             if film {
                 st.set_seerr_sheet_qualities(model(Vec::new()));
@@ -6875,6 +6910,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     st.on_open_url(|url| eprintln!("open-url: {url}"));
     title_menu::init(&app);
+    app.global::<AppState>().on_pills_score(|lines| {
+        let score = lines.iter().find_map(|l| l.score.parse::<f32>().ok().map(|n| if n > 10.0 { n } else { n * 10.0 } as i32));
+        if lines.iter().any(|l| !l.id.is_empty()) { score.unwrap_or(0) } else { -1 }
+    });
     st.on_open_title_site(|site| eprintln!("open-title-site: {site}"));
     {
         let app_w = app.as_weak();

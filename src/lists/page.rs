@@ -74,6 +74,22 @@ pub fn kept(id: u64) -> bool {
     with_kept(id, |_| ()).is_some()
 }
 
+/// Whether the anime of `id`'s page is a film.
+pub(crate) fn is_film(id: u64) -> bool {
+    with_kept(id, |k| k.main.movie) == Some(true)
+}
+
+/// Whether the anime of `id`'s page is a film, when it is on no list.
+pub(super) fn on_no_list(id: u64) -> Option<bool> {
+    with_kept(id, |k| k.main.listed.is_none().then_some(k.main.movie)).flatten()
+}
+
+/// What its main button is about: a card's status, or "refused" when the
+/// account can't request it.
+fn request_of(status: &'static str, movie: bool) -> &'static str {
+    if status == "missing" && !crate::requests::may_request(movie) { "refused" } else { status }
+}
+
 /// What Seerr is asked, to open the anime of the page `card_id` there.
 pub(crate) fn wanted(card_id: &str) -> Option<Wanted> {
     with_kept(anilist_id(card_id)?, |k| Wanted::from(&k.main))
@@ -261,7 +277,7 @@ fn anime(k: &Kept, seerr: bool) -> Anime {
     let mut a = Anime {
         id: k.main.entry.card_id().into(),
         service: k.main.entry.named_on().name().into(),
-        request: status(&k.main, seerr).into(),
+        request: request_of(status(&k.main, seerr), k.main.movie).into(),
         plan: list_add(&k.main).into(),
         trailer: k.about.trailer.as_str().into(),
         url: k.main.entry.url().into(),
@@ -327,6 +343,7 @@ pub(super) fn set_score(id: u64, score: Option<u8>) {
 
 /// The Request button of `id`'s page, if it is on screen.
 pub(super) fn set_status(w: &AppWindow, id: u64, status: &str) {
+    let status = if status == "missing" { request_of("missing", is_film(id)) } else { status };
     let st = w.global::<AppState>();
     let mut a = st.get_anime();
     if anilist_id(&a.id) == Some(id) {

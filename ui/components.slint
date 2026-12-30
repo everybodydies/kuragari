@@ -1315,6 +1315,7 @@ export global CardWords {
             + (c.kind == "request" ? (c.status == "missing" ? ", not in your library"
                     : c.status == "partial" ? ", partly in your library"
                     : c.status == "on-its-way" ? ", on its way"
+                    : c.status == "failed" ? ", its request failed"
                     : c.status == "in-library" ? ", in your library"
                     : c.status == "requested" || c.status == "requesting" ? ", requested" : ", not in your library")
                 : c.status == "current" ? ", the title you are on"
@@ -1457,6 +1458,7 @@ export component MediaCard inherits Rectangle {
         : card.status == "requested" ? "Requested"
         : card.status == "requesting" ? "Requesting…"
         : card.status == "on-its-way" ? "On its way"
+        : card.status == "failed" ? "Failed"
         : root.absent && !root.requestable && !root.quiet-absent ? "Not in library" : "";
     property <bool> playable: card.kind == "movie" || card.kind == "episode" || card.kind == "extra" || card.kind == "other";
     property <length> radius: Theme.radius-card;
@@ -2188,6 +2190,8 @@ export component CardRow inherits Rectangle {
     in property <bool> request-button: true;
     // Titles the library lacks open on click (see MediaCard.absent-opens).
     in property <bool> absent-opens: false;
+    // They are seasons on Seerr: a click opens the window that requests them.
+    in property <bool> asks: false;
     // "See all" beside the title.
     in property <bool> see-all: false;
     callback see-all-clicked();
@@ -2285,7 +2289,9 @@ export component CardRow inherits Rectangle {
     function open(c: Card) {
         // A collection film Seerr can request; the rest open or play.
         if c.kind == "request" {
-            if root.absent-opens {
+            if root.asks {
+                AppState.request-card(c.id);
+            } else if root.absent-opens {
                 AppState.lists-open(c.id);
             } else if c.status == "missing" || c.status == "partial" {
                 AppState.request-card(c.id);
@@ -2397,14 +2403,14 @@ export component CardRow inherits Rectangle {
                     // picture on the way to the Details poster.
                     if !root.wide && c.kind != "request" && c.status != "current" {
                         Handoff.launch(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
-                    } else if c.kind == "request" && root.absent-opens {
+                    } else if c.kind == "request" && root.absent-opens && !root.asks {
                         Handoff.fly(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
                     }
                     root.open(c);
                 }
                 play => { AppState.play(c.id, true); }
                 request => {
-                    if c.status == "missing" {
+                    if c.status == "missing" || root.asks {
                         AppState.request-card(c.id);
                     }
                 }

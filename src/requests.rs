@@ -49,8 +49,21 @@ struct Waiting {
     tmdb_id: i32,
     media_type: &'static str,
     title: String,
+    from: Origin,
+}
+
+/// Where a request sheet is opened from.
+#[derive(Clone, Default)]
+struct Origin {
+    /// The entry of AniList's or Simkl's.
     entry: Option<Wanted>,
+    /// A movie that is there or asked for: the sheet lists its requests.
     manages: bool,
+    /// From a title's own page: a movie's sheet opens with nothing to pick in
+    /// it too.
+    page: bool,
+    /// The season that was clicked, the only one ticked.
+    season: Option<u32>,
 }
 
 /// My list looks titles up first, so a second one can be ready while the first
@@ -106,18 +119,15 @@ struct Sheet {
     tmdb_id: i32,
     quality: QualityFor,
     title: String,
-    /// The entry of AniList's or Simkl's it was opened from.
-    entry: Option<Wanted>,
-    /// Which season of the show that is.
+    from: Origin,
+    /// Which season of the show its entry is.
     wish: Option<Wish>,
-    /// A movie that is there: the sheet lists its requests.
-    manages: bool,
 }
 
 impl Sheet {
-    fn new(generation: u64, tmdb_id: i32, media_type: MediaType, title: String, entry: Option<Wanted>) -> Self {
+    fn new(generation: u64, tmdb_id: i32, media_type: MediaType, title: String, from: Origin) -> Self {
         let quality = QualityFor { media_type, anime: false, in_sonarr: false, failed: false };
-        Sheet { generation, tmdb_id, quality, title, entry, wish: None, manages: false }
+        Sheet { generation, tmdb_id, quality, title, from, wish: None }
     }
 
     fn media_type(&self) -> MediaType {
@@ -135,6 +145,12 @@ pub fn seerr_client() -> Option<seerr::Client> {
 pub fn waiting_label(requests: &[seerr::MediaRequest]) -> String {
     let user = LINK.signed_in().and_then(|(_, user)| user);
     request_window::waiting_label(request_window::waiting(requests, user.as_ref()))
+}
+
+/// Whether the connected account may request such titles, as far as is known.
+pub fn may_request(movie: bool) -> bool {
+    let may = |u: User| if movie { u.can_request_movies() } else { u.can_request_tv() };
+    LINK.signed_in().and_then(|(_, user)| user).is_none_or(may)
 }
 
 /// Whether the connected account answers other people's requests.
@@ -585,26 +601,36 @@ fn request(app: &AppRef, tmdb_id: i32, media_type: String) {
 /// not to ask or there is only one quality. Also used by the details page (collection films, missing seasons) and
 /// Home's Seerr rows.
 pub fn open_request(app: &AppRef, tmdb_id: i32, media_type: &str, title: String) {
-    open_for(app, tmdb_id, media_type, title, None, false);
+    open_for(app, tmdb_id, media_type, title, Origin::default());
+}
+
+/// The same from the title's own page. `asked`: it was requested, and the
+/// sheet lists its requests.
+pub fn open_from_page(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, asked: bool) {
+    open_for(app, tmdb_id, media_type, title, Origin { manages: asked, page: true, ..Origin::default() });
+}
+
+/// The same for a season of the show on the page.
+pub fn open_season(app: &AppRef, tmdb_id: i32, title: String, season: u32) {
+    open_for(app, tmdb_id, "tv", title, Origin { page: true, season: Some(season), ..Origin::default() });
 }
 
 /// The same window for a title in the library, for the requests there are.
 pub fn open_library_title(app: &AppRef, tmdb_id: i32, media_type: &str, title: String) {
-    open_for(app, tmdb_id, media_type, title, None, true);
+    open_for(app, tmdb_id, media_type, title, Origin { manages: true, ..Origin::default() });
 }
 
 /// The same for an entry of AniList's or Simkl's whose title Seerr has: the
-/// sheet is about its season. `name`: Seerr's, so a wrong match shows.
-pub fn open_entry(app: &AppRef, entry: Wanted, name: Option<String>) {
+/// sheet is about its season. `name`: Seerr's, so a wrong match shows. `page`:
+/// it was opened from the title's own page.
+pub fn open_entry(app: &AppRef, entry: Wanted, name: Option<String>, page: bool) {
     if let Target::Tmdb { media_type, id, .. } = entry.target {
         let title = name.unwrap_or_else(|| entry.title.clone());
-        open_for(app, id, media_type, title, Some(entry), false);
+        open_for(app, id, media_type, title, Origin { entry: Some(entry), page, ..Origin::default() });
     }
 }
 
-/// `manages`: from a title in the library, for the requests there are. That
-/// makes a difference for a movie, which has nothing to request then.
-fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: Option<Wanted>, manages: bool) {
+fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, from: Origin) {
     let Some(w) = app.ui.upgrade() else { return };
     let Some(c) = seerr_client() else {
         app.toast("Connect Seerr in Settings to request titles", true);
@@ -618,10 +644,13 @@ fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: 
     } else {
         title
     };
+    let manages = from.manages;
+    // A title's own page always shows the sheet first, whatever Settings says.
+    let asks_first = from.page || asks_quality();
     // One sheet at a time: the title the user is reading isn't swapped.
     let asks = match media_type {
         "tv" => Some("tv"),
-        "movie" if manages || !is_held(tmdb_id, "movie") && asks_quality() => Some("movie"),
+        "movie" if manages || !is_held(tmdb_id, "movie") && asks_first => Some("movie"),
         _ => None,
     };
     let open = SHEET.lock().ok().and_then(|s| s.as_ref().map(|s| (s.tmdb_id, media_type_str(s.media_type()))));
@@ -633,22 +662,29 @@ fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: 
         if let Ok(mut waiting) = WAITING.lock()
             && !waiting.iter().any(|w| w.tmdb_id == tmdb_id && w.media_type == kind)
         {
-            waiting.push_back(Waiting { tmdb_id, media_type: kind, title, entry, manages });
+            waiting.push_back(Waiting { tmdb_id, media_type: kind, title, from });
         }
         return;
     }
     match media_type {
-        "movie" if manages => open_movie_requests(app, &w, c, tmdb_id, title),
+        "movie" if manages => {
+            // One that is still held goes out now, and the sheet waits for it
+            // (see `sent`).
+            if held(tmdb_id, "movie") == Some(false) {
+                send_held_now(app, tmdb_id, "movie");
+            }
+            open_movie_requests(app, &w, c, tmdb_id, title, from);
+        }
         // Asked for already, from a card that didn't know.
         "movie" if is_held(tmdb_id, "movie") => crate::everywhere::requested(&w, tmdb_id, "movie", REQUESTED.0, REQUESTED.1, &Seasons::All(&[])),
-        "movie" if asks_quality() => open_movie_sheet(app, &w, c, tmdb_id, title, entry),
+        "movie" if asks_first => open_movie_sheet(app, &w, c, tmdb_id, title, from),
         "movie" => {
             if crate::prefs::get().request_ask_quality {
                 // Not asked because there was nothing to choose: look
                 // again, for the next one. 0 is no sheet's number.
                 load_qualities(app, c.clone(), 0, MediaType::Movie);
             }
-            hold_request(app, &w, Asked::new(&w, &c, tmdb_id, title, None, None, entry.as_ref()));
+            hold_request(app, &w, Asked::new(&w, &c, tmdb_id, title, None, None, from.entry.as_ref()));
         }
         "tv" => {
             // More seasons of a show whose request is still held: that one
@@ -656,7 +692,7 @@ fn open_for(app: &AppRef, tmdb_id: i32, media_type: &str, title: String, entry: 
             if held(tmdb_id, "tv") == Some(false) {
                 send_held_now(app, tmdb_id, "tv");
             }
-            open_sheet(app, &w, c, tmdb_id, title, entry);
+            open_sheet(app, &w, c, tmdb_id, title, from);
         }
         other => log::warn!("seerr: unknown media type {other:?}"),
     }
@@ -673,7 +709,7 @@ pub fn request_season(app: &AppRef, w: &AppWindow, next: Next) {
     if held(next.tmdb_id, "tv").is_some() {
         if next.asks {
             next_season::not_sent(&**app, next.tmdb_id, &[next.season]);
-            open_for(app, next.tmdb_id, "tv", next.show, None, false);
+            open_for(app, next.tmdb_id, "tv", next.show, Origin::default());
         } else {
             next_season::later(&**app, &next);
         }
@@ -853,7 +889,15 @@ fn sent(app: &AppRef, w: &AppWindow, asked: Asked, result: Option<Result<(), Err
         if let Some(sheet) = sheet.filter(|s| s.media_type() == MediaType::Tv && s.tmdb_id == req.tmdb_id)
             && let Some(c) = seerr_client()
         {
-            open_sheet(app, w, c, sheet.tmdb_id, sheet.title, sheet.entry);
+            open_sheet(app, w, c, sheet.tmdb_id, sheet.title, sheet.from);
+        }
+    } else {
+        // The sheet for its requests waited for this one.
+        let sheet = SHEET.lock().ok().and_then(|s| s.clone());
+        if let Some(sheet) = sheet.filter(|s| s.from.manages && s.media_type() == MediaType::Movie && s.tmdb_id == req.tmdb_id)
+            && let Some(c) = seerr_client()
+        {
+            open_movie_requests(app, w, c, sheet.tmdb_id, sheet.title, sheet.from);
         }
     }
 }
@@ -901,19 +945,19 @@ fn reset_sheet(w: &AppWindow, title: &str, movie: bool) {
 }
 
 /// A movie's request sheet: only the quality.
-fn open_movie_sheet(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title: String, entry: Option<Wanted>) {
+fn open_movie_sheet(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title: String, from: Origin) {
     let generation = SHEET_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     reset_sheet(w, &title, true);
     w.global::<AppState>().set_seerr_sheet_quality(0);
     if let Ok(mut s) = SHEET.lock() {
-        *s = Some(Sheet::new(generation, tmdb_id, MediaType::Movie, title, entry));
+        *s = Some(Sheet::new(generation, tmdb_id, MediaType::Movie, title, from));
     }
     load_qualities(app, c, generation, MediaType::Movie);
     w.global::<AppState>().set_seerr_sheet_open(true);
 }
 
-/// The requests of a movie in the library.
-fn open_movie_requests(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title: String) {
+/// The requests of a movie in the library, or one that was asked for.
+fn open_movie_requests(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title: String, from: Origin) {
     let Ok(id) = u64::try_from(tmdb_id) else { return };
     let generation = SHEET_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     reset_sheet(w, &title, true);
@@ -922,14 +966,19 @@ fn open_movie_requests(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i
     // Nothing to pick.
     st.set_seerr_sheet_qualities(model(Vec::new()));
     st.set_seerr_sheet_loading(true);
+    let in_library = !from.page;
     if let Ok(mut s) = SHEET.lock() {
-        *s = Some(Sheet { manages: true, ..Sheet::new(generation, tmdb_id, MediaType::Movie, title.clone(), None) });
+        *s = Some(Sheet::new(generation, tmdb_id, MediaType::Movie, title.clone(), from));
     }
     st.set_seerr_sheet_open(true);
-    load_movie_requests(app, c, generation, id, title);
+    if held(tmdb_id, "movie").is_some() {
+        // They load once the request being sent is in (`sent`).
+        return;
+    }
+    load_movie_requests(app, c, generation, id, title, in_library);
 }
 
-fn load_movie_requests(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title: String) {
+fn load_movie_requests(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title: String, in_library: bool) {
     again::begin(app, Part::Seasons);
     let (app2, c2) = (app.clone(), c.clone());
     let load = async move {
@@ -944,13 +993,13 @@ fn load_movie_requests(app: &AppRef, c: seerr::Client, generation: u64, id: u64,
         let title2 = title.clone();
         again::settle(&app2, Part::Seasons, missed, move |app, _| {
             if SHEET_GEN.load(Ordering::SeqCst) == generation {
-                load_movie_requests(app, c2.clone(), generation, id, title2.clone());
+                load_movie_requests(app, c2.clone(), generation, id, title2.clone(), in_library);
             }
         });
         match result {
             Ok((details, user)) => {
                 let rows = request_window::movie_rows(&details.requests, user.as_ref());
-                let note = if rows.is_empty() { request_window::movie_note(details.status) } else { "" };
+                let note = if rows.is_empty() { request_window::movie_note(details.status, in_library) } else { "" };
                 loaded(w, rows, note.into());
             }
             Err(e) => not_loaded(&app2, w, title, &e, missed),
@@ -1130,14 +1179,14 @@ fn picked_quality(w: &AppWindow, media_type: MediaType) -> Option<Quality> {
     qualities().picked(media_type, w.global::<AppState>().get_seerr_sheet_quality())
 }
 
-fn open_sheet(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title: String, entry: Option<Wanted>) {
+fn open_sheet(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title: String, from: Origin) {
     let Ok(id) = u64::try_from(tmdb_id) else { return };
     let generation = SHEET_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     // Loading the same show again keeps the quality picked for it.
     let mut again = false;
     if let Ok(mut s) = SHEET.lock() {
         again = s.as_ref().is_some_and(|s| s.media_type() == MediaType::Tv && s.tmdb_id == tmdb_id);
-        *s = Some(Sheet::new(generation, tmdb_id, MediaType::Tv, title.clone(), entry.clone()));
+        *s = Some(Sheet::new(generation, tmdb_id, MediaType::Tv, title.clone(), from.clone()));
     }
     let st = w.global::<AppState>();
     reset_sheet(w, &title, false);
@@ -1151,12 +1200,13 @@ fn open_sheet(app: &AppRef, w: &AppWindow, c: seerr::Client, tmdb_id: i32, title
         // Its seasons load once the request being sent is in (`send`).
         return;
     }
-    load_seasons(app, c, generation, id, title, entry);
+    load_seasons(app, c, generation, id, title, from);
 }
 
 /// Fills sheet number `generation` with the show's seasons.
-fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title: String, entry: Option<Wanted>) {
+fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title: String, from: Origin) {
     again::begin(app, Part::Seasons);
+    let Origin { entry, season, .. } = from.clone();
     let (app2, app3, c2) = (app.clone(), app.clone(), c.clone());
     let entry2 = entry.clone();
     let load = async move {
@@ -1174,10 +1224,10 @@ fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title:
         }
         let st = w.global::<AppState>();
         let missed = result.as_ref().err().and_then(Passes::again);
-        let (title2, entry3) = (title.clone(), entry2.clone());
+        let (title2, from) = (title.clone(), from.clone());
         again::settle(&app2, Part::Seasons, missed, move |app, _| {
             if SHEET_GEN.load(Ordering::SeqCst) == generation {
-                load_seasons(app, c2.clone(), generation, id, title2.clone(), entry3.clone());
+                load_seasons(app, c2.clone(), generation, id, title2.clone(), from.clone());
             }
         });
         match result {
@@ -1196,7 +1246,10 @@ fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title:
                 }
                 show_qualities(w, MediaType::Tv);
                 let today = kuragari_core::dates::today().to_string();
-                let (rows, note) = season_rows_for(&details.seasons, crate::prefs::get().request_seasons, &today, wish.as_ref());
+                let (mut rows, note) = season_rows_for(&details.seasons, crate::prefs::get().request_seasons, &today, wish.as_ref());
+                if let Some(season) = season {
+                    rows.iter_mut().for_each(|r| r.selected = r.requestable && u32::try_from(r.number) == Ok(season));
+                }
                 let entry = entry2.as_ref().and_then(|e| e.entry);
                 if let (Some(entry), Ok(id)) = (entry, i32::try_from(id)) {
                     let of = wish.as_ref().map(Wish::of);
@@ -1237,8 +1290,8 @@ fn open_next(app: &AppRef) {
             return;
         }
         let next = WAITING.lock().ok().and_then(|mut q| q.pop_front());
-        if let Some(Waiting { tmdb_id, media_type, title, entry, manages }) = next {
-            open_for(&app, tmdb_id, media_type, title, entry, manages);
+        if let Some(Waiting { tmdb_id, media_type, title, from }) = next {
+            open_for(&app, tmdb_id, media_type, title, from);
             // It may need no sheet after all; then the next one is up.
             if SHEET.lock().is_ok_and(|s| s.is_none()) {
                 open_next(&app);
@@ -1259,10 +1312,10 @@ fn retry_sheet(app: &AppRef) {
         app.toast("Connect Seerr in Settings to request titles", true);
         return;
     };
-    if sheet.manages {
-        open_movie_requests(app, &w, c, sheet.tmdb_id, sheet.title);
+    if sheet.from.manages && sheet.media_type() == MediaType::Movie {
+        open_movie_requests(app, &w, c, sheet.tmdb_id, sheet.title, sheet.from);
     } else {
-        open_sheet(app, &w, c, sheet.tmdb_id, sheet.title, sheet.entry);
+        open_sheet(app, &w, c, sheet.tmdb_id, sheet.title, sheet.from);
     }
 }
 
@@ -1322,7 +1375,7 @@ fn sheet_submit(app: &AppRef) {
         close_sheet(app, &w);
         // A failed request for it may be being tried again.
         if !is_held(sheet.tmdb_id, "movie") {
-            hold_request(app, &w, Asked::new(&w, &c, sheet.tmdb_id, sheet.title, None, quality, sheet.entry.as_ref()));
+            hold_request(app, &w, Asked::new(&w, &c, sheet.tmdb_id, sheet.title, None, quality, sheet.from.entry.as_ref()));
         }
         return;
     }
@@ -1346,7 +1399,7 @@ fn sheet_submit(app: &AppRef) {
         return;
     };
     let quality = picked_quality(&w, MediaType::Tv);
-    let asked = Asked::new(&w, &c, sheet.tmdb_id, sheet.title, Some(seasons), quality, sheet.entry.as_ref());
+    let asked = Asked::new(&w, &c, sheet.tmdb_id, sheet.title, Some(seasons), quality, sheet.from.entry.as_ref());
     close_sheet(app, &w);
     hold_request(app, &w, asked);
 }
