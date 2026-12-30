@@ -110,7 +110,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         st.on_request_missing_seasons(move || {
             let Some(o) = open() else { return };
             if let (true, Some(tmdb)) = (o.series, o.tmdb.and_then(|t| i32::try_from(t).ok())) {
-                crate::requests::open_request(&app, tmdb, "tv", o.title);
+                crate::requests::open_from_page(&app, tmdb, "tv", o.title, false);
             }
         });
     }
@@ -166,7 +166,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
                 return;
             }
             if let Some((media, tmdb)) = crate::discover::parse_id(&id) {
-                crate::requests::open_request(&app, tmdb, media, card.title.to_string());
+                crate::requests::open_request(&app, tmdb, media, card.title.to_string(), crate::requests::year_of(&card.subtitle), card.has_image.then(|| card.image.clone()));
             }
         });
     }

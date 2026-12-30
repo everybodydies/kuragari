@@ -1537,6 +1537,10 @@ export global AppState {
     in property <bool> seerr-sheet-loading: false;  // fetching the seasons
     in property <bool> seerr-sheet-busy: false;     // request running
     in property <string> seerr-sheet-title: "";
+    in property <string> seerr-sheet-year: "";      // "" on the title's own page
+    in property <bool> seerr-sheet-shows-cover: false;  // opened from a cover, not from the title's own page
+    in property <image> seerr-sheet-cover;
+    in property <bool> seerr-sheet-has-cover: false;    // it is loaded
     in property <[SeerrSeason]> seerr-sheet-seasons: [];
     in property <int> seerr-sheet-selected: 0;      // seasons ticked
     in property <int> seerr-sheet-requestable: 0;   // seasons that can be ticked

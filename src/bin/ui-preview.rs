@@ -25,7 +25,7 @@
 //! person, person-loading, person-error, person-empty (nothing by them), person-seerr-error,
 //! person-noseerr (library only), person-worst (long names, many titles),
 //! signin-unreachable, startup-error (its own small window).
-//! Env: PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie|insonarr|noquality|worst|movie-worst|notyet|part|unclear|nothing
+//! Env: PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie|insonarr|noquality|movie-one (one quality)|worst|movie-worst|notyet|part|unclear|nothing
 //! |requests|own|requests-worst|movie-requests|movie-none (with requests to answer) opens the
 //! Seerr request sheet (PREVIEW_SEERR_TITLE="…" names its show or movie).
 //! PREVIEW_MATCH=open|picked|fixed|skip|searching|none|error opens the Fix match sheet
@@ -5888,13 +5888,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Seerr season sheet via env var: PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie
     // |notyet|part|unclear|nothing (what it says of the season it was opened for)
     // |requests|own|requests-worst|movie-requests|movie-none (the requests there are, and their buttons)
-    // |insonarr (a show whose quality Sonarr keeps)|noquality (no choices)|worst|movie-worst (many, long names).
+    // |insonarr (a show whose quality Sonarr keeps)|noquality (no choices)|movie-one (only one)|worst|movie-worst (many, long names).
     if let Ok(mode) = std::env::var("PREVIEW_SEERR_SHEET") {
         let mk = |n: i32, name: &str, detail: &str, label: &str, req: bool, sel: bool| SeerrSeason {
             number: n, name: s(name), detail: s(detail), status_label: s(label), requestable: req, selected: sel,
             status: s(if label.contains("library") { "available" } else { "approved" }), ..Default::default()
         };
         st.set_seerr_sheet_title(s(&std::env::var("PREVIEW_SEERR_TITLE").unwrap_or("Low Country".into())));
+        // As from a cover, but not the ones for a title that is there.
+        let from_cover = !matches!(mode.as_str(), "requests" | "own" | "requests-worst" | "movie-requests" | "movie-none");
+        if from_cover {
+            st.set_seerr_sheet_shows_cover(true);
+            st.set_seerr_sheet_year(s("2019"));
+            st.set_seerr_sheet_cover(poster(5));
+            st.set_seerr_sheet_has_cover(mode != "loading");
+        }
         st.set_seerr_sheet_seasons(model(vec![
             mk(1, "Season 1", "10 episodes · 2019", "In library", false, false),
             mk(2, "Season 2", "10 episodes · 2021", "Requested", false, false),
@@ -6066,6 +6074,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_seerr_sheet_quality(15);
             st.set_seerr_sheet_quality_kept(true);
             st.set_seerr_sheet_quality_note(s("If Sonarr still has this series, it keeps its quality."));
+        }
+        if mode == "movie-one" {
+            st.set_seerr_sheet_qualities(model(vec![q("HD-1080p", 0)]));
+            st.set_seerr_sheet_quality_note(s(""));
         }
         if mode == "noquality" {
             st.set_seerr_sheet_qualities(model(vec![q("Seerr's default", 0)]));

@@ -10,6 +10,8 @@ pub struct Found {
     pub id: i32,
     /// Its name there, which can differ from AniList's.
     pub name: String,
+    /// Its year there, if Seerr said it.
+    pub year: Option<i32>,
     /// Which season of it was looked for.
     pub of: Of,
 }
@@ -39,20 +41,20 @@ pub async fn find_on_seerr(from: &Sources, wanted: &Wanted) -> Result<Option<Fou
     let Ok(tmdb_id) = u64::try_from(id) else { return Ok(None) };
     let details = async {
         match media_type {
-            "movie" => c.movie_details(tmdb_id).await.map(|d| d.title),
-            _ => c.tv_details(tmdb_id).await.map(|d| d.name),
+            "movie" => c.movie_details(tmdb_id).await.map(|d| (d.title, d.year)),
+            _ => c.tv_details(tmdb_id).await.map(|d| (d.name, d.year)),
         }
     };
-    let name = match tokio::time::timeout(NAME_WAIT, details).await {
-        Ok(Ok(name)) => name,
+    let (name, year) = match tokio::time::timeout(NAME_WAIT, details).await {
+        Ok(Ok(found)) => found,
         Ok(Err(e)) if e.is_unknown_title() => return Ok(None),
         Ok(Err(e)) => {
             log::warn!("seerr: the name of {title}: {e}");
-            title.to_string()
+            (title.to_string(), None)
         }
-        Err(_) => title.to_string(),
+        Err(_) => (title.to_string(), None),
     };
-    Ok(Some(Found { media_type, id, name, of }))
+    Ok(Some(Found { media_type, id, name, year, of }))
 }
 
 /// Where Seerr shows a title on the web: its page there, or the search for
@@ -163,6 +165,7 @@ fn found(r: &seerr::SearchResult, of: Of) -> Option<Found> {
         media_type: if movie { "movie" } else { "tv" },
         id: i32::try_from(r.tmdb_id).ok()?,
         name: r.title.clone(),
+        year: r.year,
         of: if movie { Of::Show } else { of },
     })
 }
@@ -217,7 +220,7 @@ mod tests {
         let answer = |p: &'static str, body| {
             Mock::given(path(p)).respond_with(ResponseTemplate::new(200).set_body_json(body)).mount(&server)
         };
-        answer("/api/v1/movie/900", serde_json::json!({ "id": 900, "title": "Your Name." })).await;
+        answer("/api/v1/movie/900", serde_json::json!({ "id": 900, "title": "Your Name.", "releaseDate": "2016-08-26" })).await;
         answer(
             "/api/v1/search",
             serde_json::json!({ "page": 1, "results": [
@@ -229,10 +232,10 @@ mod tests {
 
         let from = Sources::just(c);
         let found = find_on_seerr(&from, &film(900, "Kimi no Na wa.")).await.unwrap();
-        assert_eq!(found, Some(Found { media_type: "movie", id: 900, name: "Your Name.".into(), of: Of::Show }));
+        assert_eq!(found, Some(Found { media_type: "movie", id: 900, name: "Your Name.".into(), year: Some(2016), of: Of::Show }));
 
         let found = find_on_seerr(&from, &anime(Target::Search, "Solo Leveling Season 2", Some(2025))).await.unwrap();
-        assert_eq!(found, Some(Found { media_type: "tv", id: 7, name: "Solo Leveling".into(), of: Of::Unclear }));
+        assert_eq!(found, Some(Found { media_type: "tv", id: 7, name: "Solo Leveling".into(), year: Some(2024), of: Of::Unclear }));
         let found = find_on_seerr(&from, &anime(Target::Search, "Something else", Some(1999))).await.unwrap();
         assert_eq!(found, None);
 
@@ -246,7 +249,7 @@ mod tests {
         fail("/api/v1/movie/2", "Unable to retrieve movie.").await;
         assert_eq!(find_on_seerr(&from, &film(1, "Gone")).await.unwrap(), None);
         let found = find_on_seerr(&from, &film(2, "Busy")).await.unwrap();
-        assert_eq!(found, Some(Found { media_type: "movie", id: 2, name: "Busy".into(), of: Of::Show }));
+        assert_eq!(found, Some(Found { media_type: "movie", id: 2, name: "Busy".into(), year: None, of: Of::Show }));
     }
     #[tokio::test]
     async fn opens_the_search_for_what_seerr_lacks() {

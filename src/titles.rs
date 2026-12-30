@@ -1237,7 +1237,7 @@ pub fn request(app: &AppRef, w: &AppWindow, id: &str) -> bool {
     if let (Some(t), false) = (title.target, title.requested) {
         match with_kept(&page, |k| wish_for(k, &title)).flatten() {
             Some(wanted) => crate::requests::open_entry(app, wanted, None, false),
-            None => crate::requests::open_request(app, t.tmdb, t.media, title.title),
+            None => crate::requests::open_request(app, t.tmdb, t.media, title.title, crate::requests::year_of(&title.subtitle), None),
         }
     }
     true

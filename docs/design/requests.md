@@ -53,12 +53,13 @@ the airing pill takes its own line.
 
 ### The request sheet
 
-The request sheet (`ui/request-sheet.slint`), "Dune on Seerr", is the one window for
+The request sheet (`ui/request-sheet.slint`), "Dune on Seerr", with the cover and the year unless it opens from the title's own page, is the one window for
 a title there, whether the library has it or not. It has a show's seasons, then
 "Video quality": a `ChoiceRow` with "Seerr's default" first ("Usually
 HD-1080p.") and then the profiles of the Radarr or Sonarr that gets the
 request. It never holds up a request: until the profiles load, or if they
-can't, the row is only a line saying so and the default goes out. For a
+can't, the row is only a line saying so and the default goes out. With only one
+to get, the row says which, on the right in grey, on the iPhone too. For a
 show Seerr has seen in Sonarr the line says that it keeps its quality
 there, since a request can't change it. While a sheet is open, another
 title's sheet waits for it to close. A movie's sheet is only the quality, and Enter requests. With
@@ -169,7 +170,7 @@ requested", or "Partly in library". Cards open, play and request as on the Anime
   all open the same sheet, for a film too, with the seasons, the quality and the requests there are.
   How a season or request stands is grey there, but "Failed" is red, as in the list.
   The sheet (`RequestSheet`) is as high as what is in it, or the whole screen for many seasons. Opened from anywhere but the
-  title's own page, it says the year under the title, for films and shows.
+  title's own page, it is called "Request" and starts with the cover, the whole name and the year, for films and shows.
   "Open in Library" takes its place once all of it is there. For an
   anime only the season whose page it is counts. An account that can't request has a grey one that says so, with why under it.
   Without Seerr the button is only about your list: "Add to Planning", then "Edit List Entry".

@@ -421,7 +421,7 @@ pub fn request_card(app: &AppRef, w: &AppWindow, id: &str) {
     let Some((media_type, tmdb)) = crate::discover::parse_id(id) else { return };
     let cards = w.global::<AppState>().get_person_missing();
     if let Some(card) = cards.iter().find(|c| c.id == id && c.status == "missing") {
-        crate::requests::open_request(app, tmdb, media_type, card.title.to_string());
+        crate::requests::open_request(app, tmdb, media_type, card.title.to_string(), crate::requests::year_of(&card.subtitle), card.has_image.then(|| card.image.clone()));
     }
 }
 

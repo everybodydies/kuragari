@@ -110,7 +110,7 @@ pub fn clear(w: &AppWindow) {
 pub fn request_card(app: &AppRef, w: &AppWindow, id: &str) {
     let (Some((media_type, tmdb)), Some(card)) = (parse_id(id), find_card(w, id)) else { return };
     if card.status == "missing" {
-        crate::requests::open_request(app, tmdb, media_type, card.title.to_string());
+        crate::requests::open_request(app, tmdb, media_type, card.title.to_string(), crate::requests::year_of(&card.subtitle), card.has_image.then(|| card.image.clone()));
     }
 }
 

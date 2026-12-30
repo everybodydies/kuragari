@@ -990,7 +990,7 @@ pub fn request(app: &AppRef, card_id: &str) {
                 // Named as Seerr has it, so a wrong match shows while it
                 // can still be undone.
                 let name = crate::requests::seerr_name(&found.name, title);
-                crate::requests::open_entry(&app2, wanted, Some(name), page);
+                crate::requests::open_entry(&app2, wanted, Some((name, found.year)), page);
             }
             Ok(None) => {
                 crate::requests::not_found(&app2, title);

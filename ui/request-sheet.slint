@@ -6,7 +6,7 @@
 import { Theme } from "theme.slint";
 import { Prefs } from "prefs.slint";
 import { AppState, SeerrSeason } from "state.slint";
-import { ScrollIndicator, Button, CheckBox, FocusRing, Icon, KeyFocus, Spinner, SheetEnd } from "components.slint";
+import { ArtPlaceholder, LateImage, ScrollIndicator, Button, CheckBox, FocusRing, Icon, KeyFocus, Spinner, SheetEnd } from "components.slint";
 import { ChoiceRow, ConfirmButtons, FadeIn, RowDivider, SettingRow } from "settings-widgets.slint";
 
 // The buttons of a request that this account may answer, send again or
@@ -203,7 +203,7 @@ export component RequestSheet inherits Rectangle {
         && AppState.seerr-sheet-selected == AppState.seerr-sheet-requestable;
     // Rows sit 3 px in from the list's edges so the focus ring isn't clipped.
     property <length> list-height: Math.min(AppState.seerr-sheet-seasons.length * 56px + 6px, root.tight
-        ? Math.max(56px, root.height - 264px) : Math.max(118px, root.height - (root.has-quality ? 400px : 320px) - (root.note != "" ? 48px : 0px)));
+        ? Math.max(56px, root.height - 264px) : Math.max(118px, root.height - (root.has-quality ? 400px : 320px) - (root.note != "" ? 48px : 0px) - (root.shows-cover ? 60px : 0px)));
     // About the season of the title it was opened from.
     property <string> note: root.loading || root.load-failed ? "" : AppState.seerr-sheet-note;
     // Every season is asked for or there, or the movie is.
@@ -221,6 +221,7 @@ export component RequestSheet inherits Rectangle {
     // A very low window: the explanations go, so the buttons stay in it.
     property <bool> tight: root.height < 520px;
     property <bool> movie: AppState.seerr-sheet-movie;
+    property <bool> shows-cover: AppState.seerr-sheet-shows-cover && !root.tight;
     property <bool> has-quality: AppState.seerr-sheet-qualities.length > 0;
     property <bool> can-submit: !root.loading && !root.load-failed && !root.nothing-left && (root.movie || AppState.seerr-sheet-selected > 0);
     property <bool> loading: AppState.seerr-sheet-loading;
@@ -406,16 +407,47 @@ export component RequestSheet inherits Rectangle {
                 padding: Theme.sp-5;
                 spacing: Theme.sp-4;
 
-                Text {
-                    text: AppState.seerr-sheet-title + " on Seerr";
-                    color: Theme.text;
-                    font-size: Theme.size-headline;
-                    font-weight: 700;
-                    // The whole name, up to two lines: it says which
-                    // show Seerr will get.
-                    wrap: word-wrap;
-                    overflow: elide;
-                    max-height: 2 * 28px;
+                HorizontalLayout {
+                    spacing: Theme.sp-4;
+                    if root.shows-cover: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 56px;
+                            height: 84px;
+                            border-radius: Theme.radius-small;
+                            clip: true;
+                            ArtPlaceholder { kind: root.movie ? "movie" : "series"; icon-size: 20px; }
+                            LateImage {
+                                width: 100%;
+                                height: 100%;
+                                source: AppState.seerr-sheet-cover;
+                                ready: AppState.seerr-sheet-has-cover;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: Theme.sp-1;
+                        Text {
+                            // A low window has no line for the year.
+                            text: AppState.seerr-sheet-title + (root.tight && AppState.seerr-sheet-year != "" ? " (" + AppState.seerr-sheet-year + ")" : "") + " on Seerr";
+                            color: Theme.text;
+                            font-size: Theme.size-headline;
+                            font-weight: 700;
+                            // The whole name, up to two lines: it says which
+                            // show Seerr will get.
+                            wrap: word-wrap;
+                            overflow: elide;
+                            max-height: 2 * 28px;
+                        }
+                        // Two titles can share a name.
+                        if AppState.seerr-sheet-year != "" && !root.tight: Text {
+                            text: AppState.seerr-sheet-year;
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-body;
+                        }
+                    }
                 }
 
                 // With "Reduce motion" on the spinner holds still, so the
@@ -535,7 +567,8 @@ export component RequestSheet inherits Rectangle {
                     }
                 }
 
-                // The quality to get. With nothing to pick, only a line saying why.
+                // The quality to get. With nothing to pick, only which one it is, or
+                // why there is no choice.
                 if root.has-quality && !root.loading && !root.load-failed && !root.nothing-left: VerticalLayout {
                     spacing: Theme.sp-3;
                     opacity: root.content-shown ? 1 : 0;
@@ -545,9 +578,18 @@ export component RequestSheet inherits Rectangle {
                         inset: 0;
                         inset-y: 0;
                         min-height: 40px;
-                        control-width: 0px;
+                        control-width: AppState.seerr-sheet-quality-note == "" ? min(only-quality.preferred-width, 280px) : 0px;
                         title: "Video quality";
                         description: AppState.seerr-sheet-quality-note;
+                        only-quality := Text {
+                            visible: AppState.seerr-sheet-quality-note == "";
+                            text: AppState.seerr-sheet-qualities[0].label;
+                            color: Theme.text-secondary;
+                            font-size: Theme.size-body;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
                     }
                     if AppState.seerr-sheet-qualities.length > 1: ChoiceRow {
                         inset: 0;

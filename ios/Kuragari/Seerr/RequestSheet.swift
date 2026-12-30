@@ -12,6 +12,11 @@ struct SeerrPick: Identifiable, Hashable {
     var source = ""
     /// The entry on a list that it is for, whose season is ticked.
     var entry: String?
+    /// The card's, or "" where it may not be the show's.
+    var year = ""
+    /// The address of the card's, for the request sheet. An entry's own isn't
+    /// Seerr's, which would show a wrong match.
+    var cover: String?
     /// It is in the library: a film's sheet is only about its requests then.
     var isInLibrary = false
 
@@ -21,9 +26,12 @@ struct SeerrPick: Identifiable, Hashable {
 extension SeerrPick {
     /// `size`: the card's picture's.
     init(_ card: Card, size: CGSize? = nil, source: String = "", entry: String? = nil) {
+        // "Movie · 2025" or "2025 · Movie". An entry on a list can be a later season.
+        let year = card.subtitle.components(separatedBy: " · ").first { $0.count == 4 && $0.allSatisfy { $0.isASCII && $0.isNumber } }
         self.init(
             id: card.id, title: card.title,
-            picture: size.flatMap { size in card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) } }, source: source, entry: entry
+            picture: size.flatMap { size in card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) } }, source: source, entry: entry,
+            year: entry == nil ? year ?? "" : "", cover: entry == nil ? card.imageUrl : nil
         )
     }
 }
@@ -35,7 +43,7 @@ struct RequestSheet: View {
     /// The season that was tapped, `nil` for those Settings says.
     let only: UInt32?
     /// Opened from the title's own page, which says which one it is. From
-    /// elsewhere the sheet says the year, as two titles can share a name.
+    /// elsewhere the sheet shows its cover and year, as two titles can share a name.
     let isOnPage: Bool
 
     @Environment(AppModel.self) private var app
@@ -66,6 +74,8 @@ struct RequestSheet: View {
     @State private var measured: CGFloat?
     /// It opened without its title, so it already stands there as that comes.
     @State private var waited: Bool
+    /// It has the height of what it shows.
+    @State private var isSettled = false
     /// The home indicator's, which a sheet's height doesn't count.
     @State private var edge: CGFloat = 0
 
@@ -95,8 +105,15 @@ struct RequestSheet: View {
     /// Half the screen until the height is known. One higher than the screen is
     /// as `.large`, and scrolls.
     private func detent(_ height: CGFloat?) -> PresentationDetent {
-        if isTall { return .large }
+        if isTall || height ?? 0 > room { return .large }
         return height.map { PresentationDetent.height($0 - edge) } ?? .medium
+    }
+
+    /// What `.large` covers. As a higher `.height` the sheet arrives in the shape
+    /// of a lower one, and then jumps to that of `.large`.
+    private var room: CGFloat {
+        let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return window.map { $0.bounds.height - $0.safeAreaInsets.top } ?? .infinity
     }
 
     /// A sheet only glides between heights that it has at the same time, so it has
@@ -115,14 +132,21 @@ struct RequestSheet: View {
             ScrollViewReader { list in
                 content
                     // The button says how many are ticked, so one has to be in view.
-                    .onChange(of: title == nil, initial: true) { _, waits in
+                    // A sheet that opened without its title shows the cover first
+                    // and glides there once it has its height.
+                    .onChange(of: title != nil && (!waited || isSettled), initial: true) { _, isReady in
                         // The button, which comes with them, hides a tall row at the edge.
-                        if !waits, let first = ticked.min() { list.scrollTo(UInt64(first), anchor: textSize.isAccessibilitySize ? .center : nil) }
+                        guard isReady, let first = ticked.min() else { return }
+                        withAnimation(waited && !UIAccessibility.isReduceMotionEnabled ? Theme.move : nil) {
+                            list.scrollTo(UInt64(first), anchor: textSize.isAccessibilitySize ? .center : nil)
+                        }
                     }
             }
-            .navigationTitle(title?.title ?? pick.title)
+            .navigationTitle(isOnPage ? name : "Request")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
+            }
             .barAtBottom { if canRequest { request } }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { edge = $0 }
@@ -144,10 +168,39 @@ struct RequestSheet: View {
         }
     }
 
+    private var name: String { title?.title ?? pick.title }
+    /// Seerr's own, once that is known.
+    private var year: String { title?.year ?? pick.year }
+
+    /// From a cover: that one, the whole name and the year, so nobody requests
+    /// another title of the same name.
+    private var hero: some View {
+        let stands = textSize.isAccessibilitySize
+        let lines = stands ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+        return lines {
+            Artwork(address: pick.cover ?? title?.posterUrl, side: 90, symbol: pick.isFilm ? "film" : "tv")
+                .frame(width: 60, height: 90)
+                .clipShape(.rect(cornerRadius: Theme.artRadius))
+                .overlay { RoundedRectangle(cornerRadius: Theme.artRadius).strokeBorder(Theme.edge) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.title3.weight(.semibold)).lineLimit(stands ? nil : 3)
+                // It keeps its line until Seerr says it.
+                Text(year.isEmpty ? " " : year).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private var content: some View {
         List {
+            if !isOnPage {
+                // As a header: a row's own round corners would cut the cover's.
+                Section {} header: { hero.foregroundStyle(Color.primary).textCase(nil) }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+            }
             if let title {
-                if !isOnPage, !title.year.isEmpty { year(title.year) }
                 if !title.note.isEmpty { Section {} footer: { Text(title.note) } }
                 if pick.isFilm { film(title) } else if !title.rows.isEmpty { seasons(title) }
                 if canRequest { qualities(title) }
@@ -156,9 +209,15 @@ struct RequestSheet: View {
                     loading.clear()
                     tries += 1
                 }
+            } else if !isOnPage {
+                Section { ProgressView().accessibilityLabel("Loading").frame(maxWidth: .infinity) }
+                    .listRowBackground(Color.clear)
             }
         }
-        .contentMargins(.top, isOnPage ? 8 : 0, for: .scrollContent)
+        // A list fades new rows in by itself, and counts them in its height only
+        // once they are there. A new one has them, and that height, at once.
+        .id(title == nil)
+        .contentMargins(.top, 8, for: .scrollContent)
         .listSectionSpacing(20)
         .onScrollGeometryChange(for: CGFloat?.self) { list in
             title == nil || list.contentSize.height == 0 ? nil : (list.contentSize.height + list.contentInsets.top + list.contentInsets.bottom).rounded(.up)
@@ -170,29 +229,19 @@ struct RequestSheet: View {
         .task(id: measured) {
             guard let measured, (try? await Task.sleep(for: .milliseconds(60))) != nil, !leaving else { return }
             await settle(measured)
+            if !Task.isCancelled { isSettled = true }
         }
         // Rows that move in only count in the list's height once they are there,
-        // half a second later. So they are there at once, and fade in together.
+        // half a second later. So they are there at once, and without a cover
+        // above them they fade in together.
         .transaction(value: title == nil) { $0.animation = nil }
-        .opacity(title == nil && loading.problem == nil ? 0 : 1)
+        .opacity(isOnPage && title == nil && loading.problem == nil ? 0 : 1)
         .overlay {
-            if title == nil, loading.problem == nil { ProgressView().accessibilityLabel("Loading") }
+            if isOnPage, title == nil, loading.problem == nil { ProgressView().accessibilityLabel("Loading") }
         }
     }
 
     // MARK: What to request
-
-    /// A heading, which is close under the title and has no row's height.
-    private func year(_ year: String) -> some View {
-        Section {} header: {
-            Text(year)
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondary)
-                .textCase(nil)
-                .frame(maxWidth: .infinity)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        }
-    }
 
     @ViewBuilder private func film(_ title: SeerrTitle) -> some View {
         if !title.rows.isEmpty {
@@ -238,6 +287,12 @@ struct RequestSheet: View {
                 ChoiceRow(name: "Video Quality", value: quality?.label ?? "", picked: $quality) {
                     ForEach(title.qualities, id: \.profile) { Text($0.label).tag(Optional($0)) }
                 }
+            } footer: {
+                if !title.qualityNote.isEmpty { Text(title.qualityNote) }
+            }
+        } else if let only = title.qualities.first {
+            Section {
+                LabeledContent("Video Quality", value: only.label)
             } footer: {
                 if !title.qualityNote.isEmpty { Text(title.qualityNote) }
             }

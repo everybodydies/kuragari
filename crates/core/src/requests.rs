@@ -605,7 +605,7 @@ pub struct QualityFor {
 }
 
 /// The quality row's choices and the line under its title. With one choice
-/// there is nothing to pick; a show then has no row unless the line says why.
+/// there is nothing to pick, and the row only says which one it is.
 pub fn quality_options(loaded: &Loaded, title: QualityFor) -> (Vec<QualityOption>, String) {
     let default = QualityOption { label: "Seerr's default".into(), value: 0 };
     match loaded {
@@ -625,10 +625,11 @@ pub fn quality_options(loaded: &Loaded, title: QualityFor) -> (Vec<QualityOption
                 .filter_map(|p| Some(QualityOption { label: p.name.clone(), value: i32::try_from(p.id).ok()? }));
             (std::iter::once(default).chain(picks).collect(), note)
         }
-        _ if title.media_type == MediaType::Movie => {
-            (vec![default], "Seerr has nothing to choose from, so it picks its default.".into())
+        // Asked for by default, so also with a server that has another one now.
+        Some(Some(QualityChoices { profiles, .. })) if profiles.len() == 1 => {
+            (vec![QualityOption { label: profiles[0].name.clone(), ..default }], String::new())
         }
-        _ => (Vec::new(), String::new()),
+        _ => (vec![default], String::new()),
     }
 }
 
@@ -1024,10 +1025,14 @@ mod tests {
         assert_eq!(show(all.clone(), title(tv, false, false, true)).0, vec![0, 4, 6]);
         assert!(show(all, title(tv, false, true, false)).1.starts_with("If Sonarr"));
         assert!(show(None, title(tv, false, false, true)).1.starts_with("Couldn't"));
-        // One quality: nothing to say on a show.
+        // One quality: the row says which, and the default is asked for.
         let one = Some(Some(QualityChoices { profiles: vec![profile(4, "HD-1080p")], ..choices() }));
-        assert_eq!(show(one, title(tv, false, false, false)), (vec![], String::new()));
-        assert_eq!(show(Some(None), title(MediaType::Movie, false, false, false)).0, vec![0]);
+        let only = |loaded, media_type| quality_options(&loaded, title(media_type, false, false, false));
+        for media_type in [tv, MediaType::Movie] {
+            let row = |label: &str| (vec![QualityOption { label: label.into(), value: 0 }], String::new());
+            assert_eq!(only(one.clone(), media_type), row("HD-1080p"));
+            assert_eq!(only(Some(None), media_type), row("Seerr's default"));
+        }
     }
 
     #[test]
