@@ -59,7 +59,7 @@ pub struct SeriesMatch<'a> {
 
 struct Cached {
     key: String,
-    /// When it was loaded, or last found to be unchanged.
+    /// When it was asked for, or whether it had changed.
     at: Instant,
     index: Arc<LibraryIndex>,
     mark: Option<LibraryMark>,
@@ -84,7 +84,7 @@ pub async fn library(client: &Client) -> jellyfin::Result<Arc<LibraryIndex>> {
         && let Some(c) = g.as_ref()
         && c.key == key
     {
-        if c.at.elapsed() < FRESH_FOR {
+        if library_mark::is_fresh(c.at, FRESH_FOR) {
             return Ok(c.index.clone());
         }
         mark = c.mark.clone();
@@ -97,13 +97,13 @@ pub async fn library(client: &Client) -> jellyfin::Result<Arc<LibraryIndex>> {
         && let Some(c) = g.as_mut().filter(|c| c.key == key && c.mark.as_ref() == Some(&mark))
     {
         c.note_favourites(&favourites, asked);
-        c.at = Instant::now();
+        c.at = asked;
         return Ok(c.index.clone());
     }
     let (index, mark) = load(client).await?;
     let index = Arc::new(index);
     if let Ok(mut g) = CACHE.lock() {
-        *g = Some(Cached { key, at: Instant::now(), index: index.clone(), mark, asked, pressed: HashMap::new() });
+        *g = Some(Cached { key, at: asked, index: index.clone(), mark, asked, pressed: HashMap::new() });
     }
     Ok(index)
 }

@@ -17,7 +17,7 @@
 //! ([`page`], or [`crate::titles`] for Simkl's).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -429,8 +429,8 @@ fn tracker_error(service: Service, e: &trackers::Error) -> String {
     kuragari_core::lists::tracker_error(service.tracked(), e, THIS_DEVICE)
 }
 
-/// A tracker match was corrected: the lists are matched to the library
-/// again when the screen is next seen.
+/// A tracker match was corrected, or a title deleted from the server: the lists
+/// are matched to the library again when the screen is next seen.
 pub fn match_changed() {
     for service in Service::ALL {
         service.lists().stale.store(true, Ordering::SeqCst);
@@ -931,6 +931,9 @@ fn set_card_status(w: &AppWindow, entry: EntryId, status: &str) {
     }
 }
 
+/// The titles being looked up on Seerr for a request: one look for each.
+static LOOKING: LazyLock<Mutex<HashSet<EntryId>>> = LazyLock::new(Mutex::default);
+
 /// The Request button on a missing card or page (an [`EntryId`]).
 pub fn request(app: &AppRef, card_id: &str) {
     let Some(entry) = EntryId::parse(card_id) else { return };
@@ -957,6 +960,10 @@ pub fn request(app: &AppRef, card_id: &str) {
         app.toast("Connect Seerr in Settings to request titles", true);
         return;
     };
+    // The Calendar's titles may be on no list that could say so.
+    if !LOOKING.lock().is_ok_and(|mut l| l.insert(entry)) {
+        return;
+    }
     set_want(entry, Request::Requesting, None);
     set_card_status(&w, entry, "requesting");
     let (app2, app3) = (app.clone(), app.clone());
@@ -966,6 +973,9 @@ pub fn request(app: &AppRef, card_id: &str) {
         (wanted, found)
     };
     app.spawn(look, move |w, (mut wanted, found)| {
+        if let Ok(mut l) = LOOKING.lock() {
+            l.remove(&entry);
+        }
         // Requested from another screen meanwhile.
         if want_of(entry).is_some_and(|(_, r)| r == Request::Requested) {
             return;

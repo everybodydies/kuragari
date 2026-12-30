@@ -33,7 +33,8 @@ and what a card says. Simkl's lists come without average scores: `scores` keeps 
 so either service can fail or refresh alone.
 
 The library is kept in two forms, here and in `anime_match` (the airing row, the
-Calendar, downloads). After ten minutes the next one who needs it asks the server
+Calendar, downloads). After ten minutes, or once something is known to have come or gone
+(`library_mark::moved`), the next one who needs it asks the server
 whether anything changed (`library_mark`, `Client::library_changed`), and it is only read
 again if so, if the server can't tell (Jellyfin 10.10) or takes long, and once a day.
 Favourites are read each time. Watched marks aren't noticed, so a screen that shows them

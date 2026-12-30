@@ -208,6 +208,16 @@ pub fn signed_out(app: &AppRef, w: &AppWindow) {
 }
 
 fn tell(app: &AppRef, job: Job, ended: Result<Done, String>) {
+    // They would still have it as in the library. Also after an error: some of
+    // it may be gone.
+    crate::calendar::changed();
+    crate::lists::match_changed();
+    let app2 = app.clone();
+    app.on_ui(move |w| {
+        if app2.route() == Route::Lists {
+            crate::lists::returned(&app2, w);
+        }
+    });
     match ended {
         Ok(done) => {
             app.toast(server_delete::done_text(&job, done), false);

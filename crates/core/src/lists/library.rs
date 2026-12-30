@@ -524,7 +524,7 @@ pub async fn library_index(client: &jellyfin::Client, force: bool, favourite: im
         && c.key == key
         && c.complete
     {
-        if c.checked.elapsed() < LIBRARY_MAX_AGE {
+        if library_mark::is_fresh(c.checked, LIBRARY_MAX_AGE) {
             return Ok(c.index.clone());
         }
         mark = c.mark.clone();

@@ -283,6 +283,14 @@ fn sort_out(all: Vec<Managed>, item_id: &str) -> Known {
 /// Deletes it. `Err` is what to say. Whether it is allowed is asked again: it
 /// may have changed since the question.
 pub async fn carry_out(client: &Client, seerr: Seerr<'_>, job: &Job) -> Result<Done, String> {
+    let ended = delete(client, seerr, job).await;
+    // Lists would still say that it is in the library. Also after an error:
+    // some of it may be gone.
+    crate::library_mark::moved();
+    ended
+}
+
+async fn delete(client: &Client, seerr: Seerr<'_>, job: &Job) -> Result<Done, String> {
     let name = &job.name;
     let failed = |why: String| format!("Couldn't delete {name} from the server: {why}");
     let item = match client.item(&job.item_id).await {

@@ -69,5 +69,23 @@ pub(crate) async fn favourites_if_same(client: &Client, mark: &LibraryMark) -> O
     tokio::try_join!(same, favourites).ok().map(|(_, favourites)| favourites)
 }
 
+/// When something last came to the library or went from it, as far as is known here.
+static MOVED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Something is known to have come to the library or gone from it: the server is
+/// asked before what is kept of it is used again.
+pub(crate) fn moved() {
+    if let Ok(mut m) = MOVED.lock() {
+        *m = Some(Instant::now());
+    }
+}
+
+/// Whether what the server was asked for `at` that time can be used without
+/// asking again. An answer from before something [`moved`] can't, also when it
+/// came later.
+pub(crate) fn is_fresh(at: Instant, max_age: Duration) -> bool {
+    at.elapsed() < max_age && MOVED.lock().is_ok_and(|m| m.is_none_or(|moved| at > moved))
+}
+
 #[cfg(test)]
 mod tests;

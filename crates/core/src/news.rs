@@ -320,6 +320,10 @@ pub async fn arrived_requests(c: &seerr::Client, last: &mut Option<Requests>) ->
         Some(l) if !ask_seasons => l.seasons_checked,
         _ => now(),
     };
+    if !arrived.is_empty() {
+        // One can be there under another title, see `find_arrived`.
+        crate::library_mark::moved();
+    }
     *last = Some(Requests { server: c.base_url().to_string(), user, waiting, newest, seasons_checked });
     Ok(arrived)
 }

@@ -78,6 +78,8 @@ pub fn friendly(e: &jellyfin::Error) -> String {
         e if e.is_away() => "the server can't be reached".into(),
         jellyfin::Error::NotJellyfin(_) => "that address isn't a Jellyfin server".into(),
         jellyfin::Error::InvalidUrl(_) => "that server address isn't valid".into(),
+        // It names the address that was asked, with the id in it.
+        jellyfin::Error::NotFound(_) => "the server doesn't have it".into(),
         jellyfin::Error::Redirected(to) => format!("the server sends you on to {to}"),
         // Its body is a proxy's page as often as not.
         jellyfin::Error::Status { status, .. } if *status >= 500 => format!("the server had a problem (error {status})"),
@@ -122,6 +124,7 @@ mod tests {
         let t = library_error_text(&jellyfin::Error::Status { status: 500, body: String::new() }, "Living Room", "this iPhone");
         assert!(t.starts_with("Living Room had a problem"));
         assert_eq!(capitalize("abc"), "Abc");
+        assert_eq!(friendly(&jellyfin::Error::NotFound("/Items/a305e11d".into())), "the server doesn't have it");
         let proxy = jellyfin::Error::Status { status: 502, body: "<html>Bad gateway</html>".into() };
         assert_eq!(sentence(&proxy), "The server can't be reached.");
         assert_eq!(library_error_text(&proxy, "Nas", "this iPhone"), "Nas can't be reached. Check that the server is running.");

@@ -111,6 +111,14 @@ impl Respond for Server {
             let now = format_time(ServerTime::from_second(w.clock).unwrap());
             return ResponseTemplate::new(200).set_body_json(json!({ "RequestReceptionTime": now, "ResponseTransmissionTime": now }));
         }
+        if let Some(id) = r.url.path().strip_prefix("/Items/t").and_then(|id| id.parse().ok()) {
+            let Some(t) = w.titles.get(&id).cloned() else { return ResponseTemplate::new(404) };
+            if r.method.as_str() == "DELETE" {
+                w.remove(id);
+                return ResponseTemplate::new(204);
+            }
+            return ResponseTemplate::new(200).set_body_json(json!({ "Id": format!("t{id}"), "Name": "One", "Type": t.kind, "CanDelete": true }));
+        }
         let get = |name: &str| r.url.query_pairs().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.into_owned());
         if let Some(status) = w.fails.filter(|_| get("minDateLastSaved").is_some()) {
             return ResponseTemplate::new(status).set_body_string("Error processing request.");
@@ -356,6 +364,43 @@ async fn a_merged_show_whose_first_folder_goes_is_noticed() {
     let after = seen(&client).await.unwrap();
     assert_ne!(after, before);
     assert_eq!(after, read_anew(&client).await);
+}
+
+/// Lists would offer to play it, and not to request it again.
+#[tokio::test]
+async fn a_title_deleted_here_is_gone_at_once() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let (_server, client, _web) = Server::start().await;
+    seen(&client).await.unwrap();
+    let job = crate::server_delete::plan(&client, None, "t1").await.unwrap().choices.remove(0).job;
+    crate::server_delete::carry_out(&client, None, &job).await.unwrap();
+    let anime = anime_match::library(&client).await.unwrap();
+    let index = lists::library_index(&client, false, |h| h.favourite).await.unwrap();
+    assert_eq!((anime.told(), index.told()), read_anew(&client).await);
+    assert!(anime.get("t1").is_none() && anime.get("t2").is_some());
+}
+
+/// The answer is from before the delete, and only comes after it.
+#[tokio::test]
+async fn a_look_that_began_before_a_delete_does_not_count() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let (server, client, _web) = Server::start().await;
+    seen(&client).await.unwrap();
+    server.change(|w| w.count_takes = Some(PATIENCE / 2));
+    let looks = tokio::spawn({
+        let client = client.clone();
+        async move { seen(&client).await.unwrap() }
+    });
+    tokio::time::sleep(PATIENCE / 5).await;
+    server.change(|w| {
+        w.remove(1);
+        w.count_takes = None;
+    });
+    super::moved();
+    looks.await.unwrap();
+    let anime = anime_match::library(&client).await.unwrap();
+    let index = lists::library_index(&client, false, |h| h.favourite).await.unwrap();
+    assert!(anime.get("t1").is_none() && !index.hits.iter().any(|h| h.id == "t1"));
 }
 
 /// A look at whether the library is still right doesn't count as a read: what

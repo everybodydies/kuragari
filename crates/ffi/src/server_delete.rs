@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use jellyfin::Client;
 use kuragari_core::server_delete::{self, Done, Job, UNDO_SECONDS};
+use kuragari_core::tracking::Service;
 
 use crate::{Error, Inner, Kuragari, Result};
 
@@ -204,6 +205,9 @@ impl Inner {
         let ended = server_delete::carry_out(&client, seerr.as_ref(), &job).await;
         self.deletes().sending -= 1;
         self.deletes_moved.notify_waiters();
+        // They would still have it as in the library. Also after an error: some of it may be gone.
+        crate::calendar::lists_moved();
+        [Service::AniList, Service::Simkl].into_iter().for_each(crate::lists::moved);
         Some(match ended {
             Ok(done) => ServerDeleted {
                 message: server_delete::done_text(&job, done),
