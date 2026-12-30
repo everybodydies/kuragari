@@ -138,7 +138,7 @@ private struct EntrySheet: View {
         Section {
             // The rows on top lead there otherwise.
             if page.stands.isEmpty {
-                Button("Open \(page.service)", systemImage: "arrow.up.right") { web = WebPage(page.url) }
+                Button("Open in \(page.service)", systemImage: "arrow.up.right") { web = WebPage(page.url) }
             }
             if page.listed || page.goesAlong {
                 Button("Remove from List", systemImage: "trash", role: .destructive) { asksToRemove = true }

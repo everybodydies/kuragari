@@ -45,7 +45,7 @@ struct BackupSection: View {
             if let ask = try rust.askImport(name: found.name, bytes: found.bytes) {
                 (file, question, asks) = (found, ask, true)
             } else {
-                app.toasts.say("Your settings already match \(found.name)", error: false)
+                app.toasts.say("Your settings already match \(found.name)", error: false, info: true)
             }
         } catch {
             app.toasts.say(AppModel.message(of: error), error: true)

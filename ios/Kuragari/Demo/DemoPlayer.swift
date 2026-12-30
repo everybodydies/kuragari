@@ -59,7 +59,7 @@ nonisolated class DemoPlayer: DemoSeerr, @unchecked Sendable {
             members: (["Demo (you)"] + others).map { GroupMember(name: $0, initials: String($0.prefix(1)).uppercased()) },
             nowPlaying: "\(names[0]) · S2 · E5 · Low Water", safeNowPlaying: "\(names[0]) · S2 · E5", playsHere: false, canWatch: true, isOut: false
         )
-        togetherListener?.said(message: "Joined \(name)", error: false)
+        togetherListener?.said(message: "Joined \(name)", error: false, info: false)
     }
 
     override func createGroup(name: String, playing: String?, seconds: Double) async throws {
@@ -78,7 +78,7 @@ nonisolated class DemoPlayer: DemoSeerr, @unchecked Sendable {
         group = nil
     }
 
-    override func watchGroup() { togetherListener?.said(message: "The demo has no videos.", error: true) }
+    override func watchGroup() { togetherListener?.said(message: "The demo has no videos.", error: true, info: false) }
     override func playForGroup(id: String, fromStart: Bool) async throws {
         try await answer()
         throw KuragariError.Failed(message: "The demo has no videos.", offline: false, again: nil)

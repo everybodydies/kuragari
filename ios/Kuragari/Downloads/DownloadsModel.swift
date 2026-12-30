@@ -388,7 +388,7 @@ final class DownloadsModel {
         if let rust { return rust }
         toasts.say(
             "Downloads couldn't start.", error: true,
-            offer: Toasts.Offer(id: .random(in: 0 ... .max), label: "Try again") { [weak self] in self?.startAgain() }
+            offer: Toasts.Offer(id: .random(in: 0 ... .max), label: "Try Again") { [weak self] in self?.startAgain() }
         )
         return nil
     }

@@ -131,11 +131,11 @@ struct PlayerView: View {
             if !shows { model.sheetClosed(goesOn: app.together.group == nil && !app.together.entered) }
         }
         .onChange(of: model.sleeps) {
-            app.toasts.say(model.phase == .open ? "The sleep timer paused playback" : "The sleep timer stopped playback", error: false)
+            app.toasts.say(model.phase == .open ? "The sleep timer paused playback" : "The sleep timer stopped playback", error: false, info: true)
             showsControls = true
         }
         .onChange(of: model.pausedToCancel) {
-            app.toasts.say("Paused to cancel the skip for everyone", error: false)
+            app.toasts.say("Paused to cancel the skip for everyone", error: false, info: true)
             showsControls = true
         }
         .task(id: Hiding(can: hidesControls, touches: touches)) {
@@ -165,7 +165,7 @@ struct PlayerView: View {
             // Nothing on the screen tells of them.
             if phase == .open, !knowsGestures, !voiceOver {
                 knowsGestures = true
-                app.toasts.say("Double-tap a side to skip, hold for 2×, pinch to fill", error: false)
+                app.toasts.say("Double-tap a side to skip, hold for 2×, pinch to fill", error: false, info: true)
             }
             if phase == .finished { dismiss() }
             // It would cover why playback stopped.
@@ -546,7 +546,7 @@ struct PlayerView: View {
                             dismiss()
                         } else if model.endsIn != nil {
                             model.stopAfterThis()
-                            app.toasts.say("Stops when this ends", error: false)
+                            app.toasts.say("Stops when this ends", error: false, info: true)
                         } else {
                             model.watchCredits()
                         }
@@ -690,7 +690,7 @@ struct PlayerView: View {
         model.doubt = nil
         do {
             try model.changeParts { try $0.partMoves(kind: doubt.kind) }
-            app.toasts.say("From now on you get a button instead", error: false)
+            app.toasts.say("From now on you get a button instead", error: false, info: true)
         } catch {
             app.toasts.say(AppModel.message(of: error), error: true)
         }

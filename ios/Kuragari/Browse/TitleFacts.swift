@@ -208,7 +208,7 @@ private struct SourceScore: View {
             if let score { Text(score).font(.footnote).foregroundStyle(Theme.secondary) }
             if opens {
                 HStack(spacing: 4) {
-                    Text("Open on AniList")
+                    Text("Open in AniList")
                     Image(systemName: "arrow.up.right").imageScale(.small)
                 }
                 .font(.footnote.weight(.semibold))

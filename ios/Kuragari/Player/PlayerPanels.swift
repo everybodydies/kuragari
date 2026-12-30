@@ -12,7 +12,7 @@ struct SyncPanel: View {
     var body: some View {
         VStack(spacing: 4) {
             HStack {
-                Text("Sync").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Sound and Subtitle Sync").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 PanelCloseButton(action: close)
             }

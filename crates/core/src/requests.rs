@@ -679,7 +679,7 @@ pub fn request_error_text(title: &str, e: &Error) -> String {
         // The detail goes to the log, not into the note.
         other => {
             log::warn!("seerr: request for {title}: {other}");
-            format!("Seerr didn't take the request for {title}. Try again from its page.")
+            format!("Seerr didn't take the request for {title}.")
         }
     }
 }
@@ -1065,6 +1065,8 @@ mod tests {
         assert!(request_error_text("Dune", &Error::Forbidden("no".into())).contains("permission"));
         let blocked = Error::Forbidden("This media is blocklisted.".into());
         assert_eq!(request_error_text("Dune", &blocked), "Dune is on Seerr's blocklist, so it can't be requested");
+        // Every place that says this has a button to try again.
+        assert_eq!(request_error_text("Dune", &Error::Api { status: 500, message: "bad".into() }), "Seerr didn't take the request for Dune.");
     }
 
     #[tokio::test]

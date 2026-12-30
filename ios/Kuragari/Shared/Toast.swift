@@ -15,6 +15,8 @@ final class Toasts {
         let id: Int
         var message: String
         var error: Bool
+        /// It only tells something: nothing was done.
+        var info = false
         var offer: Offer?
         var about: MessageAbout?
         /// `message` in parts, where it is about one title on the services.
@@ -72,12 +74,14 @@ final class Toasts {
     /// How long an offer stays.
     static var offerSeconds: UInt32 { UIAccessibility.takesTime ? 20 : 6 }
 
+    /// `info`: it only tells something, so it has the sign for that instead of
+    /// the tick for what was done.
     /// `group`: the switch in Settings that turns the message off. Errors and
     /// what has a button show either way.
     /// `about`: it takes the place of one about the same that still shows.
     /// `told`: shown in place of `message`, which VoiceOver still reads.
     func say(
-        _ message: String, error: Bool, offer: Offer? = nil, group: MessageGroup? = nil, about: MessageAbout? = nil, told: ToldOf? = nil
+        _ message: String, error: Bool, info: Bool = false, offer: Offer? = nil, group: MessageGroup? = nil, about: MessageAbout? = nil, told: ToldOf? = nil
     ) {
         if !error, offer == nil, let group, !settings.shows(group) { return }
         var (message, about, told) = (message, about, told)
@@ -97,12 +101,12 @@ final class Toasts {
         if let old, old == at {
             // In front of the others already: its words just change.
             id = all[old].id
-            (all[old].message, all[old].error, all[old].about, all[old].told) = (message, error, about, told)
+            (all[old].message, all[old].error, all[old].info, all[old].about, all[old].told) = (message, error, info, about, told)
         } else {
             if let old { remove(all[old].id) }
             count += 1
             id = count
-            all.insert(Toast(id: id, message: message, error: error, offer: offer, about: about, told: told), at: at)
+            all.insert(Toast(id: id, message: message, error: error, info: info, offer: offer, about: about, told: told), at: at)
         }
         if offer == nil {
             // From the start again.
@@ -340,8 +344,8 @@ private struct ToastView: View {
             Label {
                 if let told = toast.told { ToldLines(of: told) } else { Text(toast.message).lineLimit(4) }
             } icon: {
-                Image(systemName: toast.error ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(toast.error ? Theme.danger : Theme.accent)
+                Image(systemName: toast.error ? "exclamationmark.circle.fill" : toast.info ? "info.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(toast.error ? Theme.danger : toast.info ? Theme.secondary : Theme.accent)
             }
             .foregroundStyle(Theme.text)
             .padding(.vertical, 12)

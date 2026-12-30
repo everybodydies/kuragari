@@ -62,7 +62,7 @@ impl TogetherListener for Player {
         self.seat().group = group;
     }
 
-    fn said(&self, message: String, _: bool) {
+    fn said(&self, message: String, _: bool, _: bool) {
         self.seat().said.push(message);
     }
 

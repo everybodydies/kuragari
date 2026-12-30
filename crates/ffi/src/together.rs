@@ -113,8 +113,9 @@ impl From<Act> for GroupAct {
 pub trait TogetherListener: Send + Sync {
     /// `None`: in no group.
     fn changed(&self, group: Option<Together>);
-    /// Something to say for a moment.
-    fn said(&self, message: String, error: bool);
+    /// Something to say for a moment. `info`: it only tells something, nothing
+    /// was done.
+    fn said(&self, message: String, error: bool, info: bool);
     /// Open `id` with [`Kuragari::play_at`], paused at `seconds`, and call
     /// [`Kuragari::group_file_loaded`] when it is there.
     fn play(&self, id: String, seconds: f64);
@@ -153,7 +154,14 @@ pub(crate) struct Desk {
 impl Desk {
     fn said(&self, message: impl Into<String>, error: bool) {
         if let Some(l) = &self.listener {
-            l.said(message.into(), error);
+            l.said(message.into(), error, false);
+        }
+    }
+
+    /// As [`Desk::said`], for what only tells something.
+    fn told(&self, message: impl Into<String>) {
+        if let Some(l) = &self.listener {
+            l.said(message.into(), false, true);
         }
     }
 
@@ -442,7 +450,7 @@ impl Kuragari {
         }
         desk.seen = None;
         if failed {
-            desk.said("The group goes on without you. Play something for the group to rejoin.", false);
+            desk.told("The group goes on without you. Play something for the group to rejoin.");
         }
         desk.tell(&self.inner.you());
         drop(desk);
@@ -591,7 +599,7 @@ impl Inner {
         desk.now_playing = Default::default();
         match why {
             Some(why) => desk.said(why, true),
-            None => desk.said("You left the group", false),
+            None => desk.told("You left the group"),
         }
         desk.tell(&self.you());
     }
@@ -657,11 +665,11 @@ impl Inner {
                 }
             }
             GroupUpdate::UserJoined(name) => {
-                self.together().said(format!("{name} joined the group"), false);
+                self.together().told(format!("{name} joined the group"));
                 self.refresh_members();
             }
             GroupUpdate::UserLeft(name) => {
-                self.together().said(format!("{name} left the group"), false);
+                self.together().told(format!("{name} left the group"));
                 self.refresh_members();
             }
             GroupUpdate::StateUpdate { state, .. } => {

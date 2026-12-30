@@ -154,7 +154,10 @@ which has the focus. Enter or Esc closes it.
   errors for 6. One with a button (Undo, Try Again) stays for 6, or 20 with
   VoiceOver or Switch Control on. They stack as on the desktop: up to three,
   those with a button in front, then the newest; the others show their edge
-  behind it, 6 % smaller per step. A tap spreads them out for 6 seconds, another
+  behind it, 6 % smaller per step. The signs are those of the desktop: a tick in
+  the accent for what was done, a grey info sign for what only tells something
+  ("Nothing here starts with X"), a red one for what failed. A change that fails
+  says so in a message too, never in a window. A tap spreads them out for 6 seconds, another
   closes them. A swipe towards their edge sends one away. The time of one without
   a button runs only while it is in front and not spread out; that of a button
   always, since its change is carried out then. With VoiceOver or Switch Control

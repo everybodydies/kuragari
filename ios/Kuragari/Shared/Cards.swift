@@ -527,7 +527,7 @@ struct ListButtons: View {
         } else {
             Button("Edit List Entry", systemImage: "pencil", action: link.edit)
         }
-        Button("Open \(link.service)", systemImage: "arrow.up.right", action: link.open)
+        Button("Open in \(link.service)", systemImage: "arrow.up.right", action: link.open)
     }
 }
 
@@ -574,7 +574,7 @@ struct CardMenu: View {
                 Task { await app.setFavourite(card.id, !card.favourite) }
             }
         }
-        if let opens { Button("Open Its Page", systemImage: "info.circle", action: opens) }
+        if let opens { Button("Open Details", systemImage: "info.circle", action: opens) }
         if let listed { ListButtons(link: listed) }
         if resumes {
             Button("Remove from Continue Watching", systemImage: "rectangle.stack.badge.minus") { Task { await app.removeFromResume(card.id) } }

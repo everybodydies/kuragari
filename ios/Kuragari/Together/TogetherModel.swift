@@ -56,7 +56,7 @@ final class TogetherModel {
                 app?.playing?.leftGroup()
             }
             if let new { app?.playing?.groupChanged(new) }
-        case let .said(message, error): toasts.say(message, error: error)
+        case let .said(message, error, info): toasts.say(message, error: error, info: info)
         case let .play(id, seconds): open(id, at: seconds)
         case .changedElsewhere: app?.serverMoved()
         case .stop:
@@ -85,7 +85,7 @@ final class TogetherModel {
                 }
                 if tried == 10 {
                     rust?.stepOut()
-                    toasts.say("Your group is watching. Close this page to join in.", error: false)
+                    toasts.say("Your group is watching. Close this page to join in.", error: false, info: true)
                 }
                 try? await Task.sleep(for: .milliseconds(200))
                 if Task.isCancelled { return }
@@ -168,7 +168,7 @@ final class TogetherModel {
 
 private nonisolated enum Heard: Sendable {
     case changed(Together?)
-    case said(String, error: Bool)
+    case said(String, error: Bool, info: Bool)
     case play(String, Double)
     case changedElsewhere
     case stop
@@ -182,7 +182,7 @@ private nonisolated final class Listener: TogetherListener {
     init(heard: AsyncStream<Heard>.Continuation) { self.heard = heard }
 
     func changed(group: Together?) { heard.yield(.changed(group)) }
-    func said(message: String, error: Bool) { heard.yield(.said(message, error: error)) }
+    func said(message: String, error: Bool, info: Bool) { heard.yield(.said(message, error: error, info: info)) }
     func play(id: String, seconds: Double) { heard.yield(.play(id, seconds)) }
     func changedElsewhere() { heard.yield(.changedElsewhere) }
     func stop() { heard.yield(.stop) }

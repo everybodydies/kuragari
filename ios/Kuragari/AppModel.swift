@@ -34,7 +34,7 @@ final class AppModel {
             readWaiting()
             // The next account starts on Home, with nothing open of the last.
             guard case .signedOut = stage else { return }
-            (tab, opened, wishedLibrary, question, problem) = (.home, nil, nil, nil, nil)
+            (tab, opened, wishedLibrary, question) = (.home, nil, nil, nil)
             // Library is gone too soon to say so itself.
             (parts, toasts.lift) = (LibraryParts(), 0)
             together.signedOut()
@@ -112,8 +112,6 @@ final class AppModel {
     var question: Question?
     private var signingOut = false
     private var opening: Task<Void, Never>?
-    /// Why something the user asked for didn't happen.
-    var problem: String?
 
     /// `rust`: a made-up one, for the tests.
     init(rust: Kuragari? = nil) {
@@ -431,7 +429,7 @@ final class AppModel {
     func resetSettings() {
         guard let rust else { return }
         do {
-            guard let before = try rust.resetSettings() else { return toasts.say("Your settings are already the defaults", error: false) }
+            guard let before = try rust.resetSettings() else { return toasts.say("Your settings are already the defaults", error: false, info: true) }
             toasts.say(before.butDownloads ? "Settings reset, except for downloads" : "Settings reset", error: false, offer: Toasts.Offer(id: .random(in: 0 ... .max), label: "Undo") { [weak self] in
                 self?.restoreSettings(before)
             })
@@ -570,7 +568,7 @@ final class AppModel {
     /// The group's server tells every player to open it, this one too.
     private func startForGroup(_ id: String, fromStart: Bool) {
         guard let rust else { return }
-        toasts.say("Starting for the group…", error: false, about: .latest("group start"))
+        toasts.say("Starting for the group…", error: false, info: true, about: .latest("group start"))
         let asked = session
         Task {
             do {
@@ -652,7 +650,7 @@ final class AppModel {
     }
 
     /// Starts a finished show, or one of its seasons, over, and offers to undo
-    /// that. Whether it worked; if not, `problem` says why.
+    /// that. Whether it worked; if not, a message says why.
     func rewatch(_ series: String, title: String, _ choice: RewatchChoice) async -> Bool {
         let asked = session
         return await change(reloadsAnyway: true) { [self] in
@@ -699,7 +697,7 @@ final class AppModel {
     }
 
     /// Takes a title out of Continue Watching, and offers to undo that.
-    /// Whether it was kept. If not, `problem` says why.
+    /// Whether it was kept. If not, a message says why.
     func pickVersion(_ version: Version, of versions: Versions) async -> Bool {
         await change { try await $0.pickVersion(id: versions.of, version: version.id) }
     }
@@ -713,7 +711,7 @@ final class AppModel {
 
     /// Marks a title, and offers to undo that where it can be: for a film or an
     /// episode. Whether the server took it, or will once it can be reached. If
-    /// not, `problem` says why.
+    /// not, a message says why.
     @discardableResult func setPlayed(_ id: String, _ played: Bool) async -> Bool {
         let asked = session
         return await change { [self] in
@@ -727,7 +725,7 @@ final class AppModel {
     }
 
     /// `reloadsAnyway`: also when it fails, as the server may have done part of it.
-    /// `tell`: says why it failed, in place of `problem`.
+    /// `tell`: says why it failed, in place of the plain message.
     @discardableResult private func change(
         reloadsAnyway: Bool = false, tell: ((String) -> Void)? = nil, _ work: @escaping (Kuragari) async throws -> Void
     ) async -> Bool {
@@ -760,7 +758,7 @@ final class AppModel {
                 return true
             } catch {
                 let message = failure(error, asked: asked)
-                if let tell { message.map(tell) } else { problem = message }
+                if let tell { message.map(tell) } else if let message { toasts.say(message, error: true) }
                 if reloadsAnyway {
                     readWaiting()
                     changes += 1

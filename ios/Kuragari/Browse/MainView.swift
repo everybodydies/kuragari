@@ -51,10 +51,6 @@ struct MainView: View {
             Text(question.message)
         }
         .showsToasts(overTabBar: covered)
-        .alert("That didn't work", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
-        } message: {
-            Text(app.problem ?? "")
-        }
     }
 }
 

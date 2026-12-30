@@ -538,7 +538,7 @@ struct LibraryView: View {
         defer { if self.going == going { self.going = nil } }
         do {
             guard let place = try await rust.libraryLetter(library: library, filters: filters, letter: going.letter) else {
-                if !Task.isCancelled, asked == wanted { app.toasts.say("Nothing here starts with \(going.letter)", error: false, about: .latest("letter")) }
+                if !Task.isCancelled, asked == wanted { app.toasts.say("Nothing here starts with \(going.letter)", error: false, info: true, about: .latest("letter")) }
                 return
             }
             var all = cards ?? []
@@ -551,7 +551,7 @@ struct LibraryView: View {
             }
             guard !Task.isCancelled, asked == wanted else { return }
             if !all.contains(where: { $0.id == place.id }) {
-                app.toasts.say("Nothing here starts with \(going.letter)", error: false, about: .latest("letter"))
+                app.toasts.say("Nothing here starts with \(going.letter)", error: false, info: true, about: .latest("letter"))
             } else {
                 async let isLaidOut = laidOut()
                 await gatherPosters(around: place.id, in: all)

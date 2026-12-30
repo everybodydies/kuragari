@@ -307,7 +307,7 @@ impl From<WindowRow> for SeerrWindowRow {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SeerrOffer {
     pub id: u64,
-    /// "Undo" or "Try again"
+    /// "Undo" or "Try Again"
     pub label: String,
 }
 
@@ -478,7 +478,7 @@ impl Desk {
         self.offered += 1;
         let label = match offer {
             Offer::Undo(_) => "Undo".into(),
-            Offer::Retry(_) => "Try again".into(),
+            Offer::Retry(_) => "Try Again".into(),
             Offer::Season(ref next) => format!("Request Season {}", next.season),
         };
         self.offers.insert(self.offered, offer);

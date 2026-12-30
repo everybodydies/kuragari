@@ -60,7 +60,8 @@ struct RateSheet: View {
                     if picked.isEmpty { Text("Turn on at least one service to save.") }
                 }
                 if places.contains(where: { $0.score != nil }) {
-                    Button("Remove Rating", role: .destructive) { asksToClear = true }
+                    Button("Remove Rating", systemImage: "trash", role: .destructive) { asksToClear = true }
+                        .foregroundStyle(clearable.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.red))
                         .disabled(clearable.isEmpty)
                         .confirmationDialog("Remove the rating from \(clearableNames)?", isPresented: $asksToClear, titleVisibility: .visible) {
                             Button("Remove Rating", role: .destructive) { send(nil, to: clearable) }

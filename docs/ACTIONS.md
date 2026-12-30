@@ -32,8 +32,8 @@ list, the download, and Delete last.
 | Play from Start | Yes for a movie, an episode or an extra. No for a series: its cover doesn't know where Play goes on | Yes for a movie | Yes for a movie or an episode |
 | Mark Watched or Unwatched | Yes | No: it could be taken for the entry on the list. The title's page does it | Yes for a movie or an episode. No for a series: the row is a single date |
 | Add to or Remove from Favourites | Yes for a movie, series or collection | Yes | Yes |
-| Open Its Page | Yes in Continue Watching when a tap plays there (a setting). No elsewhere: a tap does it | No: a tap does it | No: a tap does it |
-| Request More, Add to Planning, Edit List Entry, Open AniList or Simkl | No: they need the entry on the list | Yes | No: they need the entry on the list |
+| Open Details | Yes in Continue Watching when a tap plays there (a setting). No elsewhere: a tap does it | No: a tap does it | No: a tap does it |
+| Request More, Add to Planning, Edit List Entry, Open in AniList or Simkl | No: they need the entry on the list | Yes | No: they need the entry on the list |
 | Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
 | Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes for a movie or an episode | Yes for a movie | Yes for a movie or an episode |
 | Download All Episodes, and Pause, Resume, newer files or Delete for a series' downloads | Yes for a series | Yes for a series | Yes for a series |
@@ -46,7 +46,7 @@ Home's banner has no menu: its buttons and the title's page do the same.
 |---|---|---|---|
 | Request, Request More | Yes | Yes | Yes |
 | Add to Planning, Add to Another List, Edit List Entry | No: Seerr doesn't know the entry on the list | Yes | Edit List Entry for an anime. No for the others: it is on your list already, or a title from Seerr |
-| Open AniList, MyAnimeList or Simkl | No: it is a title from Seerr | Yes | Yes for an anime |
+| Open in AniList, MyAnimeList or Simkl | No: it is a title from Seerr | Yes | Yes for an anime |
 
 ### The page of a title you don't have
 

@@ -213,7 +213,7 @@ async fn a_request_that_failed_can_be_tried_again() {
     until("failing", async || ear.said.lock().unwrap().iter().any(|(_, error, _)| *error)).await;
     assert!(app.seerr().requested.is_empty() && all_answered(&app));
     let again = ear.last_offer();
-    assert_eq!(again.label, "Try again");
+    assert_eq!(again.label, "Try Again");
     app.take_offer(again.id);
     assert_eq!(app.seerr().requested, ["movie:550"]);
     until("sending", async || all_answered(&app)).await;
@@ -594,7 +594,7 @@ async fn trying_again_beside_another_request_says_why_not() {
     let app = launch(&store, &secrets);
     let ear = connect(&app, &server).await;
     app.request_title("tv:1399".into(), "Thrones".into(), vec![2], None, 0, None).expect("request");
-    until("failing", async || all_answered(&app) && ear.last_offer().label == "Try again").await;
+    until("failing", async || all_answered(&app) && ear.last_offer().label == "Try Again").await;
     let again = ear.last_offer();
     app.request_title("tv:1399".into(), "Thrones".into(), vec![3], None, 60, None).expect("request");
     app.take_offer(again.id);
