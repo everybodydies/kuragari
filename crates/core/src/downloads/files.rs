@@ -119,28 +119,70 @@ pub fn base_of(file: &Path) -> PathBuf {
     file.with_extension("")
 }
 
-/// Where a new download of `item` goes: `<root>/<relative_base>.<ext>`.
-/// When `taken` says that name belongs to another download (two shows or
-/// movies with one name), a short id suffix keeps them apart (on a movie's
-/// folder too, which holds its artwork).
-pub fn new_file_path(root: &Path, item: &Item, ext: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+/// `path` with a short form of `id` after its name, which is cut if that
+/// makes it too long.
+fn tagged(path: &Path, id: &str) -> PathBuf {
+    let short: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
+    let tag = format!(" [{short}]");
+    let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    let name = cut_name(&name, usize::MAX, NAME_BYTES - tag.len());
+    path.with_file_name(format!("{name}{tag}"))
+}
+
+/// Where a new download of `item` goes: `<root>/<relative_base>.<ext>`. Two
+/// shows or films with one name are kept apart by a short id after it: in the
+/// file's name when `taken` says that another download has that, and in the
+/// name of the show's or film's folder, which holds its artwork, when `shared`
+/// says that this isn't the place for it.
+pub fn new_file_path(root: &Path, item: &Item, ext: &str, taken: impl Fn(&Path) -> bool, shared: impl Fn(&Path) -> bool) -> PathBuf {
     let base = root.join(relative_base(item));
-    let plain = with_ext(&base, ext);
-    if !taken(&plain) {
-        return plain;
+    if item.kind != ItemKind::Episode {
+        let is_free = !taken(&with_ext(&base, ext)) && !base.parent().is_some_and(shared);
+        if is_free {
+            return with_ext(&base, ext);
+        }
+        let own = tagged(&base, &item.id);
+        let dir = base.parent().map(|dir| tagged(dir, &item.id)).unwrap_or_default();
+        return with_ext(&dir.join(own.file_name().unwrap_or_default()), ext);
     }
-    let short: String = item.id.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
-    let tag = |p: &Path| {
-        let mut name = p.file_name().map(|n| n.to_os_string()).unwrap_or_default();
-        name.push(format!(" [{short}]"));
-        p.with_file_name(name)
+    let base = match show_dir(&base) {
+        Some(dir) if shared(dir) => {
+            let own = tagged(dir, item.series_id.as_deref().unwrap_or_default());
+            base.strip_prefix(dir).map(|rest| own.join(rest)).unwrap_or(base)
+        }
+        _ => base,
     };
-    // A movie's folder holds its artwork, so the folder is kept apart too.
-    let base = match base.parent() {
-        Some(dir) if item.kind != ItemKind::Episode => tag(dir).join(tag(&base).file_name().unwrap_or_default()),
-        _ => tag(&base),
-    };
-    with_ext(&base, ext)
+    let plain = with_ext(&base, ext);
+    if taken(&plain) { with_ext(&tagged(&base, &item.id), ext) } else { plain }
+}
+
+/// The folder of the show that an episode's `file` is of.
+fn show_dir(file: &Path) -> Option<&Path> {
+    file.parent()?.parent()
+}
+
+/// Whether a new download of `item` shouldn't go to `dir`, its show's or film's
+/// folder by name: another title was there first, or the show already has a
+/// folder of its own. `es`: every download with files.
+pub(super) fn is_shared<'a>(dir: &Path, item: &Item, es: impl Iterator<Item = &'a Entry>) -> bool {
+    // Without its id there is nothing to tell one show from the other.
+    let has_id = |i: &Item| i.kind != ItemKind::Episode || i.series_id.is_some();
+    if !has_id(item) {
+        return false;
+    }
+    let key = group_key(item);
+    let own = item.series_id.as_deref().map(|id| tagged(dir, id));
+    let mut first: Option<&Entry> = None;
+    for e in es.filter(|e| !e.file.is_empty() && has_id(&e.item)) {
+        let there = art_dir(&e.item, Path::new(&e.file));
+        if there.is_some() && there == own && group_key(&e.item) == key {
+            return true;
+        }
+        if there.as_deref() == Some(dir) && first.is_none_or(|f| e.added < f.added) {
+            first = Some(e);
+        }
+    }
+    first.is_some_and(|f| group_key(&f.item) != key)
 }
 
 /// False for a download an older build gave a name too long for Linux: it
@@ -193,7 +235,7 @@ pub fn sub_extension(codec: Option<&str>) -> &'static str {
 pub fn art_dir(item: &Item, file: &Path) -> Option<PathBuf> {
     let dir = file.parent()?;
     if item.kind == ItemKind::Episode {
-        dir.parent().map(Path::to_path_buf)
+        show_dir(file).map(Path::to_path_buf)
     } else {
         Some(dir.to_path_buf())
     }

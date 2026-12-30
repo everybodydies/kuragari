@@ -580,9 +580,26 @@ fn absolute(path: &str, root: &Path) -> String {
 
 /// A `file://` address, as the player and the pictures take one.
 pub(crate) fn file_url(path: &Path) -> Option<String> {
-    url::Url::from_file_path(path).ok().map(String::from)
+    let mut url = url::Url::from_file_path(path).ok()?.to_string();
+    // `Url` leaves these as they are, but a path may not have them. Swift then
+    // escapes all of it once more, and finds no such file.
+    for (sign, escaped) in [("[", "%5B"), ("]", "%5D"), ("|", "%7C"), ("^", "%5E"), ("\\", "%5C")] {
+        url = url.replace(sign, escaped);
+    }
+    Some(url)
 }
 
 pub(super) fn belongs(e: &Entry, account: Option<&Account>) -> bool {
     account.is_some_and(|a| e.belongs_to(a))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_files_address_has_only_signs_that_a_path_may_have() {
+        let url = file_url(Path::new("/a b/Quiet Signal [1a2b]/50% ü#1 a|b^c\\d.mkv")).unwrap();
+        assert_eq!(url, "file:///a%20b/Quiet%20Signal%20%5B1a2b%5D/50%25%20%C3%BC%231%20a%7Cb%5Ec%5Cd.mkv");
+    }
 }

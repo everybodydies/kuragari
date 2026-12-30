@@ -768,18 +768,13 @@ fn queue_row(item: &Item, current: bool) -> QueueItem {
     }
 }
 
-/// Loads the stills the first time the queue opens for these episodes.
+/// Loads the stills the first time the queue opens for these episodes. Those
+/// saved with downloads show without the server.
 fn load_queue_images(app: &AppRef) {
-    let Some(client) = app.jf() else { return };
+    let client = app.jf();
     for item in QUEUE_ART.with(|q| std::mem::take(&mut *q.borrow_mut())) {
-        let art = item
-            .image_tag(jellyfin::ImageType::Primary)
-            .map(|tag| (jellyfin::ImageType::Primary, item.id.as_str(), tag))
-            .or_else(|| item.thumb());
-        let Some((kind, id, tag)) = art else { continue };
-        let url = client.image_url(id, kind, Some(QUEUE_IMAGE_W), Some(tag));
         let (ui, row_id) = (app.ui.clone(), item.id.clone());
-        app.images.load(url, move |img| {
+        let show = move |img: slint::Image| {
             let Some(w) = ui.upgrade() else { return };
             update_rows(
                 &w.global::<PlayOpts>().get_queue(),
@@ -792,7 +787,17 @@ fn load_queue_images(app: &AppRef) {
                     r.has_image = true;
                 },
             );
-        });
+        };
+        if let Some(saved) = crate::downloads::saved_picture(&item.id) {
+            crate::images::load_saved(&app.rt, saved, show);
+            continue;
+        }
+        let art = item
+            .image_tag(jellyfin::ImageType::Primary)
+            .map(|tag| (jellyfin::ImageType::Primary, item.id.as_str(), tag))
+            .or_else(|| item.thumb());
+        let Some((client, (kind, id, tag))) = client.as_ref().zip(art) else { continue };
+        app.images.load(client.image_url(id, kind, Some(QUEUE_IMAGE_W), Some(tag)), show);
     }
 }
 

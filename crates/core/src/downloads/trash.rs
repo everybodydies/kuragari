@@ -283,6 +283,7 @@ impl Downloads {
                 *r.entry(id.clone()).or_default() += 1;
             }
         }
+        self.leave(&files);
         Some(Going { files, skip, counted })
     }
 
@@ -292,6 +293,11 @@ impl Downloads {
             // Asked each time: another download may begin meanwhile, with a
             // file in the same folder.
             remove_files(&t.entry, &t.extra, || self.in_use(&going.skip));
+            if let Ok(mut l) = self.leaving.lock()
+                && let Some(at) = l.iter().position(|e| e.id == t.entry.id && e.file == t.entry.file)
+            {
+                l.swap_remove(at);
+            }
         }
         if let Ok(mut r) = self.removing.lock() {
             for id in &going.counted {
@@ -314,6 +320,29 @@ impl Downloads {
     /// The files of deleted downloads that wait out their Undo.
     pub fn trashed_files(&self) -> HashSet<PathBuf> {
         self.with_trash(|t| trashed(t).map(|e| PathBuf::from(&e.file)).collect()).unwrap_or_default()
+    }
+
+    /// The deleted downloads whose files are still there: waiting on Undo, on
+    /// their task to stop, or being removed. `running`: that lock, held.
+    pub(super) fn going_entries(&self, running: &HashMap<String, Arc<RunFlag>>) -> Vec<Entry> {
+        let mut all: Vec<Entry> = self.with_trash(|t| trashed(t).cloned().collect()).unwrap_or_default();
+        for flag in running.values() {
+            if let Ok(d) = flag.doomed.lock() {
+                all.extend(d.iter().cloned());
+            }
+        }
+        if let Ok(l) = self.leaving.lock() {
+            all.extend(l.iter().cloned());
+        }
+        all
+    }
+
+    /// Notes that these files are being removed, until [`delete`](Self::delete)
+    /// is done with them. Call with the `running` lock held.
+    pub(super) fn leave(&self, files: &[Trashed]) {
+        if let Ok(mut l) = self.leaving.lock() {
+            l.extend(files.iter().map(|t| t.entry.clone()));
+        }
     }
 
     /// Ids of the downloads waiting on Undo.

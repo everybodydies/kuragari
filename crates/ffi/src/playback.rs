@@ -544,6 +544,10 @@ impl Playback {
             .rt
             .spawn(async move {
                 match &playback.saved {
+                    // The server may have had none yet when it was downloaded.
+                    Some(saved) if saved.is_empty() && playback.inner.answers_soon() => {
+                        playback.client.media_segments_within(playback.file(), SURE_WAIT).await.unwrap_or(Ok(Vec::new()))
+                    }
                     Some(saved) => Ok(saved.clone()),
                     None => playback.client.media_segments(playback.file()).await,
                 }

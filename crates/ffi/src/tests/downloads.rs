@@ -1310,6 +1310,45 @@ async fn another_account_watches_a_download_without_changing_whose_it_is() {
     assert_eq!(t.page().films[0].watched, 0.0, "nor does it show");
 }
 
+#[tokio::test]
+async fn what_another_account_watched_doesnt_show_among_the_next_episodes() {
+    let t = Test::new().await;
+    for id in ["e1", "e2", "e3"] {
+        t.have(id).await;
+    }
+    let desk = t.app.inner.downloads.get().expect("open");
+    desk.shelf.list.with_entry("e1", |e| (e.user_id, e.position_ticks) = ("somebody else".into(), 1_200_000_000));
+    desk.shelf.list.with_entry("e3", |e| (e.user_id, e.played) = ("somebody else".into(), true));
+    let around = t.app.play("e2".into(), false).await.expect("play").downloaded_neighbours();
+    let previous = around.previous.expect("the first one");
+    assert_eq!((previous.id.as_str(), previous.progress, previous.started), ("e1", 0.0, false));
+    let next = &around.following.expect("the last one")[0];
+    assert_eq!((next.id.as_str(), next.played), ("e3", false));
+}
+
+#[tokio::test]
+async fn a_download_from_before_the_server_had_markers_asks_for_them() {
+    let t = Test::new().await;
+    t.have("e1").await;
+    let playback = t.app.play("e1".into(), false).await.expect("play");
+    assert!(playback.clone().marks(Vec::new(), 600.0).await.segments.is_empty(), "none yet");
+    answer(&t.server, "GET", "/MediaSegments/e1", json!({ "Items": [
+        { "Id": "a", "ItemId": "e1", "Type": "Intro", "StartTicks": 100_000_000u64, "EndTicks": 900_000_000u64 },
+    ], "TotalRecordCount": 1 })).await;
+    let found = playback.clone().marks(Vec::new(), 600.0).await.segments;
+    assert_eq!(found.iter().map(|s| (s.name.as_str(), s.start)).collect::<Vec<_>>(), [("intro", 10.0)]);
+
+    // A server that says nothing doesn't hold up the chapters for long.
+    t.falls_silent().await;
+    let asked = Instant::now();
+    playback.clone().marks(Vec::new(), 600.0).await;
+    assert!(asked.elapsed() < Duration::from_secs(6), "{:?}", asked.elapsed());
+    t.app.connection_changed(Link::Offline);
+    let asked = Instant::now();
+    playback.marks(Vec::new(), 600.0).await;
+    assert!(asked.elapsed() < Duration::from_millis(500), "{:?}", asked.elapsed());
+}
+
 impl Test {
     /// The server says these episodes of the show are watched.
     async fn watched(&self, seen: &[usize], status: &str) {

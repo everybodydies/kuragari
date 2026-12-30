@@ -325,7 +325,9 @@ impl Downloads {
             // Its own old part file goes: that name is free.
             let has_part = |f: &Path| part_of(f).exists() && !stale.contains(&part_of(f));
             let taken = |f: &Path| owned_by_other(f) || f.exists() || has_part(f);
-            let file = own_name.filter(|f| !taken(f)).unwrap_or_else(|| new_file_path(root, item, ext, taken));
+            let going = self.going_entries(&running);
+            let shared = |dir: &Path| is_shared(dir, item, es.iter().filter(|e| e.id != id && !e.removed).chain(&going));
+            let file = own_name.filter(|f| !taken(f)).unwrap_or_else(|| new_file_path(root, item, ext, taken, shared));
             // Taken in this same step: another download with this name (two
             // shows called the same) may be choosing right now.
             if let Some(e) = es.iter_mut().find(|e| e.id == id) {

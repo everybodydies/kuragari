@@ -1,8 +1,8 @@
 //! The state downloads share between tasks and screens, and the steps that
 //! need more than one of its locks.
 //!
-//! Lock order: running, rules, entries, trash, others. `removing`, `holds`,
-//! `marks`, `places`, `recent`, `audio`, `disk` and `art_tried` come last and are never held while taking another.
+//! Lock order: running, rules, entries, trash, others. `removing`, `leaving`,
+//! `holds`, `marks`, `places`, `recent`, `audio`, `disk` and `art_tried` come last and are never held while taking another.
 
 use super::*;
 
@@ -73,6 +73,9 @@ pub struct Downloads {
     /// Deleted downloads whose files are still being removed; they don't
     /// start again until that is done, so the removal can't hit new files.
     pub(super) removing: Mutex<HashMap<String, usize>>,
+    /// Deleted downloads whose files are being removed: another title with
+    /// the same name keeps out of their folder.
+    pub(super) leaving: Mutex<Vec<Entry>>,
     rules: Mutex<HashMap<String, ShowRule>>,
     pub(super) rules_unreadable: serde_json::Map<String, serde_json::Value>,
     /// Deleted downloads whose files stay until their Undo toast ends.
@@ -389,16 +392,19 @@ impl Downloads {
             let _running = self.running.lock().ok()?;
             flag.closed.store(true, Ordering::SeqCst);
             let doomed = flag.doomed.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default();
+            let doomed: Vec<Trashed> =
+                doomed.into_iter().map(|entry| Trashed { entry, extra: written.to_vec() }).collect();
             if doomed.is_empty() {
                 self.attach_written(id, written);
             }
+            self.leave(&doomed);
             doomed
         };
         // Still running as far as the list knows, so it can't start meanwhile.
         (!doomed.is_empty()).then(|| Going {
             counted: Vec::new(),
             skip: HashSet::from([id.to_owned()]),
-            files: doomed.into_iter().map(|entry| Trashed { entry, extra: written.to_vec() }).collect(),
+            files: doomed,
         })
     }
 

@@ -318,6 +318,17 @@ fn prune(dir: &Path, max_bytes: u64, now: SystemTime) {
     }
 }
 
+/// Reads and decodes a picture saved with a download off the UI thread, and
+/// hands it over there. `done` isn't called when that fails.
+pub fn load_saved(rt: &tokio::runtime::Handle, path: PathBuf, done: impl FnOnce(Image) + Send + 'static) {
+    rt.spawn_blocking(move || match std::fs::read(&path).map_err(Into::into).and_then(|b| decode(&b)) {
+        Ok(buf) => {
+            let _ = slint::invoke_from_event_loop(move || done(Image::from_rgba8(buf)));
+        }
+        Err(e) => log::debug!("saved picture: {e:#}"),
+    });
+}
+
 pub(crate) async fn decode_blocking(bytes: Vec<u8>) -> anyhow::Result<SharedPixelBuffer<Rgba8Pixel>> {
     tokio::task::spawn_blocking(move || decode(&bytes)).await?
 }

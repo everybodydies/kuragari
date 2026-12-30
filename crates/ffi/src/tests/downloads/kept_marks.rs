@@ -191,7 +191,10 @@ async fn undo_of_a_kept_mark_leaves_no_trace() {
 
     let undo = done.undo.expect("an offer");
     assert_eq!(t.app.undo_mark(undo, 6).await.expect("undone").message, "Put back as it was");
-    assert_eq!((t.seen("e2"), place()), ((false, true), 770_000_000));
+    // It goes out with the undo, maybe before this looks.
+    let (watched, waits) = t.seen("e2");
+    assert_eq!((watched, place()), (false, 770_000_000));
+    assert!(waits || attic.get("e2").ticks == 770_000_000, "neither waits nor was sent");
     t.app.wake_downloads();
     t.all_sent().await;
     assert_eq!((attic.watched(), attic.get("e2").ticks), (vec!["e1".to_owned()], 770_000_000), "what was really watched");

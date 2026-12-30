@@ -127,8 +127,22 @@ fn hides_next(next: &Item) -> bool {
 }
 
 /// The next episode's still for the up-next card, blurred with "Hide
-/// spoilers" on until you've started that episode.
+/// spoilers" on until you've started that episode. The one saved with a
+/// download shows without the server.
 fn load_up_next_image(app: &AppRef, next: &Item) {
+    let blur = hides_next(next);
+    let (ui, next_id) = (app.ui.clone(), next.id.clone());
+    let show = move |img: slint::Image| {
+        let still_shown = UP_NEXT.with(|u| u.borrow().as_ref().is_some_and(|u| u.next_id == next_id));
+        if let (true, Some(w)) = (still_shown, ui.upgrade()) {
+            let st = w.global::<AppState>();
+            st.set_up_next_image(if blur { crate::images::blurred(&img) } else { img });
+            st.set_up_next_has_image(true);
+        }
+    };
+    if let Some(saved) = crate::downloads::saved_picture(&next.id) {
+        return crate::images::load_saved(&app.rt, saved, show);
+    }
     let Some(client) = app.jf() else { return };
     let art = next
         .image_tag(jellyfin::ImageType::Primary)
@@ -136,16 +150,7 @@ fn load_up_next_image(app: &AppRef, next: &Item) {
         .or_else(|| next.thumb());
     let Some((kind, id, tag)) = art else { return };
     let url = client.image_url(id, kind, Some(UP_NEXT_IMAGE_W), Some(tag));
-    let blur = hides_next(next);
-    let (ui, next_id) = (app.ui.clone(), next.id.clone());
-    app.images.load(url, move |img| {
-        let still_shown = UP_NEXT.with(|u| u.borrow().as_ref().is_some_and(|u| u.next_id == next_id));
-        if let (true, Some(w)) = (still_shown, ui.upgrade()) {
-            let st = w.global::<AppState>();
-            st.set_up_next_image(if blur { crate::images::blurred(&img) } else { img });
-            st.set_up_next_has_image(true);
-        }
-    });
+    app.images.load(url, show);
 }
 
 pub(super) fn clear_up_next(w: &AppWindow) {

@@ -1258,8 +1258,14 @@ impl Inner {
         has_picture(&thumb).then(|| file_url(&thumb))?
     }
 
+    /// What another account watched of its download isn't told.
     fn with_picture(&self, find: impl FnOnce(&[Entry]) -> Option<Item>) -> Option<(Item, Option<String>)> {
-        let found = self.downloads.get()?.shelf.list.with_entries(|es| find(es)).flatten()?;
+        let desk = self.downloads.get()?;
+        let mut found = desk.shelf.list.with_entries(|es| find(es)).flatten()?;
+        if !self.owns_download(&found.id, desk.account().as_ref()) {
+            found.user_data = None;
+            found = self.with_unsent(found);
+        }
         let thumb = self.thumb_file(&found.id);
         Some((found, thumb))
     }

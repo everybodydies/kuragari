@@ -65,9 +65,19 @@ pub fn is_there(id: &str) -> bool {
 }
 
 /// The downloaded episode after `item` in the same show, for offline
-/// up-next.
-pub fn next_downloaded(item: &Item) -> Option<Item> {
-    with_entries(|es| kuragari_core::downloads::next_downloaded(es, item)).flatten()
+/// up-next. What another account watched of its download isn't told.
+pub fn next_downloaded(app: &AppRef, item: &Item) -> Option<Item> {
+    let mut next = with_entries(|es| kuragari_core::downloads::next_downloaded(es, item)).flatten()?;
+    if is_anothers(app, &next.id) {
+        next.user_data = None;
+        next = with_unsent(app, next);
+    }
+    Some(next)
+}
+
+/// The file of the picture saved with the download of `id`: an episode's own.
+pub fn saved_picture(id: &str) -> Option<PathBuf> {
+    with_entry(id, |e| e.thumb.clone())?.map(PathBuf::from).filter(|p| has_picture(p))
 }
 
 /// The version of `id` that is downloaded (its media source id).

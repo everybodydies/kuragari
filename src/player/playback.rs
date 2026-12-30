@@ -507,7 +507,7 @@ fn begin(
         && item.chapters.is_empty();
     // A download plays on through the other downloaded episodes.
     let local_following: Vec<Item> = if is_local {
-        std::iter::successors(crate::downloads::next_downloaded(&item), crate::downloads::next_downloaded).collect()
+        std::iter::successors(crate::downloads::next_downloaded(app, &item), |i| crate::downloads::next_downloaded(app, i)).collect()
     } else {
         Vec::new()
     };

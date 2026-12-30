@@ -448,6 +448,16 @@ impl Client {
         answer
     }
 
+    /// [`media_segments`](Self::media_segments), like [`item_within`](Self::item_within).
+    pub async fn media_segments_within(&self, item_id: &str, wait: Duration) -> Option<Result<Vec<MediaSegment>>> {
+        let since = Instant::now();
+        let answer = tokio::time::timeout(wait, self.media_segments(item_id)).await.ok();
+        if answer.is_none() {
+            self.reach.gave_up(since, Instant::now());
+        }
+        answer
+    }
+
     /// What the requests of this client and its clones tell of the server.
     pub fn reach(&self) -> &Reach {
         &self.reach

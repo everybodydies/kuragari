@@ -236,7 +236,7 @@ fn long_names_fit_on_disk() {
         };
         for (item, keeps) in [(&ep, " - S01E02"), (&movie, " (1995)")] {
             for taken in [false, true] {
-                let file = new_file_path(Path::new("/dl"), item, "m2ts", |_| taken);
+                let file = new_file_path(Path::new("/dl"), item, "m2ts", |_| taken, |_| taken);
                 assert!(longest_sibling(&file) <= 255, "{file:?}");
                 assert!(file.iter().all(|part| part.len() <= 255), "{file:?}");
                 // The end that tells episodes and remakes apart survives the cut.
@@ -279,7 +279,7 @@ fn dotted_names_keep_their_full_name() {
         ..Item::default()
     };
     let root = Path::new("/dl");
-    let file = new_file_path(root, &ep, "mkv", |_| false);
+    let file = new_file_path(root, &ep, "mkv", |_| false, |_| false);
     assert_eq!(
         file,
         PathBuf::from("/dl/Shows/Mr. Robot/Season 01/Mr. Robot - S01E01 - eps1.0_hellofriend.mov.mkv")
@@ -287,7 +287,7 @@ fn dotted_names_keep_their_full_name() {
     assert_eq!(base_of(&file), PathBuf::from("/dl/Shows/Mr. Robot/Season 01/Mr. Robot - S01E01 - eps1.0_hellofriend.mov"));
     // Two episodes no longer share one file.
     let ep2 = Item { id: "x2".into(), name: "eps1.1_ones-and-zer0es.mpeg".into(), index_number: Some(2), ..ep.clone() };
-    assert_ne!(new_file_path(root, &ep2, "mkv", |_| false), file);
+    assert_ne!(new_file_path(root, &ep2, "mkv", |_| false, |_| false), file);
 
     let movie = Item {
         name: "Dr. Strangelove".into(),
@@ -295,7 +295,7 @@ fn dotted_names_keep_their_full_name() {
         production_year: Some(1964),
         ..Item::default()
     };
-    let file = new_file_path(root, &movie, "mp4", |_| false);
+    let file = new_file_path(root, &movie, "mp4", |_| false, |_| false);
     assert_eq!(file, PathBuf::from("/dl/Movies/Dr. Strangelove (1964)/Dr. Strangelove (1964).mp4"));
     assert_eq!(base_of(&file), PathBuf::from("/dl/Movies/Dr. Strangelove (1964)/Dr. Strangelove (1964)"));
     // A path saved by an older build (cut at the dot) keeps working.
@@ -306,12 +306,85 @@ fn dotted_names_keep_their_full_name() {
 fn same_name_gets_an_id_suffix() {
     let movie = Item { id: "1a2b-3c4d-5e6f".into(), name: "Heat".into(), kind: ItemKind::Movie, ..Item::default() };
     let plain = PathBuf::from("/dl/Movies/Heat/Heat.mkv");
-    let file = new_file_path(Path::new("/dl"), &movie, "mkv", |f| f == plain);
+    let file = new_file_path(Path::new("/dl"), &movie, "mkv", |f| f == plain, |_| false);
     assert_eq!(file, PathBuf::from("/dl/Movies/Heat [1a2b3c4d]/Heat [1a2b3c4d].mkv"));
     let ep = Item { kind: ItemKind::Episode, series_name: Some("Show".into()), index_number: Some(1), ..movie };
     let plain = PathBuf::from("/dl/Shows/Show/Specials/Show - S00E01 - Heat.mkv");
-    let file = new_file_path(Path::new("/dl"), &ep, "mkv", |f| f == plain);
+    let file = new_file_path(Path::new("/dl"), &ep, "mkv", |f| f == plain, |_| false);
     assert_eq!(file, PathBuf::from("/dl/Shows/Show/Specials/Show - S00E01 - Heat [1a2b3c4d].mkv"));
+}
+
+/// Where `item` would go, with the downloads `es` on the list.
+fn chosen(list: &Downloads, item: &Item, ext: &str) -> PathBuf {
+    list.with_entries(|es| es.push(Entry { id: item.id.clone(), item: item.clone(), ..Entry::default() }));
+    list.choose_file(&item.id, Path::new("/dl"), item, ext, 0, &item.id).unwrap().file
+}
+
+#[test]
+fn shows_with_one_name_keep_their_own_pictures() {
+    let ep = |show: &str, n: i32| Item {
+        id: format!("{show}{n}"),
+        name: format!("Episode {n}"),
+        kind: ItemKind::Episode,
+        series_id: Some(format!("{show}-2001-2019")),
+        series_name: Some("Fruits Basket".into()),
+        parent_index_number: Some(1),
+        index_number: Some(n),
+        ..Item::default()
+    };
+    let art = |item: &Item, file: &Path| art_dir(item, file).unwrap();
+    let list = Downloads::default();
+    let old = chosen(&list, &ep("aa", 1), "mkv");
+    assert_eq!(art(&ep("aa", 1), &old), PathBuf::from("/dl/Shows/Fruits Basket"));
+    let new = chosen(&list, &ep("bb", 2), "mkv");
+    assert_eq!(art(&ep("bb", 2), &new), PathBuf::from("/dl/Shows/Fruits Basket [bb200120]"));
+    assert_eq!(new.file_name().unwrap(), "Fruits Basket - S01E02 - Episode 2.mkv");
+    assert_eq!(art(&ep("aa", 3), &chosen(&list, &ep("aa", 3), "mkv")), PathBuf::from("/dl/Shows/Fruits Basket"));
+    // One that may come back with Undo still has its folder.
+    list.trash(&["aa1".into(), "aa3".into()]);
+    assert_eq!(art(&ep("bb", 4), &chosen(&list, &ep("bb", 4), "mkv")), PathBuf::from("/dl/Shows/Fruits Basket [bb200120]"));
+    // While its files are being deleted too.
+    let going = list.commit(|_, _| true, false).unwrap().files.unwrap();
+    assert_eq!(art(&ep("cc", 1), &chosen(&list, &ep("cc", 1), "mkv")), PathBuf::from("/dl/Shows/Fruits Basket [cc200120]"));
+    list.delete(&going);
+    assert_eq!(art(&ep("dd", 1), &chosen(&list, &ep("dd", 1), "mkv")), PathBuf::from("/dl/Shows/Fruits Basket"));
+    // The others gone, a show stays together.
+    assert_eq!(art(&ep("bb", 5), &chosen(&list, &ep("bb", 5), "mkv")), PathBuf::from("/dl/Shows/Fruits Basket [bb200120]"));
+}
+
+#[test]
+fn a_show_keeps_its_folder_when_others_came_later_or_have_no_id() {
+    let ep = |show: Option<&str>, id: &str, n: i32| Item {
+        id: id.into(),
+        name: format!("Episode {n}"),
+        kind: ItemKind::Episode,
+        series_id: show.map(Into::into),
+        series_name: Some("Fruits Basket".into()),
+        parent_index_number: Some(1),
+        index_number: Some(n),
+        ..Item::default()
+    };
+    let saved = |item: Item, added: i64| Entry {
+        id: item.id.clone(),
+        file: format!("/dl/Shows/Fruits Basket/Season 01/{}.mkv", item.id),
+        item,
+        added,
+        ..Entry::default()
+    };
+    let dir = Path::new("/dl/Shows/Fruits Basket");
+    // Both are in one folder, from before they were kept apart.
+    let es = [saved(ep(Some("bb"), "b1", 1), 20), saved(ep(None, "x1", 1), 5), saved(ep(Some("aa"), "a1", 1), 10)];
+    assert!(!is_shared(dir, &ep(Some("aa"), "a2", 2), es.iter()));
+    assert!(is_shared(dir, &ep(Some("bb"), "b2", 2), es.iter()));
+    assert!(!is_shared(dir, &ep(Some("aa"), "a2", 2), es[1..2].iter()));
+}
+
+#[test]
+fn films_with_one_name_keep_their_own_pictures() {
+    let film = |id: &str| Item { id: id.into(), name: "Heat".into(), kind: ItemKind::Movie, ..Item::default() };
+    let list = Downloads::default();
+    assert_eq!(chosen(&list, &film("one"), "mkv"), PathBuf::from("/dl/Movies/Heat/Heat.mkv"));
+    assert_eq!(chosen(&list, &film("two"), "mp4"), PathBuf::from("/dl/Movies/Heat [two]/Heat [two].mp4"));
 }
 
 #[test]
