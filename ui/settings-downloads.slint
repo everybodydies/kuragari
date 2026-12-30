@@ -283,7 +283,7 @@ export component AutoDownloadPage inherits SettingsPage {
         RowDivider { }
         ToggleRow {
             title: "Auto-download newer files";
-            description: "Replaces a download once its file on the server was replaced, unless you've watched it. The old copy is deleted first.";
+            description: "When a file is replaced on your server, downloads the new one once it hasn't changed for 5 minutes, unless you've finished watching it. Your place is kept. The old copy is deleted first, so you can't watch it offline until the new one is there.";
             checked <=> Prefs.auto-newer;
             toggled => { Prefs.changed(); }
         }
