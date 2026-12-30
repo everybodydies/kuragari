@@ -175,6 +175,7 @@ Only when the owner asks:
 | Work | Use |
 |---|---|
 | Restructuring code, or finding what to restructure | `improve-codebase-architecture`: read its `SKILL.md`, the Skill tool can't start it. Its helpers `codebase-design`, `domain-modeling` and `grilling` are only used through it |
+| Finding bugs nobody reported yet, in one area or in the newest changes | `bug-hunt` |
 | Checking whether a version can go out | `release-check`. It starts no GitHub build and releases nothing |
 | Checking a whole app for consistency, or a list of suggestions to pick from | `consistency-check` |
 | Checking the iPhone app for one thing | the Axiom agent that fits: `liquid-glass-auditor`, `swiftui-performance-analyzer`, `concurrency-auditor`, `energy-auditor`, `accessibility-auditor` |

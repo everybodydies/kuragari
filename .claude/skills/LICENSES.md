@@ -1,7 +1,7 @@
 # Licenses of the skills
 
 The skills and agents in `.claude/` come from other projects and keep their
-own licenses. Only `consistency-check` and `release-check` were made here and have
+own licenses. Only `bug-hunt`, `consistency-check` and `release-check` were made here and have
 the license of Kuragari. They help with working on Kuragari and are not part of the app.
 Each adapted skill has its own `LICENSE` file and names its source at the top
 of its `SKILL.md`.
