@@ -8,6 +8,7 @@
 //! and hears of nothing here. Any other copy gets a link to the download page.
 
 mod file;
+mod signature;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -129,6 +130,9 @@ enum Step {
 struct State {
     known: Known,
     step: Step,
+    /// The last version that arrived without our signature. Remembered beside the
+    /// step, so that a retry that breaks off doesn't bring back the link to it.
+    refused: Option<Version>,
     /// In place already; the one running is still the old one.
     installed: Option<Version>,
     /// "Check now" waits for GitHub's answer.
@@ -198,7 +202,7 @@ pub fn init(app: &AppRef, window: &AppWindow) {
     let copy = Copy::running();
     log::info!("updates: {copy:?}");
     let packaged = copy == Copy::Package;
-    let state = Mutex::new(State { known, step: Step::None, installed: None, looking: false, turned: None, fetching: None });
+    let state = Mutex::new(State { known, step: Step::None, refused: None, installed: None, looking: false, turned: None, fetching: None });
     if UPDATES.set(Updates { running, copy, http, state }).is_err() {
         return;
     }
@@ -364,6 +368,7 @@ pub fn offer(app: &AppRef, w: &AppWindow) {
         UpdateStep::Fetching => app.toast_info(format!("Kuragari {} is downloading", ui.get_new_version())),
         UpdateStep::Installed => app.toast_with_action(title, ToastKind::Info, "Restart", |app, _| restart(app)),
         UpdateStep::Page => app.toast_with_action(title, ToastKind::Info, "Download", |app, _| crate::open_url(app, DOWNLOAD_PAGE)),
+        UpdateStep::Refused => app.toast(ui.get_update_note(), true),
         UpdateStep::Offer | UpdateStep::Failed => app.toast_with_action(title, ToastKind::Info, "Update", |app, _| start(app)),
     }
 }
@@ -398,6 +403,7 @@ fn row(state: &State, updates: &Updates) -> (Option<Version>, UpdateStep, String
         Step::Fetching(percent) => (news, UpdateStep::Fetching, format!("{percent}%")),
         // Nothing newer than the one in place, so all that's left is the restart.
         _ if news.is_none() && state.installed.is_some() => (state.installed.clone(), UpdateStep::Installed, String::new()),
+        _ if news.is_some() && news == state.refused => (news, UpdateStep::Refused, file::Failed::Unsigned.to_string()),
         Step::Failed(why) => (news, UpdateStep::Failed, why.clone()),
         Step::None if updates.installs(state) => (news, UpdateStep::Offer, String::new()),
         Step::None => (news, UpdateStep::Page, String::new()),
@@ -449,6 +455,9 @@ async fn install(app: &AppRef, updates: &'static Updates, image: &Path) {
         if let Ok(Some(version)) = &installed {
             state.installed = Some(version.clone());
         }
+        if installed.as_ref().is_err_and(file::Failed::refused) {
+            state.refused = state.news(&updates.running);
+        }
         state.turn(installed.as_ref().map_or_else(|why| Step::Failed(why.to_string()), |_| Step::None));
         installed
     };
@@ -468,7 +477,12 @@ async fn install(app: &AppRef, updates: &'static Updates, image: &Path) {
         Err(why) => {
             log::warn!("updating Kuragari: {why}{}", why.cause());
             app.on_ui(move |w| {
-                if !row_shows(&app2, w) {
+                if row_shows(&app2, w) {
+                    return;
+                }
+                if why.refused() {
+                    app2.toast(why.to_string(), true);
+                } else {
                     app2.toast_with_action(format!("Couldn't update Kuragari. {why}"), ToastKind::Error, "Try again", |app, _| start(app));
                 }
             });
@@ -490,7 +504,7 @@ async fn fetch(app: &AppRef, updates: &Updates, image: &Path) -> Result<Option<(
     }
     show(app);
     let Some(Release { version, build: Some(build) }) = release else { return Err(file::Failed::NoBuild) };
-    let new = file::fetch(&updates.http, &build, image, |percent| {
+    let new = file::fetch(&updates.http, &build, image, &signature::keys(), |percent| {
         let mut state = updates.state();
         // Cancelled meanwhile.
         if state.fetching.is_some() {
@@ -542,7 +556,8 @@ fn address() -> String {
 
 /// The newest release. `None` when there is none (GitHub says "not found"), its
 /// tag isn't a version, or it has no build for this system: one for the
-/// iPhone alone, say.
+/// iPhone alone, say. One without a signature isn't ours to offer, not even as
+/// a link.
 async fn newest(http: &reqwest::Client, url: &str) -> reqwest::Result<Option<Release>> {
     #[derive(Deserialize)]
     struct Answer {
@@ -566,16 +581,17 @@ async fn newest(http: &reqwest::Client, url: &str) -> reqwest::Result<Option<Rel
         .map_err(|e| log::warn!("GitHub's newest release: {e}"))
         .ok();
     let Some((version, assets)) = answer.and_then(|a| Some((version_of(&a.tag_name)?, a.assets))) else { return Ok(None) };
-    // The end of the name that packaging/linux/package.sh gives it.
-    let ending = "-linux-x86_64.AppImage";
-    let build = assets.into_iter().find(|a| a.name.ends_with(ending));
+    // The name that packaging/linux/package.sh gives it.
+    let name = format!("kuragari-v{version}-linux-x86_64.AppImage");
+    let signature = assets.iter().find(|a| a.name == format!("{name}.minisig")).map(|a| a.browser_download_url.clone());
+    let build = signature.and_then(|signature| Some((assets.into_iter().find(|a| a.name == name)?, signature)));
     // There are builds for Linux only so far.
     if cfg!(target_os = "linux") && build.is_none() {
         return Ok(None);
     }
-    let build = build.and_then(|a| {
+    let build = build.and_then(|(a, signature)| {
         let sha256 = a.digest?.strip_prefix("sha256:")?.to_lowercase();
-        Some(file::Build { url: a.browser_download_url, size: a.size, sha256 })
+        Some(file::Build { name, url: a.browser_download_url, size: a.size, sha256, signature })
     });
     Ok(Some(Release { version, build }))
 }

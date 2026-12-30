@@ -112,7 +112,8 @@ scrolled to and lit, as after a search; otherwise the row's description says tha
 is nothing newer, or in `danger` why GitHub didn't answer. The update row's
 one button goes through the steps: Update, Cancel (secondary, with "Downloading · 43%" under the title), Restart, or Try
 again under a `danger` line. A copy that can't replace itself has Download, with
-the external icon. Away from Settings, a toast with Restart or Try again says how
+the external icon. A version that Kuragari's maker hasn't signed says so in the
+`danger` line and has no link to GitHub, as nobody should install it by hand. Away from Settings, a toast with Restart or Try again says how
 it ended.
 
 ### Sign-in and trackers

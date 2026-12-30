@@ -11,6 +11,11 @@ cd "$(dirname "$0")/.."
 out="$PWD/target/ios-ipa"
 rm -rf "$out"
 mkdir -p "$out"
+# For scripts/sign-release.sh. Not in the folder, which goes onto the release.
+made_from="$PWD/target/ios-ipa-commit"
+rm -f "$made_from"
+commit="$(git rev-parse HEAD)"
+[[ -z "$(git status --porcelain)" ]] || commit="$commit with changes"
 
 # The version of both apps: one release has both. The build number only has to
 # grow, so it is the hour in UTC.
@@ -45,5 +50,6 @@ cp LICENSE THIRD-PARTY-LICENSES.txt "$out/Payload/Kuragari.app/"
 
 scripts/ios-mpv-sources.py "$out/Kuragari-$version-iphone-bundled-sources.tar"
 rm -rf "$out/Payload" "$out/build"
+echo "$commit" >"$made_from"
 echo "Version $version, build $build:"
 ls -lh "$out"

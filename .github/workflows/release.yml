@@ -1,9 +1,11 @@
 # Builds Kuragari for Linux: checks that it builds and the tests pass.
-# Run on a v* tag, it also publishes a GitHub release with the build.
+# Run on a v* tag, it also drafts a GitHub release with the build. Nobody sees
+# that before scripts/sign-release.sh signs and publishes it: the key for it
+# must never be here (docs/RELEASING.md).
 name: build
 
 # Builds run only when started by hand (Actions > build > Run workflow).
-# Run it on a v* tag to also publish a release.
+# Run it on a v* tag to also draft a release.
 on:
   workflow_dispatch:
 
@@ -64,8 +66,15 @@ jobs:
 
   # The AppImage, built inside an Ubuntu 22.04 image that also has FFmpeg and mpv
   # compiled from source: see packaging/linux.
+  # A release (v* tag) is built without any cache: another workflow could have
+  # put something into one, and that would end up in the download.
   linux:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # For the attestation below.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Before the long build, so that a forgotten step stops the release early.
@@ -90,10 +99,11 @@ jobs:
           context: packaging/linux
           load: true
           tags: kuragari-linux-build
-          cache-from: type=gha,scope=appimage
-          cache-to: type=gha,scope=appimage,mode=max
+          cache-from: ${{ !startsWith(github.ref, 'refs/tags/v') && 'type=gha,scope=appimage' || '' }}
+          cache-to: ${{ !startsWith(github.ref, 'refs/tags/v') && 'type=gha,scope=appimage,mode=max' || '' }}
       # The compiled dependencies. The key names what they depend on.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         with:
           path: |
             target/appimage/release
@@ -110,6 +120,13 @@ jobs:
           # Always built anew, so not worth caching.
           rm -rf target/appimage/release/{kuragari,deps/*kuragari}*
           df -h /
+      # GitHub's word that this file was built here from this commit, which
+      # scripts/sign-release.sh asks for: a file swapped in the draft has none.
+      # Works only while the repository is public.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          subject-path: target/appimage/dist/*.AppImage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
@@ -129,13 +146,21 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Publish release
+      - name: Draft release
         run: |
           # A beta (v0.5.0-beta.1) must not become the "latest" release: that is
           # what new users and the updater get.
           case "$GITHUB_REF_NAME" in *-*) beta=--prerelease ;; *) beta= ;; esac
           notes=$(scripts/changelog.py "$GITHUB_REF_NAME")
-          gh release create "$GITHUB_REF_NAME" dist/* $beta \
+          # GitHub allows several drafts for one tag, so an earlier build's goes.
+          drafts=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft)
+          case $(jq -r --arg tag "$GITHUB_REF_NAME" '[.[] | select(.tagName == $tag) | .isDraft] | unique | map(tostring) | join(" ")' <<<"$drafts") in
+          '') ;;
+          true)
+            while gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null; do :; done ;;
+          *) echo "::error::$GITHUB_REF_NAME is published already"; exit 1 ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" dist/* --draft $beta \
             --repo "$GITHUB_REPOSITORY" \
             --title "Kuragari ${GITHUB_REF_NAME#v}" \
             --notes "$notes

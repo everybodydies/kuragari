@@ -113,14 +113,17 @@ component VersionsRow inherits SettingRow {
 component UpdateRow inherits SettingRow {
     property <bool> fetching: Prefs.update-step == UpdateStep.fetching;
     property <bool> installed: Prefs.update-step == UpdateStep.installed;
+    property <bool> refused: Prefs.update-step == UpdateStep.refused;
     title: Prefs.update-title();
     description: root.installed ? "It opens at the next start, or restart now."
         : root.fetching ? "Downloading · " + Prefs.update-note
+        : root.refused ? Prefs.update-note
         : root.warn ? "Couldn't update. " + Prefs.update-note
         : Prefs.update-step == UpdateStep.offer ? "Your settings and sign-ins stay."
         : "Its page on GitHub says what's new. Your settings and sign-ins stay when you replace the old version.";
-    warn: Prefs.update-step == UpdateStep.failed;
-    link: Prefs.update-step == UpdateStep.page ? "" : root.warn ? "Get it from GitHub" : "What's new";
+    warn: Prefs.update-step == UpdateStep.failed || root.refused;
+    // Nobody is sent to a version that was refused.
+    link: Prefs.update-step == UpdateStep.page || root.refused ? "" : root.warn ? "Get it from GitHub" : "What's new";
     link-clicked => { Prefs.open-release(); }
     control-width: btn.preferred-width;
     // One button through every step, so it keeps the keyboard's focus.
@@ -147,7 +150,7 @@ component UpdateRow inherits SettingRow {
 export component GeneralPage inherits SettingsPage {
     // Turning the check off hides an offer, not an update that was begun.
     property <bool> update-shows: Prefs.new-version != ""
-        && (Prefs.notify-versions || Prefs.update-wanted || Prefs.update-step == UpdateStep.fetching || Prefs.update-step == UpdateStep.failed || Prefs.update-step == UpdateStep.installed);
+        && (Prefs.notify-versions || Prefs.update-wanted || Prefs.update-step == UpdateStep.fetching || Prefs.update-step == UpdateStep.failed || Prefs.update-step == UpdateStep.refused || Prefs.update-step == UpdateStep.installed);
 
     VerticalLayout {
         spacing: 10px; // own value: as between the other groups' names and cards

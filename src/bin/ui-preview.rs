@@ -130,7 +130,7 @@
 //! PREVIEW_OWN_APP=1 shows the steps for an app of one's own at Simkl and AniList,
 //! PREVIEW_SIMKL_V1=1 (settings-connected) a sign-in from before AUTH V2.
 //! PREVIEW_NEW_VERSION=0.4.0 is a newer version that is out, with
-//! PREVIEW_UPDATE=offer|fetching|failed|installed for one that can be installed, or
+//! PREVIEW_UPDATE=offer|fetching|failed|refused|installed for one that can be installed, or
 //! PREVIEW_PACKAGED=1 for a copy from a package manager. PREVIEW_CHECK=none|offline|<version>
 //! is what "Check now" finds.
 //! PREVIEW_OUTPUT_MISSING=1 has the picked audio output unplugged.
@@ -5442,11 +5442,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(v) = std::env::var("PREVIEW_NEW_VERSION") {
         let prefs = app.global::<Prefs>();
         prefs.set_new_version(s(&v));
-        // PREVIEW_UPDATE=offer, fetching, failed or installed: an AppImage's.
+        // PREVIEW_UPDATE=offer, fetching, failed, refused or installed: an AppImage's.
         let (step, note) = match std::env::var("PREVIEW_UPDATE").as_deref() {
             Ok("offer") => (UpdateStep::Offer, ""),
             Ok("fetching") => (UpdateStep::Fetching, "43%"),
             Ok("failed") => (UpdateStep::Failed, "Kuragari's file was moved. Close Kuragari and open it again first."),
+            Ok("refused") => (UpdateStep::Refused, "Kuragari's maker hasn't signed this version, so somebody else may have changed it. It wasn't installed, and your Kuragari is as it was. Don't install it by hand either."),
             Ok("installed") => (UpdateStep::Installed, ""),
             _ => (UpdateStep::Page, ""),
         };

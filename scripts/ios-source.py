@@ -13,6 +13,7 @@ Format: https://faq.altstore.io/developers/make-a-source
 
 import argparse
 import datetime
+import hashlib
 import json
 import plistlib
 import re
@@ -40,7 +41,7 @@ def number(entry):
     return tuple(int(part) for part in entry["version"].split("."))
 
 
-def add_version(source, info, ipa_name, size, notes, date):
+def add_version(source, info, ipa_name, size, sha256, notes, date):
     """Lists this version by its number: signing apps take the first one as the
     newest. The same version again replaces its entry."""
     app = source["apps"][0]
@@ -56,6 +57,8 @@ def add_version(source, info, ipa_name, size, notes, date):
         "localizedDescription": notes,
         "downloadURL": f"{RELEASES}/v{version}/{ipa_name}",
         "size": size,
+        # AltStore compares it with what arrived.
+        "sha256": sha256,
         "minOSVersion": info["MinimumOSVersion"],
     }
     others = [v for v in app["versions"] if v["version"] != version]
@@ -82,7 +85,8 @@ def main():
     try:
         info = read_info(args.ipa)
         notes = args.notes or changelog.plain(changelog.notes(info["CFBundleShortVersionString"]))
-        add_version(source, info, args.ipa.name, args.ipa.stat().st_size, notes, args.date.isoformat())
+        sha256 = hashlib.sha256(args.ipa.read_bytes()).hexdigest()
+        add_version(source, info, args.ipa.name, args.ipa.stat().st_size, sha256, notes, args.date.isoformat())
     except (OSError, zipfile.BadZipFile, ValueError, KeyError) as problem:
         sys.exit(f"{args.ipa}: {problem}")
     args.source.write_text(json.dumps(source, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

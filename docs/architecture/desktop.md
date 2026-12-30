@@ -124,8 +124,12 @@ more than 5 minutes ago or something changed since (`LibraryState::behind`).
   download page.
 - Update asks GitHub again, downloads the AppImage into the folder of the old one
   (`.kuragari-update.part`), and checks its size and the SHA-256 that GitHub's API
-  gives for it. A release without one is only offered as a download. The checksum
-  comes from GitHub too: it catches damage, not a stolen GitHub account.
+  gives for it. A release without one is only offered as a download.
+- The checksum comes from GitHub too: it catches damage, not a stolen GitHub account. For
+  that, each release has a minisign signature (`updates/signature.rs`), made with a key
+  that GitHub never has ([RELEASING.md](../RELEASING.md#the-key-that-signs-releases)). It
+  covers the file's name with the version, so an old version can't pass for a new one. A
+  release without a signature isn't offered at all, not even as a link.
 - The new file is renamed over the old one, so its path, and with it the menu
   entry, stays. The running version keeps the old file open and goes on.
 - Restart closes Kuragari in the usual way, then `main` becomes the new version

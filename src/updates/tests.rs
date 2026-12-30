@@ -76,7 +76,7 @@ fn only_an_appimage_of_the_users_own_updates_itself() {
 
 fn updates(newest: &str, copy: Copy, step: Step) -> Updates {
     let known = Known { newest: Some(v(newest)), installs: true, ..Known::default() };
-    Updates { running: v("0.3.0"), copy, http: reqwest::Client::new(), state: Mutex::new(State { known, step, installed: None, looking: false, turned: None, fetching: None }) }
+    Updates { running: v("0.3.0"), copy, http: reqwest::Client::new(), state: Mutex::new(State { known, step, refused: None, installed: None, looking: false, turned: None, fetching: None }) }
 }
 
 #[test]
@@ -97,6 +97,23 @@ fn the_row_says_where_the_new_version_stands() {
     let mut u = updates("0.4.0", image(), Step::None);
     u.state.get_mut().unwrap().known.installs = false;
     assert_eq!(super::row(&u.state(), &u).1, UpdateStep::Page);
+}
+
+#[test]
+fn a_refused_version_stays_refused_and_the_next_one_is_not() {
+    let row = |newest: &str, step: Step| {
+        let mut u = updates(newest, Copy::AppImage("/home/a/kuragari".into()), step);
+        u.state.get_mut().unwrap().refused = Some(v("0.4.0"));
+        let (_, step, note) = row(&u.state(), &u);
+        (step, note)
+    };
+    let refused = (UpdateStep::Refused, file::Failed::Unsigned.to_string());
+    assert_eq!(row("0.4.0", Step::Failed("Not signed.".into())), refused);
+    // Tried again, and that was cancelled or broke off.
+    assert_eq!(row("0.4.0", Step::Fetching(3)).0, UpdateStep::Fetching);
+    assert_eq!(row("0.4.0", Step::None), refused);
+    assert_eq!(row("0.4.0", Step::Failed("Offline.".into())), refused);
+    assert_eq!(row("0.4.1", Step::None).0, UpdateStep::Offer);
 }
 
 #[test]
@@ -148,13 +165,27 @@ async fn reads_githubs_answer() {
     };
     let image = "kuragari-v0.4.0-linux-x86_64.AppImage";
     let sources = asset("kuragari-v0.4.0-bundled-sources.tar", Some("sha256:00"));
-    let build = file::Build { url: format!("https://github.com/{image}"), size: 5, sha256: "ab".into() };
-    let got = answer(release(vec![sources.clone(), asset(image, Some("sha256:AB"))])).await.unwrap();
+    let signature = format!("{image}.minisig");
+    let signed = asset(&signature, Some("sha256:cd"));
+    let build = file::Build {
+        name: image.into(),
+        url: format!("https://github.com/{image}"),
+        size: 5,
+        sha256: "ab".into(),
+        signature: format!("https://github.com/{signature}"),
+    };
+    let got = answer(release(vec![sources.clone(), signed.clone(), asset(image, Some("sha256:AB"))])).await.unwrap();
     assert_eq!(got, Some(Release { version: v("0.4.0"), build: Some(build) }));
     // Without a checksum it is only for the browser.
     for digest in [None, Some("md5:ab")] {
-        let got = answer(release(vec![asset(image, digest)])).await.unwrap();
+        let got = answer(release(vec![asset(image, digest), signed.clone()])).await.unwrap();
         assert_eq!(got, Some(Release { version: v("0.4.0"), build: None }));
+    }
+    // Not signed, signed for another file, or an older version's file.
+    let old = "kuragari-v0.3.0-linux-x86_64.AppImage";
+    for assets in [vec![image], vec![image, "other.minisig"], vec![old, "kuragari-v0.3.0-linux-x86_64.AppImage.minisig"]] {
+        let assets = assets.into_iter().map(|a| asset(a, Some("sha256:ab"))).collect();
+        assert_eq!(answer(release(assets)).await.unwrap(), None);
     }
     // One for the iPhone alone.
     assert_eq!(answer(release(vec![sources, asset("Kuragari.ipa", Some("sha256:ab"))])).await.unwrap(), None);
@@ -212,11 +243,49 @@ impl Drop for Folder {
     }
 }
 
+/// A throwaway key, whose private half is gone, and what it signed: a file with
+/// "brand new" in it, by the name [`SIGNED_NAME`].
+const KEY: &str = "RWSEVC8Ni7g9Xe1SpPC4d3Ysh0Ym6lMQglQCVIlgtuhJWJOZz5iDoXOG";
+const SIGNED_NAME: &str = "kuragari-v0.4.0-linux-x86_64.AppImage";
+const SIGNATURE: &str = concat!(
+    "untrusted comment: signature from minisign secret key\n",
+    "RUSEVC8Ni7g9XYEMeStqoS2n/O33KyJjE4vU/5W4QZoJY6idCSanR8QN2qYb/whvUd9Y8kDxSgNRY0n9CGI71ILw1KW3cnq+9QA=\n",
+    "trusted comment: kuragari-v0.4.0-linux-x86_64.AppImage\n",
+    "/KbzOV1q6CL4f6upHSe+b2NeCpC7bE7rsCxGjflCtkj5foLq6PTuDzNbpv1ZNs72AQnrsGLbNpLU6Vf2XO5IBw==\n",
+);
+/// The same by another key.
+const OTHERS_SIGNATURE: &str = concat!(
+    "untrusted comment: signature from minisign secret key\n",
+    "RUREh3xSHM3e3a9M3PWaRwccK97c0cOEE4Wxl6vgI3IceIxLkskgHSrVXTwXhivsHqfhhQQOnStxXRqGOooKxJKqYRkpYMRnYws=\n",
+    "trusted comment: kuragari-v0.4.0-linux-x86_64.AppImage\n",
+    "UiWRHUCt2JQ8B6/GtjvFj/SCyGfRG3/QlGfxCC4GrHyvA3d7BkuPs3R3bOtiP0hzJd5omqF/qi3o1Og3lIOoCw==\n",
+);
+/// The same by the right key, in minisign's old format.
+const OLD_SIGNATURE: &str = concat!(
+    "untrusted comment: signature from minisign secret key\n",
+    "RWSEVC8Ni7g9XZnxCebQYjSB92bzzN0mXHWmvIyAJKDRv3fomeCogTRG/X4U4K2cSc/od4AQT2qR39j8p02t7sJU3JXxaQWaOwk=\n",
+    "trusted comment: kuragari-v0.4.0-linux-x86_64.AppImage\n",
+    "fEuCT932LhXLiAB7Nb69rLESXfAhykKRBrmImMMnXW2W9olnxQrzZd1G2BXJMBhbt2pG1EafXtCUge145pA4BQ==\n",
+);
+
 async fn download(folder: &Folder, response: ResponseTemplate, size: u64, sha256: String) -> Result<file::New, file::Failed> {
+    download_signed(folder, response, size, sha256, SIGNED_NAME, ResponseTemplate::new(200).set_body_string(SIGNATURE)).await
+}
+
+async fn download_signed(
+    folder: &Folder,
+    response: ResponseTemplate,
+    size: u64,
+    sha256: String,
+    name: &str,
+    signature: ResponseTemplate,
+) -> Result<file::New, file::Failed> {
     let server = MockServer::start().await;
     Mock::given(path("/new")).respond_with(response).mount(&server).await;
-    let build = file::Build { url: format!("{}/new", server.uri()), size, sha256 };
-    file::fetch(&reqwest::Client::new(), &build, &folder.image(), |_| {}).await
+    Mock::given(path("/new.minisig")).respond_with(signature).mount(&server).await;
+    let url = format!("{}/new", server.uri());
+    let build = file::Build { name: name.into(), signature: format!("{url}.minisig"), url, size, sha256 };
+    file::fetch(&reqwest::Client::new(), &build, &folder.image(), &[KEY.into()], |_| {}).await
 }
 
 #[cfg(unix)]
@@ -249,6 +318,32 @@ async fn a_bad_download_leaves_everything_as_it_was() {
         assert_eq!(matches!(failed, file::Failed::Damaged), damaged, "{failed:?}");
         assert_eq!(folder.holds(), (vec!["kuragari".into()], "old".into()));
     }
+}
+
+#[tokio::test]
+async fn only_what_our_key_signed_for_this_version_is_installed() {
+    let folder = Folder::new("signed");
+    let long = SIGNATURE.repeat(100);
+    let renamed = SIGNATURE.replace("v0.4.0", "v0.5.0");
+    for (what, body, name, signature) in [
+        // Somebody with the GitHub account: all fits but the signature.
+        ("another file", "brand old", SIGNED_NAME, SIGNATURE),
+        ("another key", "brand new", SIGNED_NAME, OTHERS_SIGNATURE),
+        ("an old version as a new one", "brand new", "kuragari-v0.5.0-linux-x86_64.AppImage", SIGNATURE),
+        ("the same with the name changed", "brand new", "kuragari-v0.5.0-linux-x86_64.AppImage", &renamed),
+        ("the old format", "brand new", SIGNED_NAME, OLD_SIGNATURE),
+        ("no signature", "brand new", SIGNED_NAME, ""),
+        ("a web page", "brand new", SIGNED_NAME, "<html>\n<body>\ntrusted comment: \n"),
+        ("far too much", "brand new", SIGNED_NAME, &long),
+    ] {
+        let response = ResponseTemplate::new(200).set_body_string(body);
+        let signature = ResponseTemplate::new(200).set_body_string(signature);
+        let failed = download_signed(&folder, response, 9, sha256(body.as_bytes()), name, signature).await.unwrap_err();
+        assert!(matches!(failed, file::Failed::Unsigned) && failed.refused(), "{what}: {failed:?}");
+        assert_eq!(folder.holds(), (vec!["kuragari".into()], "old".into()), "{what}");
+    }
+    let gone = download_signed(&folder, ResponseTemplate::new(200), 9, sha256(b""), SIGNED_NAME, ResponseTemplate::new(404)).await;
+    assert!(matches!(gone, Err(file::Failed::Unreachable(_))));
 }
 
 #[tokio::test]

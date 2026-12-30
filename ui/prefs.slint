@@ -4,8 +4,9 @@
 // numbers) or as an index where a comment says so.
 
 // Where a new version of Kuragari stands: only its download page, one that
-// Kuragari can put in its own place, and what becomes of that.
-export enum UpdateStep { page, offer, fetching, failed, installed }
+// Kuragari can put in its own place, and what becomes of that. Refused: it isn't
+// signed by Kuragari's maker.
+export enum UpdateStep { page, offer, fetching, failed, refused, installed }
 
 // One Jellyfin library in "What gets updated", and the services it is
 // tracked on.

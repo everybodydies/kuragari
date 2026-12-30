@@ -100,7 +100,8 @@ which takes a while; later runs reuse them.
   sign-in under `/v1/oauth2`.
 - `KURAGARI_UPDATES_API` is asked for the newest release instead of GitHub, by a
   debug build and by `scripts/install-linux.sh`. It answers as GitHub's
-  `/repos/.../releases/latest` does.
+  `/repos/.../releases/latest` does. `KURAGARI_UPDATES_KEY` is then the public key that
+  the release has to be signed with.
 - On software OpenGL (llvmpipe, e.g. in a VM) Kuragari applies mpv's `fast`
   profile automatically.
 
@@ -229,7 +230,8 @@ PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
 ## GitHub builds
 
 Builds run only when started by hand: Actions > build > Run workflow.
-Pick a `v*` tag there to also publish a release.
+Pick a `v*` tag there to also draft a release, which is then signed and published by hand
+([RELEASING.md](RELEASING.md)).
 
 ## Versions and change notes
 

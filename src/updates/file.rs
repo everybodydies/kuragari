@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
+use super::signature::{self, Signed};
+
 /// The download, in the AppImage's own folder: only within one file system
 /// can it take the old one's place in one step.
 const PART: &str = ".kuragari-update.part";
@@ -20,9 +22,13 @@ const PART: &str = ".kuragari-update.part";
 /// A release's AppImage on GitHub.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Build {
+    /// What the file has to be called. The signature is only for this name.
+    pub name: String,
     pub url: String,
     pub size: u64,
     pub sha256: String,
+    /// Where its signature is.
+    pub signature: String,
 }
 
 #[derive(Debug)]
@@ -33,6 +39,8 @@ pub enum Failed {
     NoBuild,
     /// What arrived isn't what the release says.
     Damaged,
+    /// Its signature is missing, or not one of ours for this version.
+    Unsigned,
     /// The AppImage was moved or deleted since Kuragari was started.
     Moved,
     Disk(io::Error),
@@ -45,6 +53,7 @@ impl fmt::Display for Failed {
             Failed::Unreachable(_) => write!(f, "GitHub can't be reached. Check that this computer is online."),
             Failed::NoBuild => write!(f, "This version has to be downloaded from GitHub."),
             Failed::Damaged => write!(f, "The download arrived damaged."),
+            Failed::Unsigned => write!(f, "Kuragari's maker hasn't signed this version, so somebody else may have changed it. It wasn't installed, and your Kuragari is as it was. Don't install it by hand either."),
             Failed::Moved => write!(f, "Kuragari's file was moved. Close Kuragari and open it again first."),
             Failed::Disk(e) if e.kind() == io::ErrorKind::StorageFull => write!(f, "There isn't enough space on the disk."),
             Failed::Disk(e) => write!(f, "The new version couldn't be saved: {e}"),
@@ -53,6 +62,11 @@ impl fmt::Display for Failed {
 }
 
 impl Failed {
+    /// What arrived may be somebody else's, so the user mustn't be sent to get it.
+    pub fn refused(&self) -> bool {
+        matches!(self, Failed::Unsigned)
+    }
+
     /// What the log has on top of the sentence.
     pub fn cause(&self) -> String {
         match self {
@@ -92,12 +106,15 @@ impl New {
     }
 }
 
-/// Downloads `build` into the folder of `image` and checks it. `progress` hears
-/// each new percent.
-pub async fn fetch(http: &reqwest::Client, build: &Build, image: &Path, progress: impl Fn(u8)) -> Result<New, Failed> {
+/// Downloads `build` into the folder of `image` and checks it, also that it is
+/// signed with one of `keys`. `progress` hears each new percent.
+pub async fn fetch(http: &reqwest::Client, build: &Build, image: &Path, keys: &[String], progress: impl Fn(u8)) -> Result<New, Failed> {
     if !image.is_file() {
         return Err(Failed::Moved);
     }
+    // First, as it is small and may already say no.
+    let signed = Signed::read(&signature(http, &build.signature).await?, &build.name, keys).ok_or(Failed::Unsigned)?;
+    let mut check = signed.check().ok_or(Failed::Unsigned)?;
     let new = New { part: image.with_file_name(PART) };
     // Left by a Kuragari that was closed halfway.
     let _ = fs::remove_file(&new.part);
@@ -113,6 +130,7 @@ pub async fn fetch(http: &reqwest::Client, build: &Build, image: &Path, progress
             return Err(Failed::Damaged);
         }
         hash.update(&bytes);
+        check.update(&bytes);
         file.write_all(&bytes).await?;
         let percent = (got * 100 / build.size) as u8;
         if percent != said {
@@ -124,6 +142,8 @@ pub async fn fetch(http: &reqwest::Client, build: &Build, image: &Path, progress
     if got != build.size || sha256 != build.sha256 {
         return Err(Failed::Damaged);
     }
+    // The checksum comes from GitHub as well, so only this says who made it.
+    check.finalize().map_err(|_| Failed::Unsigned)?;
     // tokio reports a write that failed (a full disk) with the next call, and
     // `sync_all` leaves it out.
     file.flush().await?;
@@ -134,6 +154,20 @@ pub async fn fetch(http: &reqwest::Client, build: &Build, image: &Path, progress
         return Err(Failed::Damaged);
     }
     Ok(new)
+}
+
+/// The text of the signature at `url`.
+async fn signature(http: &reqwest::Client, url: &str) -> Result<String, Failed> {
+    let answer = http.get(url).send().await.and_then(|a| a.error_for_status());
+    let mut answer = answer.map_err(Failed::Unreachable)?;
+    let mut text = Vec::new();
+    while let Some(bytes) = answer.chunk().await.map_err(Failed::Unreachable)? {
+        text.extend_from_slice(&bytes);
+        if text.len() > signature::MAX_SIZE {
+            return Err(Failed::Unsigned);
+        }
+    }
+    String::from_utf8(text).map_err(|_| Failed::Unsigned)
 }
 
 /// Whether this user can put another file in the place of `image`.

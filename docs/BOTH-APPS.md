@@ -294,6 +294,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Notifications of new versions | Yes, unless a package manager installed Kuragari | Doesn't fit: an app on an iPhone can't install its own update |
 | Check now for a new version, also with its notifications off | Yes, unless a package manager installed Kuragari | Doesn't fit: Feather checks |
 | Install a new version with one click | Yes, on Linux when it runs as the AppImage | Doesn't fit, for the same reason |
+| Only install an update that Kuragari's maker has signed | Yes | Doesn't fit: Feather and similar apps install it |
 | Read what is new in a version | Yes, on GitHub's Releases page, not in the app | Yes, in Feather |
 | An address that signing apps such as Feather install new versions from | Doesn't fit: Feather is only for iPhones | Yes |
 | Accent colour, card size, hide spoilers | Yes | Yes |

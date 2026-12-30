@@ -23,3 +23,5 @@ into the newest version only, so please check first that it still happens there.
 
 Only download it as the [README](../README.md#install) says. Files from other
 places aren't checked by the maintainer.
+
+Kuragari for Linux updates itself only to versions that the maintainer has signed.

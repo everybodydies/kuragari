@@ -13,6 +13,9 @@ set -eu
 # A test server has no certificate.
 protocols=${KURAGARI_UPDATES_API:+http,}https
 releases=${KURAGARI_UPDATES_API:-https://api.github.com/repos/everybodydies/kuragari/releases/latest}
+# The public halves of the keys that a release may be signed with, with a space
+# between them: the ones in src/updates/signature.rs.
+keys=${KURAGARI_UPDATES_KEY:-"RWTijMg3+bV/VDkhXowMbkJelQDy18tV++0xOPeMGBBHbmpG9R1wnI+S"}
 app=$HOME/.local/bin/kuragari
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 menu=$data/applications/kuragari.desktop
@@ -36,6 +39,8 @@ check_system() {
         stop "Kuragari's download is for 64-bit PCs (x86_64) with Linux."
     has curl || has wget || stop "this needs curl or wget."
     has sha256sum || stop "this needs sha256sum."
+    has openssl || stop "this needs openssl, to check who made the download. Install your system's openssl package."
+    openssl pkeyutl -help 2>&1 | grep -q -e -rawin || stop "this needs OpenSSL 3 or newer, to check who made the download."
     glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | sed 's/^glibc //') || glibc=
     [ -n "$glibc" ] || stop "Kuragari needs a system with glibc, which this one doesn't have."
     oldest=$(printf '%s\n' 2.35 "$glibc" | sort -V | head -n 1)
@@ -47,19 +52,49 @@ check_system() {
     done
 }
 
-# Sets $url and $sha256 to the AppImage of the newest release. A comma or a new
-# line ends each "key": "value" in GitHub's answer; quotes inside a value have
-# a backslash, so the release's notes can't pass for a file.
+# Sets $url, $sha256, $signature and $name to the AppImage of the newest release
+# and its signature. A comma or a new line ends each "key": "value" in GitHub's
+# answer; quotes inside a value have a backslash, so the release's notes can't
+# pass for a file.
 find_release() {
     answer=$(fetch "$releases") || stop "GitHub has no release of Kuragari, or can't be reached."
     found=$(printf '%s\n' "$answer" | tr ',{}' '\n\n\n' | sed 's/^[[:space:]]*//; s/": *"/" "/' | awk -F'"' '
-        $2 == "name" { ours = $4 ~ /-linux-x86_64\.AppImage$/ }
-        ours && $2 == "digest" { sub(/^sha256:/, "", $4); sum = $4 }
-        ours && $2 == "browser_download_url" { url = $4 }
-        END { if (url != "" && sum != "") print sum, url }')
+        $2 == "tag_name" { tag = $4 }
+        $2 == "name" { file = $4 }
+        $2 == "digest" { sub(/^sha256:/, "", $4); sums[file] = $4 }
+        $2 == "browser_download_url" { urls[file] = $4 }
+        END {
+            name = "kuragari-" tag "-linux-x86_64.AppImage"
+            if (urls[name] != "" && sums[name] != "") print name, sums[name], urls[name], urls[name ".minisig"]
+        }')
     [ -n "$found" ] || stop "the newest release has no download for Linux."
-    sha256=${found%% *}
-    url=${found#* }
+    read -r name sha256 url signature <<END
+$found
+END
+    [ -n "$signature" ] || stop "the newest release isn't signed by Kuragari's maker, so it wasn't installed. Don't install it by hand either."
+}
+
+# Whether file $1 is what signature file $2 was made for, by one of our keys and
+# under the name $3. minisign's format, checked with OpenSSL because hardly any
+# system has minisign: https://jedisct1.github.io/minisign/#signature-format
+signed() {
+    sed -n 2p "$2" | base64 -d >"$work/line" 2>/dev/null || return 1
+    [ "$(wc -c <"$work/line")" -eq 74 ] && [ "$(head -c 2 "$work/line")" = ED ] || return 1
+    tail -c 64 "$work/line" >"$work/sig"
+    [ "$(sed -n 3p "$2")" = "trusted comment: $3" ] || return 1
+    sed -n 4p "$2" | base64 -d >"$work/sig-name" 2>/dev/null || return 1
+    openssl dgst -blake2b512 -binary "$1" >"$work/hash" || return 1
+    { cat "$work/sig" && printf '%s' "$3"; } >"$work/named" || return 1
+    for key in $keys; do
+        # What tells OpenSSL that an Ed25519 key follows.
+        { printf '\060\052\060\005\006\003\053\145\160\003\041\000' &&
+            printf '%s' "$key" | base64 -d | tail -c 32; } >"$work/key" || return 1
+        if by_key "$work/hash" "$work/sig" && by_key "$work/named" "$work/sig-name"; then return 0; fi
+    done
+    return 1
+}
+by_key() {
+    openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/key" -rawin -in "$1" -sigfile "$2" >/dev/null 2>&1
 }
 
 install_app() {
@@ -73,6 +108,9 @@ install_app() {
     fetch "$url" >"$work/kuragari" || stop "the download failed."
     printf '%s  %s\n' "$sha256" "$work/kuragari" | sha256sum -c - >/dev/null 2>&1 ||
         stop "the download arrived damaged. Try again."
+    fetch "$signature" >"$work/signature" || stop "the download failed."
+    signed "$work/kuragari" "$work/signature" "$name" ||
+        stop "the download isn't signed by Kuragari's maker, so it wasn't installed. Don't install it by hand either."
     chmod 755 "$work/kuragari"
 
     (cd "$work" && ./kuragari --appimage-extract 'usr/share/*' >/dev/null) || stop "the download couldn't be unpacked."
