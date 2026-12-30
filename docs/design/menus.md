@@ -134,7 +134,10 @@ list that needs narrowing.
   in one that scrolls, iOS moves the list with every pick. For the same reason
   Clear Filters never turns grey, which would send the open menu back to its top.
   Each library remembers its own.
-  With a filter on or off, posters whose new place is right beside, over or under the old one glide there
-  (`Theme.move`) while all others fade (`PosterPlaces`), so none crosses the screen. Another order, or a page of posters scrolled further down (not Downloads and Lists, which stay where they are), fades
-  in as a whole at its top, and with Reduce Motion they always do. The button's picture fades
+  With another filter or order, posters whose new place is right beside, over or under the old one glide there
+  (`Theme.move`, `PosterPlaces`). In a large library few do, so the others move too: the old ones
+  sink back to 94 % as they fade, and the new ones rise 56 pt into their places, from the top left corner on, 40 ms a step
+  and at most 240 ms (`Arrival`). None crosses the screen. A page of posters scrolled further down (not Downloads and
+  Lists, which stay where they are) fades out, and the new posters arrive the same way at its top. With Reduce Motion
+  all of it only fades. The button's picture fades
   between its two states. "Nothing Here Matches" stays, dimmed, until there are titles again.

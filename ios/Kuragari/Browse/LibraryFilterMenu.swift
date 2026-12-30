@@ -15,9 +15,6 @@ nonisolated extension LibraryFilters {
         return new
     }
 
-    /// What is in both lists is in the same order.
-    func isSorted(as other: Self) -> Bool { sort == other.sort && descending == other.descending }
-
     static func name(_ decade: Int32) -> String { "\(String(decade))s" }
 }
 

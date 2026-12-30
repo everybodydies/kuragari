@@ -20,6 +20,7 @@ struct CollectionGrid: View {
     @State private var shown = Self.usual
     /// Counts the lists that came in over the one before.
     @State private var walls = 0
+    @State private var places = PosterPlaces()
     /// `isDown` as it is when an answer comes, not as it was when it was asked for.
     @State private var isLeft = false
     @State private var loading = Loading()
@@ -50,11 +51,11 @@ struct CollectionGrid: View {
             if cards.isEmpty {
                 NothingMatches(hides: "everything in here") { filters = filters.cleared }.dims(isStale)
             } else {
-                CardGrid(cards: cards, zoom: zoom, filters: String(describing: shown))
+                CardGrid(cards: cards, zoom: zoom, filters: String(describing: shown), places: places)
                     .dims(isStale, then: Theme.move)
                     .allowsHitTesting(!isStale)
                     .id(walls)
-                    .transition(.opacity)
+                    .transition(.wall(arrives: places.isNext))
             }
         }
         .toolbar {
@@ -98,13 +99,18 @@ struct CollectionGrid: View {
         } show: { take($0, of: asked.filters) }
     }
 
-    /// Under other filters, the covers that stay glide to their new places. In
-    /// another order, or from further down, the new ones fade in over the old.
+    /// The covers that stay glide to their new places. From further down, the new
+    /// ones arrive over the old.
     private func take(_ cards: [Card]?, of new: LibraryFilters) {
         let isNew = new != shown
-        let glides = isNew && new.isSorted(as: shown) && !isLeft && !reduceMotion
+        let glides = isNew && !isLeft && !reduceMotion
+        let wasEmpty = (found ?? details.items).isEmpty
         withAnimation(glides ? Theme.move : Theme.appear) {
-            if isNew, !glides { walls += 1 }
+            // After none there is no grid, so the next one is a new one too.
+            if isNew && !glides || wasEmpty {
+                walls += 1
+                places = PosterPlaces(isNext: !reduceMotion)
+            }
             (found, shown) = (cards, new)
         }
     }

@@ -12,15 +12,18 @@ struct DownloadPosters<Top: View>: View {
     /// What stands over them.
     @ViewBuilder let top: Top
 
-    /// Of Movies alone, which is under Shows.
+    /// Of Shows, whose grid goes when there are none.
+    @State private var shows = PosterPlaces()
+    /// Of Movies, which is under Shows and goes likewise.
     @State private var places = PosterPlaces()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 top
-                section("Shows", page.shows, id: "Shows")
-                section("Movies", page.films, id: places.section("Movies", after: page.shows.count, filters: String(describing: page.filters)))
+                section("Shows", page.shows, id: "Shows", places: shows)
+                let movies = places.section("Movies", after: page.shows.count, filters: String(describing: page.filters))
+                section("Movies", page.films, id: movies, places: places.below)
             }
             .padding(.top, 8)
             .padding(.bottom, Theme.pageEnd)
@@ -29,11 +32,13 @@ struct DownloadPosters<Top: View>: View {
         .keepsPlace()
     }
 
-    @ViewBuilder private func section(_ title: String, _ cards: [DownloadCard], id: String) -> some View {
-        if !cards.isEmpty {
+    @ViewBuilder private func section(_ title: String, _ cards: [DownloadCard], id: String, places: PosterPlaces) -> some View {
+        if cards.isEmpty {
+            let _ = places.empty(filters: String(describing: page.filters))
+        } else {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeading(title: title)
-                PosterGrid(items: cards, id: \.key, filters: String(describing: page.filters)) { card, size in
+                PosterGrid(items: cards, id: \.key, filters: String(describing: page.filters), places: places) { card, size in
                     DownloadPoster(card: card, size: size, zoom: zoom, isPicked: isPicking ? picked.contains(card.key) : nil, open: open) {
                         if picked.remove(card.key) == nil { picked.insert(card.key) }
                     }

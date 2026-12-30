@@ -19,9 +19,10 @@ final class CatalogueModel {
     private(set) var next: UInt32?
     /// Counts first pages, so the next one is asked for again after one.
     private(set) var starts = 0
-    /// Counts the walls: another order, or one left further down, gets one of
-    /// its own, which fades in at its top. Else the posters that stay glide.
+    /// Counts the walls: one left further down gets one of its own, which comes
+    /// in at its top. Else the posters that stay glide.
     private(set) var walls = 0
+    @ObservationIgnored private(set) var places = PosterPlaces()
     /// Where the wall is scrolled to.
     @ObservationIgnored let place = KeptPlace()
     private let loading = Loading()
@@ -72,7 +73,10 @@ final class CatalogueModel {
             starts += 1
             let glides = canGlide(to: filters)
             withAnimation(glides ? Theme.move : Theme.appear) {
-                if let shown, shown != filters, !glides { walls += 1 }
+                if let shown, shown != filters, !glides {
+                    walls += 1
+                    places = PosterPlaces(isNext: !UIAccessibility.isReduceMotionEnabled)
+                }
                 (titles, next, shown) = (page.titles.unique, page.next, filters)
             }
             unmatched = page.again
@@ -84,7 +88,7 @@ final class CatalogueModel {
 
     private func canGlide(to new: CatalogueFilters) -> Bool {
         guard let shown, shown != new, !UIAccessibility.isReduceMotionEnabled else { return false }
-        return shown.sort == new.sort && shown.descending == new.descending && place.isAtTop
+        return place.isAtTop
     }
 
     func loadMore(_ app: AppModel) async {
@@ -156,7 +160,7 @@ struct CatalogueView: View {
                 if let filters = model.filters, filters.service != "AniList" { kinds(filters) }
                 if let titles = model.titles {
                     if let problem = model.problem { StaleStrip(message: problem) { await model.load(app, rests: false) } }
-                    PosterGrid(items: titles, id: \.entry, filters: String(describing: model.shown)) { one, size in
+                    PosterGrid(items: titles, id: \.entry, filters: String(describing: model.shown), places: model.places) { one, size in
                         ListTitleCard(one: one, size: size, source: "\(link.service) \(link.key) \(one.entry)", zoom: zoom, tall: true, opener: opener)
                     }
                     // The old answer stays, dimmed, until the new one is in.
@@ -181,7 +185,7 @@ struct CatalogueView: View {
         wall
             // Other titles start at their first one.
             .id(model.walls)
-            .transition(.opacity)
+            .transition(.wall(arrives: model.places.isNext && model.titles?.isEmpty == false))
             .background(Theme.background)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

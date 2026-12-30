@@ -16,9 +16,9 @@ struct LibraryView: View {
     /// What `cards` are of. Those of another library or other filters stay,
     /// dimmed, until the new ones are in.
     @State private var listing: Listing?
-    /// Counts the walls: another library, another order or a list left further
-    /// down gets one of its own, which comes in over the old one at its top.
-    /// With other filters alone, the posters that stay glide to their places.
+    /// Counts the walls: another library or a list left further down gets one of
+    /// its own, which comes in over the old one at its top. With other filters or
+    /// another order at the top, the posters that stay glide to their places.
     @State private var walls = 0
     @State private var posterPlaces = PosterPlaces()
     /// How many titles the filters leave, if the server can tell.
@@ -286,7 +286,7 @@ struct LibraryView: View {
         ScrollViewReader { page in
             posters
                 .id(walls)
-                .transition(.opacity)
+                .transition(.wall(arrives: posterPlaces.isNext && cards?.isEmpty == false))
                 .overlay(alignment: .trailing) { letters }
                 .task(id: going) { await go(page) }
                 .onChange(of: tops) { page.scrollTo(Self.top, anchor: .top) }
@@ -446,8 +446,9 @@ struct LibraryView: View {
                 if listing != self.asked, !glides {
                     nearEnd = false
                     walls += 1
-                    // The old wall keeps its own while it fades.
-                    posterPlaces = PosterPlaces()
+                    // The old wall keeps its own while it fades. In place of
+                    // the placeholders, the posters are just there.
+                    posterPlaces = PosterPlaces(isNext: listing != nil && !reduceMotion)
                 }
                 (cards, next) = (new.cards.unique, new.next)
                 (listing, total) = (self.asked, new.total)
@@ -461,10 +462,10 @@ struct LibraryView: View {
         if let ahead, ahead.isOld { await reload(quietly: true) } else { loaded = wanted }
     }
 
-    /// Only the filters are others, and the posters are at their top.
+    /// The same library, and the posters are at their top.
     private func canGlide(to new: Listing) -> Bool {
         guard let listing, listing != new, listing.library == new.library, !reduceMotion else { return false }
-        return listing.filters.isSorted(as: new.filters) && places[.library]?.isAtTop == true
+        return places[.library]?.isAtTop == true
     }
 
     /// Takes over which libraries there are. Throws when another one is to show
@@ -655,10 +656,10 @@ struct PosterGrid<Item, Poster: View>: View {
     let items: [Item]
     let id: KeyPath<Item, String>
     var limit: PosterLimit?
-    /// What the posters are filtered by, where that can change: those that stay
-    /// near glide then, and the others fade.
+    /// What the posters are filtered and sorted by, where that can change: those
+    /// that stay near glide then, and the others arrive anew.
     var filters: String?
-    /// For whoever jumps to a poster.
+    /// For whoever jumps to a poster, or has several walls.
     var places: PosterPlaces?
     @ViewBuilder let poster: (Item, CGSize) -> Poster
 
@@ -710,10 +711,10 @@ struct PosterGrid<Item, Poster: View>: View {
         if let filters {
             // What the screen shows is there at once: in a lazy grid, all that
             // comes after the last poster that stays slides in from below.
-            let all = width > 0 ? placed(filters, grid) : [], first = 8 * grid.columns
+            let all = width > 0 ? placed(filters, grid) : [], first = PosterPlaces.rows * grid.columns
             VStack(alignment: .leading, spacing: 20) {
                 GridRows(columns: grid.columns, side: grid.poster.width) {
-                    ForEach(all.prefix(first)) { poster($0.item, grid.poster) }
+                    ForEach(all.prefix(first)) { poster($0.item, grid.poster).modifier(Arrival(id: $0.id, places: places ?? own)) }
                 }
                 if all.count > first {
                     lazily(grid) { ForEach(all.dropFirst(first)) { poster($0.item, grid.poster) } }

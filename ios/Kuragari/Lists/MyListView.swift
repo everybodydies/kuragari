@@ -14,6 +14,8 @@ struct MyListView: View {
     @Environment(AppModel.self) private var app
     @State private var opener = ListOpener()
     @State private var connectsSeerr = false
+    /// Of what the library has. Its grid goes when it has none.
+    @State private var owned = PosterPlaces()
     /// Of what the library lacks, under what it has.
     @State private var places = PosterPlaces()
 
@@ -78,15 +80,20 @@ struct MyListView: View {
             } else if page.inLibrary.isEmpty, page.missing.isEmpty {
                 NothingMatches(hides: "everything on this list") { model.filter(page.filters.cleared, app) }
             }
-            if !page.inLibrary.isEmpty {
+            if page.inLibrary.isEmpty {
+                let _ = owned.empty(filters: model.shown)
+            } else {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeading(title: "In Your Library")
-                    PosterGrid(items: page.inLibrary, id: \.entry, filters: model.shown) { one, size in
+                    PosterGrid(items: page.inLibrary, id: \.entry, filters: model.shown, places: owned) { one, size in
                         ListTitleCard(one: one, size: size, source: "my list \(one.entry)", zoom: zoom, tall: true, tellsLibrary: false, opener: opener)
                     }
                 }
             }
-            if !page.missing.isEmpty {
+            if page.missing.isEmpty {
+                let _ = places.below.empty(filters: model.shown)
+            } else {
+                let id = places.section("missing", after: page.inLibrary.count, filters: model.shown)
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeading(title: "Not in Your Library")
                     if !app.seerr.connected {
@@ -95,11 +102,11 @@ struct MyListView: View {
                             .buttonBorderShape(.capsule)
                             .padding(.horizontal, Theme.margin)
                     }
-                    PosterGrid(items: page.missing, id: \.entry, filters: model.shown) { one, size in
+                    PosterGrid(items: page.missing, id: \.entry, filters: model.shown, places: places.below) { one, size in
                         ListTitleCard(one: one, size: size, source: "my list \(one.entry)", zoom: zoom, tall: true, opener: opener)
                     }
                 }
-                .id(places.section("missing", after: page.inLibrary.count, filters: model.shown))
+                .id(id)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
