@@ -41,10 +41,10 @@ What a Rust file does stands at its top.
 | Build the Rust code for the iPhone app, on a Mac | `scripts/ios-rust.sh`, again after each change in Rust, then open `ios/Kuragari.xcodeproj` |
 | Test the iPhone app, on a Mac | `scripts/ios-test.sh` |
 | Check that the docs fit the code, before each commit | `scripts/docs-check.py`: fix what is wrong, and read what it says to look at |
+| Check that both apps name, order and mark things alike, before each commit | `cargo test -p kuragari-alike` |
 
 Building the screens (`crates/ui`, so also the desktop app and `ui-preview`) takes about
 8.5 GB of memory. Never add `--lib` to `cargo test`: it builds them twice.
-
 `docs/DEVELOPMENT.md` has the rest: a test server, the preview screens and the debug
 switches.
 

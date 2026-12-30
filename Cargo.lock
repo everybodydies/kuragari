@@ -3356,6 +3356,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kuragari-alike"
+version = "0.9.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "kuragari-core"
 version = "0.9.0"
 dependencies = [

@@ -198,6 +198,11 @@ PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
   `crates/ui` takes about 8.5 GB of memory; everything else stays below 2 GB.
   Don't add `--lib`: it compiles the screens a second time, for tests they
   don't have.
+- `cargo test -p kuragari-alike` reads the code of both apps, so it needs neither the
+  screens nor a Mac. It fails when something has a second name, icon or place in a
+  menu, when an entry is missing in `docs/ACTIONS.md`, or a setting in the other app.
+  The top of `crates/alike/src/lib.rs` says which file checks what. A difference that
+  is meant to be there goes into the list beside its test, with the reason.
 - `crates/core/src/downloads/clash_tests.rs` runs downloads through random
   steps in random order (start, pause, delete, Undo, watch, clean up) and
   checks after each one what must always hold. A normal run tries a few

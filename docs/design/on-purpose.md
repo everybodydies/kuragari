@@ -17,12 +17,14 @@ true or the owner changes their mind, take it out in the same pull request.
 | What differs | Why |
 |---|---|
 | What has episodes is a series, but Kuragari's own folder for downloads is called "Shows" | Media servers know that name, and a new one would lose track of the files that are there |
+| Seerr's row on Home is "Coming Soon", the one on Discover "Coming soon" | Rows on Home have Jellyfin's Title Case (`TWO_WAYS` in `crates/alike/src/words.rs`) |
 
 ## Desktop
 
 | What differs | Why |
 |---|---|
 | Titles that aren't in the library are dark in a movie collection, and bright on every other page | In a collection they stand between movies that are there. Elsewhere a heading or a pill says it |
+| F5 does nothing on sign-in, Search, Settings and in the player | `NOTHING_TO_RELOAD` in `crates/alike/src/buttons.rs` says why for each |
 
 ## iPhone
 

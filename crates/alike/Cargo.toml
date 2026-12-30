@@ -1,0 +1,11 @@
+[package]
+name = "kuragari-alike"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+description = "Tests that both apps say, name and order the same things the same way"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dev-dependencies]
+regex = "1"

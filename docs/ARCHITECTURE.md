@@ -29,6 +29,7 @@ testing [DEVELOPMENT.md](DEVELOPMENT.md).
 | `crates/store` | The SQLite database and the OS keychain | [data.md](architecture/data.md) |
 | `crates/netcost` | Whether the connection is cellular, a hotspot or metered | [downloads.md](architecture/downloads.md) |
 | `crates/stills` | Pictures of a video for the timeline, made with libmpv | [playback.md](architecture/playback.md) |
+| `crates/alike` | Only tests: they read the code of both apps and fail when the same thing has two names, icons or places (`kuragari-alike`) | [DEVELOPMENT.md](DEVELOPMENT.md#testing) |
 
 The crates know nothing about Slint or, except `stills`, about mpv. The service crates don't know
 each other either: the app passes data between them. Only `core` (on
