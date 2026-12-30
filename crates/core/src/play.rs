@@ -5,6 +5,7 @@ use std::time::Duration;
 use jellyfin::{Client, Item, ItemKind, MediaSource, PlayMethod, PlaybackOptions, PlaybackStart};
 
 use crate::cards::{episode_code, join};
+use crate::marking::is_special;
 
 /// False for a missing episode Jellyfin lists (with "display missing
 /// episodes" on), which has no file to play.
@@ -58,7 +59,7 @@ pub async fn still_next(client: &Client, series: &str, next: Option<Item>, marks
     }
     let mut eps = client.episodes(series, None).await?;
     eps.iter_mut().for_each(marks);
-    let after = neighbours(&eps, &next.id).1.into_iter().find(|e| !e.played());
+    let after = neighbours(&eps, &next.id, None).1.into_iter().find(|e| !e.played());
     Ok(after.or_else(|| first_to_play(eps).filter(|e| !e.played())))
 }
 
@@ -71,13 +72,29 @@ fn first_to_play(eps: Vec<Item>) -> Option<Item> {
 }
 
 /// The episode before `episode_id` and all those after it (specials and
-/// missing episodes, which have no file, skipped).
-pub fn neighbours(eps: &[Item], episode_id: &str) -> (Option<Item>, Vec<Item>) {
+/// missing episodes, which have no file, skipped). A special has no place among
+/// the others, so after one it goes on from the next that isn't watched, if any,
+/// or from `again`: where the show goes on that is being watched again.
+pub fn neighbours(eps: &[Item], episode_id: &str, again: Option<&str>) -> (Option<Item>, Vec<Item>) {
     let Some(pos) = eps.iter().position(|e| e.id == episode_id) else { return (None, Vec::new()) };
     let regular = |e: &&Item| e.parent_index_number != Some(0) && has_file(e);
     let previous = eps[..pos].iter().rev().find(regular).cloned();
-    let following = eps[pos + 1..].iter().filter(regular).cloned().collect();
+    let following = if is_special(&eps[pos]) {
+        let all: Vec<&Item> = eps.iter().filter(regular).collect();
+        let from = again.and_then(|id| all.iter().position(|e| e.id == id)).or_else(|| next_unwatched(&all, |e| e.played()));
+        let from = from.unwrap_or(all.len());
+        all[from..].iter().map(|e| (*e).clone()).collect()
+    } else {
+        eps[pos + 1..].iter().filter(regular).cloned().collect()
+    };
     (previous, following)
+}
+
+/// Where to go on in `eps`, which are in order: at the first one that isn't
+/// watched after the last that is, or else at the first of all that isn't.
+pub(crate) fn next_unwatched<T>(eps: &[T], watched: impl Fn(&T) -> bool) -> Option<usize> {
+    let after = eps.iter().rposition(&watched).map_or(0, |last| last + 1);
+    if after < eps.len() { Some(after) } else { eps.iter().position(|e| !watched(e)) }
 }
 
 /// How to ask the server for a video: within `limit` bits per second, or with
@@ -198,5 +215,30 @@ mod tests {
         assert_eq!(first(&[special.clone(), one.clone(), missing.clone(), two, last.clone()]).as_deref(), Some("2"));
         assert_eq!(first(&[special.clone(), one, missing.clone(), last]).as_deref(), Some("1"), "all watched");
         assert_eq!(first(&[special, missing]), None);
+    }
+
+    #[test]
+    fn after_a_special_comes_the_next_unwatched_episode() {
+        let after = |id: &str, watched: [bool; 4]| {
+            let [one, two, three, four] = watched;
+            let eps = [
+                episode("special", 0, false, "FileSystem"),
+                episode("special 2", 0, false, "FileSystem"),
+                episode("1", 1, one, "FileSystem"),
+                episode("2", 1, two, "FileSystem"),
+                episode("missing", 1, false, "Virtual"),
+                episode("3", 2, three, "FileSystem"),
+                episode("4", 2, four, "FileSystem"),
+            ];
+            let ids = |again| neighbours(&eps, id, again).1.into_iter().map(|e| e.id).collect::<Vec<_>>();
+            assert_eq!(ids(Some("1")).len(), if id == "1" { 3 } else { 4 }, "watched again from the start");
+            ids(None)
+        };
+        assert_eq!(after("special", [true, true, false, false]), ["3", "4"]);
+        assert_eq!(after("special", [false; 4]), ["1", "2", "3", "4"], "a show that isn't begun");
+        assert_eq!(after("special", [true, false, true, false]), ["4"], "the one left out stays left out");
+        assert_eq!(after("special", [true, false, true, true]), ["2", "3", "4"], "until nothing else is left");
+        assert!(after("special", [true; 4]).is_empty(), "all are watched");
+        assert_eq!(after("1", [true; 4]), ["2", "3", "4"], "as ever after the others");
     }
 }

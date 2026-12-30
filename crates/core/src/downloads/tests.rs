@@ -784,6 +784,20 @@ fn play_on_a_show_starts_a_special_only_once_its_seasons_are_watched() {
 }
 
 #[test]
+fn after_a_downloaded_special_comes_the_next_unwatched_episode() {
+    let mut list = vec![episode("special", 0, 1, false, None), episode("e2", 1, 2, false, None), episode("e1", 1, 1, true, None)];
+    let special = list[0].item.clone();
+    let next = |list: &[Entry]| next_downloaded(list, &special, None).map(|e| e.id);
+    assert_eq!(next(&list).as_deref(), Some("e2"));
+    list[1].played = true;
+    assert_eq!(next(&list), None, "all are watched");
+    list.iter_mut().for_each(|e| e.user_id = "me".into());
+    let other = ("server".to_string(), "you".to_string());
+    assert_eq!(next_downloaded(&list, &special, Some(&other)).map(|e| e.id).as_deref(), Some("e1"), "but not by this account");
+    assert_eq!(next_downloaded(&list, &list[2].item, None).map(|e| e.id).as_deref(), Some("e2"), "as ever after the others");
+}
+
+#[test]
 fn continue_watching_has_what_was_begun_then_the_next_of_each_show() {
     let of = |show: &str, mut e: Entry| {
         e.item.series_id = Some(show.into());

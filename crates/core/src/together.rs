@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use jellyfin::syncplay::{Command, CommandKind, GroupInfo, GroupState, PlayQueue, PlayerState, QueueReason, TimeSync};
 use jellyfin::{Client, Error, Item, ItemKind, secs_to_ticks, ticks_to_secs};
 
-use crate::play::has_file;
+use crate::play::neighbours;
 
 pub mod line;
 
@@ -603,16 +603,18 @@ fn next_seek_lead(lead: f64, drift: f64) -> f64 {
 // What to play, and words
 // ===========================================================================
 
-/// The queue that starts with `item`: the episodes after it follow.
-pub async fn queue_from(client: &Client, item: &Item) -> Vec<String> {
+/// The queue that starts with `item`: the episodes that
+/// [`neighbours`](crate::play::neighbours) has after it follow. `marks` puts on
+/// an item what the server doesn't know yet, `again` as there.
+pub async fn queue_from(client: &Client, item: &Item, marks: impl Fn(Item) -> Item, again: Option<Item>) -> Vec<String> {
     let mut ids = vec![item.id.clone()];
     if item.kind == ItemKind::Episode
         && let Some(series) = &item.series_id
         && let Ok(eps) = client.episodes(series, None).await
-        && let Some(pos) = eps.iter().position(|e| e.id == item.id)
     {
-        let after = eps.into_iter().skip(pos + 1).filter(|e| e.parent_index_number != Some(0) && has_file(e));
-        ids.extend(after.take(MAX_QUEUE - 1).map(|e| e.id));
+        let eps: Vec<Item> = eps.into_iter().map(marks).collect();
+        let after = neighbours(&eps, &item.id, again.as_ref().map(|e| e.id.as_str())).1;
+        ids.extend(after.into_iter().take(MAX_QUEUE - 1).map(|e| e.id));
     }
     ids
 }

@@ -1237,7 +1237,8 @@ impl Inner {
 
     /// The downloaded episode after `item`, and its picture.
     pub(crate) fn next_downloaded(&self, item: &Item) -> Option<(Item, Option<String>)> {
-        self.with_picture(|es| next_downloaded(es, item))
+        let viewer = self.downloads.get()?.account();
+        self.with_picture(|es| next_downloaded(es, item, viewer.as_ref()))
     }
 
     /// The one before `item`.

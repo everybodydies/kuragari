@@ -781,7 +781,8 @@ async fn group_queue(
     } else {
         0
     };
-    Ok((together::queue_from(client, &item).await, start))
+    let again = crate::player::rewatched_next(app, client, &item).await;
+    Ok((together::queue_from(client, &item, |i| crate::downloads::with_unsent(app, i), again).await, start))
 }
 
 /// The file ended. `None`: not playing for a group. `Some(true)`: the

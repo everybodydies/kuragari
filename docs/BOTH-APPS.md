@@ -129,6 +129,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Preview pictures on the timeline, also offline | Yes: the server's, which are saved with downloads, else made on the computer (for a stream only of the original file and not over cellular) | Yes, the same way, while a finger moves along it |
 | A stream that breaks off, or a downloaded file that isn't whole, says so and doesn't go on to the next episode | Yes | Yes |
 | Try again after an error | Yes, also with the server converting the video | Yes, also with the server converting it; not in Watch Together, which has gone on |
+| After a special, the next unwatched episode, or the player closes if there is none | Yes | Yes |
 | Up next list | Yes, without the server the downloaded episodes | Yes, without the server the downloaded episodes |
 | Streaming quality limit | Yes | Yes, one for Wi-Fi and one for cellular |
 | A video the server converts keeps the subtitles inside it, and plays the audio you picked or prefer | Yes | Yes |

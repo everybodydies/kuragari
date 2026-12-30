@@ -456,7 +456,8 @@ fn on_end_of_file(app: &AppRef, w: &AppWindow) {
         return;
     };
     let next_of = (session.item.kind == ItemKind::Episode)
-        .then(|| (session.item.id.clone(), session.item.series_id.clone()));
+        .then(|| session.item.clone())
+        .filter(|item| item.series_id.is_some());
     let known_next = session.next_there(w.global::<AppState>().get_offline()).cloned();
     let skipped = skipped_end(&session);
     // "Stop after this" on the card over the last seconds.
@@ -509,13 +510,14 @@ fn on_end_of_file(app: &AppRef, w: &AppWindow) {
         return;
     }
     // The lookup in `begin` hasn't answered (or failed): ask again.
-    let (Some((id, Some(series_id))), Some(client)) = (next_of, app.jf()) else {
+    let (Some(item), Some(client)) = (next_of, app.jf()) else {
         leave_player(app, w);
         return;
     };
     w.set_status_text("Up next…".into());
     let generation = PLAY_GEN.with(|g| g.get());
-    app.spawn(async move { next_episode(&client, &series_id, &id).await }, {
+    let app2 = app.clone();
+    app.spawn(async move { next_episode(&app2, &client, &item).await }, {
         let app = app.clone();
         move |w, next| {
             if app.route() != Route::Player || !is_current_gen(generation) {

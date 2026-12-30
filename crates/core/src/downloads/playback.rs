@@ -1,6 +1,8 @@
 //! Playing downloads without the server.
 
 use super::*;
+use crate::marking::is_special;
+use crate::play::next_unwatched;
 
 /// What the player needs to play a finished download without the server.
 pub struct LocalPlayback {
@@ -10,8 +12,14 @@ pub struct LocalPlayback {
 }
 
 /// The downloaded episode after `item` in the same show, for offline
-/// up-next.
-pub fn next_downloaded(es: &[Entry], item: &Item) -> Option<Item> {
+/// up-next. After a special as in [`crate::play::neighbours`], by what `viewer`
+/// watched.
+pub fn next_downloaded(es: &[Entry], item: &Item, viewer: Option<&Account>) -> Option<Item> {
+    if is_special(item) {
+        let mut all: Vec<&Entry> = downloaded_beside(es, item).collect();
+        all.sort_by_key(|e| place(&e.item));
+        return next_unwatched(&all, |e| e.played && viewer.is_none_or(|v| e.belongs_to(v))).map(|at| all[at].item_with_progress());
+    }
     let here = place(item);
     downloaded_beside(es, item).filter(|e| place(&e.item) > here).min_by_key(|e| place(&e.item)).map(Entry::item_with_progress)
 }

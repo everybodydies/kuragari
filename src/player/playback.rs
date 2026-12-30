@@ -397,11 +397,19 @@ async fn resolve_playable(app: &AppRef, client: &jellyfin::Client, id: &str) -> 
     kuragari_core::play::playable(client, item, next, |i| crate::downloads::show_kept_marks(app, [i])).await
 }
 
-/// The episode after `episode_id` in the show (specials and missing
-/// episodes skipped).
-pub(super) async fn next_episode(client: &jellyfin::Client, series_id: &str, episode_id: &str) -> Option<Item> {
-    let eps = client.episodes(series_id, None).await.ok()?;
-    neighbours(&eps, episode_id).1.into_iter().next()
+/// The episode to go on with after `item`, see [`neighbours`].
+pub(super) async fn next_episode(app: &AppRef, client: &jellyfin::Client, item: &Item) -> Option<Item> {
+    let again = rewatched_next(app, client, item).await;
+    let eps = client.episodes(item.series_id.as_deref()?, None).await.ok()?;
+    let eps: Vec<Item> = eps.into_iter().map(|e| crate::downloads::with_unsent(app, e)).collect();
+    neighbours(&eps, &item.id, again.as_ref().map(|e| e.id.as_str())).1.into_iter().next()
+}
+
+/// After the special `item`: where its show goes on, if it is being watched
+/// again.
+pub(crate) async fn rewatched_next(app: &AppRef, client: &jellyfin::Client, item: &Item) -> Option<Item> {
+    let series = item.series_id.as_deref().filter(|_| is_special(item))?;
+    crate::rewatch::shown(app, client, series).await.next
 }
 
 /// How long the server's markers wait for its list of chapters.
@@ -488,6 +496,7 @@ fn begin(
     let item_id = item.id.clone();
     let versions: Vec<String> = std::iter::once(&item.id).chain(item.media_sources.iter().map(|s| &s.id)).cloned().collect();
     let markers_of = crate::versions::file_id(&item, &start.media_source_id).to_owned();
+    let begun = item.clone();
     let series_id = (item.kind == ItemKind::Episode).then(|| item.series_id.clone()).flatten();
     let season_marks = series_id.as_deref().map(|id| marks_of(&app.store, id, &item)).unwrap_or_default();
     let show_skips = series_id.as_deref().map(|id| show_skips(&app.store, id)).unwrap_or_default();
@@ -603,12 +612,15 @@ fn begin(
     // P / N keys and the up-next card.
     if let Some(series_id) = series_id.filter(|s| !s.is_empty()) {
         w.global::<AppState>().set_previous_pending(true);
+        let app2 = app.clone();
         app.spawn(
             async move {
+                let again = rewatched_next(&app2, &client, &begun).await;
                 let found = crate::versions::episodes(&client, &series_id, None).await.map(|eps| {
+                    let eps: Vec<Item> = eps.into_iter().map(|e| crate::downloads::with_unsent(&app2, e)).collect();
                     // A download may be known by another version's id.
                     let listed = eps.iter().find(|e| versions.contains(&e.id)).map_or(&item_id, |e| &e.id);
-                    neighbours(&eps, listed)
+                    neighbours(&eps, listed, again.as_ref().map(|e| e.id.as_str()))
                 });
                 found.inspect_err(|e| log::debug!("episodes around this one: {e}")).ok()
             },
@@ -625,7 +637,9 @@ fn begin(
                         let Some(session) = s.as_mut() else { return };
                         let failed = found.is_none();
                         let (previous, following) = found.unwrap_or_default();
-                        if !keeps_to_downloads(&session.following, &following) {
+                        // After a special, none is an answer: all are watched.
+                        let knows = !failed && is_special(&session.item);
+                        if knows || !keeps_to_downloads(&session.following, &following) {
                             session.following = following;
                         }
                         session.previous = previous;

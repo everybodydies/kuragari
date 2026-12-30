@@ -35,7 +35,9 @@ in [motion.md](motion.md).
   seconds takes over. "Skip automatically" skips the credits
   and shows the card once the episode has ended; with "Off" it only shows
   over the last seconds. No countdown ("Don't show it"), autoplay off, no
-  next episode or a Watch Together group: no card.
+  next episode or a video that plays for a Watch Together group: no card.
+- After a special the next unwatched episode comes up. Once all are watched
+  there is no card, and the player closes at the end.
 
 ### Skipping
 

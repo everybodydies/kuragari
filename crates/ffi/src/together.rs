@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use jellyfin::syncplay::{Command, GroupInfo, GroupState, GroupUpdate, PlayQueue};
 use jellyfin::{Client, ItemKind, SocketMessage, secs_to_ticks, ticks_to_secs};
+use kuragari_core::marking::is_special;
 use kuragari_core::play::{playable, resume_position};
 use kuragari_core::together::line::{self, Host, Line};
 use kuragari_core::together::{self as core, Act, Commanded, Ended, Group, Look, Order, Queued};
@@ -320,7 +321,11 @@ impl Kuragari {
                 let item = playable(&client, item, next, |i| inner.show_kept_marks([i])).await?;
                 let rewind = inner.player_settings().rewind_on_resume;
                 let start = if from_start { 0.0 } else { resume_position(ticks_to_secs(item.resume_position_ticks()), rewind) };
-                let ids = core::queue_from(&client, &item).await;
+                let again = match &item.series_id {
+                    Some(series) if is_special(&item) => inner.rewatched_next(&client, series).await,
+                    _ => None,
+                };
+                let ids = core::queue_from(&client, &item, |i| inner.with_unsent(i), again).await;
                 client.syncplay_set_queue(&ids, 0, secs_to_ticks(start)).await
             };
             match queued.await {

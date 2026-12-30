@@ -633,3 +633,23 @@ fn only_picture_subtitles_are_hidden_for_a_seek() {
     assert!(crate::player::hides_for_seek("hdmv_pgs_subtitle".into()));
     assert!(!crate::player::hides_for_seek("subrip".into()));
 }
+
+#[tokio::test]
+async fn after_a_special_it_goes_on_with_what_is_not_watched() {
+    let (server, app) = signed_in().await;
+    let episode = |id: &str, season: i32, n: i32, played: bool| {
+        json!({
+            "Id": id, "Name": id, "Type": "Episode", "SeriesId": "show", "ParentIndexNumber": season, "IndexNumber": n,
+            "UserData": { "Played": played, "PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": false },
+        })
+    };
+    answer(&server, "GET", "/Items/special", episode("special", 0, 1, false)).await;
+    answer(&server, "POST", "/Items/special/PlaybackInfo", json!({
+        "PlaySessionId": "ps", "MediaSources": [{ "Id": "src", "SupportsDirectPlay": true, "Container": "mkv", "MediaStreams": [] }]
+    }))
+    .await;
+    let all = [episode("special", 0, 1, false), episode("one", 1, 1, true), episode("two", 1, 2, false), episode("three", 1, 3, false)];
+    answer(&server, "GET", "/Shows/show/Episodes", json!({ "Items": all })).await;
+    let around = app.play("special".into(), true).await.expect("play").neighbours().await;
+    assert_eq!(around.following.expect("the server answers").into_iter().map(|e| e.id).collect::<Vec<_>>(), ["two", "three"]);
+}

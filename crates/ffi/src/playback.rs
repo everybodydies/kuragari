@@ -16,6 +16,7 @@ use kuragari_core::elsewhere;
 use kuragari_core::errors::{log_failure, sentence};
 use kuragari_core::facts;
 use kuragari_core::next_season;
+use kuragari_core::marking::is_special;
 use kuragari_core::play::{
     READS_BEFORE, is_gone, neighbours, playable, player_titles, reads_before, resume_position, send_resume_point,
     settle_stream, stream_options, with_audio,
@@ -705,17 +706,19 @@ impl Playback {
         let Some(series) = self.item.series_id.clone() else { return Neighbours { previous: None, following: Some(Vec::new()) } };
         let playback = self.clone();
         let asked = self.rt.spawn(async move {
+            let again = if is_special(&playback.item) { playback.inner.rewatched_next(&playback.client, &series).await } else { None };
             let ask = || versions::episodes(&playback.client, &series, None);
-            match ask().await {
+            let episodes = match ask().await {
                 Err(e) if e.is_transient() => {
                     tokio::time::sleep(NEXT_RETRY).await;
                     ask().await
                 }
                 done => done,
-            }
+            };
+            episodes.map(|episodes| (episodes, again.map(|e| e.id)))
         });
-        let episodes = match asked.await {
-            Ok(Ok(episodes)) => episodes,
+        let (episodes, again) = match asked.await {
+            Ok(Ok(found)) => found,
             Ok(Err(e)) => {
                 log::info!("no next episode from the server: {e}");
                 let known = self.downloaded_neighbours();
@@ -734,7 +737,8 @@ impl Playback {
             let image_url = self.inner.thumb_file(&item.id).or_else(served);
             NextEpisode::new(item, image_url)
         };
-        let (previous, following) = neighbours(&episodes, &self.item.id);
+        let episodes: Vec<Item> = episodes.into_iter().map(|e| self.inner.with_unsent(e)).collect();
+        let (previous, following) = neighbours(&episodes, &self.item.id, again.as_deref());
         Neighbours { previous: previous.map(shown), following: Some(following.into_iter().take(FOLLOWING_MAX).map(shown).collect()) }
     }
 
