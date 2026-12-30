@@ -6,14 +6,16 @@ it stays on your device and goes only to the services below.
 
 ## Who gets what
 
-- **Your Jellyfin server:** your sign-in, your searches, what you play and how far
-  you got, what you mark as watched or as a favourite, and what you delete from it.
+- **Your Jellyfin server:** your sign-in, the name of your device and the version of
+  Kuragari, your searches, what you play and how far you got, what you mark as
+  watched or as a favourite, and what you delete from it. When you watch together,
+  the others in the group see your user name there.
 - **Simkl, AniList and MyAnimeList, if you connect them:** what you watched, your
   searches, and the ratings and list changes you make. Kuragari reads your lists and
   your user name there. You sign in on their own pages, so it never sees those
   passwords. In Settings > Tracking you choose which libraries they hear about.
-- **Your Seerr server, if you connect it:** your searches and requests, and
-  what you delete from the server.
+- **Your Seerr server, if you connect it:** its API key, your searches and requests,
+  and what you delete from the server.
 
 Kuragari also asks these for data. Like any website, they see your IP address:
 
@@ -25,6 +27,9 @@ Kuragari also asks these for data. Like any website, they see your IP address:
   MyAnimeList name.
 - TMDB, AniList, MyAnimeList and Simkl, for some posters (Simkl's through the image
   service wsrv.nl)
+
+Trailers on other sites and links to a title's page open only when you choose them.
+Those sites then see your visit like any other.
 
 Each service handles what it gets by its own privacy policy:
 [Simkl](https://simkl.com/about/policies/privacy/), [AniList](https://anilist.co/terms),
