@@ -57,7 +57,7 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::GENERAL, "New episodes", "When your server gets an episode of a series you've started watching.", "notify alert desktop show shows"),
     (section::GENERAL, "Arrived requests", "When something you requested on Seerr is on your server.", "notify alert desktop seerr available"),
     (section::GENERAL, "Finished downloads", "While you aren't using Kuragari: once per movie, and once per series when no more of its episodes are waiting.", "notify alert desktop show shows"),
-    (section::GENERAL, "New versions", "When a new Kuragari is out. Asks GitHub once a day.", "notify update upgrade release latest check"),
+    (section::GENERAL, "New versions", "When a new Kuragari is out. Asks GitHub once a day.", "notify update upgrade release latest check now search look"),
     (section::GENERAL, "Messages in the app", "Short messages at the bottom when something went as it should.", "toast popup in-app notifications turn off hide"),
     (section::GENERAL, "Sync messages", "When what you watched reaches Jellyfin or a tracking service. Also the line on the Up next card.", "toast popup in-app notifications turn off hide synced watched jellyfin simkl anilist"),
     (section::GENERAL, "List and rating messages", "When you change your lists, a rating or a match.", "toast popup in-app notifications turn off hide saved planning score fix match simkl anilist"),

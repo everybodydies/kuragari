@@ -76,7 +76,7 @@ fn only_an_appimage_of_the_users_own_updates_itself() {
 
 fn updates(newest: &str, copy: Copy, step: Step) -> Updates {
     let known = Known { newest: Some(v(newest)), installs: true, ..Known::default() };
-    Updates { running: v("0.3.0"), copy, http: reqwest::Client::new(), state: Mutex::new(State { known, step, installed: None, turned: None, fetching: None }) }
+    Updates { running: v("0.3.0"), copy, http: reqwest::Client::new(), state: Mutex::new(State { known, step, installed: None, looking: false, turned: None, fetching: None }) }
 }
 
 #[test]
@@ -168,6 +168,17 @@ async fn tells_no_release_from_no_answer() {
     // Rate limited or down: worth another try.
     assert!(answer(ResponseTemplate::new(403)).await.is_err());
     assert!(answer(ResponseTemplate::new(502)).await.is_err());
+}
+
+#[tokio::test]
+async fn check_now_says_why_there_is_nothing() {
+    let running = v("0.9.0");
+    assert_eq!(answer_text(&running, None), "Found nothing newer than Kuragari 0.9.0.");
+    let refused = answer(ResponseTemplate::new(403)).await.unwrap_err();
+    assert!(answer_text(&running, Some(&refused)).starts_with("GitHub couldn't say"));
+    // Port 1 has nobody listening.
+    let offline = newest(&reqwest::Client::new(), "http://127.0.0.1:1").await.unwrap_err();
+    assert!(answer_text(&running, Some(&offline)).starts_with("GitHub can't be reached"));
 }
 
 // ----- The file -----------------------------------------------------------------------

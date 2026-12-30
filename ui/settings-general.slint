@@ -1,10 +1,10 @@
 // Settings: the General and Advanced pages.
 
 import { Theme } from "theme.slint";
-import { AppState } from "state.slint";
+import { AppState, Screen } from "state.slint";
 import { ScrollIndicator, Button, Icon } from "components.slint";
 import { Prefs, UpdateStep } from "prefs.slint";
-import { ConfirmButtons, GroupTitle, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSearch, SettingsSections, TextLink, ToggleRow } from "settings-widgets.slint";
+import { ConfirmButtons, GroupTitle, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSearch, SettingsSections, Switch, TextLink, ToggleRow } from "settings-widgets.slint";
 import { AccountCard } from "settings-accounts.slint";
 import { KeysSheet } from "shortcuts-sheet.slint";
 
@@ -59,6 +59,55 @@ component CreditRow inherits SettingRow {
     }
 }
 
+// The daily look for a new version, and a button to look now.
+component VersionsRow inherits SettingRow {
+    title: "New versions";
+    enabled: !Prefs.packaged;
+    warn: Prefs.check-failed && Prefs.check-note != "";
+    description: Prefs.packaged ? "Your package manager updates this copy of Kuragari."
+        : Prefs.check-note != "" ? Prefs.check-note
+        : "When a new Kuragari is out. Asks GitHub once a day.";
+    control-width: controls.preferred-width;
+    row-clickable: true;
+    row-clicked => {
+        Prefs.notify-versions = !Prefs.notify-versions;
+        root.toggled();
+    }
+    function toggled() {
+        Prefs.check-note = "";
+        Prefs.update-wanted = false;
+        Prefs.changed();
+    }
+    // An answer from an earlier visit is old. The page stays loaded while
+    // another screen shows.
+    init => { Prefs.check-note = ""; }
+    property <bool> away: AppState.screen != Screen.settings;
+    changed away => { Prefs.check-note = ""; }
+    controls := HorizontalLayout {
+        spacing: Theme.sp-4;
+        if !Prefs.packaged: VerticalLayout {
+            alignment: center;
+            Button {
+                // Room for "Checking…", so that nothing beside it moves.
+                min-width: 100px;
+                compact: true;
+                text: Prefs.checking ? "Checking…" : "Check now";
+                clicked => { Prefs.check-now(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                enabled: root.enabled;
+                label: root.title;
+                accessible-description: root.description;
+                checked <=> Prefs.notify-versions;
+                toggled => { root.toggled(); }
+            }
+        }
+    }
+}
+
 // A new version of Kuragari. Stays until it is installed; the notification
 // comes only once.
 component UpdateRow inherits SettingRow {
@@ -98,7 +147,7 @@ component UpdateRow inherits SettingRow {
 export component GeneralPage inherits SettingsPage {
     // Turning the check off hides an offer, not an update that was begun.
     property <bool> update-shows: Prefs.new-version != ""
-        && (Prefs.notify-versions || Prefs.update-step == UpdateStep.fetching || Prefs.update-step == UpdateStep.failed || Prefs.update-step == UpdateStep.installed);
+        && (Prefs.notify-versions || Prefs.update-wanted || Prefs.update-step == UpdateStep.fetching || Prefs.update-step == UpdateStep.failed || Prefs.update-step == UpdateStep.installed);
 
     VerticalLayout {
         spacing: 10px; // own value: as between the other groups' names and cards
@@ -133,13 +182,7 @@ export component GeneralPage inherits SettingsPage {
             toggled => { Prefs.changed(); }
         }
         RowDivider { }
-        ToggleRow {
-            title: "New versions";
-            enabled: !Prefs.packaged;
-            description: Prefs.packaged ? "Your package manager updates this copy of Kuragari." : "When a new Kuragari is out. Asks GitHub once a day.";
-            checked <=> Prefs.notify-versions;
-            toggled => { Prefs.changed(); }
-        }
+        VersionsRow { }
     }
 
     SettingsGroup {

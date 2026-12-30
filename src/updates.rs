@@ -1,7 +1,7 @@
 //! New versions of Kuragari: once a day it asks GitHub for the newest
 //! release, says it once in a system notification, and Settings > General
 //! shows it until it is installed. Nothing is asked while "New versions" in
-//! Settings > General is off.
+//! Settings > General is off, unless the user presses "Check now" there.
 //!
 //! The AppImage can put the new version in its own place ([`file`]), once the
 //! user presses Update. A package's Kuragari is left to the package manager
@@ -131,6 +131,8 @@ struct State {
     step: Step,
     /// In place already; the one running is still the old one.
     installed: Option<Version>,
+    /// "Check now" waits for GitHub's answer.
+    looking: bool,
     /// When the row's button last became another one.
     turned: Option<Instant>,
     fetching: Option<tokio::task::AbortHandle>,
@@ -196,7 +198,7 @@ pub fn init(app: &AppRef, window: &AppWindow) {
     let copy = Copy::running();
     log::info!("updates: {copy:?}");
     let packaged = copy == Copy::Package;
-    let state = Mutex::new(State { known, step: Step::None, installed: None, turned: None, fetching: None });
+    let state = Mutex::new(State { known, step: Step::None, installed: None, looking: false, turned: None, fetching: None });
     if UPDATES.set(Updates { running, copy, http, state }).is_err() {
         return;
     }
@@ -205,6 +207,8 @@ pub fn init(app: &AppRef, window: &AppWindow) {
     if packaged {
         return;
     }
+    let app2 = app.clone();
+    ui.on_check_now(move || look(&app2));
     let app2 = app.clone();
     ui.on_update(move || start(&app2));
     let app2 = app.clone();
@@ -232,6 +236,8 @@ async fn watch(app: AppRef) {
                         let (body, open) = what_a_click_does(updates);
                         crate::notify::new_version(&app, &version.to_string(), body, open);
                     }
+                    // What "Check now" said before may no longer be so.
+                    app.on_ui(|w| w.global::<Prefs>().set_check_note("".into()));
                     show(&app);
                 }
                 // Asked again in an hour.
@@ -240,6 +246,76 @@ async fn watch(app: AppRef) {
         }
         tokio::time::sleep(RETRY).await;
     }
+}
+
+/// The "Check now" button. Asks also while the daily look is off.
+fn look(app: &AppRef) {
+    let Some(updates) = UPDATES.get() else { return };
+    {
+        let mut state = updates.state();
+        if state.looking {
+            return;
+        }
+        // The answer is known, and downloading.
+        if state.fetching.is_some() {
+            return app.on_ui(|w| to_the_row(w));
+        }
+        state.looking = true;
+    }
+    show(app);
+    let app = app.clone();
+    app.rt.clone().spawn(async move {
+        let answer = newest(&updates.http, &address()).await;
+        if let Ok(newest) = &answer {
+            // No notification: the answer comes where it was asked for.
+            heard(&app, updates, newest.as_ref());
+        }
+        updates.state().looking = false;
+        show(&app);
+        let app2 = app.clone();
+        app.on_ui(move |w| say(&app2, w, updates, answer.err()));
+    });
+}
+
+/// What "Check now" found: the row with the new version, or a line under the
+/// button. Away from there it is a message.
+fn say(app: &AppRef, w: &AppWindow, updates: &Updates, why: Option<reqwest::Error>) {
+    let ui = w.global::<Prefs>();
+    // Search results take the page's place.
+    let searching = !w.global::<SettingsSearch>().get_query().is_empty();
+    let here = row_shows(app, w) && !searching && !w.invoke_sheet_showing();
+    ui.set_check_failed(why.is_some());
+    ui.set_check_note("".into());
+    if why.is_none() && !ui.get_new_version().is_empty() {
+        ui.set_update_wanted(true);
+        return if here { to_the_row(w) } else { offer(app, w) };
+    }
+    if let Some(e) = &why {
+        log::info!("checking for a new version: {e}");
+    }
+    let note = answer_text(&updates.running, why.as_ref());
+    if here {
+        ui.set_check_note(note.into());
+    } else if why.is_some() {
+        app.toast(note, true);
+    } else {
+        app.toast_info(note);
+    }
+}
+
+/// When there is no new version to show.
+fn answer_text(running: &Version, why: Option<&reqwest::Error>) -> String {
+    match why {
+        None => format!("Found nothing newer than Kuragari {running}."),
+        Some(e) if e.is_status() => "GitHub couldn't say if there is a new version. Try again later.".into(),
+        Some(_) => "GitHub can't be reached. Check that this computer is online.".into(),
+    }
+}
+
+/// Scrolls to the row with the new version and lights it up.
+fn to_the_row(w: &AppWindow) {
+    let title = w.global::<Prefs>().invoke_update_title();
+    w.global::<SettingsSearch>().invoke_open(section::GENERAL as i32, title);
 }
 
 /// GitHub answered. Returns a version that nobody was told of yet.
@@ -277,7 +353,7 @@ pub fn open(app: &AppRef, w: &AppWindow) {
         return offer(app, w);
     }
     // The row's title now: a notification stays on after the update.
-    w.global::<SettingsSearch>().invoke_open(section::GENERAL as i32, ui.invoke_update_title());
+    to_the_row(w);
 }
 
 /// A message with what the row's button does now.
@@ -303,7 +379,11 @@ fn show(app: &AppRef) {
         // Read here, so that of two calls the later one shows the later state.
         let Some(updates) = UPDATES.get() else { return };
         let ui = w.global::<Prefs>();
-        let (version, step, note) = row(&updates.state(), updates);
+        let state = updates.state();
+        let (version, step, note) = row(&state, updates);
+        let looking = state.looking;
+        drop(state);
+        ui.set_checking(looking);
         ui.set_new_version(version.map(|v| v.to_string()).unwrap_or_default().into());
         ui.set_update_step(step);
         ui.set_update_note(note.into());

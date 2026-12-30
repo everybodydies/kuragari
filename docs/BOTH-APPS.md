@@ -292,6 +292,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | What you watch while the sign-in of Simkl, AniList or MyAnimeList has expired is sent once you sign in again to the same account, after a message with Undo that says what and where. Disconnect in the service's settings drops it instead | Yes | Yes |
 | See in a message where an episode or movie you finished was noted on Simkl, AniList and MyAnimeList, each with its logo | Yes, and on the "Up next" card once an episode has ended | Yes, only as a message |
 | Notifications of new versions | Yes, unless a package manager installed Kuragari | Doesn't fit: an app on an iPhone can't install its own update |
+| Check now for a new version, also with its notifications off | Yes, unless a package manager installed Kuragari | Doesn't fit: Feather checks |
 | Install a new version with one click | Yes, on Linux when it runs as the AppImage | Doesn't fit, for the same reason |
 | Read what is new in a version | Yes, on GitHub's Releases page, not in the app | Yes, in Feather |
 | An address that signing apps such as Feather install new versions from | Doesn't fit: Feather is only for iPhones | Yes |

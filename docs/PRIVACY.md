@@ -20,8 +20,8 @@ it stays on your device and goes only to the services below.
 Kuragari also asks these for data. Like any website, they see your IP address:
 
 - GitHub, for the lists that match anime to AniList
-- on Linux, GitHub once a day, for the number of the newest version (you can
-  turn this off under Settings > General)
+- on Linux, GitHub once a day and when you press Check now, for the number
+  of the newest version (you can turn the daily look off under Settings > General)
 - with only MyAnimeList connected, AniList, for airing times, Discover and which
   anime is which. AniList then sees which anime are asked for, but not your
   MyAnimeList name.

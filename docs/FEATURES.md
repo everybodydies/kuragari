@@ -211,8 +211,8 @@ settings take a value of your own under "Custom…".
 
 - *General*: your Jellyfin account; notifications for new episodes of series
   you've started, Seerr requests that arrived, finished downloads and new
-  versions of Kuragari, each with its own switch (they come while Kuragari is
-  open, those of finished downloads only while you use another window, and a
+  versions of Kuragari (Check now looks for one at once), each with its own
+  switch (they come while Kuragari is open, those of finished downloads only while you use another window, and a
   click opens the title, or where to update; on macOS they show as
   Terminal's, as there is no app bundle yet); four switches for the short
   messages in the app that only confirm something (sync, lists and ratings,

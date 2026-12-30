@@ -106,8 +106,11 @@ it does, an accent link and its logo at the right, white and without a
 background, centred in a 40 px column. Slint's is its own white version; the
 others are one-colour versions. Sizes differ (26 to 40 px) so they look equally
 big. A new version puts a row on top of Help and about with a primary button;
-nothing else in the app marks it. The one button goes through the steps: Update,
-Cancel (secondary, with "Downloading · 43%" under the title), Restart, or Try
+nothing else in the app marks it. "Check now" (compact, secondary) stands left of the
+"New versions" switch and reads "Checking…" at the same width. A new version is
+scrolled to and lit, as after a search; otherwise the row's description says that there
+is nothing newer, or in `danger` why GitHub didn't answer. The update row's
+one button goes through the steps: Update, Cancel (secondary, with "Downloading · 43%" under the title), Restart, or Try
 again under a `danger` line. A copy that can't replace itself has Download, with
 the external icon. Away from Settings, a toast with Restart or Try again says how
 it ended.

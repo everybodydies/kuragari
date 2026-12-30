@@ -223,6 +223,12 @@ export global Prefs {
     in property <bool> packaged: false;                // a package manager updates this copy
     in property <UpdateStep> update-step: UpdateStep.page;
     in property <string> update-note: "";              // how far it is, or why it failed
+    in property <bool> checking: false;                // "Check now" waits for GitHub
+    in-out property <string> check-note: "";           // what it found, unless that is a new version
+    in property <bool> check-failed: false;
+    // It found one: offered also while the daily look is off.
+    in-out property <bool> update-wanted: false;
+    callback check-now();
     public pure function update-title() -> string {
         return "Kuragari " + self.new-version + (self.update-step == UpdateStep.installed ? " is installed" : " is out");
     }

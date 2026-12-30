@@ -99,6 +99,8 @@ more than 5 minutes ago or something changed since (`LibraryState::behind`).
   doesn't come later. The other notifications come either way.
 - `updates.rs` asks GitHub's API for the newest release at most once a day (and
   again after an hour while there is no answer), only with "New versions" on.
+  "Check now" beside that switch asks at any time, also with it off, and what it finds
+  counts as announced.
   Each version is announced once; Settings > General shows it until it
   is installed. Drafts and releases marked as pre-release aren't offered, nor a
   version such as 0.5.0-beta.1 to who runs a finished one. Versions compare as in

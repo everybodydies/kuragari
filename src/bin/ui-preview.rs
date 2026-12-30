@@ -131,7 +131,8 @@
 //! PREVIEW_SIMKL_V1=1 (settings-connected) a sign-in from before AUTH V2.
 //! PREVIEW_NEW_VERSION=0.4.0 is a newer version that is out, with
 //! PREVIEW_UPDATE=offer|fetching|failed|installed for one that can be installed, or
-//! PREVIEW_PACKAGED=1 for a copy from a package manager.
+//! PREVIEW_PACKAGED=1 for a copy from a package manager. PREVIEW_CHECK=none|offline|<version>
+//! is what "Check now" finds.
 //! PREVIEW_OUTPUT_MISSING=1 has the picked audio output unplugged.
 //! Search: PREVIEW_FIND=loading|refreshing|error|note|many|worst|more is how AniList and Simkl
 //! answer (on search-lists), PREVIEW_MERGED=1 puts both in one section,
@@ -5480,6 +5481,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         prefs.on_update(move || w.unwrap().global::<Prefs>().set_update_step(UpdateStep::Fetching));
         let w = app.as_weak();
         prefs.on_cancel_update(move || w.unwrap().global::<Prefs>().set_update_step(UpdateStep::Offer));
+    }
+    // PREVIEW_CHECK=none, offline or 0.10.0: what "Check now" finds, after a second.
+    if let Ok(found) = std::env::var("PREVIEW_CHECK") {
+        let w = app.as_weak();
+        app.global::<Prefs>().on_check_now(move || {
+            w.unwrap().global::<Prefs>().set_checking(true);
+            let (w, found) = (w.clone(), found.clone());
+            slint::Timer::single_shot(std::time::Duration::from_secs(1), move || {
+                let w = w.unwrap();
+                let prefs = w.global::<Prefs>();
+                prefs.set_checking(false);
+                prefs.set_check_failed(found == "offline");
+                match found.as_str() {
+                    "none" => prefs.set_check_note(s("Found nothing newer than Kuragari 0.9.0.")),
+                    "offline" => prefs.set_check_note(s("GitHub can't be reached. Check that this computer is online.")),
+                    version => {
+                        prefs.set_new_version(s(version));
+                        prefs.set_update_step(UpdateStep::Offer);
+                        prefs.set_update_wanted(true);
+                        w.global::<SettingsSearch>().invoke_open(0, prefs.invoke_update_title());
+                    }
+                }
+            });
+        });
     }
     if std::env::var_os("PREVIEW_PACKAGED").is_some() {
         app.global::<Prefs>().set_packaged(true);
