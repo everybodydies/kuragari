@@ -40,5 +40,6 @@ true or the owner changes their mind, take it out in the same pull request.
 |---|---|
 | The iPhone asks before a title you started is marked as unwatched, the desktop doesn't | The owner looked at it and left it |
 | Buttons, headings and menus are "Clear filters" on the desktop and "Clear Filters" on the iPhone | iOS writes them in Title Case |
+| Ten settings have shorter names on the iPhone, such as "Countdown" for "Up next countdown" | Most stand under a heading there. `OTHER_NAME` in `crates/alike/src/names.rs` has them all |
 | "Clicking an episode" on the desktop is "Tap on an Episode" on the iPhone | A mouse clicks, a finger taps |
 | Cancel stands elsewhere in the iPhone's questions | iOS places it |

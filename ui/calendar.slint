@@ -201,7 +201,7 @@ component DayBand inherits Rectangle {
         x: root.head-w;
         y: root.top;
         height: root.narrow ? 24px : 40px;
-        text: root.filtered ? "Nothing matches the filters" : root.day.past ? "Nothing aired" : "Nothing scheduled";
+        text: root.filtered ? "Nothing here matches" : root.day.past ? "Nothing aired" : "Nothing scheduled";
         color: Theme.text-secondary;
         font-size: Theme.size-caption;
         vertical-alignment: center;
@@ -283,7 +283,7 @@ component WeekBlock inherits Rectangle {
                 vertical-alignment: center;
             }
             Text {
-                text: AppState.calendar-filter-active > 0 ? "Nothing matches the filters" : root.week.past ? "Nothing aired" : "Nothing scheduled";
+                text: AppState.calendar-filter-active > 0 ? "Nothing here matches" : root.week.past ? "Nothing aired" : "Nothing scheduled";
                 color: Theme.text-secondary;
                 font-size: Theme.size-caption;
                 vertical-alignment: center;

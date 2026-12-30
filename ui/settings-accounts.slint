@@ -983,9 +983,9 @@ export component RequestsPage inherits SettingsPage {
 
     if AppState.seerr.connected: SettingsGroup {
         title: "Where Seerr shows up";
-        note: "Its rows on Home are in the Home rows list.";
-        link: "Change Home rows";
-        link-clicked => { SettingsSearch.open(SettingsSections.home, "Home rows"); }
+        note: "Its rows are in the list Rows on Home.";
+        link: "Change rows on Home";
+        link-clicked => { SettingsSearch.open(SettingsSections.home, "Rows on Home"); }
         ToggleRow {
             title: "Show missing titles in the library";
             description: "Movies missing from a collection and seasons missing from a series, on their pages.";

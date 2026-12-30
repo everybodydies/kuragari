@@ -1,4 +1,4 @@
-//! Settings > Home and Discover > Discover rows: which rows My list's Discover shows,
+//! Settings > Home and Discover > Rows on Discover: which rows My list's Discover shows,
 //! and their order. The rules are in [`kuragari_core::discover_rows`].
 
 use kuragari_core::arrange::Arrangement;

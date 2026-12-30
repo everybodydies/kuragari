@@ -92,11 +92,6 @@ const MAY_SAY: &[(&str, &str, &str)] = &[
         "Seerr's own word, which no screen shows",
     ),
     (
-        "crates/seerr/src/error.rs",
-        "Could not reach Seerr",
-        "open: the state of the connection says it",
-    ),
-    (
         "crates/jellyfin/src/error.rs",
         "cannot play this item",
         "open: what the player couldn't do",
@@ -222,16 +217,10 @@ const SENTENCES: &[(&str, &str)] = &[
         "says what went wrong, in a line of its own",
     ),
     (
-        "The episodes couldn't be loaded",
-        "says what went wrong, over Try Again",
-    ),
-    (
         "In other episodes",
         "beside words that aren't in Title Case, on the panel over the video",
     ),
     ("Whose requests", "only VoiceOver says it"),
-    ("move around", "open: an answer in the player"),
-    ("moves around", "open: an answer in the player"),
 ];
 
 /// As `titleCased` in `ios/Kuragari/Shared/TitleCase.swift` does it.

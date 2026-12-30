@@ -963,7 +963,7 @@ fn change_library(app: &AppRef, id: &str, change: impl FnOnce(&mut LibraryLangs)
     refresh_libraries(&w);
 }
 
-/// Settings > Home and Discover > Home rows.
+/// Settings > Home and Discover > Rows on Home.
 fn init_home_rows(app: &AppRef, ui: &UiPrefs) {
     ui.on_home_rows_opened({
         let app = app.clone();
@@ -996,7 +996,7 @@ fn init_home_rows(app: &AppRef, ui: &UiPrefs) {
             let old = get().home_rows;
             set_home_rows(&app, &w, Arrangement::default());
             app.toast_undo(
-                "Home rows are back to their defaults",
+                "Rows on Home are back to their defaults",
                 crate::app::UNDO_WINDOW,
                 move |app, w| set_home_rows(app, w, old),
                 |_| {},
@@ -1005,7 +1005,7 @@ fn init_home_rows(app: &AppRef, ui: &UiPrefs) {
     });
 }
 
-/// Settings > Home and Discover > Discover rows.
+/// Settings > Home and Discover > Rows on Discover.
 fn init_discover_rows(app: &AppRef, ui: &UiPrefs) {
     ui.on_discover_rows_opened({
         let app = app.clone();
@@ -1189,7 +1189,7 @@ fn named_libraries() -> Vec<(String, String)> {
     LIBRARIES.lock().map(|g| g.iter().map(|l| (l.id.clone(), l.name.clone())).collect()).unwrap_or_default()
 }
 
-/// The rows Settings lists under Home rows.
+/// The rows Settings lists under Rows on Home.
 fn listed_home_rows(w: &AppWindow) -> Vec<(String, String)> {
     let libraries = named_libraries();
     home_rows::listed(w, &libraries)
@@ -2053,7 +2053,7 @@ mod tests {
         let mut p = read(&store);
         assert!(!home_rows::shows_any_seerr(&p.home_rows));
         assert!(p.home_rows.shows(home_rows::CONTINUE));
-        // Turned on in Home rows, one stays on after a restart.
+        // Turned on in Rows on Home, one stays on after a restart.
         p.home_rows.set_shown(home_rows::POPULAR, true);
         store.set(KEY, &p).unwrap();
         let p = read(&store);

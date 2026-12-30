@@ -7,22 +7,22 @@ in [motion.md](motion.md).
 
 ## Desktop
 
-### Home rows, Discover rows and search order
+### Rows on Home, Rows on Discover and search order
 
-Home rows (Settings > Home and Discover, `ReorderList` in `ui/reorder-list.slint`): one 48 px line
+Rows on Home (Settings > Home and Discover, `ReorderList` in `ui/reorder-list.slint`): one 48 px line
 per row that can show now, named as on Home, with a grip, Move up / Move
 down and a switch; rows from AniList or Seerr say so in `caption`. A row turned off keeps its place and its title turns
 `text-secondary`. Drag by the grip, or use the arrows. The list is one Tab
 stop: Up and Down pick a row, Space or Enter turns it on or off, Alt (or
 Ctrl) with Up or Down moves it; the note above the list names those keys
 while it has focus. Rows that need AniList or Seerr are listed under it
-with a Connect link until then. "Reset Home rows" (with Undo) shows once
+with a Connect link until then. "Reset rows on Home" (with Undo) shows once
 anything differs from the usual list.
 
-Discover rows (under them on the same page, while a service is connected; a
+Rows on Discover (under them on the same page, while a service is connected; a
 line with a Connect link until then) is the same list for Discover in Lists:
 the rows there are with the services in use, by the names they have there, with AniList or Simkl in `caption` while both are.
-"Reset Discover rows" is the way back. On the lists screen a sliders button
+"Reset rows on Discover" is the way back. On the lists screen a sliders button
 ("Choose rows"), where the filter menu is on a list, leads here.
 
 Search results (last on that page) is the same list with `switches: false`:
@@ -161,7 +161,7 @@ number gets a red line under the field; Connect still works.
 |---|---|
 | Settings search jump | Enter or a click on a result clears the search, opens the setting's section (its usual fade and rise) and scrolls the setting to a third of the way down; the row, group or service card gets an `accent-soft` tint (110 ms fade in), holds 0.4 s and fades out over 1.2 s. Reduce motion keeps the tint (it is a fade) and drops the section's rise |
 | Settings sections | The selected pill slides to the picked section (240 ms, out quint), as the one of a `SegmentRow` does to its choice, while the label's colour follows in 180 ms; the section before fades out (110 ms, ease-in) before the new one's settings fade in and rise 8 px. Choice lists move as every pop-up menu. Rows that appear because of a choice (Delete after, the Simkl code, own-app fields) fade in over 180 ms; a row a switch disables dims to 45 % over 180 ms (its link stays full strength); choice buttons and options fade their hover fill in 110 ms |
-| Home rows list | A row moved with its arrows or keys slides to its place (240 ms, out quint) as the others make room; while one is dragged it lifts onto a raised panel (110 ms fade) and follows the pointer with no lag, then glides into its slot when let go. Reduce motion: rows jump |
+| Rows on Home list | A row moved with its arrows or keys slides to its place (240 ms, out quint) as the others make room; while one is dragged it lifts onto a raised panel (110 ms fade) and follows the pointer with no lag, then glides into its slot when let go. Reduce motion: rows jump |
 | Sign-in | The page change; on the window's first open the sheet fades in and settles 8 px (240 ms out quint). An error opens downward under the fields (240 ms) and fades in, so nothing above it moves; the same error again dips to 35 % and fades back (180 ms). A Quick Connect code takes the fields' place: they fade out (110 ms) as it fades in (180 ms), and the sheet eases to its height (240 ms, out quint), and back on Cancel; "Get a new code" opens from the left (240 ms) as Cancel makes room |
 
 ## iPhone

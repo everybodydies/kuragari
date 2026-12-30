@@ -32,7 +32,7 @@ struct LibraryLanguagesView: View {
     /// "Japanese audio · English subtitles"
     private func summary(of library: Library) -> String {
         let settings = app.playerSettings
-        guard let own = settings.libraryLanguages[library.id] else { return "Same as everywhere" }
+        guard let own = settings.libraryLanguages[library.id] else { return "Same as Everywhere" }
         let audio = own.audio ?? settings.audioLanguages
         let subtitles = own.subtitles ?? settings.subtitleLanguages
         let named = subtitles.isEmpty ? "the video's own subtitles" : "\(LanguagePicker.words(subtitles, none: "")) subtitles"
@@ -52,7 +52,7 @@ private struct LibraryLanguagePage: View {
 
     private static let own = "The video's own"
     private static let shown: [(value: SubtitlesShown?, name: String)] =
-        [(nil, "Same as everywhere")] + LanguageSettingsView.shown.map { ($0.value, $0.name) }
+        [(nil, "Same as Everywhere")] + LanguageSettingsView.shown.map { ($0.value, $0.name) }
 
     private var settings: PlayerSettings { app.playerSettings }
 
@@ -84,7 +84,7 @@ private struct LibraryLanguagePage: View {
             )
         } label: {
             LabeledContent(title) {
-                Text(picked.wrappedValue.map { LanguagePicker.words($0, none: Self.own) } ?? "Same as everywhere")
+                Text(picked.wrappedValue.map { LanguagePicker.words($0, none: Self.own) } ?? "Same as Everywhere")
             }
         }
     }

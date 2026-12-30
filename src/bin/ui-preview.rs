@@ -662,7 +662,7 @@ const SHOWS: &[(&str, &str, i32)] = &[
     ("The Night Office", "3 seasons", 0),
 ];
 
-/// The key of the Seerr row with this title; none for AniList's Discover rows.
+/// The key of the Seerr row with this title; none for AniList's Rows on Discover.
 fn seerr_key(title: &str) -> SharedString {
     home_rows::SEERR.iter().find(|(_, t)| *t == title).map(|(k, _)| s(k)).unwrap_or_default()
 }
@@ -829,7 +829,7 @@ fn arrangement_from(name: &str) -> home_rows::Arrangement {
     home_rows::Arrangement { order: keys(order), hidden: keys(hidden) }
 }
 
-/// Settings > Home and Discover > Home rows, kept in memory. PREVIEW_HOME_ROWS=
+/// Settings > Home and Discover > Rows on Home, kept in memory. PREVIEW_HOME_ROWS=
 /// <order>[/<hidden>] starts with an arrangement: row keys split by commas,
 /// e.g. `seerr:trending,continue/next-up`.
 fn mock_home_rows(app: &AppWindow) -> Rc<RefCell<home_rows::Arrangement>> {
@@ -2760,7 +2760,7 @@ fn set_lists(st: &AppState, tab: i32) {
 
 /// A Discover card: (title, subtitle, in library, on a list).
 type DiscoverCard = (&'static str, &'static str, bool, bool);
-/// Discover rows.
+/// Rows on Discover.
 /// (title, what "See all" opens, cards)
 const DISCOVER_ROWS: &[(&str, &str, &[DiscoverCard])] = &[
     ("This season · Fall 2026", "season:FALL:2026", &[
@@ -3079,7 +3079,7 @@ fn form_of(f: EntryForm) -> kuragari_core::list_entry::Form {
 }
 
 thread_local! {
-    /// Settings > Home and Discover > Discover rows, kept in memory. It starts with
+    /// Settings > Home and Discover > Rows on Discover, kept in memory. It starts with
     /// PREVIEW_DISCOVER_ROWS=<order>[/<hidden>], where `all` hides every row.
     static DISCOVER_ROWS_SET: RefCell<home_rows::Arrangement> = RefCell::new({
         let mut a = arrangement_from("PREVIEW_DISCOVER_ROWS");
@@ -7298,7 +7298,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // PREVIEW_DRAG=<x>,<y>,<x2>,<y2>,<ms>[,<hold>]: presses at x,y after that
     // long, moves to x2,y2 and lets go (after <hold> ms), e.g. on a handle
-    // in Settings' Home rows.
+    // in Settings' Rows on Home.
     if let Ok(d) = std::env::var("PREVIEW_DRAG") {
         let p: Vec<f32> = d.split(',').filter_map(|n| n.trim().parse().ok()).collect();
         if p.len() >= 5 {

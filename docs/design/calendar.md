@@ -50,7 +50,7 @@ show's next episode is there too, as "Requested" only if its season was requeste
   for anime and Simkl for other shows. Without them there is no mark: what
   Jellyfin and Seerr have of a season can be just what is known so far.
   Days gone by are dimmed to 62 %. Empty days say "Nothing scheduled"
-  in `text-secondary` ("Nothing matches the filters" while filters are on);
+  in `text-secondary` ("Nothing here matches" while filters are on);
   an empty week is one line, its dates and then that. The page opens at
   today, with the last lines of
   the day before showing under the bar; today's date column reads

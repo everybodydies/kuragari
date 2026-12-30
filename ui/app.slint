@@ -670,7 +670,7 @@ export component AppWindow inherits Window {
                 root.scroll-end(event.text == Key.End);
                 return accept;
             }
-            // Reload Home (it also reloads by itself when you come back to it).
+            // Refresh Home (it also refreshes by itself when you come back to it).
             if AppState.screen == Screen.home && KeyLayout.is-reload(event) {
                 AppState.refresh-home();
                 return accept;

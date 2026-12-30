@@ -16,7 +16,7 @@ pub enum Error {
     InvalidApiKey,
 
     /// Could not connect, TLS failure, timeout, etc.
-    #[error("Could not reach Seerr: {0}")]
+    #[error("Couldn't reach Seerr: {0}")]
     Network(String),
 
     /// 401/403 on a normal endpoint: the API key was rejected.

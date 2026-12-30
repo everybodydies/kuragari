@@ -352,7 +352,7 @@ struct DoubtCard: View {
 
     @ViewBuilder private var answers: some View {
         Button("Mark Again", action: markAgain).buttonStyle(SecondaryButtonStyle(size: .regular))
-        Button(they ? "They move around" : "It moves around", action: moves).buttonStyle(SecondaryButtonStyle(size: .regular))
+        Button(they ? "They Move Around" : "It Moves Around", action: moves).buttonStyle(SecondaryButtonStyle(size: .regular))
     }
 
     var body: some View {

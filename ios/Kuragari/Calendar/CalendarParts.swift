@@ -19,7 +19,7 @@ struct DayView: View {
                 .padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
             if day.entries.isEmpty {
-                Text(hiding ? "Nothing matches the filters" : "Nothing scheduled")
+                Text(hiding ? "Nothing here matches" : "Nothing scheduled")
                     .foregroundStyle(Theme.secondary)
                     .padding(.vertical, 6)
             }

@@ -120,7 +120,7 @@ export component ListsScreen inherits Rectangle {
     property <length> counted-w: measure.preferred-width + AppState.list-tabs.length * 28px;
     property <bool> counted: root.counted-w <= root.chip-room;
 
-    function choose-rows() { SettingsSearch.open(SettingsSections.home, "Discover rows"); }
+    function choose-rows() { SettingsSearch.open(SettingsSections.home, "Rows on Discover"); }
 
     // Search looks through the lists and both services too.
     public function search() { AppState.go-search(); }

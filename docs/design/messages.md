@@ -110,7 +110,7 @@ request ("Requested Dune": held back until the offer ends, since an
 admin's request is approved at once and goes straight to Radarr or Sonarr;
 Undo means Seerr never hears of it), deletes in Downloads ("Deleted 6 downloads", 8 s; a whole show that
 auto-downloads adds "and turned off auto-download for Meridian", and Undo
-turns it on again), Reset settings,
+turns it on again), Reset all settings,
 clearing several filters. The change shows at once; Undo is the ghost
 button at the end, and a 2 px hairline along the toast's foot
 (`text-secondary` at 70 %, 3:1 on the glass) drains as the offer runs out: 6 s, 8 s for

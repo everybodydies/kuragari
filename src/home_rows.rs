@@ -1,5 +1,5 @@
 //! Which rows Home shows, and in what order (Settings > Home >
-//! Home rows).
+//! Rows on Home).
 //!
 //! Home's rows load into two models: `AppState.home-rows` (Jellyfin's rows
 //! and Airing this week) and `AppState.discover-rows` (Seerr's). The page

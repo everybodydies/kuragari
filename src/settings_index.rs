@@ -133,8 +133,8 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::APPEARANCE, "Clicking a Continue Watching card", "", "resume play open details home"),
     // Home and Discover
     (section::HOME, "Show the banner on Home", "The rotating Continue Watching header.", "hero"),
-    (section::HOME, "Home rows", "Which rows Home shows, and their order.", "hide show reorder order move arrange sort seerr discover trending popular coming soon continue watching next up recently added airing favourites favorites"),
-    (section::HOME, "Discover rows", "Which rows Discover shows, and their order.", "tracking simkl anilist my list categories category hide show disable reorder order move arrange sort trending movies shows anime season for you coming soon next top rated"),
+    (section::HOME, "Rows on Home", "Which rows Home shows, and their order.", "hide show reorder order move arrange sort seerr discover trending popular coming soon continue watching next up recently added airing favourites favorites"),
+    (section::HOME, "Rows on Discover", "Which rows Discover shows, and their order.", "tracking simkl anilist my list categories category hide show disable reorder order move arrange sort trending movies shows anime season for you coming soon next top rated"),
     (section::HOME, "Search results", "What Search shows first.", "order reorder move arrange sort sections library lists request seerr anilist simkl"),
     (section::HOME, "Separate AniList and Simkl", "Each has a section of its own in Search, or they share one.", "split merge together own section search results"),
     // Downloads
@@ -185,7 +185,7 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::ADVANCED, "Export settings", "Saves every setting, in all sections, to a file. Sign-ins, the download folder and the audio output aren't in it.", "backup back up save share move transfer computer json"),
     (section::ADVANCED, "Import settings", "Replaces your settings with the ones in an exported file. Sign-ins, the download folder and the audio output stay.", "backup restore load move transfer computer json"),
     (section::ADVANCED, "Clear image cache", "Posters and backdrops download again as you browse.", ""),
-    (section::ADVANCED, "Reset settings", "Puts every setting back to its default. Sign-ins and the audio output stay.", "defaults"),
+    (section::ADVANCED, "Reset all settings", "Puts every setting back to its default. Sign-ins and the audio output stay.", "defaults"),
     (section::ADVANCED, "Debug logging", "More detail in the log, for finding out what causes a problem.", "verbose"),
     (section::ADVANCED, "Log", "What went wrong, crashes too, to send with a bug report. It names titles and your server, but no sign-ins.", "crash report bug file"),
 ];
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn finds_moved_settings_by_the_old_section() {
         for (old, title) in [
-            ("tracking discover", "Discover rows"),
+            ("tracking discover", "Rows on Discover"),
             ("tracking libraries", "What gets updated"),
             ("requests", "Show Seerr results in search"),
             ("simkl and anilist", "Anime"),

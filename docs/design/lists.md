@@ -15,7 +15,7 @@ that the two differ. When one service doesn't answer, its notice line stands
 above the other's titles, and only when neither did is there an error panel. The
 first load waits for both, so titles don't push each other around. Discover
 joins both: anime rows from AniList, movies and shows from Simkl, in the order
-set in Settings > Home and Discover > Discover rows. With every row off, the links stay
+set in Settings > Home and Discover > Rows on Discover. With every row off, the links stay
 over "No rows to show" and a "Choose rows" button.
 
 Search (Ctrl+F) opens the app's Search, which goes through the user's lists and

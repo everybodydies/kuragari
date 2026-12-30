@@ -145,32 +145,29 @@ const OTHER_NAME: &[(&str, &str, &str)] = &[
         "on Seerr's page",
     ),
     ("Log", "Share Log", "the iPhone can't open its folder"),
-    // Nobody has decided about these yet.
-    ("Up next countdown", "Countdown", "open"),
-    ("Skip intros", "Intros", "open"),
-    ("Skip recaps", "Recaps", "open"),
-    ("Skip previews", "Previews", "open"),
+    // Shorter on the iPhone, where most stand under a heading.
+    ("Up next countdown", "Countdown", "shorter"),
+    ("Skip intros", "Intros", "shorter"),
+    ("Skip recaps", "Recaps", "shorter"),
+    ("Skip previews", "Previews", "shorter"),
     (
         "Use chapter names when the server has no marks",
         "Use Chapter Names",
-        "open",
+        "shorter",
     ),
     (
         "Remember track choices per series or movie",
         "Remember What You Pick",
-        "open",
+        "shorter",
     ),
-    ("Text colour", "Colour", "open"),
-    ("Show the banner on Home", "Banner", "open"),
-    ("Home rows", "Rows on Home", "open"),
-    ("Discover rows", "Rows on Discover", "open"),
-    ("What gets updated", "Libraries", "open"),
+    ("Text colour", "Colour", "shorter"),
+    ("Show the banner on Home", "Banner", "shorter"),
+    ("What gets updated", "Libraries", "shorter"),
     (
         "Show missing titles in the library",
         "Missing Seasons on a Series' Page",
-        "open",
+        "shorter",
     ),
-    ("Reset settings", "Reset All Settings", "open"),
 ];
 
 /// On the iPhone too, but not found by its search: they need a watching list switched on.

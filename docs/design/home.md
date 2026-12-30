@@ -43,11 +43,11 @@ times.
 Jellyfin's favourites, by name, at most 50 (the library filter has them
 all). It isn't there while there are none, and it has no placeholder.
 
-That is the usual order; Settings > Home and Discover > Home rows turns rows off
+That is the usual order; Settings > Home and Discover > Rows on Home turns rows off
 and reorders them, Seerr's among the library's too (`src/home_rows.rs`).
 The first row of stills, wherever it is, gets the three big cards, and the
 placeholders follow the first two rows. With every row off or empty, Home
-says "Nothing on Home" with a primary "Choose Home rows".
+says "Nothing on Home" with a primary "Choose rows on Home".
 
 With Seerr connected, three poster rows follow the library's, after a hairline (only while
 they close the page) and one `caption` line in `text-secondary` ("From Seerr. Request

@@ -160,7 +160,7 @@ struct DownloadButton: View {
         if let options {
             if options.isEmpty { Text("There is nothing to download.") }
         } else if failed {
-            Section("The episodes couldn't be loaded") {
+            Section("Couldn't Load the Episodes") {
                 Button("Try Again", systemImage: "arrow.clockwise") { tries += 1 }
             }
         } else {

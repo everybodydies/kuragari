@@ -146,12 +146,12 @@ export component HomePage inherits SettingsPage {
     }
 
     SettingsGroup {
-        title: "Home rows";
+        title: "Rows on Home";
         note: home-rows.has-focus ? "Up and Down pick a row, Space turns it on or off, Alt with Up or Down moves it."
             : "Drag a row by its handle to move it, or turn it off. Empty rows don't show.";
         init => { Prefs.home-rows-opened(); }
         home-rows := ReorderList {
-            label: "Home rows";
+            label: "Rows on Home";
             rows: Prefs.home-row-choices;
             show(pos, on) => { Prefs.home-row-show(pos, on); }
             moved(from, to) => { Prefs.home-row-move(from, to); }
@@ -181,7 +181,7 @@ export component HomePage inherits SettingsPage {
         HorizontalLayout {
             alignment: start;
             reset := TextLink {
-                text: "Reset Home rows";
+                text: "Reset rows on Home";
                 clicked => {
                     // The link goes once used: keyboard focus moves to the
                     // list, so it isn't lost with it.
@@ -196,11 +196,11 @@ export component HomePage inherits SettingsPage {
     if root.connected && Prefs.discover-row-choices.length > 0: VerticalLayout {
         spacing: Theme.sp-3;
         SettingsGroup {
-            title: "Discover rows";
+            title: "Rows on Discover";
             note: discover-rows.has-focus ? "Up and Down pick a row, Space turns it on or off, Alt with Up or Down moves it."
                 : "These are in Lists, under Discover. Drag a row by its handle to move it, or turn it off to hide it.";
             discover-rows := ReorderList {
-                label: "Discover rows";
+                label: "Rows on Discover";
                 names-suffice: true;
                 rows: Prefs.discover-row-choices;
                 show(pos, on) => { Prefs.discover-row-show(pos, on); }
@@ -211,7 +211,7 @@ export component HomePage inherits SettingsPage {
             HorizontalLayout {
                 alignment: start;
                 reset-discover := TextLink {
-                    text: "Reset Discover rows";
+                    text: "Reset rows on Discover";
                     clicked => {
                         // The link goes once used: keyboard focus moves to
                         // the rows, so it isn't lost with it.
@@ -225,7 +225,7 @@ export component HomePage inherits SettingsPage {
 
     // Discover needs a service: until then, the way to connect one.
     if !root.connected: SettingsGroup {
-        title: "Discover rows";
+        title: "Rows on Discover";
         SettingRow {
             title: "No rows yet";
             description: "Discover, in Lists, has movies, series and anime from AniList and Simkl.";

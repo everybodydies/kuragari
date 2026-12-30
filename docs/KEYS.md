@@ -66,7 +66,7 @@ Search page, they type as usual.
 | `Enter` | Open the focused title |
 | `Space` or `P` | Play or resume it |
 | `R` | Request a focused title you don't have |
-| `Ctrl`+`R` or `F5` | Reload Home |
+| `Ctrl`+`R` or `F5` | Refresh Home |
 | `Esc` | Hide the focus ring |
 
 ## Library
@@ -81,7 +81,7 @@ Search page, they type as usual.
 | `Space` | Play it (opens a series) |
 | `P` | The same, while not sorted by title |
 | `F` | Sort and filter |
-| `Ctrl`+`R` or `F5` | Reload the library |
+| `Ctrl`+`R` or `F5` | Refresh the library |
 | `Esc` | Hide the focus ring, or stop a jump on its way |
 
 While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
@@ -100,7 +100,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `D` | Download (or open Downloads; on an episode already downloaded, its menu) |
 | `N` | Go to the next episode to watch |
 | `[` / `]` | Previous / next season (on an episode's page: episode) |
-| `Ctrl`+`R` or `F5` | Reload the page |
+| `Ctrl`+`R` or `F5` | Refresh the page |
 | `Ctrl`+`A` | Select every episode that shows, or none once all are |
 | `Delete` or `Backspace` | While selecting: delete what's selected (asks first) |
 
@@ -128,7 +128,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `E` | Edit its entry on your list |
 | `[` / `]` | Previous / next week or month |
 | `T` | Back to today |
-| `Ctrl`+`R` or `F5` | Reload the calendar |
+| `Ctrl`+`R` or `F5` | Refresh the calendar |
 | `W` / `M` | Week / month view |
 | `F` | Sort and filter |
 | `Esc` | Hide the focus ring |
@@ -145,7 +145,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `[` / `]` | Previous / next list |
 | `Ctrl`+`F` | Search for a title |
 | `F` | Sort and filter |
-| `Ctrl`+`R` or `F5` | Reload the lists |
+| `Ctrl`+`R` or `F5` | Refresh the lists |
 | `Esc` | Hide the focus ring |
 
 ## Browse and search AniList or Simkl
@@ -162,7 +162,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `Ctrl`+`F` | Search all of AniList or Simkl |
 | `↓` or `Enter` | In the search field: move to the posters |
 | `F` | Sort and filter |
-| `Ctrl`+`R` or `F5` | Reload the titles |
+| `Ctrl`+`R` or `F5` | Refresh the titles |
 | `Esc` | Hide the focus ring |
 
 ## Page of a title you don't have
@@ -171,7 +171,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 |---|---|
 | `R` | Request it, or see its requests |
 | `E` | Edit its entry on your list |
-| `Ctrl`+`R` or `F5` | Reload the page |
+| `Ctrl`+`R` or `F5` | Refresh the page |
 | `Tab` | Move over the buttons and posters |
 
 ## Cast page
@@ -182,7 +182,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `Enter` | Open the focused title |
 | `Space` or `P` | Play it |
 | `R` | Request a title you don't have |
-| `Ctrl`+`R` or `F5` | Reload the page |
+| `Ctrl`+`R` or `F5` | Refresh the page |
 | `Esc` | Hide the focus ring |
 
 ## Downloads
