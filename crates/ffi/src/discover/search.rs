@@ -12,7 +12,7 @@ use kuragari_core::tracking::Service;
 
 use super::ListsView;
 use crate::lists::SERVICES;
-use crate::{Again, Card, Inner, Kuragari, ListCard, Result, SeerrCard};
+use crate::{Again, Card, Inner, Kuragari, ListCard, Party, Result, SeerrCard};
 
 /// What was found so far.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -27,6 +27,13 @@ pub struct FoundTitles {
     pub error: String,
     /// What is missing of them, or "".
     pub note: String,
+    /// The services that failed. Without one, `note` is about a further page.
+    #[uniffi(default = [])]
+    pub silent: Vec<Party>,
+    /// All of `silent` can't be reached. Otherwise one answered, but with an
+    /// error.
+    #[uniffi(default = false)]
+    pub away: bool,
     /// One service hasn't answered yet.
     /// [`crate::TrackingListener::lists_changed`] says when it has.
     pub waiting: bool,
@@ -100,6 +107,7 @@ impl TitleSearch {
         let instead = requests.into_iter().filter(|(_, k)| s.has(on, k)).map(|(id, _)| id).collect();
         let mut picks: Vec<Pick> = s.visible(on).cloned().collect();
         let (error, note) = if s.shown.is_empty() { Default::default() } else { s.trouble() };
+        let (silent, away) = (s.silent().into_iter().map(Party::from).collect(), s.is_away());
         let late = *self.late();
         let waiting = late.is_some() || s.halves.iter().any(|h| h.said == Said::NotYet);
         let more = SERVICES.into_iter().any(|x| s.halves[at(x)].more && late != Some(x));
@@ -110,7 +118,7 @@ impl TitleSearch {
         drop(finds);
         self.inner.want_pages(picks.iter());
         let looks = self.inner.looks();
-        FoundTitles { titles: picks.iter().map(|p| looks.card(p)).collect(), instead, error, note, waiting, more, again: again.map(Into::into) }
+        FoundTitles { titles: picks.iter().map(|p| looks.card(p)).collect(), instead, error, note, silent, away, waiting, more, again: again.map(Into::into) }
     }
 }
 

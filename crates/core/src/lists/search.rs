@@ -15,6 +15,7 @@ use trackers::simkl::{self, Catalog};
 use super::picks::{Matcher, Pick};
 use super::{ANILIST_NOT_CONNECTED, EntryId, Row, SIMKL_NOT_CONNECTED, Target, is_entry, is_movie, names, scores, tracker_error};
 use crate::again::{Again, Passes, said};
+use crate::away::says_away;
 use crate::my_list::AnimeOn;
 use crate::title_search::{Answer, Answering, Match, Said, best, both, fold, missing_note, simkl_anime};
 use crate::tracking::{self, Service};
@@ -191,6 +192,18 @@ impl Search {
     pub fn missed(&self) -> (Vec<(Service, u32)>, Option<Again>) {
         let halves = || SERVICES.into_iter().map(|s| (s, &self.halves[at(s)])).filter(|(_, h)| h.missed.is_some());
         (halves().map(|(s, h)| (s, h.page)).collect(), halves().filter_map(|(_, h)| h.missed).reduce(Again::and))
+    }
+
+    /// The services that nothing is there of, as they failed. One that only
+    /// has no further page isn't among them.
+    pub fn silent(&self) -> Vec<Service> {
+        SERVICES.into_iter().filter(|s| self.halves[at(*s)].said == Said::Failed).collect()
+    }
+
+    /// Whether all of those can't be reached.
+    pub fn is_away(&self) -> bool {
+        let silent = self.silent();
+        !silent.is_empty() && silent.into_iter().all(|s| says_away(s.name(), &self.halves[at(s)].error))
     }
 
     /// The error in place of the grid, or the line over it.
@@ -419,9 +432,12 @@ mod tests {
         s.take(Service::AniList, 1, Ok((3, true)));
         s.take(Service::Simkl, 1, Err(("Simkl can't be reached.".into(), None)));
         assert_eq!(s.trouble(), (String::new(), "Titles from Simkl are missing. Simkl can't be reached.".into()));
+        assert!(s.silent() == [Service::Simkl] && s.is_away());
         s.take(Service::AniList, 2, Err(("AniList is busy.".into(), None)));
         assert!(s.trouble().1.starts_with("Couldn't load more from AniList. AniList is busy."), "its first page still shows");
+        assert!(!s.silent().contains(&Service::AniList));
         s.take(Service::AniList, 1, Err(("AniList is busy.".into(), None)));
         assert_eq!(s.trouble(), ("AniList is busy. Simkl can't be reached.".into(), String::new()));
+        assert!(!s.is_away(), "one of them answered");
     }
 }

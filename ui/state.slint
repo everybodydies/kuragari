@@ -774,6 +774,8 @@ export global AppState {
     // before it, and library-error says why.
     in property <string> library-stale-title: "Couldn't apply that change";
     in property <bool> library-stale: false;
+    // It has been so for a while, or the user waits for it: time to say so.
+    in property <bool> library-stale-said: false;
     callback library-load-more();
     // A letter was pressed over the grid: goes to the first title with it.
     // False when the key isn't one, or the library isn't sorted by title.
@@ -982,6 +984,7 @@ export global AppState {
     in property <int> calendar-travel: 0;           // which way a jump went (-1 back, 1 forward)
     in property <bool> calendar-empty: false;       // nothing at all, now or in any other week
     in property <bool> calendar-hiding: false;      // the filters hide something
+    in property <bool> calendar-lacking: false;     // a source didn't answer: "nothing" may not be true
     // Why a source is missing: "Connect AniList and Seerr in Settings to see airing anime and your requests."
     in property <string> calendar-note: "";
     in property <string> calendar-note-service: "";   // the one it names first: "AniList" or "Seerr"

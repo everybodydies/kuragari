@@ -37,6 +37,11 @@ pub fn ask_server() {
     }
 }
 
+/// Whether the server answered when it was last asked.
+pub fn server_answers() -> bool {
+    server() == Server::Up
+}
+
 /// Has [`server_watcher`] look when the server doesn't answer, whatever asked.
 pub(super) async fn follow_server(app: AppRef) {
     loop {

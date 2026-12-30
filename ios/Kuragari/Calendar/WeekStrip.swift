@@ -45,6 +45,13 @@ struct WeekStrip: View {
             guard !swiped, week != shown else { return }
             withAnimation(reduceMotion ? nil : Theme.move) { shown = week }
         }
+        // With others loaded in their place, it can end up at another of them.
+        .task(id: weeks.first?.id) {
+            guard shown != nil else { return }
+            // Once they are laid out.
+            try? await Task.sleep(for: .milliseconds(20))
+            if !swiped, !Task.isCancelled { settle(glides: false) }
+        }
         .onScrollPhaseChange { _, phase in
             switch phase {
             case .interacting:
@@ -65,11 +72,11 @@ struct WeekStrip: View {
     }
 
     /// iOS stops it halfway when its tab is tapped again.
-    private func settle() {
+    private func settle(glides: Bool = true) {
         guard let week, let place = weeks.firstIndex(where: { $0.id == week }), swipe.page > 0, abs(swipe.offset - CGFloat(place) * swipe.page) > 1 else { return }
         // It may still say it is there.
         shown = nil
-        Task { withAnimation(reduceMotion ? nil : Theme.move) { shown = week } }
+        Task { withAnimation(glides && !reduceMotion ? Theme.move : nil) { shown = week } }
     }
 
     private func follow(_ to: Int32?) {

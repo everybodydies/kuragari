@@ -102,7 +102,8 @@ downloaded says so ("Living Room can't be reached, and nothing is
 downloaded to watch offline."), with Try again primary and a ghost
 "Open downloads", as in a library.
 
-Offline with downloads, Home is built from them: a thin amber "You're
+Offline with downloads, Home is built from them, after the wait in
+[messages.md](messages.md#errors-and-offline): a thin amber "You're
 offline" strip with Try again, then Continue Watching (started and next
 episodes), Downloaded shows and Downloaded movies. Clicking a download
 plays it; a show opens its page on Downloaded.

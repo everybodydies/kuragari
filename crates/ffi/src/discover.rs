@@ -13,6 +13,7 @@ use std::time::Instant;
 use kuragari_core::again::{self, noting, said};
 use kuragari_core::anime_match;
 use kuragari_core::arrange::Arrangement;
+use kuragari_core::away::says_away;
 use kuragari_core::discover_rows;
 use kuragari_core::lists::discover::{self as rows, Asked, Fetched, links_of, ttl};
 use kuragari_core::lists::editor::session::Shown;
@@ -22,7 +23,7 @@ use kuragari_core::lists::{Bucket, EntryId, LoadError, Target, bubble, scores};
 use kuragari_core::tracking::{self, Host, Service};
 
 use crate::lists::{PATIENCE, SERVICES, asked_as, at, moved, seerr_id};
-use crate::{Again, Card, Error, Inner, Kuragari, ListCard, MessageGroup, Result};
+use crate::{Again, Card, Error, Inner, Kuragari, ListCard, MessageGroup, Party, Result};
 
 mod catalogue;
 mod page;
@@ -62,6 +63,13 @@ pub struct Discover {
     pub rows: Vec<DiscoverRow>,
     /// What didn't load, or "".
     pub note: String,
+    /// Whose rows that is about.
+    #[uniffi(default = [])]
+    pub silent: Vec<Party>,
+    /// All of `silent` can't be reached. Otherwise one answered, but with an
+    /// error.
+    #[uniffi(default = false)]
+    pub away: bool,
     /// It can pass, so [`Kuragari::open_discover`] is worth calling again.
     #[uniffi(default = None)]
     pub again: Option<Again>,
@@ -469,9 +477,9 @@ impl Inner {
         let services = self.listing();
         let (arrangement, views) = (self.discover_rows(), self.views());
         // Without a service's lists none of its rows are asked for.
-        let unlisted = {
+        let (unlisted, unreached) = {
             let desk = self.lists();
-            SERVICES.map(|s| desk.missed(s).filter(|_| desk.rows(s).is_none()))
+            (SERVICES.map(|s| desk.missed(s).filter(|_| desk.rows(s).is_none())), SERVICES.map(|s| desk.is_away(s)))
         };
         let mut finds = self.finds_here().ok()?;
         let finds = &mut *finds;
@@ -497,10 +505,22 @@ impl Inner {
             more: (!r.more.is_empty()).then(|| CatalogueLink { title: r.title.clone(), service: r.service.name().into(), key: r.more.into() }),
             cards: r.picks.iter().map(|p| looks.card(p)).collect(),
         };
+        let silent: Vec<Service> = services.iter().copied().filter(|s| all.silent.contains(s) || !finds.shelves[at(*s)].error.is_empty()).collect();
+        let is_away = |s: &Service| {
+            let shelf = &finds.shelves[at(*s)];
+            match &shelf.loaded {
+                _ if !shelf.error.is_empty() => says_away(s.name(), &shelf.error),
+                Some(l) => l.fetched.away,
+                None => unreached[at(*s)],
+            }
+        };
+        let away = !silent.is_empty() && silent.iter().all(is_away);
         Some(Discover {
             links: links_of(&services).into_iter().map(|(service, title, key)| CatalogueLink { title, service: service.name().into(), key }).collect(),
             rows: all.rows.iter().map(row).collect(),
             note: error.unwrap_or(all.note),
+            silent: silent.into_iter().map(Party::from).collect(),
+            away,
             again: again.map(Into::into),
             for_you: all.for_you,
             none: all.none.into(),

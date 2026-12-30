@@ -129,6 +129,8 @@ fn mixed(lists: Vec<Vec<(Catalog, Found)>>) -> Vec<(Catalog, Found)> {
 struct Answers<'a> {
     device: &'a str,
     error: Option<String>,
+    /// See [`Fetched::away`].
+    away: bool,
     /// The rows they were for.
     missing: Vec<&'static str>,
 }
@@ -138,6 +140,7 @@ impl Answers<'_> {
         answer.unwrap_or_else(|e| {
             log::warn!("Simkl discover, {what}: {e}");
             let text = tracker_error(Service::Simkl, &e, self.device);
+            self.away &= says_away(Service::Simkl.name(), &text);
             self.error.get_or_insert(text);
             if !self.missing.contains(&row) {
                 self.missing.push(row);
@@ -189,7 +192,7 @@ pub(super) async fn fetch(
         join_all(liked.map(|(catalog, id, title)| async move { (title, simkl.title_page(catalog, id).await) })),
     );
     let matcher = matcher?;
-    let mut answers = Answers { device, error: None, missing: Vec::new() };
+    let mut answers = Answers { device, error: None, away: true, missing: Vec::new() };
     let pick = |catalog: Catalog, f: Found, lead: Option<String>| {
         let known = scores::page(app.store(), &EntryId::Simkl(catalog, f.id).card_id());
         matcher.simkl(catalog, f, known, lead)
@@ -247,7 +250,7 @@ pub(super) async fn fetch(
         return Err(e);
     }
     let for_you = if no_sources { "Rate a few titles on Simkl, or finish some, and titles like them show up here." } else { "" };
-    Ok(Fetched { summary: "Movies, series and anime".into(), note: String::new(), for_you: for_you.into(), rows, missing: answers.missing, matched: matcher.is_whole() })
+    Ok(Fetched { summary: "Movies, series and anime".into(), note: String::new(), for_you: for_you.into(), rows, missing: answers.missing, away: answers.away, matched: matcher.is_whole() })
 }
 
 #[cfg(test)]

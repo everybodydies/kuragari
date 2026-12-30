@@ -37,6 +37,7 @@ use trackers::simkl::{Finale, SeasonEnds};
 
 use crate::again::{keep, note, note_unanswered, noting};
 use crate::anime_match::LibraryIndex;
+use crate::away::is_away;
 use crate::lists::{names, plain_name};
 use crate::request_list::note_title;
 use crate::match_fixes::Fixes;
@@ -345,6 +346,8 @@ pub struct Basis {
     /// The first and last date each source has anything on.
     pub spans: Vec<(&'static str, Date, Date)>,
     pub failed: Vec<&'static str>,
+    /// Those of them that answered, but with an error.
+    pub erred: Vec<&'static str>,
 }
 
 /// Days `days` on their own, for what was loaded with a day either side.
@@ -368,6 +371,8 @@ pub struct Found {
     /// A source answered (or none was there to ask).
     pub any: bool,
     pub failed: Vec<&'static str>,
+    /// See [`Basis::erred`].
+    pub erred: Vec<&'static str>,
     /// What is watched of the films couldn't be read.
     pub behind: bool,
 }
@@ -455,12 +460,13 @@ fn ended() -> MutexGuard<'static, Months> {
 /// The entries of `days` (and a day either side), from what was asked for
 /// them and what is known already.
 pub async fn found(basis: &Basis, raw: Raw, jf: Option<&jellyfin::Client>, days: &Range<i32>, hearts: Hearts) -> Found {
-    let mut failed = Vec::new();
+    let (mut failed, mut erred) = (Vec::new(), Vec::new());
     let mut any = raw.jellyfin.is_none() && raw.anilist.is_none();
     let mut failure = |name: &'static str, e: anyhow::Error| {
         log::info!("calendar: {name}: {e}");
         note(&e);
         failed.push(name);
+        erred.extend((!is_away(&e)).then_some(name));
     };
     let wide = days.start - 1..days.end + 1;
     let lib = basis.lib.as_deref();
@@ -514,7 +520,7 @@ pub async fn found(basis: &Basis, raw: Raw, jf: Option<&jellyfin::Client>, days:
     }
     // Requests are looked up side by side and answer in any order.
     entries.sort_by(|a, b| a.key.cmp(&b.key));
-    Found { entries, any, failed, behind }
+    Found { entries, any, failed, erred, behind }
 }
 
 /// What is watched of these episodes and films, by id.
@@ -556,12 +562,13 @@ pub async fn basis(
     let mapper = async { if anilist.is_some() { crate::tracking::anime_mapper(app).await } else { None } };
     let (lib, mapper) = tokio::join!(lib, mapper);
     let read = Instant::now();
-    let mut failed = Vec::new();
+    let (mut failed, mut erred) = (Vec::new(), Vec::new());
     let lib = lib.and_then(|r| {
         r.map_err(|e| {
             log::info!("library for the calendar: {e}");
             note(&e);
             failed.push("Jellyfin");
+            erred.extend((!e.is_away()).then_some("Jellyfin"));
         })
         .ok()
     });
@@ -596,6 +603,7 @@ pub async fn basis(
         log::info!("calendar: upcoming episodes: {e}");
         note(&e);
         failed.push("Jellyfin");
+        erred.extend((!e.is_away()).then_some("Jellyfin"));
         Vec::new()
     });
     let mut spans = Vec::new();
@@ -605,6 +613,7 @@ pub async fn basis(
             log::info!("calendar: {name}'s dates: {e}");
             note(&e);
             failed.push(name);
+            erred.extend((!is_away(&e)).then_some(name));
         }
         _ => {}
     };
@@ -624,7 +633,7 @@ pub async fn basis(
     // Sorted first: one service can fail at several of these.
     failed.sort_unstable();
     failed.dedup();
-    Arc::new(Basis { lib, read, mapper, upcoming, seerr, spans, failed })
+    Arc::new(Basis { lib, read, mapper, upcoming, seerr, spans, failed, erred })
 }
 
 fn widen(span: Option<(Date, Date)>, day: Option<Date>) -> Option<(Date, Date)> {

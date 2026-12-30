@@ -759,6 +759,8 @@ struct StaleStrip: View {
     var message = ""
     /// What is downloaded plays without the server too.
     var offersDownloads = false
+    /// It can be put away.
+    var close: (() -> Void)?
     let retry: () async -> Void
 
     @Environment(AppModel.self) private var app: AppModel?
@@ -796,6 +798,7 @@ struct StaleStrip: View {
             button("Open Downloads", "arrow.down.circle") { app.tab = .downloads }
         }
         button("Try Again", "arrow.clockwise") { Task { await retry() } }
+        if let close { button("Close", "xmark", action: close) }
     }
 
     private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
@@ -808,6 +811,35 @@ struct StaleStrip: View {
         // In a List, a tap anywhere on the row would press it otherwise.
         .buttonStyle(.borderless)
         .font(.body.weight(.semibold))
+    }
+}
+
+/// On what a title or a season shows without the server: one line, as it is on
+/// every one of them then.
+struct OnlyDownloadsLine: View {
+    var alignment = Alignment.leading
+    let retry: () async -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { words }
+            VStack(alignment: alignment.horizontal, spacing: 8) { words }.padding(.bottom, 8)
+        }
+        .font(.footnote)
+        .multilineTextAlignment(alignment == .center ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: alignment)
+        .padding(.horizontal, Theme.margin)
+    }
+
+    @ViewBuilder private var words: some View {
+        Text("Only your downloads show").foregroundStyle(Theme.secondary)
+        Button { Task { await retry() } } label: {
+            Text("Try Again").fontWeight(.semibold).frame(minHeight: 44).contentShape(.rect)
+        }
+        // In a List, a tap anywhere on the row would press it otherwise.
+        .buttonStyle(.borderless)
+        // Its room to tap reaches past the line.
+        .padding(.vertical, -12)
     }
 }
 

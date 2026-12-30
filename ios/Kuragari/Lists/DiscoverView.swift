@@ -62,6 +62,7 @@ struct DiscoverView: View {
     @ScaledMetric(relativeTo: .subheadline) private var scaled = 1.0
     @State private var opener = ListOpener()
     @State private var chooses = false
+    @State private var saysStale = false
 
     /// Another of these, and there may be other rows to load.
     private struct Wanted: Equatable {
@@ -77,12 +78,15 @@ struct DiscoverView: View {
         return Wanted(changes: app.changes, rows: app.tracking.discoverRows, anime: state?.anime, services: app.tracking.connectedServices)
     }
 
+    private var isWrong: Bool { model.page?.note.isEmpty == false }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 if let page = model.page {
-                    if !page.note.isEmpty {
-                        StaleStrip(title: "Part of this is missing", message: page.note) { await model.load(app, again: true) }
+                    if saysStale, !page.note.isEmpty {
+                        let says = app.reach.missing(page.silent, isAway: page.away, "rows", are: "may be missing or out of date", why: page.note)
+                        StaleStrip(title: says.title, message: says.message) { await model.load(app, again: true) }
                     }
                     // Over the page it would cover the links.
                     if !page.none.isEmpty, !page.links.isEmpty { nothing(page) }
@@ -100,7 +104,10 @@ struct DiscoverView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay { placeholder }
-        .pullsToRefresh { await model.load(app, again: true) }
+        .pullsToRefresh {
+            await model.load(app, again: true)
+            withAnimation(Theme.appear) { saysStale = isWrong }
+        }
         .keepsPlace(kept: place)
         .opensListed(opener)
         .sheet(isPresented: $chooses) {
@@ -114,6 +121,7 @@ struct DiscoverView: View {
         }
         .task(id: wanted) { await model.load(app) }
         .keepsTrying(model.missed) { await model.load(app, quietly: true) }
+        .saysLate(isWrong, shows: model.page != nil, $saysStale)
         .onChange(of: app.tracking.lists) { Task { await model.read(app) } }
         .onChange(of: app.tracking.discoverRows) { Task { await model.read(app) } }
         .onChange(of: app.seerr.connected) { Task { await model.read(app) } }

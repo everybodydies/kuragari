@@ -83,6 +83,8 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Settings say when Seerr or a tracking service can't be reached, and when it is back | Yes, with an amber dot | Yes, with a warning sign |
 | Once a service is back, open pages load what they miss at once, and waiting updates to the tracking services are sent | Yes | Yes |
 | Home says when Seerr's rows couldn't be loaded | Yes | Yes |
+| A page that still shows what it had says only after 10 seconds that it couldn't be refreshed | Yes | Yes |
+| The Calendar's notice about what is missing can be closed | Yes | Yes, and it scrolls away |
 
 ## Player
 

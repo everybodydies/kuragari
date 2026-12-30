@@ -55,7 +55,7 @@ export component LibraryScreen inherits Rectangle {
     // The grid shows an error in its place: nothing to sort.
     property <bool> blocked: AppState.library-error != "" && AppState.library-items.length == 0 && !AppState.library-loading;
 
-    property <bool> stale: AppState.library-stale && AppState.library-error != "";
+    property <bool> stale: AppState.library-stale && AppState.library-stale-said && AppState.library-error != "";
     property <bool> stale-leaving: false;
     property <string> stale-why;
     changed stale => {

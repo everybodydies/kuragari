@@ -25,6 +25,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::app::{AppRef, Route, model, sync_model, update_rows};
 use crate::home_rows;
+use crate::late::{self, About};
 use crate::filters::{self, LibraryShape, Menu, Saved};
 use crate::{AppState, AppWindow, Card, Details, Episode, FilterToken, Hero, HomeRow, Library, QuickConnectStage, Season};
 
@@ -199,9 +200,14 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     on!(on_go_settings, |app, w| app.push(w, Route::Settings));
     on!(on_refresh_home, |app, w| {
         kuragari_core::followed::ask_again();
+        late::asked(About::Home);
+        late::asked(About::HomeSeerr);
         load_home(app, w)
     });
-    on!(on_retry_discover, |app, w| crate::discover::load(app, w, true));
+    on!(on_retry_discover, |app, w| {
+        late::asked(About::HomeSeerr);
+        crate::discover::load(app, w, true)
+    });
     on!(on_open_library, |app, w, id| {
         let name = library_name(w, &id);
         visit_library(app, w, id.to_string(), name);
@@ -235,6 +241,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         // One already on its way will do.
         let st = w.global::<AppState>();
         if !st.get_library_loading() && !st.get_library_refreshing() {
+            late::asked(About::Grid);
             refresh_library(app, w);
         }
     });

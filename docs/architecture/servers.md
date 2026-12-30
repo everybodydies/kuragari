@@ -1,6 +1,6 @@
 # Jellyfin and other services
 
-Code: `crates/jellyfin/`, `crates/reach/`, `crates/core/src/away.rs`, `crates/core/src/again.rs`, `src/again.rs`
+Code: `crates/jellyfin/`, `crates/reach/`, `crates/core/src/away.rs`, `crates/core/src/again.rs`, `src/again.rs`, `src/late.rs`
 
 How both apps talk to Jellyfin, notice that a service is away and ask again.
 
@@ -104,6 +104,9 @@ and the window isn't hidden, and one part at a time. `begin` returns true when
 the load started by itself: it then shows no spinner, empties nothing and
 raises no toast. The Calendar's marks and a page's matches to the library have
 parts of their own, so only those are read again.
+
+When a page says that a load failed is `src/late.rs` on the desktop and `saysLate` on the
+iPhone. A load the user started calls `late::asked` first, so its failure is said at once.
 
 ## Changes from other devices
 

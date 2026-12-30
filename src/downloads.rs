@@ -111,7 +111,7 @@ pub(crate) use sync::*;
 use actions::*;
 pub(crate) use actions::{mark_picked_episodes, selection_changed};
 use run::*;
-pub use server::{ask_server, look_again};
+pub use server::{ask_server, look_again, server_answers};
 use server::*;
 use shows::*;
 use trash::*;

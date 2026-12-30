@@ -62,6 +62,8 @@ pub(super) fn show(app: &AppRef, w: &AppWindow) {
     let cards: Vec<CardData> = home.rows.into_iter().flat_map(|(.., cards)| cards).collect();
     load_card_images(app, &cards, home_models);
     set_heroes(app, w, home.heroes);
+    // The app was just opened: what can't play now shouldn't stay for long.
+    late::asked(About::Home);
     show_unsent(app, w);
     crate::prefs::arrange_home(w);
 }

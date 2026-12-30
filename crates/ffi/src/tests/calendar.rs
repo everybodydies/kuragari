@@ -168,10 +168,12 @@ async fn a_part_that_is_missing_is_there_after_the_next_load() {
     airs(&server, vec![(now, episode("new", "a", now, false))]).await;
     let c = page(&app, app.open_calendar(None, false).await);
     assert!(c.again.is_some() && c.failed.ends_with("Kuragari keeps trying."), "{c:?}");
+    assert!(c.silent == [crate::Party::Jellyfin] && c.away);
     // Not asked to refresh, but something was missing.
     let c = page(&app, app.open_calendar(None, false).await);
     assert_eq!((c.again.clone(), c.failed.as_str()), (None, ""));
     assert_eq!(shown(&c).len(), 1);
+    assert!(c.silent.is_empty() && !c.away);
 }
 
 #[tokio::test]

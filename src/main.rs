@@ -58,6 +58,7 @@ mod images;
 mod instance;
 mod item_library;
 mod keys;
+mod late;
 mod library;
 mod lists;
 mod log_file;

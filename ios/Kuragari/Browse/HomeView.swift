@@ -23,6 +23,8 @@ struct HomeView: View {
     /// may be taken back.
     @State private var loaded: Home?
     @State private var loading = Loading()
+    @State private var saysStale = false
+    @State private var saysSeerr = false
     /// What is downloaded, in the place of a Home that can't be loaded.
     @State private var downloaded: [HomeRow] = []
     @State private var path = NavigationPath()
@@ -80,6 +82,7 @@ struct HomeView: View {
                     await load()
                     await seerr
                     await week
+                    withAnimation(Theme.appear) { (saysStale, saysSeerr) = (isWrong, seerrFailed) }
                 }
                 .keepsPlace()
             }
@@ -134,6 +137,8 @@ struct HomeView: View {
         }
         .keepsTrying(loadingAiring.missed) { await loadAiring() }
         .keepsTrying(app.seerr.rowsMissed) { await app.seerr.loadRows(app) }
+        .saysLate(isWrong, shows: home != nil, $saysStale)
+        .saysLate(seerrFailed, $saysSeerr)
         .task(id: SeerrWanted(rows: app.seerr.rowsWanted(app), changes: app.changes)) {
             await app.seerr.loadRows(app)
         }
@@ -237,12 +242,14 @@ struct HomeView: View {
                 .foregroundStyle(Theme.secondary)
                 .padding(.horizontal, Theme.margin)
         }
-        if isAway {
+        // Home from before the app was started doesn't wait to say so.
+        let says = saysStale || lastAt != nil
+        if says, isAway {
             StaleStrip(title: awayTitle, message: lastAt == nil ? "This page may be out of date." : "\(staleTitle).", offersDownloads: true, retry: load)
                 .transition(.opacity)
-        } else if let problem = loading.problem {
+        } else if says, let problem = loading.problem {
             StaleStrip(title: staleTitle, message: problem, offersDownloads: true, retry: load)
-        } else if home.kept {
+        } else if says, home.kept {
             StaleStrip(title: staleTitle, message: "Some rows couldn't be loaded and may be out of date.", retry: load)
                 .transition(.opacity)
         }
@@ -251,7 +258,7 @@ struct HomeView: View {
                 if let row = app.seerr.rows.first(where: { $0.key == choice.key }) {
                     SeerrHomeRow(row: row, leads: row.key == firstOfSeerr, zoom: zoom)
                         .transition(.opacity)
-                } else if app.seerr.rowsFailed, choice.key == firstOfSeerr {
+                } else if saysSeerr, seerrFailed, choice.key == firstOfSeerr {
                     SeerrRowsFailure().transition(.opacity)
                 }
             } else if choice.lists {
@@ -325,6 +332,11 @@ struct HomeView: View {
             }
         }
     }
+
+    /// What shows may be out of date.
+    private var isWrong: Bool { home.map { isAway || loading.problem != nil || $0.kept } == true }
+    /// Without the server, the strip at the top says enough.
+    private var seerrFailed: Bool { home != nil && app.seerr.rowsFailed && !isAway }
 
     private var serverIsAway: Bool { app.reach.away.contains(.jellyfin) }
 

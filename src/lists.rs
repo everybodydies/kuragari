@@ -30,6 +30,7 @@ use trackers::simkl::Catalog;
 use crate::again::{self, Part};
 use crate::app::{AppRef, Route, model, update_rows};
 use crate::filters::{self, Menu};
+use crate::late::{self, About};
 use crate::library::posters::{self, Grid};
 use crate::library::{CardData, THIS_DEVICE, ToCard, load_card_images};
 use crate::{AppState, AppWindow, ListTab};
@@ -325,7 +326,14 @@ fn render(app: &AppRef, w: &AppWindow) {
     st.set_lists_total(i32::try_from(total).unwrap_or(i32::MAX));
     st.set_lists_only(only.map_or("", Kind::plural).into());
     st.set_lists_summary(summary.line(have.len(), rows.len()).into());
-    st.set_lists_note(note.into());
+    if !note.is_empty() && old_tabs.row_count() == 0 {
+        // What is missing was never there.
+        late::asked(About::MyList);
+    }
+    late::text(w, About::MyList, note, |w, note| w.global::<AppState>().set_lists_note(note.into()));
+    if !services().into_iter().any(|s| s.lists().loading()) {
+        late::heard(About::MyList);
+    }
     set_cards(
         &st.get_lists_have(),
         have.iter()
@@ -855,6 +863,8 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         let app = app.clone();
         st.on_lists_refresh(move || {
             if let Some(w) = app.ui.upgrade() {
+                late::asked(About::MyList);
+                late::asked(About::Discover);
                 for service in services() {
                     if service == Service::AniList {
                         crate::tracking::refresh_anilist(trackers::anilist::Refresh::Discover);

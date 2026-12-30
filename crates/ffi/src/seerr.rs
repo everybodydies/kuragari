@@ -1660,7 +1660,7 @@ impl Inner {
                 }
                 Err(e) => {
                     desk.list.failed();
-                    let e = failed_for_now("Couldn't load the requests", &e);
+                    let e = failed_for_now("Couldn't load the requests from Seerr", &e);
                     desk.ended = (load, Some(e.clone()));
                     drop(desk);
                     self.answered.notify_waiters();

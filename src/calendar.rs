@@ -31,6 +31,7 @@ use slint::{ComponentHandle, Model, SharedString};
 use crate::again::{self, Part};
 use crate::app::{AppRef, Route};
 use crate::filters::{self, Menu};
+use crate::late::{self, About};
 use crate::{AppState, AppWindow, CalendarEntry, Screen};
 use timeline::{CHUNK, Edge, Fit, Side, Timeline, day_id, monday};
 
@@ -89,6 +90,9 @@ static REREAD: AtomicU64 = AtomicU64::new(0);
 thread_local! {
     /// The weeks (their Mondays) whose posters are loaded or on their way.
     static POSTERS: RefCell<HashSet<i32>> = RefCell::new(HashSet::new());
+    /// Who didn't answer when that notice was closed. It stays closed until
+    /// all have, or someone else doesn't.
+    static CLOSED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
 
 fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
@@ -133,6 +137,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     });
     on!(on_calendar_step, |app, w, by| {
         if by == 2 {
+            late::asked(About::Calendar);
             load(app, w);
             return;
         }
@@ -286,6 +291,11 @@ fn key(app: &AppRef, w: &AppWindow, what: &str) -> bool {
             st.set_calendar_note(SharedString::new());
             true
         }
+        "dismiss-failed" => {
+            CLOSED.with_borrow_mut(|c| *c = with_state(|s| s.failed.clone()).unwrap_or_default());
+            st.set_calendar_failed(SharedString::new());
+            true
+        }
         "clear" if focused.is_some() => {
             clear_focus(w);
             true
@@ -383,6 +393,8 @@ fn reload(w: &AppWindow) {
     if w.global::<AppState>().get_calendar_loading() {
         return;
     }
+    CLOSED.take();
+    late::asked(About::Calendar);
     core::forget_all();
     changed();
 }
@@ -484,9 +496,13 @@ fn load(app: &AppRef, w: &AppWindow) {
         st.set_calendar_error("".into());
         st.set_calendar_loading(true);
     }
+    if !have {
+        CLOSED.take();
+    }
     if !have && !by_itself {
         show::clear();
         st.set_calendar_empty(false);
+        late::over(About::Calendar);
         st.set_calendar_failed("".into());
         with_state(|s| s.timeline.go_today(today));
         show_view(w);
@@ -558,6 +574,8 @@ fn load(app: &AppRef, w: &AppWindow) {
                         });
                         // What was watched wasn't read either.
                         mark_behind();
+                        with_state(|s| show_failed(w, s));
+                        late::heard(About::Calendar);
                         place(&app, w);
                     } else {
                         st.set_calendar_error(said(&unreachable_message(&failed, "computer"), missed).into());
@@ -585,7 +603,12 @@ fn load(app: &AppRef, w: &AppWindow) {
                     s.timeline.open(days.start, counts, known);
                 });
                 clear_focus(w);
+                if !have {
+                    // What is missing was never there.
+                    late::asked(About::Calendar);
+                }
                 fill(&app, w, false);
+                late::heard(About::Calendar);
                 if behind {
                     refresh(&app);
                 }
@@ -791,9 +814,22 @@ fn fill(app: &AppRef, w: &AppWindow, keep: bool) {
         let st = w.global::<AppState>();
         st.set_calendar_empty(shown == 0 && whole);
         st.set_calendar_hiding(shown < s.entries.len());
-        st.set_calendar_failed(said(&failed_note(&s.failed), s.missed).into());
+        st.set_calendar_lacking(!s.failed.is_empty());
+        show_failed(w, s);
     });
     place(app, w);
+}
+
+/// The line about the sources that didn't answer.
+fn show_failed(w: &AppWindow, s: &State) {
+    let closed = CLOSED.with_borrow_mut(|c| {
+        if s.failed.iter().any(|f| !c.contains(f)) || s.failed.is_empty() {
+            c.clear();
+        }
+        !c.is_empty()
+    });
+    let text = if closed { String::new() } else { said(&failed_note(&s.failed), s.missed) };
+    late::text(w, About::Calendar, text, |w, text| w.global::<AppState>().set_calendar_failed(text.into()));
 }
 
 /// Time has passed with the page open: "In 40 min" moves on, and at midnight

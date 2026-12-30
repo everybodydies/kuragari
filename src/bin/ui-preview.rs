@@ -115,7 +115,7 @@
 //!
 //! More screens: mylist (Lists with AniList and Simkl; -planned, -down, -loading, -error, -empty,
 //! -discover), calendar (today is Wed 23 Dec 2026, with weeks from 2024 to April 2027; -month,
-//! -month-loading, -filtered, -empty, -loading, -note), title-film, title-seerr, title-requested,
+//! -month-loading, -filtered, -empty, -lacking, -loading, -note), title-film, title-seerr, title-requested,
 //! title-owned and title-worst (a title from Simkl or Seerr), search-lists (with titles of the
 //! user's lists; -only, -late, -worst), search-filtered, downloads-filtered, anime-noseerr,
 //! details-error, details-series-loading, details-episodes-error, details-airing-soon.
@@ -2576,7 +2576,15 @@ fn mock_calendar(app: &AppWindow, month: bool, open: bool) {
         let focus = usize::try_from(st.get_calendar_focus_entry()).ok().map(|e| (st.get_calendar_focus_day(), e));
         let to = match what.as_str() {
             "clear" => focus.map(|_| (-1, -1)),
-            "open" | "play" | "dismiss-note" => None,
+            "dismiss-note" => {
+                st.set_calendar_note(SharedString::new());
+                return true;
+            }
+            "dismiss-failed" => {
+                st.set_calendar_failed(SharedString::new());
+                return true;
+            }
+            "open" | "play" => None,
             dir => with_calendar(|c| {
                 let to = c.timeline.move_focus(focus, dir, today)?;
                 c.timeline.reveal(to.0, to.1);
@@ -4267,6 +4275,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             screen_enum = Screen::Library;
             st.set_library_has_more(false);
             st.set_library_stale(true);
+            st.set_library_stale_said(true);
             st.set_library_error(s("Living Room can't be reached. Check that the server is running and this computer is online."));
         }
         "library-end" => {
@@ -4555,13 +4564,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             st.set_offline(screen.ends_with("offline"));
         }
-        "calendar" | "calendar-filtered" | "calendar-month" | "calendar-empty" | "calendar-loading" | "calendar-month-loading" | "calendar-note" => {
+        "calendar" | "calendar-filtered" | "calendar-month" | "calendar-empty" | "calendar-loading" | "calendar-month-loading" | "calendar-note" | "calendar-lacking" => {
             screen_enum = Screen::Calendar;
             let month = screen.starts_with("calendar-month");
             st.set_calendar_month(month);
             let loading = screen.ends_with("-loading");
             st.set_calendar_loading(loading);
-            mock_calendar(&app, month, !loading && screen != "calendar-empty");
+            mock_calendar(&app, month, !loading && !matches!(screen.as_str(), "calendar-empty" | "calendar-lacking"));
             if loading {
                 st.set_calendar_title(s(if month { "December 2026" } else { "21 to 27 Dec 2026" }));
             }
@@ -4569,6 +4578,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some((d, e)) = std::env::var("PREVIEW_CALENDAR_FOCUS").ok().as_deref().and_then(|v| v.split_once(',')) {
                 st.set_calendar_focus_day(calendar_today() - 23 + d.parse::<i32>().unwrap_or(0));
                 st.set_calendar_focus_entry(e.parse().unwrap_or(-1));
+            }
+            if screen == "calendar-lacking" {
+                st.set_calendar_lacking(true);
+                st.set_calendar_failed(s("Couldn't reach Jellyfin or Seerr just now, so their titles are missing."));
             }
             if screen == "calendar-note" {
                 st.set_calendar_note(s("Connect Seerr in Settings > Seerr to see your requests."));

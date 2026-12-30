@@ -1,6 +1,6 @@
 # Messages, errors and offline
 
-Code: `ui/toasts.slint`, `src/toasts.rs`, `src/notify.rs`, `ui/startup-error.slint`, `ios/Kuragari/Shared/Toast.swift`
+Code: `ui/toasts.slint`, `src/toasts.rs`, `src/late.rs`, `src/notify.rs`, `ui/startup-error.slint`, `ios/Kuragari/Shared/Toast.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
@@ -54,6 +54,11 @@ Seerr requests that wait for this account's answer put their number there
 instead (`RailCount`): 12 / 700 on a `warning` pill with the same ring, "99+"
 at most, and in words in the tooltip. The Requests tab then says "Requests · 3
 waiting" instead of how many there are.
+
+A page that still shows what it had waits 10 seconds before it says that it couldn't be
+loaded again, or before Home turns into the downloads: after a short dropout nothing
+comes and goes. At once answered are Try again, a changed filter, a part that was never there, a page with nothing to
+show and Home as the app starts.
 
 ### Toasts
 
@@ -149,9 +154,19 @@ which has the focus. Enter or Esc closes it.
 - **A notice on a page** (`StaleStrip`), such as "This iPhone is offline" or
   "Couldn't refresh", is one low strip: a yellow sign, what is wrong and a
   smaller line that says why, and at the right its buttons as symbols, Open
-  Downloads (the tab's symbol) and Try Again, always last. At the accessibility text
-  sizes the buttons go under the text and have their names.
-  A page that couldn't load at all offers Open Downloads under Try Again while the server
+  Downloads (the tab's symbol), Try Again and, where the strip can be put away, Close. At the accessibility text
+  sizes the buttons go under the text and have their names. It waits as on the desktop
+  (`saysLate`), and a page never has two about the same thing: with several services
+  away, Search has one strip that names them all.
+  Where only a part is there, the heading says whose is missing (`ReachModel.missing`): "Jellyfin can't be
+  reached" with "Its titles are missing for now.", "Seerr and AniList can't be reached" with "Their
+  results are missing for now." One that answered with an error is "Couldn't load titles from
+  AniList" (in Search "Couldn't search AniList"), and the line below says why.
+  Which of the two it is comes from the load that failed (`away` beside `silent`), so the heading
+  doesn't change while it is there.
+- **Downloads on a title's page or in a season** without the server have one small line instead,
+  "Only your downloads show" with Try Again (`OnlyDownloadsLine`), as every one of them has it then.
+- **A page that couldn't load at all** offers Open Downloads under Try Again while the server
   can't be reached, if something is downloaded (`LoadFailure`).
   A show's page says it once for itself and its episodes, and Try Again is for both.
 - **Messages** show over the tab bar, over the keyboard

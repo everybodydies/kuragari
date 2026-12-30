@@ -652,6 +652,7 @@ impl App {
             *nav = Nav::new(route.clone());
         }
         crate::again::forget();
+        crate::late::forget();
         self.show(w, &route);
     }
 

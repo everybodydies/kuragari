@@ -174,6 +174,7 @@ struct PersonView: View {
     /// How often the library has answered: Seerr is asked after it.
     @State private var answers = 0
     @State private var nameGone = false
+    @State private var saysStale = false
 
     /// What Seerr's answer depends on.
     private struct Asked: Equatable {
@@ -200,7 +201,7 @@ struct PersonView: View {
             VStack(alignment: .leading, spacing: 28) {
                 head
                 if person != nil {
-                    if let problem = loading.problem { StaleStrip(message: problem, retry: load) }
+                    if saysStale, let problem = loading.problem { StaleStrip(message: problem, retry: load) }
                     owned
                     if app.seerr.connected { requests }
                 } else if let problem = loading.problem {
@@ -237,6 +238,7 @@ struct PersonView: View {
         .keepsTrying(loading.missed) { await load() }
         .task(id: Asked(answers: answers, connected: app.seerr.connected, wanted: app.seerr.state?.settings.inLibrary == true, changes: app.seerr.state?.changes ?? 0)) { await loadTitles() }
         .keepsTrying(loadingTitles.missed) { await loadTitles() }
+        .saysLate(person != nil && (loading.problem != nil || loadingTitles.problem != nil), $saysStale)
     }
 
     private var loads: Bool { person == nil && loading.problem == nil }
@@ -289,7 +291,7 @@ struct PersonView: View {
 
     @ViewBuilder private var requests: some View {
         if let titles, !titles.missing.isEmpty {
-            if let titlesProblem = loadingTitles.problem { StaleStrip(message: titlesProblem, retry: loadTitles) }
+            if saysStale, let titlesProblem = loadingTitles.problem { StaleStrip(message: titlesProblem, retry: loadTitles) }
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeading(title: "Not in Your Library", note: titles.capped ? "The \(titles.missing.count) best known. Request them from Seerr." : "Request them from Seerr.")
                 PosterGrid(items: titles.missing, id: \.card.id) { card, size in

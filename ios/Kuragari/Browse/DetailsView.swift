@@ -86,6 +86,8 @@ struct DetailsView: View {
     /// The server has no word on it now: what is kept shows without places for
     /// the rest.
     @State private var isAlone = false
+    /// It couldn't be loaded again, and that is said over what was there.
+    @State private var saysStale = false
     /// What is downloaded of a show.
     @State private var local: DownloadedShow?
     /// There was something, until its last download was deleted.
@@ -166,6 +168,7 @@ struct DetailsView: View {
                 ToolbarItem(placement: .topBarTrailing) { moreMenu(details) }
             }
         }
+        .saysLate(details != nil && problem != nil, $saysStale)
         .onChange(of: Stored(key: downloadsKey, changes: downloadsKey == nil && kept == nil ? 0 : app.downloads.changes), initial: true) {
             let (key, number) = (downloadsKey, kept?.season)
             // A film's says how far it is, too.
@@ -442,11 +445,11 @@ struct DetailsView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 VStack(spacing: 18) {
-                    if let problem, details != nil {
+                    if saysStale, let problem, details != nil {
                         StaleStrip(message: problem, retry: retry).padding(.horizontal, -Theme.margin)
-                    } else if let problem, !isLoading {
+                    } else if problem != nil, details == nil, !isLoading {
                         // Without the server, what is on the iPhone still plays.
-                        StaleStrip(title: "Only your downloads show", message: problem, retry: retry).padding(.horizontal, -Theme.margin)
+                        OnlyDownloadsLine(alignment: .center, retry: retry).padding(.horizontal, -Theme.margin).transition(.opacity)
                     }
                     // All a collection has is in the "…".
                     if details.map(holdsTitles) != true { actions(details) }

@@ -19,6 +19,7 @@ use slint::{ComponentHandle, Model, ModelRc};
 
 use crate::again::{self, Part};
 use crate::app::{AppRef, model, update_rows};
+use crate::late::{self, About};
 use crate::library::ToCard;
 use crate::{AppState, AppWindow, Card, HomeRow};
 
@@ -57,12 +58,16 @@ pub fn load(app: &AppRef, w: &AppWindow, force: bool) {
             // Everything failed (Seerr down, say): keep what is on screen.
             let Some(found) = found else {
                 let st = w.global::<AppState>();
-                st.set_discover_missing(st.get_discover_rows().row_count() == 0);
+                if st.get_discover_rows().row_count() == 0 {
+                    late::fails(w, About::HomeSeerr, |w| w.global::<AppState>().set_discover_missing(true));
+                }
+                late::heard(About::HomeSeerr);
                 return;
             };
             let today = kuragari_core::dates::today();
             let rows = crate::requests::with_held(|held| rows(found, today, held));
             let st = w.global::<AppState>();
+            late::answered(About::HomeSeerr);
             st.set_discover_missing(false);
             // New rows settle in under the library's; fresh ones for rows
             // already on screen swap in place.
@@ -93,6 +98,7 @@ pub fn load(app: &AppRef, w: &AppWindow, force: bool) {
 /// Takes the rows off Home and drops any load in flight.
 pub fn clear(w: &AppWindow) {
     again::done(Part::HomeSeerr);
+    late::over(About::HomeSeerr);
     GEN.fetch_add(1, Ordering::SeqCst);
     if let Ok(mut l) = LOADED.lock() {
         *l = None;

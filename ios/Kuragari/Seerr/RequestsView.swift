@@ -19,6 +19,7 @@ struct RequestsView: View {
     @State private var opening: UInt64?
     /// What the switch is at. The list follows once Seerr has answered.
     @State private var onlyMine: Bool?
+    @State private var saysStale = false
 
     private struct Question {
         let request: SeerrRequest
@@ -32,11 +33,12 @@ struct RequestsView: View {
 
     private var requests: SeerrRequests? { app.seerr.requests }
     private var loaded: Bool { requests?.loaded == true }
+    private var isWrong: Bool { loaded && loading.problem != nil }
 
     var body: some View {
         List {
             if let requests, loaded {
-                if let problem = loading.problem { StaleStrip(message: problem) { await load(byHand: true) }.padding(.horizontal, -Theme.margin).plainRow() }
+                if saysStale, let problem = loading.problem { StaleStrip(message: problem) { await load(byHand: true) }.padding(.horizontal, -Theme.margin).plainRow() }
                 ForEach(requests.rows, id: \.id) { request in
                     RequestRow(request: request, opening: opening == request.id, open: { open(request) }) { ask(request, $0) }
                         .confirmationDialog(
@@ -106,7 +108,10 @@ struct RequestsView: View {
         }
         .navigationTitle("Requests")
         .navigationBarTitleDisplayMode(.inline)
-        .pullsToRefresh { await load(byHand: true) }
+        .pullsToRefresh {
+            await load(byHand: true)
+            withAnimation(Theme.appear) { saysStale = isWrong }
+        }
         // What downloads moves on, and others ask for something.
         .task(id: Follows(phase: phase, playing: app.playing != nil)) {
             // Not behind the player, which can go on for hours.
@@ -118,6 +123,7 @@ struct RequestsView: View {
         // Without a problem, some titles may still be missing.
         .keepsTrying(loading.problem == nil ? requests?.again : loading.missed) { await load() }
         .keepsTrying(loadingMore.missed) { await loadMore() }
+        .saysLate(isWrong, $saysStale)
         .onChange(of: requests?.rows.map(\.id)) { _, ids in
             // The question goes with its row.
             if let asked = question, ids?.contains(asked.request.id) != true { question = nil }
@@ -172,7 +178,10 @@ struct RequestsView: View {
         self.onlyMine = onlyMine
         loading.clear()
         app.seerr.showRequests(onlyMine: onlyMine)
-        Task { await load() }
+        Task {
+            await load()
+            withAnimation(Theme.appear) { saysStale = isWrong }
+        }
     }
 
     /// Asks before what can't be taken back.

@@ -50,6 +50,22 @@ struct CalendarView: View {
     /// Room under the last row, so that today gets to the top even with
     /// little after it.
     @State private var spare: CGFloat = 0
+    @State private var saysWrong = false
+    /// The one that shows, with today.
+    @State private var notice: Notice?
+    /// The one that was closed. It stays so until all is there, or something else
+    /// is wrong.
+    @State private var closed: Notice?
+
+    private struct Notice: Equatable {
+        /// Who didn't answer. Empty when nothing could be loaded again.
+        var who: [Party] = []
+        var isAway = false
+        let why: String
+
+        /// Closing one is meant for both, away or not.
+        func isLike(_ other: Notice?) -> Bool { who == other?.who && why == other?.why }
+    }
 
     private struct Leaving {
         let number: Int
@@ -134,6 +150,36 @@ struct CalendarView: View {
         return (week?.days.first { $0.id == day } ?? week?.days.first)?.month
     }
 
+    private var wrong: Notice? {
+        if let problem = loading.problem { return page == nil ? nil : Notice(why: problem) }
+        guard let page, !page.failed.isEmpty else { return nil }
+        return Notice(who: page.silent, isAway: page.away, why: page.failed)
+    }
+
+    private func strip(_ notice: Notice) -> some View {
+        let says: (title: String, message: String) = notice.who.isEmpty ? ("Couldn't refresh", notice.why) : app.reach.missing(notice.who, isAway: notice.isAway, why: "They are missing for now.")
+        return StaleStrip(title: says.title, message: says.message, close: {
+            closed = notice
+            withAnimation(Theme.appear) { self.notice = nil }
+        }) {
+            await load(again: true)
+        }
+        .transition(.opacity)
+    }
+
+    /// Puts what is wrong with today, or takes it away. Not while that is above
+    /// the screen: the days on it would move.
+    private func tell() {
+        guard let today = page?.today else { return }
+        let new = saysWrong && wrong?.isLike(closed) != true ? wrong : nil
+        guard new != notice, !hasToday || (place ?? today) <= today && (sight.tops[lists]?[today] ?? 0) > -40 else { return }
+        withAnimation(Theme.appear) { notice = new }
+    }
+
+    /// The list has a row for today, where it says what is wrong. Without one,
+    /// that is above the list.
+    private var hasToday: Bool { !isEmpty && agenda.contains { $0.id == page?.today } }
+
     /// There is nothing in it, and won't be by scrolling either.
     private var isEmpty: Bool {
         guard let page else { return false }
@@ -147,14 +193,7 @@ struct CalendarView: View {
                     WeekStrip(weeks: page.weeks, week: week?.id, selected: place ?? page.today) { go(to: $0) }
                         .transition(.opacity.animation(Theme.appear))
                     Divider()
-                    if let message = loading.problem ?? (page.failed.isEmpty ? nil : page.failed) {
-                        StaleStrip(title: loading.problem == nil ? "Part of this is missing" : "Couldn't refresh", message: message) { await load(again: true) }
-                            // It stays above the list, which needs room too.
-                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, 8)
-                            .transition(.opacity)
-                    }
+                    if !hasToday, let notice { strip(notice).padding(.vertical, 8) }
                     ZStack {
                         // Known by its number, so the one that leaves stays as it is.
                         ForEach([leaving?.number, lists].compactMap(\.self), id: \.self) { number in
@@ -207,6 +246,13 @@ struct CalendarView: View {
         .task(id: wanted) { await load() }
         .keepsTrying(loading.missed) { await load() }
         .keepsTrying(loadingLater.missed) { await loadLater() }
+        .saysLate(wrong != nil, shows: page != nil, $saysWrong)
+        .onChange(of: wrong) { _, wrong in
+            if wrong == nil { closed = nil }
+            tell()
+        }
+        .onChange(of: saysWrong) { tell() }
+        .onChange(of: place) { tell() }
         .task {
             // "In 40 min" goes on, and midnight comes.
             while !Task.isCancelled {
@@ -234,7 +280,13 @@ struct CalendarView: View {
                     ForEach(agenda) { item in
                         Group {
                             switch item {
-                            case let .day(day): DayView(day: day, hiding: page.hiding, zoom: zoom, opener: opener) { open($0) }
+                            case let .day(day):
+                                VStack(alignment: .leading, spacing: 16) {
+                                    // It goes away with the list. At the very top, above
+                                    // the days gone by, nobody would see it.
+                                    if item.id == page.today, let notice { strip(notice) }
+                                    DayView(day: day, hiding: page.hiding, zoom: zoom, opener: opener) { open($0) }
+                                }
                             case let .week(week): QuietWeek(week: week)
                             }
                         }
@@ -313,7 +365,10 @@ struct CalendarView: View {
             }
         }
         .pullsToRefresh {
+            closed = nil
             await load(again: true)
+            saysWrong = wrong != nil
+            tell()
             // As the spinner leaves, iOS would put the list back at the day it
             // holds, for one frame in the middle of the way up.
             if sight.bound == nil, leaving == nil { top = ScrollPosition(idType: Int32.self) }
@@ -463,9 +518,9 @@ struct CalendarView: View {
                 NothingMatches(hides: "everything on your calendar") { clear(page) }
             } else {
                 ContentUnavailableView {
-                    Label("Nothing on Your Calendar Yet", systemImage: "calendar")
+                    Label(page.failed.isEmpty ? "Nothing on Your Calendar Yet" : "Nothing to Show Right Now", systemImage: "calendar")
                 } description: {
-                    Text("Airing anime you follow on AniList, new episodes of your library's series and your Seerr requests show up here.")
+                    Text(!page.failed.isEmpty ? "Some titles couldn't be loaded." : "Airing anime you follow on AniList, new episodes of your library's series and your Seerr requests show up here.")
                 } actions: {
                     if let connect = connect(page) {
                         Button(connect) { showsSettings = true }.buttonStyle(PrimaryButtonStyle(fills: false))
@@ -509,6 +564,8 @@ struct CalendarView: View {
             if there == nil { show() }
         } failed: { _ in
             goal = nil
+            // The day that was tapped doesn't come, and nothing else moves.
+            if day != nil, let problem = loading.problem { app.toasts.say(problem, error: true) }
             // It may have thrown out further weeks that were on their way.
             loads += 1
         }
@@ -683,6 +740,7 @@ struct CalendarView: View {
         sight.scrolls = phase != .idle
         switch phase {
         case .idle:
+            tell()
             if let bound = sight.bound {
                 settle(at: bound)
             } else if sight.aim == nil, let today = page?.today, isAtTop(today) {

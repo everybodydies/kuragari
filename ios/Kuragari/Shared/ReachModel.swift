@@ -31,6 +31,33 @@ final class ReachModel {
     }
 }
 
+extension ReachModel {
+    /// What a strip says when only a part of a page is there: the heading names
+    /// `who` didn't answer. `what` of theirs is missing. `isAway`: they can't be
+    /// reached, as the load itself said, for `away` can be later. Otherwise
+    /// `why` says what is wrong. `are`: how it stands with them. `verb`: what was tried, up to the names.
+    func missing(_ who: [Party], isAway: Bool, _ what: String = "titles", are: String = "are missing for now", verb: String? = nil, why: String) -> (title: String, message: String) {
+        // The page is there, but it couldn't all be compared with the library.
+        guard !who.isEmpty else { return ("Not everything could be checked", why) }
+        let names = who.map(\.name).formatted(.list(type: .and))
+        guard online else { return ("This \(UIDevice.current.model) is offline", "\(what.prefix(1).uppercased() + what.dropFirst()) from \(names) \(are).") }
+        guard isAway else { return ("Couldn't \(verb ?? "load \(what) from") \(names)", why) }
+        return ("\(names) can't be reached", "\(who.count == 1 ? "Its" : "Their") \(what) \(are).")
+    }
+}
+
+extension Party {
+    var name: String {
+        switch self {
+        case .jellyfin: "Jellyfin"
+        case .seerr: "Seerr"
+        case .simkl: "Simkl"
+        case .aniList: "AniList"
+        case .myAnimeList: "MyAnimeList"
+        }
+    }
+}
+
 private nonisolated struct Heard: Sendable {
     var away: Set<Party>
     var online: Bool

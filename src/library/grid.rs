@@ -213,7 +213,7 @@ fn show_grid(w: &AppWindow, state: LibraryState, name: &str, y: f32) {
     st.set_library_openings(st.get_library_openings() + 1);
     st.set_library_title(name.into());
     st.set_library_refreshing(false);
-    st.set_library_stale(false);
+    fresh(w);
 }
 
 /// The grid of `id` as it opens, with nothing loaded.
@@ -697,6 +697,14 @@ pub(crate) fn library_models(w: &AppWindow) -> Vec<ModelRc<Card>> {
     std::iter::once(w.global::<AppState>().get_library_items()).chain(left).collect()
 }
 
+/// The grid shows what was asked for.
+fn fresh(w: &AppWindow) {
+    let st = w.global::<AppState>();
+    late::answered(About::Grid);
+    st.set_library_stale(false);
+    st.set_library_stale_said(false);
+}
+
 pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
     let Some(client) = app.jf() else { return };
     let st = w.global::<AppState>();
@@ -770,7 +778,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                     match result {
                         Ok(GridPage { cards, scanned, total, exact, all_total }) => {
                             if !stale {
-                                st.set_library_stale(false);
+                                fresh(w);
                                 st.set_library_error("".into());
                             }
                             let items = st.get_library_items();
@@ -845,11 +853,12 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                             // The earlier results stay: so does their paging.
                             let mut has_more = false;
                             let mut jump = None;
+                            let mut changed = false;
                             if let Some(lib) = lib {
                                 lib.loading = false;
                                 lib.behind |= first;
                                 jump = lib.jump.take();
-                                let changed = lib.applied.as_ref() != Some(&lib.menu.save());
+                                changed = lib.applied.as_ref() != Some(&lib.menu.save());
                                 st.set_library_stale_title(if changed { "Couldn't apply that change" } else { "Couldn't refresh this library" }.into());
                                 if refresh && let Some(applied) = lib.applied.clone() {
                                     lib.attempted = Some(lib.menu.save());
@@ -891,6 +900,12 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                 st.set_library_has_more(false);
                             } else {
                                 st.set_library_stale(refresh);
+                                if refresh {
+                                    if changed {
+                                        late::asked(About::Grid);
+                                    }
+                                    late::fails(w, About::Grid, |w| w.global::<AppState>().set_library_stale_said(true));
+                                }
                                 let message = library_error_text(&e, &st.get_server_name(), THIS_DEVICE);
                                 st.set_library_error(said(&message, missed).into());
                                 st.set_library_has_more(has_more);

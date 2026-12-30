@@ -148,6 +148,7 @@ struct CatalogueView: View {
     @State private var text = ""
     /// The end of the list is close.
     @State private var nearEnd = false
+    @State private var saysStale = false
 
     /// When the next page is to load.
     private struct More: Equatable {
@@ -158,6 +159,7 @@ struct CatalogueView: View {
     }
 
     private var isOld: Bool { model.shown != model.filters }
+    private var isWrong: Bool { model.titles != nil && model.problem != nil }
     private var more: More { More(page: model.next, starts: model.starts, nearEnd: nearEnd, waits: isOld || model.moreProblem != nil) }
 
     private var wall: some View {
@@ -165,7 +167,8 @@ struct CatalogueView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let filters = model.filters, filters.service != "AniList" { kinds(filters) }
                 if let titles = model.titles {
-                    if let problem = model.problem { StaleStrip(message: problem) { await model.load(app, rests: false) } }
+                    // Other titles were asked for, and didn't come.
+                    if saysStale || isOld, let problem = model.problem { StaleStrip(message: problem) { await model.load(app, rests: false) } }
                     PosterGrid(items: titles, id: \.entry, filters: String(describing: model.shown), places: model.places) { one, size in
                         ListTitleCard(one: one, size: size, source: "\(link.service) \(link.key) \(one.entry)", zoom: zoom, tall: true, opener: opener)
                     }
@@ -183,7 +186,10 @@ struct CatalogueView: View {
         }
         .tellsNearEnd($nearEnd)
         .overlay { placeholder }
-        .pullsToRefresh { await model.load(app, rests: false) }
+        .pullsToRefresh {
+            await model.load(app, rests: false)
+            withAnimation(Theme.appear) { saysStale = isWrong }
+        }
         .keepsPlace(in: model.shown, kept: model.place)
     }
 
@@ -222,6 +228,7 @@ struct CatalogueView: View {
             // this again.
             .task(id: model.filters) { [filters = model.filters] in if filters != nil, isOld { await model.load(app) } }
             .keepsTrying(model.missed) { await model.load(app, rests: false) }
+            .saysLate(isWrong, $saysStale)
             .keepsTrying(model.moreMissed) { model.retryMore() }
             .keepsTrying(model.unmatched) { await model.matchAgain(app) }
             .task(id: more) { if more.nearEnd, !more.waits, await laidOut() { await model.loadMore(app) } }

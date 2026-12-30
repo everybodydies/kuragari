@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use trackers::simkl::Catalog;
 
 use super::{EntryId, Kind, Row, Summary};
+use crate::away::says_away;
 use crate::match_fixes;
 use crate::my_list::{AnimeOn, SimklAnime, linked};
 use crate::tracking::Service;
@@ -97,6 +98,10 @@ pub struct OneList {
     pub summary: Summary,
     /// What couldn't be read or matched, or "".
     pub note: String,
+    /// The services whose titles couldn't be read.
+    pub silent: Vec<Service>,
+    /// All of them can't be reached. Otherwise one answered, but with an error.
+    pub away: bool,
 }
 
 /// My list out of `sources`. `from`: only this service's titles. `None` when
@@ -105,12 +110,16 @@ pub fn one_list(sources: Vec<Source>, from: Option<Service>, anime: AnimeOn) -> 
     if sources.iter().all(|s| s.listed.is_none()) {
         return None;
     }
-    let (mut anilist, mut simkl, mut of, mut notes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut anilist, mut simkl, mut of, mut notes, mut gone) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut away = true;
     for Source { service, listed, error, waiting } in sources {
         // The anime lists are AniList's, MyAnimeList's, or both in one.
         let alone = service == Service::AniList && anime.mal && !anime.anilist;
         let named = if alone { Service::MyAnimeList } else { service };
         if !error.is_empty() {
+            gone.push(named);
+            // The error can name either of them.
+            away &= says_away(service.name(), &error) || says_away(named.name(), &error);
             notes.push(silent(named, &error, listed.as_ref().map(|l| l.at.as_str()), waiting));
         }
         // One that is picked but couldn't be read has an empty list, and the
@@ -137,7 +146,7 @@ pub fn one_list(sources: Vec<Source>, from: Option<Service>, anime: AnimeOn) -> 
             }
         }
     }
-    Some(OneList { rows: merge(anilist, simkl), summary: Summary { of }, note: notes.join(" ") })
+    Some(OneList { rows: merge(anilist, simkl), summary: Summary { of }, note: notes.join(" "), away: away && !gone.is_empty(), silent: gone })
 }
 
 #[cfg(test)]
@@ -217,6 +226,8 @@ mod tests {
         let alone = one_list(vec![down], None, AnimeOn { anilist: false, simkl: false, ..AnimeOn::TOGETHER }).unwrap();
         assert_eq!(alone.note, "Couldn't refresh your MyAnimeList titles. They are from 14:10.");
         assert_eq!(list.note, "Some weren't checked. Your Simkl titles are missing. Simkl can't be reached.");
+        assert_eq!((list.silent, alone.silent), (vec![Service::Simkl], vec![Service::MyAnimeList]));
+        assert_eq!((list.away, alone.away), (true, false));
         assert!(one_list(vec![source(Service::Simkl, None, "down")], None, AnimeOn::TOGETHER).is_none());
         // Picked, but it couldn't be read.
         let list = one_list(vec![up(), source(Service::Simkl, None, "down")], Some(Service::Simkl), AnimeOn::TOGETHER).unwrap();

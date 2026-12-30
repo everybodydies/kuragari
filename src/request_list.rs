@@ -21,6 +21,7 @@ use slint::{ComponentHandle, Model, VecModel};
 
 use crate::again::{self, Part};
 use crate::app::{AppRef, model, update_rows};
+use crate::late::{self, About};
 use crate::{AppState, AppWindow, RequestRow, Screen};
 
 /// Longest a click waits for the library before the title's own page opens.
@@ -184,6 +185,7 @@ fn load(app: &AppRef, w: &AppWindow, more: bool) {
         });
         match result {
             Ok((user, page)) => {
+                late::answered(About::Requests);
                 st.set_requests_error("".into());
                 st.set_requests_more_failed(false);
                 with(|l| l.arrived(what, user, page));
@@ -199,7 +201,12 @@ fn load(app: &AppRef, w: &AppWindow, more: bool) {
                     st.set_requests_more_failed(true);
                 } else {
                     let message = format!("{}.", crate::library::capitalize(&crate::requests::problem(&e)));
-                    st.set_requests_error(said(&message, missed).into());
+                    let message = said(&message, missed);
+                    if st.get_requests_list().row_count() == 0 {
+                        st.set_requests_error(message.into());
+                    } else {
+                        late::text(w, About::Requests, message, |w, text| w.global::<AppState>().set_requests_error(text.into()));
+                    }
                 }
                 render(&app2, w);
                 st.set_requests_loads(st.get_requests_loads().wrapping_add(1));
@@ -280,6 +287,7 @@ pub fn connection_changed(app: &AppRef, w: &AppWindow, enabled: bool) {
     UNREAD.take();
     let st = w.global::<AppState>();
     st.set_requests_list(model(Vec::new()));
+    late::over(About::Requests);
     st.set_requests_error("".into());
     st.set_requests_more_failed(false);
     COUNT_GEN.fetch_add(1, Ordering::SeqCst);
@@ -414,7 +422,10 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         }};
     }
     on!(on_requests_shown, |app, w| shown(app, w));
-    on!(on_requests_refresh, |app, w| load(app, w, false));
+    on!(on_requests_refresh, |app, w| {
+        late::asked(About::Requests);
+        load(app, w, false)
+    });
     on!(on_requests_load_more, |app, w| {
         if with(|l| l.can_load_more()) {
             load(app, w, true);
@@ -422,6 +433,8 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     });
     on!(on_requests_only_mine, |app, w, mine| {
         with(|l| l.set_only_mine(mine));
+        late::over(About::Requests);
+        late::asked(About::Requests);
         w.global::<AppState>().set_requests_error("".into());
         load(app, w, false);
     });

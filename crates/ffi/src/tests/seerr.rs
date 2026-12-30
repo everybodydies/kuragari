@@ -664,6 +664,29 @@ async fn without_a_service_a_title_has_no_page_there() {
     assert!(app.seerr_pages("al:1".into()).await.is_err());
 }
 
+/// Seerr still answers, but has nothing there: that alone would be an empty page.
+#[tokio::test]
+async fn a_day_that_cannot_be_loaded_leaves_the_calendar_as_it_was() {
+    let (server, app) = signed_in().await;
+    let seerr = seerr_server().await;
+    answer(&seerr, "GET", "/api/v1/request", json!({ "pageInfo": { "pages": 0, "results": 0 }, "results": [] })).await;
+    connect(&app, &seerr).await;
+    let nothing = json!({ "Items": [], "TotalRecordCount": 0 });
+    answer(&server, "GET", "/Shows/Upcoming", nothing.clone()).await;
+    answer(&server, "GET", "/Items", nothing).await;
+    app.open_calendar(None, false).await.expect("open");
+    let before = app.calendar().expect("loaded");
+    assert_eq!((before.failed.as_str(), before.missing.as_slice()), ("", ["AniList".to_owned()].as_slice()));
+
+    server.reset().await;
+    Mock::given(method("GET")).respond_with(ResponseTemplate::new(503)).mount(&server).await;
+    match app.open_calendar(Some(before.today + 400), false).await {
+        Err(Error::Failed { message, .. }) => assert!(message.contains("Jellyfin"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(app.calendar(), Some(before));
+}
+
 #[test]
 fn where_it_streams_is_one_line() {
     let all = |names: &[&str]| vec![Streams { country: "DE".into(), names: names.iter().map(|&n| n.into()).collect() }];

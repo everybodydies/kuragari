@@ -9,6 +9,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use reach::Reach;
@@ -210,6 +211,22 @@ pub fn service_away(service: &str, by_proxy: bool, device: &str) -> String {
     }
 }
 
+/// Whether `text` is one of these two about `service`, and not that it answered
+/// with an error, or that something else is away.
+pub fn says_away(service: &str, text: &str) -> bool {
+    text.strip_prefix(service).is_some_and(|t| t.starts_with(" can't be reached.") || t.starts_with(" is down right now."))
+}
+
+/// Whether what a load stopped at is that nobody is there to answer.
+pub fn is_away(e: &anyhow::Error) -> bool {
+    e.chain().any(|e| {
+        e.downcast_ref::<jellyfin::Error>().is_some_and(jellyfin::Error::is_away)
+            || e.downcast_ref::<seerr::Error>().is_some_and(seerr::Error::is_away)
+            || e.downcast_ref::<trackers::Error>().is_some_and(trackers::Error::is_away)
+            || e.downcast_ref::<Arc<trackers::Error>>().is_some_and(|e| e.is_away())
+    })
+}
+
 /// What the connection to a service says in Settings while it is away.
 pub fn label(service: &str) -> String {
     format!("{service} can't be reached right now")
@@ -368,5 +385,19 @@ mod tests {
         assert!(!server_away("Nas", true, phone).contains("online"));
         assert_eq!(service_away("AniList", false, phone), "AniList can't be reached. Check that this iPhone is online.");
         assert_eq!(crate::again::goes_on(&service_away("AniList", true, phone)), "AniList is down right now. Kuragari keeps trying.");
+    }
+
+    #[test]
+    fn a_service_that_answers_with_an_error_is_not_away() {
+        let phone = "this iPhone";
+        for by_proxy in [true, false] {
+            assert!(says_away("AniList", &service_away("AniList", by_proxy, phone)));
+            assert!(says_away("AniList", &crate::again::goes_on(&service_away("AniList", by_proxy, phone))));
+            assert!(!says_away("AniList", &server_away("Your Jellyfin server", by_proxy, phone)));
+        }
+        assert!(!says_away("AniList", "AniList is busy right now. Try again in a minute."));
+        let jellyfin = |status| anyhow::Error::from(jellyfin::Error::Status { status, body: String::new() }).context("the library");
+        assert!(is_away(&jellyfin(503)) && !is_away(&jellyfin(500)));
+        assert!(is_away(&Arc::new(trackers::Error::Http { status: 503, message: String::new() }).into()));
     }
 }

@@ -4,6 +4,8 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use kuragari_core::tracking::Service;
+
 use crate::{Inner, Kuragari};
 
 /// What Kuragari talks to.
@@ -14,6 +16,25 @@ pub enum Party {
     Simkl,
     AniList,
     MyAnimeList,
+}
+
+impl Party {
+    /// By the name that the pages have for it.
+    pub(crate) fn named(name: &str) -> Option<Party> {
+        [("Jellyfin", Party::Jellyfin), ("Seerr", Party::Seerr), ("Simkl", Party::Simkl), ("AniList", Party::AniList), ("MyAnimeList", Party::MyAnimeList)]
+            .into_iter()
+            .find_map(|(n, party)| (n == name).then_some(party))
+    }
+}
+
+impl From<Service> for Party {
+    fn from(service: Service) -> Party {
+        match service {
+            Service::Simkl => Party::Simkl,
+            Service::AniList => Party::AniList,
+            Service::MyAnimeList => Party::MyAnimeList,
+        }
+    }
 }
 
 /// Hears of it. Called on any thread, one call at a time.

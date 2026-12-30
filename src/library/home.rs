@@ -41,6 +41,41 @@ fn missing_text(missing: &[(String, String)], e: &jellyfin::Error) -> (String, S
     (format!("Couldn't load {what}"), format!("{}. The rest of Home is up to date.", capitalize(&friendly(e))))
 }
 
+/// The strip over rows that may be out of date.
+fn say_stale(w: &AppWindow, title: &str, message: &str) {
+    let st = w.global::<AppState>();
+    st.set_home_stale_title(title.into());
+    st.set_home_stale(message.into());
+}
+
+fn say_not_refreshed(w: &AppWindow, e: &jellyfin::Error) {
+    let at = HOME_LOADED_AT.with(|t| t.borrow().clone());
+    let when = if at.is_empty() { "earlier".to_string() } else { at };
+    say_stale(w, "Couldn't refresh Home", &format!("{}. Showing what was loaded {when}.", capitalize(&friendly(e))));
+}
+
+/// Home shows what is downloaded. `retried`: the user asked the server again.
+fn go_offline_home(app: &AppRef, w: &AppWindow, retried: bool) {
+    errors::go_offline(w);
+    late::answered(About::Home);
+    w.global::<AppState>().set_home_stale(SharedString::new());
+    crate::downloads::show_offline_home(app, w);
+    if retried {
+        let server = w.global::<AppState>().get_server_name();
+        let server = if server.is_empty() { "your server".to_string() } else { server.to_string() };
+        app.toast_latest_with_action(
+            errors::CONNECTION,
+            format!("Still can't reach {server}"),
+            crate::app::ToastKind::Error,
+            "Try again",
+            |app, w| {
+                w.global::<AppState>().set_reconnecting(true);
+                load_home(app, w);
+            },
+        );
+    }
+}
+
 /// `row` without the cards that are fading out.
 fn staying(row: HomeRow) -> HomeRow {
     if !row.cards.iter().any(|c| c.status == "leaving") {
@@ -241,27 +276,30 @@ pub fn load_home(app: &AppRef, w: &AppWindow) {
                 let data = match result {
                     Ok(d) => {
                         st.set_home_error("".into());
-                        st.set_home_stale("".into());
+                        if d.why.is_none() {
+                            late::answered(About::Home);
+                            st.set_home_stale("".into());
+                        }
                         HOME_LOADED_AT.with(|t| *t.borrow_mut() = format!("at {}", dates::clock(dates::now())));
                         d
                     }
                     Err(e) => {
-                        // Offline: Home shows what's downloaded instead.
-                        if went_offline(w, &e) {
-                            crate::downloads::show_offline_home(&app, w);
-                            if retried {
-                                let server = st.get_server_name();
-                                let server = if server.is_empty() { "your server".to_string() } else { server.to_string() };
-                                app.toast_latest_with_action(
-                                    errors::CONNECTION,
-                                    format!("Still can't reach {server}"),
-                                    crate::app::ToastKind::Error,
-                                    "Try again",
-                                    |app, w| {
-                                        w.global::<AppState>().set_reconnecting(true);
-                                        load_home(app, w);
-                                    },
-                                );
+                        // Offline: Home shows what's downloaded instead. What
+                        // it has goes on showing for a while, unless the user asked.
+                        if e.is_away() && crate::downloads::has_downloads() {
+                            if home_showing(&st) && !st.get_home_offline() {
+                                crate::downloads::ask_server();
+                                let (app, since) = (app.clone(), Instant::now());
+                                late::fails(w, About::Home, move |w| {
+                                    // It may be back since, though Home's last try got no answer.
+                                    if since.elapsed() > Duration::from_secs(1) && crate::downloads::server_answers() {
+                                        say_not_refreshed(w, &e);
+                                    } else {
+                                        go_offline_home(&app, w, retried);
+                                    }
+                                });
+                            } else {
+                                go_offline_home(&app, w, retried);
                             }
                             return;
                         }
@@ -279,11 +317,7 @@ pub fn load_home(app: &AppRef, w: &AppWindow) {
                         } else if !matches!(e, jellyfin::Error::Unauthorized) {
                             // Rows on screen: they stay, and a strip over them
                             // says they may be out of date, with Try again.
-                            let at = HOME_LOADED_AT.with(|t| t.borrow().clone());
-                            let when = if at.is_empty() { "earlier".to_string() } else { at };
-                            let why = capitalize(&friendly(&e));
-                            st.set_home_stale_title("Couldn't refresh Home".into());
-                            st.set_home_stale(format!("{why}. Showing what was loaded {when}.").into());
+                            late::fails(w, About::Home, move |w| say_not_refreshed(w, &e));
                             return;
                         }
                         // The page says it; only an expired sign-in is left to act on.
@@ -308,8 +342,11 @@ pub fn load_home(app: &AppRef, w: &AppWindow) {
                 st.set_home_offline(false);
                 if let Some(e) = &data.why {
                     let (title, message) = missing_text(&data.missing, e);
-                    st.set_home_stale_title(title.into());
-                    st.set_home_stale(message.into());
+                    // Nothing older stands in for what is missing.
+                    if was_offline || st.get_home_enter() {
+                        late::asked(About::Home);
+                    }
+                    late::fails(w, About::Home, move |w| say_stale(w, &title, &message));
                 }
                 SENT.with_borrow_mut(|sent| {
                     let old = std::mem::replace(sent, data.sent);
@@ -750,7 +787,7 @@ pub(super) fn load_libraries(app: &AppRef, _w: &AppWindow) {
                 // While Home hasn't loaded either, it says why, and its next
                 // load asks for these again.
                 let st = w.global::<AppState>();
-                let home_says = by_itself || st.get_home_loading() || st.get_home_refreshing() || st.get_home_error() != "" || st.get_home_stale() != "";
+                let home_says = by_itself || st.get_home_loading() || st.get_home_refreshing() || st.get_home_error() != "" || late::is_wrong(About::Home);
                 if home_says && !matches!(e, jellyfin::Error::Unauthorized) {
                     log::warn!("libraries: {e}");
                 } else {

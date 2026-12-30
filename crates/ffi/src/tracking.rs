@@ -852,11 +852,7 @@ impl Host for Inner {
                 // Pages show a connected service only.
                 self.standings_changed();
             }
-            News::Away { service, away } => self.set_away(match service {
-                core::Service::Simkl => Party::Simkl,
-                core::Service::AniList => Party::AniList,
-                core::Service::MyAnimeList => Party::MyAnimeList,
-            }, away),
+            News::Away { service, away } => self.set_away(Party::from(service), away),
             News::Pin { code, url, link, .. } => {
                 self.tracking(|t| t.code = (!code.is_empty()).then_some(SignInCode { code, url, link }));
             }

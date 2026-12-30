@@ -16,6 +16,7 @@ use super::picks::{Matcher, Pick};
 use super::{ANILIST_NOT_CONNECTED, Bucket, EntryId, Kind, Row, SIMKL_NOT_CONNECTED, scores, tracker_error};
 use crate::again::{Again, said};
 use crate::arrange::Arrangement;
+use crate::away::says_away;
 use crate::discover_rows;
 use crate::tracking::{self, Host, Service};
 
@@ -156,6 +157,8 @@ pub struct Fetched {
     pub rows: Vec<PickRow>,
     /// The rows that didn't load, or not all of them.
     pub missing: Vec<&'static str>,
+    /// None of the requests for them was answered: the service can't be reached.
+    pub away: bool,
     /// All were matched with the anime ID lists.
     pub matched: bool,
 }
@@ -276,6 +279,7 @@ async fn fetch_anilist(
         log::warn!("AniList discover: {e}");
     }
     let errors = [found.as_ref().err(), recs.as_ref().err()].map(|e| e.map(|e| tracker_error(Service::AniList, e, device)));
+    let away = errors.iter().flatten().all(|e| says_away(Service::AniList.name(), e));
     let mut missing: Vec<&'static str> = Vec::new();
     if found.is_err() {
         missing.extend(catalogue.iter().map(|c| c.0));
@@ -316,7 +320,7 @@ async fn fetch_anilist(
     } else {
         String::new()
     };
-    Ok(Fetched { summary: format!("{} {} season", now.0.name(), now.1), note: String::new(), for_you, rows, missing, matched: matcher.is_whole() })
+    Ok(Fetched { summary: format!("{} {} season", now.0.name(), now.1), note: String::new(), for_you, rows, missing, away, matched: matcher.is_whole() })
 }
 
 // ----- Together -------------------------------------------------------------------------
@@ -342,6 +346,8 @@ pub struct Shown<'a> {
     pub rows: Vec<ShownRow<'a>>,
     pub summary: String,
     pub note: String,
+    /// The services whose rows didn't all load.
+    pub silent: Vec<Service>,
     /// See [`Fetched::for_you`].
     pub for_you: String,
     /// Why there is no row at all, or "".
@@ -395,7 +401,8 @@ pub fn shown<'a>(arrangement: &Arrangement, loaded: &[(Service, Option<&'a Fetch
         }
     }
     rows.sort_by_key(|r| r.0);
-    Shown { rows: rows.into_iter().map(|r| r.1).collect(), summary, note, for_you, none }
+    let silent = loaded.iter().filter(|(_, f)| f.is_none_or(|f| !f.note.is_empty())).map(|l| l.0).collect();
+    Shown { rows: rows.into_iter().map(|r| r.1).collect(), summary, note, silent, for_you, none }
 }
 
 #[cfg(test)]
@@ -420,7 +427,7 @@ mod tests {
     fn what_was_missed_is_asked_for_again_and_joins_the_rest() {
         let pick = |id| crate::lists::picks::pick_of(found(id, None), None, &HashMap::new(), &Default::default(), None, |_| false);
         let row = |key, ids: &[u64]| PickRow { key, detail: String::new(), more: String::new(), picks: ids.iter().map(|id| pick(*id)).collect() };
-        let fetched = |rows, missing| Fetched { summary: String::new(), note: String::new(), for_you: String::new(), rows, missing, matched: true };
+        let fetched = |rows, missing| Fetched { summary: String::new(), note: String::new(), for_you: String::new(), rows, missing, away: false, matched: true };
         let (top, soon) = (discover_rows::SIMKL_TOP, discover_rows::SIMKL_SOON);
         let shown = |f: &Fetched| f.rows.iter().map(|r| (r.key, r.picks.iter().filter_map(|p| p.entry.anilist()).collect::<Vec<_>>())).collect::<Vec<_>>();
 

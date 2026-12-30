@@ -25,6 +25,7 @@ struct CollectionGrid: View {
     @State private var isLeft = false
     @State private var loading = Loading()
     @State private var loadingChoices = Loading()
+    @State private var saysStale = false
 
     private static let usual: LibraryFilters = {
         var all = LibraryFilters.all
@@ -47,7 +48,8 @@ struct CollectionGrid: View {
         let cards = found ?? details.items
         VStack(alignment: .leading, spacing: 16) {
             Color.clear.frame(height: 0).id(Self.top).padding(.bottom, -16)
-            if let problem = loading.problem { StaleStrip(message: problem) { await load() } }
+            // Others were asked for, and didn't come.
+            if saysStale || isStale, let problem = loading.problem { StaleStrip(message: problem) { await load() } }
             if cards.isEmpty {
                 NothingMatches(hides: "everything in here") { filters = filters.cleared }.dims(isStale)
             } else {
@@ -70,6 +72,7 @@ struct CollectionGrid: View {
         .task(id: details.id) { await loadChoices() }
         .keepsTrying(loadingChoices.missed) { await loadChoices() }
         .keepsTrying(loading.missed) { await load() }
+        .saysLate(loading.problem != nil, $saysStale)
     }
 
     /// Without them the menu still sorts and filters by the rest.

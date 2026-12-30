@@ -14,6 +14,7 @@ struct MyListView: View {
     @Environment(AppModel.self) private var app
     @State private var opener = ListOpener()
     @State private var connectsSeerr = false
+    @State private var saysStale = false
     /// Of what the library has. Its grid goes when it has none.
     @State private var owned = PosterPlaces()
     /// Of what the library lacks, under what it has.
@@ -28,6 +29,8 @@ struct MyListView: View {
 
     private var wanted: Wanted { Wanted(changes: app.changes, standings: app.tracking.standings, anime: app.tracking.state?.anime) }
 
+    private var isWrong: Bool { model.page?.note.isEmpty == false }
+
     var body: some View {
         ZStack {
             lists
@@ -37,7 +40,10 @@ struct MyListView: View {
                 .transition(.opacity)
         }
         .overlay { placeholder }
-        .pullsToRefresh { await model.load(app, again: true) }
+        .pullsToRefresh {
+            await model.load(app, again: true)
+            withAnimation(Theme.appear) { saysStale = isWrong }
+        }
         .opensListed(opener)
         .sheet(isPresented: $connectsSeerr) {
             NavigationStack {
@@ -51,6 +57,7 @@ struct MyListView: View {
         .onAppear { model.showAhead(app) }
         .task(id: wanted) { await model.load(app) }
         .keepsTrying(model.missed) { await model.load(app, quietly: true) }
+        .saysLate(isWrong, shows: model.page != nil, $saysStale)
         .onChange(of: app.tracking.lists) { Task { await model.read(app) } }
     }
 
@@ -58,8 +65,9 @@ struct MyListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let page = model.page {
-                    if !page.note.isEmpty {
-                        StaleStrip(title: "Part of this is missing", message: page.note) { await model.load(app, again: true) }
+                    if saysStale, !page.note.isEmpty {
+                        // The note also says from when the titles are that show.
+                        StaleStrip(title: app.reach.missing(page.silent, isAway: page.away, why: page.note).title, message: page.note) { await model.load(app, again: true) }
                     }
                     list(page)
                 } else if model.problem == nil, !model.isDone {

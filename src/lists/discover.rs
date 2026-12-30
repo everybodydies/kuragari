@@ -141,9 +141,16 @@ pub(super) fn render(app: &AppRef, w: &AppWindow) {
         art.extend(datas);
         DiscoverRow { title: r.title.as_str().into(), more: r.more.into(), service: r.service.name().into(), cards: model(cards) }
     });
+    if !all.note.is_empty() && st.get_lists_discover().row_count() == 0 {
+        // What is missing was never there.
+        late::asked(About::Discover);
+    }
     st.set_lists_discover(model(shown.collect()));
     st.set_lists_discover_summary(all.summary.into());
-    st.set_lists_discover_note(all.note.into());
+    late::text(w, About::Discover, all.note, |w, note| w.global::<AppState>().set_lists_discover_note(note.into()));
+    if !services.iter().any(|s| place(*s).busy() || on_the_way(*s)) {
+        late::heard(About::Discover);
+    }
     st.set_lists_discover_for_you(all.for_you.into());
     st.set_lists_discover_none(all.none.into());
     picks::want_pages(app, all.rows.iter().flat_map(|r| r.picks.iter().copied()));
@@ -397,6 +404,7 @@ pub(super) fn blank(w: &AppWindow) {
     st.set_lists_discover(model(Vec::new()));
     st.set_lists_discover_links(model(Vec::new()));
     st.set_lists_discover_summary(SharedString::new());
+    late::over(About::Discover);
     st.set_lists_discover_note(SharedString::new());
     st.set_lists_discover_for_you(SharedString::new());
     st.set_lists_discover_none(SharedString::new());
