@@ -81,7 +81,10 @@ in [motion.md](motion.md).
 - A long name of a part is cut on the skip button, never the seconds or "Go
   back" after it, and what stands beside the button stays in the window.
 - "Go back" from a part marked by time asks once, in the button's place: "Is
-  the intro somewhere else?" with "Mark it again" and "It moves around".
+  the intro somewhere else?" with "Mark it again" and "It moves around". Closing it
+  (Esc on the desktop too) means the place is right: it isn't asked again for that
+  part of the season until the part is marked again. Without an answer it goes after
+  12 s, and may come again in another episode.
 - After an automatic skip the button's place says "Skipped intro · Go back"
   (U) for 6 s, longer while paused or under the pointer. Skips in a row that
   weren't joined (a recap, then the intro) are taken back one by one with the same button: it

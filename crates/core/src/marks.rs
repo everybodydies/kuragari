@@ -57,6 +57,10 @@ pub enum Mark {
         from_end: bool,
         #[serde(default)]
         moves: bool,
+        /// Someone closed the question whether it is somewhere else, so it
+        /// isn't asked again. Marking the part anew starts over.
+        #[serde(default)]
+        stays: bool,
     },
 }
 
@@ -124,12 +128,13 @@ impl Mark {
         };
         let from_end = late && duration > 0.0;
         let (from, to) = if from_end { (duration - from, duration - to) } else { (from, to) };
-        Some(Mark::Time { from, to, from_end, moves })
+        Some(Mark::Time { from, to, from_end, moves, stays: false })
     }
 
-    /// Someone marked it by its time, not by a chapter.
-    pub fn is_timed(&self) -> bool {
-        matches!(self, Mark::Time { .. })
+    /// Whether to ask where it is after going back from its skip: someone
+    /// marked it by its time, not by a chapter, and hasn't closed the question.
+    pub fn is_doubtful(&self) -> bool {
+        matches!(self, Mark::Time { stays: false, .. })
     }
 
     pub fn moves(&self) -> bool {
@@ -231,6 +236,16 @@ impl SeasonMarks {
         was
     }
 
+    /// The question whether `kind` is somewhere else was closed: it isn't asked
+    /// again for this season, until the part is marked anew.
+    pub fn close_question(&mut self, kind: SegmentKind) {
+        let mut mark = self.get(kind).cloned();
+        if let Some(Mark::Time { stays, .. }) = &mut mark {
+            *stays = true;
+            self.set(kind, mark);
+        }
+    }
+
     /// Those that are set, in the order they are listed.
     pub fn kinds(&self) -> impl Iterator<Item = SegmentKind> {
         let usual = PARTS.into_iter().filter(|&kind| self.get(kind).is_some());
@@ -256,7 +271,7 @@ impl SeasonMarks {
     pub fn moving(&self, duration: f64) -> Vec<MediaSegment> {
         self.kinds()
             .filter_map(|kind| match *self.get(kind)? {
-                Mark::Time { from, to, from_end, moves: true } => {
+                Mark::Time { from, to, from_end, moves: true, .. } => {
                     let length = (to - from).abs();
                     let marked = if from_end { duration - from } else { from };
                     let start_secs = marked.min(duration - length).max(0.0);
@@ -569,8 +584,36 @@ mod tests {
         // Unknown length: from the start, whatever it is.
         assert_eq!(
             Mark::time(Outro, 10.0, 20.0, 0.0, false),
-            Some(Mark::Time { from: 10.0, to: 20.0, from_end: false, moves: false })
+            Some(Mark::Time { from: 10.0, to: 20.0, from_end: false, moves: false, stays: false })
         );
+    }
+
+    #[test]
+    fn a_closed_question_stays_closed_until_the_part_is_marked_again() {
+        let mark = || Mark::time(Intro, 60.0, 150.0, 1400.0, false);
+        let asks = |marks: &SeasonMarks, kind| marks.get(kind).is_some_and(Mark::is_doubtful);
+        let store = Store::open_in_memory().unwrap();
+        for season in [1, 2] {
+            save_mark(&store, "show", season, Intro, mark()).unwrap();
+        }
+        save_mark(&store, "show", 1, Recap, Mark::time(Recap, 0.0, 50.0, 1400.0, false)).unwrap();
+        change_marks(&store, "show", 1, |marks| marks.close_question(Intro)).unwrap();
+        let show = show_marks(&store, "show");
+        assert_eq!([(1, Intro), (1, Recap), (2, Intro)].map(|(n, kind)| asks(&show[&n], kind)), [false, true, true]);
+        // It is skipped as before.
+        assert_eq!(show[&1].apply(&[], &[], 1400.0), [seg(Recap, 0.0, 50.0), seg(Intro, 60.0, 150.0)]);
+        // At the same place too.
+        save_mark(&store, "show", 1, Intro, mark()).unwrap();
+        assert!(asks(&show_marks(&store, "show")[&1], Intro));
+        // From before there was such an answer.
+        let old: Mark = serde_json::from_str(r#"{"time":{"from":60.0,"to":150.0}}"#).unwrap();
+        assert!(old.is_doubtful());
+        // Nothing to close for a chapter, or a part that isn't set.
+        let mut marks = SeasonMarks { recap: Some(Mark::FirstChapter), ..SeasonMarks::default() };
+        let before = marks.clone();
+        marks.close_question(Recap);
+        marks.close_question(Intro);
+        assert_eq!(marks, before);
     }
 
     #[test]

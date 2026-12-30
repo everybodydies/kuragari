@@ -223,7 +223,8 @@ pub struct Segment {
     pub end: f64,
     /// It is skipped without a tap.
     pub automatic: bool,
-    /// Someone marked it at this time, so it may be elsewhere in this video.
+    /// Someone marked it at this time, so it may be elsewhere in this video:
+    /// ask after going back to it. Not once that question was closed.
     pub timed: bool,
 }
 

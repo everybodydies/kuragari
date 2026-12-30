@@ -305,6 +305,22 @@ struct PlayerTests {
         }
     }
 
+    @Test func theQuestionAfterGoingBackIsClosedForGood() async throws {
+        var intro = part(.intro, 10, 25)
+        intro.timed = true
+        try await play(.init(segments: [intro])) { model, playback in
+            model.seek(to: 9)
+            try await eventually("the intro is skipped") { model.position >= 25 }
+            model.goBack()
+            let doubt = try #require(model.doubt)
+            #expect(doubt.question == "Is the intro somewhere else?")
+            try model.closeQuestion(about: doubt)
+            #expect(model.doubt == nil)
+            #expect(playback.closed.withLock { $0 } == [.intro])
+            try await always("it isn't skipped again", for: .seconds(2)) { model.position < 20 && model.doubt == nil }
+        }
+    }
+
     @Test func connectedPartsAreSkippedAndTakenBackTogether() async throws {
         try await play(.init(segments: [part(.preview, 5, 20), part(.intro, 21, 40)]), skipDelay: 3) { model, _ in
             model.seek(to: 5)

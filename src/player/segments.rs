@@ -130,7 +130,7 @@ impl Session {
     /// Takes back the last skip: where to, and the part to ask about.
     pub(super) fn go_back(&mut self) -> Option<(f64, Option<SegmentKind>)> {
         let marks = &self.season_marks;
-        let (to, ask) = self.skipping.go_back(|kind| marks.get(kind).is_some_and(Mark::is_timed))?;
+        let (to, ask) = self.skipping.go_back(|kind| marks.get(kind).is_some_and(Mark::is_doubtful))?;
         // A jump may have been too early: its button comes back.
         self.jumped.retain(|(_, from)| *from < to);
         Some((to, ask))

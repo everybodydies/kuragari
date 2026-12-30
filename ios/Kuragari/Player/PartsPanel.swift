@@ -343,6 +343,8 @@ struct DoubtCard: View {
     let markAgain: () -> Void
     let moves: () -> Void
     let close: () -> Void
+    /// Its time is up, without an answer.
+    let expire: () -> Void
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switches
@@ -385,10 +387,10 @@ struct DoubtCard: View {
         .frame(maxWidth: 320)
         .cardGlass()
         .task {
-            // Not answering is an answer: it isn't in the way for long.
+            // It isn't in the way for long, but may come again another time.
             guard !voiceOver, !switches else { return }
             try? await Task.sleep(for: .seconds(12))
-            if !Task.isCancelled { close() }
+            if !Task.isCancelled { expire() }
         }
     }
 }

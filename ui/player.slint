@@ -1160,7 +1160,8 @@ export component PlayerOverlay inherits Rectangle {
             return true;
         }
         if SkipParts.asking >= 0 {
-            SkipParts.asking = -1;
+            // Only an answer while it is in sight.
+            if where-box.open { SkipParts.close-question(); } else { SkipParts.asking = -1; }
             return true;
         }
         return false;

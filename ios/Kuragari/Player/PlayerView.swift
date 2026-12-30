@@ -566,6 +566,8 @@ struct PlayerView: View {
                 } moves: {
                     moves(doubt)
                 } close: {
+                    close(doubt)
+                } expire: {
                     model.doubt = nil
                 }
                 .id(doubt)
@@ -691,6 +693,14 @@ struct PlayerView: View {
         do {
             try model.changeParts { try $0.partMoves(kind: doubt.kind) }
             app.toasts.say("From now on you get a button instead", error: false, info: true)
+        } catch {
+            app.toasts.say(AppModel.message(of: error), error: true)
+        }
+    }
+
+    private func close(_ doubt: PlayerModel.Doubt) {
+        do {
+            try model.closeQuestion(about: doubt)
         } catch {
             app.toasts.say(AppModel.message(of: error), error: true)
         }

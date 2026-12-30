@@ -45,6 +45,8 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
     let stopping = Mutex<Gate?>(nil)
     /// Whether there is a next season to request, and how often it was asked for.
     let seasons = Mutex<(isKnown: Bool, asked: Int)>((true, 0))
+    /// The parts whose question was closed.
+    let closed = Mutex<[PartKind]>([])
 
     init(_ answers: Answers = Answers()) {
         self.answers = answers
@@ -116,6 +118,24 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
     override func report(position _: Double, duration _: Double, paused _: Bool, audio _: Int32?, subtitle _: Int32?) {}
     override func wentBack(position _: Double) {}
     override func parts() -> Parts? { nil }
+    override func part(kind _: PartKind) -> PartPage {
+        PartPage(
+            title: "Intro", phrase: "the intro", name: "", place: .time, found: false, looking: false, edges: [], chapters: [],
+            time: "", help: "", mode: nil, start: nil, end: nil, moves: false, length: 60
+        )
+    }
+
+    override func partTimes(kind _: PartKind) -> String { "0:10 to 0:25" }
+    override func closeQuestion(kind: PartKind) throws { closed.withLock { $0.append(kind) } }
+    override func skippedParts() -> [Segment] {
+        let closed = closed.withLock { $0 }
+        return answers.segments.map { segment in
+            var segment = segment
+            if closed.contains(segment.kind) { segment.timed = false }
+            return segment
+        }
+    }
+
     override func offerNextSeason() -> Bool {
         seasons.withLock { seasons in
             seasons.asked += 1

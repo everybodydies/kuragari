@@ -391,6 +391,15 @@ impl Playback {
         self.set_part(kind, mark)
     }
 
+    /// The question whether the part is somewhere else was closed, so it isn't
+    /// asked again until the part is marked anew. Nothing is skipped otherwise.
+    pub fn close_question(&self, kind: PartKind) -> Result<()> {
+        let Some(series) = self.series() else { return Ok(()) };
+        self.inner.change_parts(series, self.season(), |marks| marks.close_question(kind.into()))?;
+        self.state().placed.own = self.own_marks();
+        Ok(())
+    }
+
     /// The times of a part that was marked: "0:00 to 1:28".
     pub fn part_times(&self, kind: PartKind) -> String {
         match self.own_marks().get(kind.into()) {
@@ -451,7 +460,7 @@ impl Placed {
             start: s.start_secs,
             end: s.end_secs,
             automatic,
-            timed: self.own.get(s.kind).is_some_and(Mark::is_timed),
+            timed: self.own.get(s.kind).is_some_and(Mark::is_doubtful),
         }
     }
 }

@@ -120,6 +120,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Skip automatic parts that follow straight on each other (a preview, then the intro) in one go, with one countdown; can be turned off | Yes | Yes |
 | Take back skips in a row (a recap, then the intro): together if they were skipped in one go, else one by one | Yes | Yes |
 | Take back a jump over a part that moves around | Yes | Yes |
+| After going back from a part marked by time, ask whether it is somewhere else; once closed, not again for that part of the season | Yes | Yes |
 | Pausing calls off a skip that counts down; the button stays | Yes | Yes |
 | So does jumping elsewhere: on the timeline, with the skip buttons or to a chapter | Yes, also with the keys | Yes, also with a double tap and from the lock screen |
 | The next episode over the credits, with a way to watch them | Yes | Yes |

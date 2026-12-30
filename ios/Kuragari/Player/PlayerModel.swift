@@ -1479,6 +1479,15 @@ final class PlayerModel: Identifiable {
         doubt = Doubt(kind: kind, phrase: page.phrase, times: playback.partTimes(kind: kind))
     }
 
+    /// It isn't asked again until the part is marked anew.
+    func closeQuestion(about doubt: Doubt) throws {
+        self.doubt = nil
+        guard let playback else { return }
+        try playback.closeQuestion(kind: doubt.kind)
+        // They are where they were, only without the question.
+        rules.setParts(parts: playback.skippedParts(), changedAt: nil)
+    }
+
     /// Jumps over the part that is somewhere around here.
     func jumpAhead() {
         guard canSeek, let jump = playback?.jumpAhead(position: position) else { return }

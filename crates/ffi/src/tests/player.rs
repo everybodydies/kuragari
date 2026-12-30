@@ -482,6 +482,15 @@ async fn a_part_that_moves_gets_a_button_and_is_never_skipped_by_itself() {
     assert_eq!(playback.part_times(PartKind::Recap), "1:40 to 2:40");
     assert_eq!(playback.part_ahead(30.0), None);
 
+    // Closing the question where it is holds for the next video too, until the
+    // part is marked again.
+    let asks = |now: Vec<Segment>| now.iter().find(|s| s.kind == PartKind::Recap).map(|s| (s.automatic, s.timed));
+    playback.close_question(PartKind::Recap).expect("close");
+    assert_eq!(asks(playback.skipped_parts()), Some((true, false)));
+    let next = app.play("one".into(), true).await.expect("play");
+    assert_eq!(asks(next.marks(Vec::new(), 1_400.0).await.segments), Some((true, false)));
+    assert_eq!(asks(playback.mark_part(PartKind::Recap, 100.0, 160.0, false).expect("mark")), Some((true, true)));
+
     let moving = playback.part_moves(PartKind::Recap).expect("moves");
     assert!(moving.iter().all(|s| s.kind != PartKind::Recap));
     assert_eq!(playback.part_ahead(30.0).as_deref(), Some("Skip recap · 1:00 ahead"));

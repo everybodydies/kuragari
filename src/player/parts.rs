@@ -301,6 +301,24 @@ pub(super) fn ask_where(w: &AppWindow, kind: SegmentKind) {
     });
 }
 
+/// The question was closed: it isn't asked again until the part is marked anew.
+/// Where the parts are stays the same, so what is skipped isn't worked out again.
+fn close_question(app: &AppRef, kind: SegmentKind) {
+    let Some((series, season)) = playing() else { return };
+    let changed = change_marks(&app.store, &series, season, |marks| {
+        marks.close_question(kind);
+        marks.clone()
+    });
+    match changed {
+        Ok(marks) => SESSION.with(|s| {
+            if let Some(session) = s.borrow_mut().as_mut() {
+                session.season_marks = marks;
+            }
+        }),
+        Err(e) => app.toast(format!("Couldn't save that: {e}"), true),
+    }
+}
+
 /// The series and season that play.
 fn playing() -> Option<(String, i32)> {
     SESSION.with(|s| s.borrow().as_ref().and_then(Session::place))
@@ -475,6 +493,18 @@ pub(super) fn init_parts(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) {
                 ui.set_marking(-1);
                 let title = SESSION.with(|s| s.borrow().as_ref().map(|s| s.season_marks.title(kind))).unwrap_or_default();
                 show_hud(&w, &format!("{title} saved for {}", season_phrase(season)));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        ui.on_close_question(move || {
+            let Some(w) = app.ui.upgrade() else { return };
+            let ui = w.global::<SkipParts>();
+            let kind = part_of(ui.get_asking());
+            ui.set_asking(-1);
+            if let Some(kind) = kind {
+                close_question(&app, kind);
             }
         });
     }

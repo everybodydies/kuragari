@@ -5418,6 +5418,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_ask_phrase(s("the recap"));
         ui.set_ask_times(s("0:00 to 1:28"));
         ui.set_asking(1);
+        let w = app.as_weak();
+        ui.on_close_question(move || {
+            println!("the question is closed for good");
+            w.unwrap().global::<SkipParts>().set_asking(-1);
+        });
     }
     if let Some(n) = std::env::var("PREVIEW_PARTS_SET").ok().and_then(|v| v.parse::<i32>().ok()) {
         let parts = ["Intro", "Recap", "Credits", "Preview"];

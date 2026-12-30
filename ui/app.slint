@@ -390,6 +390,11 @@ export component AppWindow inherits Window {
                     }
                     return accept;
                 }
+                // Esc that went back after a skip, still held, isn't an answer to
+                // the question that came up with it.
+                if event.repeat && event.text == Key.Escape && SkipParts.asking >= 0 {
+                    return accept;
+                }
                 // Ctrl+Z presses Undo here too, such as for a part to skip.
                 if root.takes-undo(event) {
                     return accept;

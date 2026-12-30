@@ -76,6 +76,7 @@ export global SkipParts {
     in property <string> ask-phrase: "";      // "the recap"
     in property <string> ask-times: "";
     callback moves-around(int);               // part
+    callback close-question();                // not asked again until the part is marked anew
 
     // The shortest part worth skipping, as `SHORTEST` in marks.rs.
     out property <float> shortest: 3;
@@ -323,7 +324,7 @@ export component WhereCard inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: title.text;
 
-    // Not answering is an answer: it isn't in the way for long.
+    // It isn't in the way for long, but may come again another time.
     Timer {
         interval: 12s;
         running: root.open && !root.held && !pointer.has-hover && !again.has-focus && !moves.has-focus && !close.has-focus;
@@ -352,7 +353,7 @@ export component WhereCard inherits Rectangle {
                     icon-size: 16px;
                     label: "Close";
                     tooltip: false;
-                    clicked => { SkipParts.asking = -1; root.used(); }
+                    clicked => { SkipParts.close-question(); root.used(); }
                 }
             }
             Text {
