@@ -120,6 +120,8 @@ impl Entry {
             own.id = id;
         }
         self.newer = None;
+        // It had none to give under the old one.
+        self.markers_wait = 0;
         self.item = item.clone();
         self.compare(&item);
     }

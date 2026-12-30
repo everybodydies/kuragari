@@ -111,6 +111,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Go to a chapter | Yes, with buttons for the previous and next one | Yes, from a list of them |
 | Go back after a long jump, to where you were | Yes, with `U`: after more than 30 seconds on the timeline, with a number key or to a chapter | Yes, after a minute or more on the timeline |
 | Skip intros, recaps, credits and previews | Yes | Yes |
+| Skip them in a download without the server, also when it only found them after the download | Yes, once the app was open online since | Yes, once the app was open online since |
 | A skip button nobody presses leaves after 5 seconds, or as long as you set, and comes back with the controls | Yes; `Enter` skips meanwhile too | Yes; with VoiceOver or Switch Control it stays |
 | Set a show's parts to skip yourself | Yes | Yes |
 | Always skip the first or last chapter as a part | Yes | Yes |

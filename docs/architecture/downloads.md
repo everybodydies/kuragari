@@ -192,7 +192,9 @@ downloads screens say and how they group is in `downloads/screen.rs`.
   without. `fill_previews` gets them later, with the look for newer files every 15
   minutes: for downloads from before, and for those the server hadn't made
   pictures of yet, as is usual for an episode that was auto-downloaded. A title the
-  server had none for is asked about again after six hours.
+  server had none for is asked about again after six hours. `fill_markers` does the
+  same for the intro and credits markers, but as it asks for each title by itself, it
+  waits longer after each try, from an hour to a month (`core/src/downloads/markers.rs`).
   `trickplay::Previews` in the core picks where a player's pictures come from. A
   download has them saved, or `stills` makes them; it asks the server only when
   neither works.

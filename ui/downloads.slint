@@ -550,7 +550,7 @@ export component DownloadsScreen inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         // Offline nothing is moving, so there's nothing to pause.
-                        if (root.any-active || AppState.downloads-no-space > 0) && !AppState.offline: Button {
+                        if AppState.downloads-pausable > 0 && !AppState.offline: Button {
                             text: "Pause all";
                             icon: "pause";
                             compact: true;

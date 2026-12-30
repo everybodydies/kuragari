@@ -121,7 +121,9 @@ pub fn refresh_ui(app: &AppRef, w: &AppWindow, full: bool) {
     st.set_downloads_over_limit(limit.is_some_and(|l| used > l));
     st.set_downloads_held(held());
     st.set_downloads_playable(list.iter().any(|e| e.state == State::Done));
-    st.set_downloads_resumable(list.iter().filter(|e| matches!(e.state, State::Paused | State::Failed)).count() as i32);
+    let acct = account(app);
+    st.set_downloads_pausable(own_in(&list, PAUSABLE, acct.as_ref()).len() as i32);
+    st.set_downloads_resumable(own_in(&list, RESUMABLE, acct.as_ref()).len() as i32);
     fill_rules(w);
     let local = st.get_details_local();
     decorate_details(w);
@@ -136,6 +138,15 @@ pub fn refresh_ui(app: &AppRef, w: &AppWindow, full: bool) {
         crate::prefs::arrange_home(w);
     }
     crate::library::refresh_download_results(app, w);
+}
+
+pub(super) const PAUSABLE: &[State] = &[State::Queued, State::Downloading];
+pub(super) const RESUMABLE: &[State] = &[State::Paused, State::Failed];
+
+/// The ids of the downloads in one of `states`, without those of other
+/// accounts: only theirs pauses and resumes them all.
+pub(super) fn own_in(list: &[Entry], states: &[State], acct: Option<&Account>) -> Vec<String> {
+    list.iter().filter(|e| states.contains(&e.state) && !e.removed && !offline::of_another(e, acct)).map(|e| e.id.clone()).collect()
 }
 
 /// Brings the cards on the Shows and Movies tabs up to date.

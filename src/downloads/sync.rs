@@ -90,7 +90,7 @@ pub(super) async fn sync_worker(app: AppRef) {
             last_show_sync = Some(Instant::now());
             // On its own, as many downloads take a while.
             let app = app.clone();
-            tokio::spawn(async move { fill_previews(&app).await });
+            tokio::spawn(async move { fill_in(&app).await });
         }
         // "Delete N days after watching" comes due with time.
         apply_cleanup(&app, true);

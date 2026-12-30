@@ -43,6 +43,7 @@ mod finished;
 mod kept_marks;
 mod list;
 mod lists;
+mod markers;
 mod measure;
 mod mkv;
 mod more_audio;

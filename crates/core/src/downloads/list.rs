@@ -78,6 +78,10 @@ pub struct Entry {
     /// Languages a conversion left out, each in a file of its own.
     pub more_audio: Vec<MoreAudio>,
     pub segments: Vec<SavedSegment>,
+    /// Unix seconds when the server was last asked for `segments`.
+    pub markers_asked: i64,
+    /// Seconds from then until it is asked again.
+    pub markers_wait: i64,
     pub thumb: Option<String>,
     /// Unix seconds.
     pub added: i64,

@@ -4421,6 +4421,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             st.set_downloads_summary(s("8.1 GB on disk · 412 GB free"));
             st.set_downloads_active(2);
+            st.set_downloads_pausable(2);
             // PREVIEW_CELLULAR=1: held back by "Don't download over cellular".
             if std::env::var("PREVIEW_CELLULAR").is_ok() {
                 st.set_downloads_held(true);
@@ -5201,6 +5202,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_downloads_over_limit(true);
         }
         st.set_downloads_active(0);
+        st.set_downloads_pausable(2);
         st.set_downloads_no_space(2);
         if mode == "long" {
             st.set_downloads_no_space(1);

@@ -383,9 +383,14 @@ pub(super) async fn replace_next(app: &AppRef) {
     app.on_ui(move |w| refresh_ui(&app2, w, true));
 }
 
-/// Gets the pictures for the timeline of downloads that have none.
-pub(super) async fn fill_previews(app: &AppRef) {
+/// Gets what the server had not made yet when something was downloaded: intro
+/// and credits markers, and the pictures for the timeline.
+pub(super) async fn fill_in(app: &AppRef) {
     let (Some(client), Some(acct), Some(list)) = (app.jf(), account(app), downloads()) else { return };
+    // First, as they are small.
+    if list.fill_markers(&client, &acct, now_unix(), || server() == Server::Up).await {
+        save(app);
+    }
     list.fill_previews(&client, &acct, || may_start() && server() == Server::Up).await;
 }
 

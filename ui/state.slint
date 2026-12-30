@@ -1175,7 +1175,8 @@ export global AppState {
     in property <string> downloads-summary: "";  // "3 downloaded · 1 in progress · 12.4 GB on disk"
     in property <int> downloads-active: 0;       // queued + downloading, for the rail badge
     in property <bool> downloads-playable: false; // at least one is finished
-    in property <int> downloads-resumable: 0;    // paused + failed
+    in property <int> downloads-pausable: 0;     // queued + downloading, of this account
+    in property <int> downloads-resumable: 0;    // paused + failed, of this account
     // The space limit (Settings): downloads it holds back, the notice about
     // them, and whether downloads already take more than it allows.
     in property <int> downloads-no-space: 0;

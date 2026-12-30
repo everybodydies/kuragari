@@ -358,6 +358,7 @@ impl Downloads {
             e.subtitles = subtitles;
             e.more_audio = with_files(e, &more_audio);
             e.segments = segments;
+            e.asked_for_markers(now_unix());
             e.thumb = thumb;
             e.total = total;
             // Watched, or started over, while this got ready, which can take
@@ -592,15 +593,14 @@ pub async fn prepare(
         }
     }
 
-    let segments: Vec<SavedSegment> = or_cancel(flag, client.media_segments(crate::versions::file_id(&item, &source.id)))
+    // Without them it is asked again later ([`Downloads::fill_markers`]).
+    let segments = or_cancel(flag, client.media_segments(crate::versions::file_id(&item, &source.id)))
         .await
         .or_else(|e| match e {
             RunError::Failed(_) | RunError::BrokeOff(_) | RunError::DiskFull => Ok(Vec::new()),
             stop @ (RunError::Cancelled | RunError::NoSpace) => Err(stop),
-        })?
-        .into_iter()
-        .map(|s| SavedSegment { kind: segment_kind_str(s.kind).into(), start: s.start_secs, end: s.end_secs })
-        .collect();
+        })?;
+    let segments = markers::to_save(segments);
 
     let acct = client.session().map(|s| (s.server_id, s.user_id));
     let ready = Ready {

@@ -577,6 +577,10 @@ impl Desk {
                 if let (Some(client), Some(account)) = (desk.client(), desk.account()) {
                     desk.tidy_series(&client, &account).await;
                     if looked {
+                        // Small, so also on cellular.
+                        if desk.shelf.list.fill_markers(&client, &account, now_unix(), || desk.may_start()).await {
+                            desk.changed();
+                        }
                         let go_on = || desk.may_start() && desk.shelf.link().may_start(desk.shelf.settings().not_on_cellular);
                         desk.shelf.list.fill_previews(&client, &account, go_on).await;
                     }

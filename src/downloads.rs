@@ -300,23 +300,13 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     on!(on_downloads_select_all, |_app, w| toggle_all(w));
     on!(on_downloads_select_act, |app, w, action| act_on_selected(app, w, &action));
     on!(on_downloads_pause_all, |app, w| {
-        let ids: Vec<String> = with_entries(|es| {
-            es.iter()
-                .filter(|e| matches!(e.state, State::Queued | State::Downloading))
-                .map(|e| e.id.clone())
-                .collect()
-        })
-        .unwrap_or_default();
+        let acct = account(app);
+        let ids = with_entries(|es| screen::own_in(es, screen::PAUSABLE, acct.as_ref())).unwrap_or_default();
         pause_ids(app, w, &ids);
     });
     on!(on_downloads_resume_all, |app, w| {
-        let ids: Vec<String> = with_entries(|es| {
-            es.iter()
-                .filter(|e| matches!(e.state, State::Paused | State::Failed))
-                .map(|e| e.id.clone())
-                .collect()
-        })
-        .unwrap_or_default();
+        let acct = account(app);
+        let ids = with_entries(|es| screen::own_in(es, screen::RESUMABLE, acct.as_ref())).unwrap_or_default();
         resume_ids(app, w, &ids);
     });
     on!(on_open_downloads_folder, |app, _w| {

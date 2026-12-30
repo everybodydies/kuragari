@@ -105,3 +105,25 @@ fn home_without_the_server_goes_by_the_order_but_not_the_filters() {
     menu::sort_as_picked(&m, &list, [&mut Vec::new(), &mut movies]);
     assert_eq!(movies.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
 }
+
+#[test]
+fn pause_all_leaves_another_accounts_downloads_alone() {
+    let entry = |id: &str, user: &str, state: State| Entry {
+        id: id.into(),
+        state,
+        server_id: "server".into(),
+        user_id: user.into(),
+        ..Entry::default()
+    };
+    let list = [
+        entry("a", "kim", State::Queued),
+        entry("b", "sam", State::Queued),
+        entry("c", "kim", State::Downloading),
+        entry("d", "kim", State::Paused),
+        entry("e", "sam", State::Paused),
+        entry("f", "kim", State::Done),
+    ];
+    let kim = ("server".to_owned(), "kim".to_owned());
+    assert_eq!(screen::own_in(&list, screen::PAUSABLE, Some(&kim)), ["a", "c"]);
+    assert_eq!(screen::own_in(&list, screen::RESUMABLE, Some(&kim)), ["d"]);
+}
