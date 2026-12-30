@@ -39,7 +39,7 @@ Request section, no Show filter, and "Search your library" in the field.
   aren't under "Request" again. The
   "Show" filter's "In library" hides it.
 - "On AniList" and "On Simkl" come last: their catalogues, as Browse's cards
-  (the line starts with the kind, "Show · 2019"). With "Separate AniList and
+  (the line starts with the kind, "Series · 2019"). With "Separate AniList and
   Simkl" off they are one section, "On AniList and Simkl", with each title once.
   They are asked 500 ms after the last letter; the titles before dim to 45 %
   meanwhile, and with none yet a row of placeholders stands there. In

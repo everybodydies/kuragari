@@ -59,7 +59,7 @@ pub fn subtitle_of(item: &Item) -> String {
 
 pub fn group_of(item: &Item) -> String {
     match item.kind {
-        ItemKind::Episode => item.series_name.clone().unwrap_or_else(|| "Shows".into()),
+        ItemKind::Episode => item.series_name.clone().unwrap_or_else(|| "Series".into()),
         _ => "Movies".into(),
     }
 }

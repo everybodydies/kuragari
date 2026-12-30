@@ -32,7 +32,7 @@ far right the shared filter menu (src/filters.rs `lists_menu`): "Sort by"
 (Last updated / Title / Your score / Average score / Progress, with a
 direction) and "Show"
 (Everything / In your library / Not in your library), with Simkl "Type" (All /
-Movies / Shows / Anime) and with both services "From" (Both / AniList /
+Movies / Series / Anime) and with both services "From" (Both / AniList /
 Simkl), remembered between visits. Notice lines in the bar: a matching problem or a refresh that
 failed ("Couldn't refresh your AniList titles. They are from 21:04.") with
 Try again.
@@ -123,7 +123,7 @@ bar like the lists': the season as the title ("Fall 2026", "2026", "Top
 rated", "Trending", "All anime") with "From AniList" beside it in
 secondary, and on the right "This season" ‹ › as in Calendar (hidden
 while it is the one showing; the arrows dim at 1960 and next year). Under it the chips
-Movies, Shows and Anime (while Simkl is connected) and past a hairline Any season, Winter, Spring, Summer, Fall, the filter tags, and at the far
+Movies, Series and Anime (while Simkl is connected) and past a hairline Any season, Winter, Spring, Summer, Fall, the filter tags, and at the far
 right the filter menu (`browse_menu`): Sort by (Popularity, Trending, Score, Release date,
 Title), Show (Everything / Not on my lists), Format, Genre and Year. A
 season always has a year: picking one from All anime takes this year, and
@@ -155,16 +155,16 @@ this season. Ctrl+F goes to the search field; there Down or Enter moves onto
 the posters, Up from their first row returns, and Esc clears it, then leaves
 it. The bar's buttons have tooltips, with their keys.
 
-Simkl has no seasons to step through, so there the chips are Movies, Shows
+Simkl has no seasons to step through, so there the chips are Movies, Series
 and Anime, always one of them, and the stepper is gone ([ and ] change the
 type). The title says order and type ("Trending movies on Simkl", which then
-leaves out "From Simkl", "Popular anime", "Top rated shows"). The menu has Trending, Popularity, Score and Release
+leaves out "From Simkl", "Popular anime", "Top rated series"). The menu has Trending, Popularity, Score and Release
 date, each one way only, the genres Simkl has for that type, and Format for
 anime. Changing type keeps the order, and the genre and year where the new
 type has them. Simkl searches one type at a time, so the field says which
 ("Search movies on Simkl") and stays open while the type changes, with the
 same text. With AniList connected too, anime is AniList's: the Anime chip opens
-its Browse in this one's place, Movies and Shows lead back, the search text
+its Browse in this one's place, Movies and Series lead back, the search text
 goes along and each keeps its filters. Search opens the kind picked last. Simkl takes no filters with a search, so the menu then offers
 only Show.
 
@@ -216,7 +216,7 @@ pages are kept for half an hour, so Back is instant.
 - **Discover** has a row of posters for each of AniList's and
   Simkl's, and at its end the seasons and
   lists people look for. A row's title with a chevron opens all of it. That page is a wall of
-  posters with the season as a menu in the bar (on Simkl a switch between Films, Shows
+  posters with the season as a menu in the bar (on Simkl a switch between Movies, Series
   and Anime) beside the filter; while other titles load, the old ones
   stay, dimmed. What a card opens is what it opens on Lists. Holding one that
   is on no list offers "Add to Planning", and

@@ -238,7 +238,7 @@ async fn read(service: Service, text: String, page: u32, device: String) -> Read
 fn lead(catalog: Catalog, movie: bool) -> Option<String> {
     let name = match catalog {
         Catalog::Movie => "Movie",
-        Catalog::Tv => "Show",
+        Catalog::Tv => "Series",
         Catalog::Anime if movie => "Anime movie",
         Catalog::Anime => "Anime",
     };

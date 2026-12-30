@@ -37,7 +37,7 @@ fn title_note(kind: Option<String>, year: Option<String>, episodes: Option<u32>)
 fn simkl_result(t: simkl::Title, movie: bool) -> TrackerTitle {
     let kind = match (t.catalog, t.anime_type.as_deref()) {
         (simkl::Catalog::Movie, _) => "Movie".to_owned(),
-        (simkl::Catalog::Tv, _) => "TV show".to_owned(),
+        (simkl::Catalog::Tv, _) => "Series".to_owned(),
         (simkl::Catalog::Anime, None | Some("tv")) => "Anime".to_owned(),
         (simkl::Catalog::Anime, Some(f)) => format!("Anime {}", if f.len() > 3 { format_name(f).to_lowercase() } else { format_name(f) }),
     };
@@ -301,4 +301,20 @@ pub(super) fn simkl_jobs(item: &Item, series: Option<&Item>) -> Vec<(String, Med
             _ => (item.id.clone(), m),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_pick_keeps_its_catalog() {
+        let note = |catalog| {
+            let found = simkl::Title { id: 1, catalog, title: "Meridian".into(), year: Some(2019), episodes: Some(36), anime_type: None, poster: None };
+            simkl_result(found, false).note
+        };
+        assert_eq!(note(simkl::Catalog::Tv), "Series · 2019 · 36 episodes");
+        assert_eq!(noted_catalog(&note(simkl::Catalog::Tv), true), simkl::Catalog::Tv);
+        assert_eq!(noted_catalog(&note(simkl::Catalog::Anime), true), simkl::Catalog::Anime);
+    }
 }

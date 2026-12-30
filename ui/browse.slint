@@ -54,7 +54,7 @@ export component BrowseScreen inherits Rectangle {
     // What [ and ] step through: no season to step from, they stay on the kinds.
     property <bool> steps-kinds: root.kinds-show && !(root.seasonal && AppState.browse-dated);
     // What a search looks for.
-    property <string> kind: AppState.browse-kind == 2 ? "anime" : AppState.browse-kind == 1 ? "shows" : "movies";
+    property <string> kind: AppState.browse-kind == 2 ? "anime" : AppState.browse-kind == 1 ? "series" : "movies";
     property <string> search-label: root.seasonal ? "Search AniList" : "Search " + root.kind + " on Simkl";
     property <bool> connected: root.seasonal ? AppState.anime-list : AppState.simkl.connected;
     property <bool> narrow: root.width - Theme.rail-width < 760px;

@@ -233,7 +233,7 @@ struct CatalogueView: View {
 
     private var prompt: String {
         guard let filters = model.filters, filters.service != "AniList" else { return "Search \(link.service)" }
-        return "Search \(filters.kind) on \(filters.service)"
+        return "Search \(filters.kind == "shows" ? "series" : filters.kind) on \(filters.service)"
     }
 
     private func kinds(_ filters: CatalogueFilters) -> some View {
