@@ -204,6 +204,19 @@ export component AppWindow inherits Window {
         else if AppState.screen == Screen.calendar { calendar.scroll-end(bottom); }
     }
 
+    // The page that shows was chosen again in the rail, or with its keys. The
+    // Calendar goes to today instead (src/calendar.rs).
+    property <int> to-top: AppState.page-to-top;
+    changed to-top => {
+        if AppState.screen == Screen.home { home.scroll-to-top(); }
+        else if AppState.screen == Screen.library { library.scroll-to-top(); }
+        else {
+            root.scroll-end(false);
+            // As when it opens: ready to type.
+            if AppState.screen == Screen.search { search.focus-field(); }
+        }
+    }
+
     // A sheet covers the page.
     public pure function sheet-showing() -> bool {
         return KeysSheet.open || SyncPlay.sheet-open

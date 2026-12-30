@@ -19,12 +19,13 @@ Search page, they type as usual.
 | `?` | Show this list |
 | `/` or `Ctrl`+`F` | Search |
 | `Ctrl`+`1` | Home |
-| `Ctrl`+`2` to `Ctrl`+`9` | Your libraries, in rail order; to the top when it is already open |
-| `Ctrl`+`K` | Calendar, and back to today when it is already open |
+| `Ctrl`+`2` to `Ctrl`+`9` | Your libraries, in rail order |
+| `Ctrl`+`K` | Calendar |
 | `Ctrl`+`L` | Lists (once a tracking service is connected) |
 | `Ctrl`+`D` | Downloads |
 | `Ctrl`+`,` | Settings |
 | `Ctrl`+`G` | Watch Together |
+| A page's key again | Back to its top; in the Calendar, back to today |
 | `R` | Rate what you just finished (while the card asks) |
 | `Esc` | Go back, or leave fullscreen |
 | `PgUp` / `PgDn`, or `Alt`+`U` / `O` | Scroll a page up / down |

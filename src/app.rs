@@ -597,6 +597,21 @@ impl App {
         self.show(w, &route);
     }
 
+    /// `push` for a page chosen in the rail: one that already shows goes to
+    /// its top.
+    pub fn choose(&self, w: &AppWindow, route: Route) {
+        if self.route() == route {
+            self.to_top(w);
+        }
+        self.push(w, route);
+    }
+
+    /// Scrolls the page that shows to its top.
+    pub fn to_top(&self, w: &AppWindow) {
+        let st = w.global::<AppState>();
+        st.set_page_to_top(st.get_page_to_top().wrapping_add(1));
+    }
+
     /// The page that shows as `screen`, or did last of those Back leads to.
     pub fn last_as(&self, screen: Screen) -> Option<Route> {
         self.nav.lock().ok()?.stack.iter().rev().find(|r| r.screen() == screen).cloned()

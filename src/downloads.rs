@@ -201,7 +201,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         }};
     }
     on!(on_go_downloads, |app, w| {
-        app.push(w, Route::Downloads);
+        app.choose(w, Route::Downloads);
         select(w, false);
         posters_wanted();
         refresh_ui(app, w);

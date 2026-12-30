@@ -73,7 +73,7 @@ pub(super) fn visit_library(app: &AppRef, w: &AppWindow, id: String, name: Strin
         app.push(w, Route::Library { id, name });
         if again {
             jump::cancel(w);
-            st.set_library_to_top(st.get_library_to_top().wrapping_add(1));
+            app.to_top(w);
         }
         catch_up(app, w);
     } else if resume_library(app, w, &id, &name) {

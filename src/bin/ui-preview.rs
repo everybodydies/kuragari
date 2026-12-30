@@ -6141,6 +6141,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_can_go_back(!history.borrow().is_empty());
         }
     };
+    // From the rail: a page that already shows goes to its top.
+    let choose = {
+        let n = navigate.clone();
+        let app = app.as_weak();
+        move |to: Screen| {
+            let app = app.unwrap();
+            let st = app.global::<AppState>();
+            if st.get_screen() == to {
+                st.set_page_to_top(st.get_page_to_top() + 1);
+            }
+            n(to);
+        }
+    };
 
     {
         let app_w = app.as_weak();
@@ -6170,7 +6183,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     {
-        let n = navigate.clone();
         let app_w = app.as_weak();
         st.on_open_neighbour(move |id| {
             let app = app_w.unwrap();
@@ -6197,7 +6209,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
             });
         });
-        st.on_go_home(move || n(Screen::Home));
+        let c = choose.clone();
+        st.on_go_home(move || c(Screen::Home));
     }
     if std::env::var("PREVIEW_TOAST_ACTION").is_ok_and(|a| a == "Search") {
         // The not-found toast's Search: opens Search with the title in it.
@@ -6213,8 +6226,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     {
-        let n = navigate.clone();
-        st.on_go_search(move || n(Screen::Search));
+        let c = choose.clone();
+        st.on_go_search(move || c(Screen::Search));
     }
     {
         let n = navigate.clone();
@@ -6232,7 +6245,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     {
-        let n = navigate.clone();
+        let c = choose.clone();
         let app_w = app.as_weak();
         st.on_go_lists(move || {
             let app = app_w.unwrap();
@@ -6250,7 +6263,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     set_lists(&st, 0);
                 }
             }
-            n(Screen::Lists)
+            c(Screen::Lists)
         });
     }
     {
@@ -6457,12 +6470,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     {
-        let n = navigate.clone();
-        st.on_go_settings(move || n(Screen::Settings));
+        let c = choose.clone();
+        st.on_go_settings(move || c(Screen::Settings));
     }
     {
-        let n = navigate.clone();
-        st.on_go_downloads(move || n(Screen::Downloads));
+        let c = choose.clone();
+        st.on_go_downloads(move || c(Screen::Downloads));
     }
     {
         let n = navigate.clone();
@@ -6491,6 +6504,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     {
         let n = navigate.clone();
+        let c = choose.clone();
         let app_w = app.as_weak();
         // Library id -> its cards and place, as the app keeps them.
         let left: RefCell<std::collections::HashMap<SharedString, (ModelRc<Card>, f32)>> = RefCell::default();
@@ -6500,10 +6514,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // It stays set on the other screens here, so it is the grid's.
             let held = st.get_current_library_id();
             if held == id {
-                if st.get_screen() == Screen::Library {
-                    st.set_library_to_top(st.get_library_to_top() + 1);
-                }
-                return n(Screen::Library);
+                return c(Screen::Library);
             }
             left.borrow_mut().insert(held, (st.get_library_items(), st.get_library_y()));
             let kept = left.borrow_mut().remove(&id);

@@ -156,6 +156,8 @@ How a screen looks and moves, in both apps, is in its own file in `docs/design/`
   an icon shows its name and key in a tooltip to its right. Library icons:
   film for movies, TV for shows, a spark for libraries whose name starts
   with "Anime", stacked frames for collections, a folder for the rest.
+  Choosing the page that already shows glides to its top (`choose` in `src/app.rs`), in the Calendar to today;
+  Search's field takes the keyboard too. Coming back from another page keeps the place.
 - Pages are full window. Content starts at `rail-width + 40 px`
   (`+ 20 px` below 760 px) and ends the same 40 px (20 px) before the right
   edge on every page, without the rail's width (`end-edge`). A back button on a square of glass floats at the top left

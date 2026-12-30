@@ -477,6 +477,12 @@ component HomeSkeleton inherits VerticalLayout {
 export component HomeScreen inherits Rectangle {
     public function scroll-page(dir: float) { flick.page(dir); }
     public function scroll-end(bottom: bool) { flick.to-end(bottom); }
+    // The arrow keys start from the top again too.
+    public function scroll-to-top() {
+        root.focus-row = root.first-row;
+        root.focus-col = 0;
+        flick.to-end(false);
+    }
     property <bool> hero-on: AppState.has-hero && Prefs.show-hero;
     in property <length> edge: 48px;
     // The trailing margin matches the leading one minus the rail it clears.

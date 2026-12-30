@@ -294,8 +294,6 @@ export component LibraryScreen inherits Rectangle {
             flick.content-y = AppState.library-opens-at;
         }
     }
-    property <int> to-top: AppState.library-to-top;
-    changed to-top => { root.scroll-to-top(); }
     Timer {
         interval: 1ms;
         running: root.switching;

@@ -652,6 +652,7 @@ export global AppState {
     callback go-settings();
     callback go-downloads();
     callback go-calendar();
+    in property <int> page-to-top: 0; // counts up when the page that shows was chosen again in the rail
 
     // The toasts at the bottom of the window (src/toast_rows.rs): the one
     // drawn last, with depth 0, is in front.
@@ -743,7 +744,6 @@ export global AppState {
     in property <[Card]> library-items: [];
     in-out property <length> library-y: 0;      // the grid's scroll position, 0 or less
     in property <length> library-opens-at: 0;   // where the next one to open was left
-    in property <int> library-to-top: 0;        // counts up when it was chosen again while open
     in property <bool> library-loading: false;
     in property <bool> library-has-more: false;
     // The library's sort-and-filter menu (FilterMenu), saved per library.

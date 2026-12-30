@@ -599,7 +599,7 @@ fn show_last_known(app: &AppRef, generation: u64) {
 fn open(app: &AppRef, w: &AppWindow) {
     // A new account always goes through a sign-out first, which clears the
     // old account's lists (see `signed_out`).
-    app.push(w, Route::Lists);
+    app.choose(w, Route::Lists);
     show_menu(w, true);
     show_state(w);
     render(app, w);

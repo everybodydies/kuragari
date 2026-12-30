@@ -92,7 +92,7 @@ pub(super) fn show_search_menu(w: &AppWindow, menu: &Menu, fresh: bool) {
 
 pub(super) fn go_search(app: &AppRef, w: &AppWindow) {
     show_search_menu(w, &search_menu(app, w), true);
-    app.push(w, Route::Search);
+    app.choose(w, Route::Search);
     // Then it searches the downloads.
     if w.global::<AppState>().get_offline() {
         crate::downloads::read_all_posters(app, w);

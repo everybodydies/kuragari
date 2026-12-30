@@ -193,11 +193,11 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     on!(on_back, |app, w| go_back(app, w));
     on!(on_forward, |app, w| go_forward(app, w));
     on!(on_go_home, |app, w| {
-        app.push(w, Route::Home);
+        app.choose(w, Route::Home);
         load_home(app, w);
     });
     on!(on_go_search, |app, w| go_search(app, w));
-    on!(on_go_settings, |app, w| app.push(w, Route::Settings));
+    on!(on_go_settings, |app, w| app.choose(w, Route::Settings));
     on!(on_refresh_home, |app, w| {
         kuragari_core::followed::ask_again();
         late::asked(About::Home);
