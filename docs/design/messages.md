@@ -95,6 +95,9 @@ Errors and the answers to a change made by hand are sentences and keep the names
   and comes to the front.
 - **Closing**: the button, Delete on the keyboard, or pulling it down by 45 px or
   with a flick.
+- **One press, one toast**: the buttons and Delete of a toast that is new or has
+  moved to another place wait 400 ms, so a double click doesn't also close or undo
+  the next one. Holding Delete or Ctrl+Z acts once.
 
 Settings > General > "Messages in the app" (on the iPhone Settings > Notifications)
 turns off those that only confirm something, in four groups: sync, lists and

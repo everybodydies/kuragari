@@ -833,6 +833,7 @@ export global AppState {
     in property <string> episode-target: "";
     in property <int> episode-mark: -1;
     in property <int> episode-next: -1;          // the one that N goes to: that, else the next to watch
+    in property <bool> episode-next-hidden;      // there is one, but the filter hides it
     in property <bool> episodes-local: false;    // only what is downloaded is known: the server can't be asked
     in property <bool> episodes-hidden: false;   // the filter hides all of them
     in property <int> episodes-turn: 0;          // bumped when others take their place: they arrive anew

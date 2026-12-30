@@ -18,7 +18,8 @@ Select and **Filter** stand at the right end of the "Episodes" line, after the m
 Filter is the menu of Library and Downloads: Order (First to last, Last to first), Watched (All, Unwatched,
 In progress, Watched) and Only (Downloaded, with those on their way). It stays on in another season and
 is off once the page is left; an order alone doesn't light it. When it hides everything, "Nothing here matches"
-stands there with Clear filters. Play and N go by the whole season. Under 900 px the seasons take a line
+stands there with Clear filters. Play and N go by the whole season: N first clears a filter that hides
+the episode it goes to. A focused card that leaves the list hands the keyboard to the one in its place. Under 900 px the seasons take a line
 of their own, under 1200 px the request does.
 
 Every episode has the same menu (rows and order in [ACTIONS.md](../ACTIONS.md)). "Delete download" is the

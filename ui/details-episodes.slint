@@ -261,6 +261,7 @@ export component EpisodeCard inherits Rectangle {
 
     public function focus-card() { kf.focus(); }
     callback got-focus();
+    callback lost-focus();
     // An arrow key: columns and rows to move by. True when used.
     callback arrow(int, int) -> bool;
     function activate() {
@@ -321,6 +322,10 @@ export component EpisodeCard inherits Rectangle {
                 FocusTrack.stop(root.absolute-position.y, root.height, false);
             }
             root.got-focus();
+        }
+        focus-lost(reason) => {
+            // A menu or another window gives it back.
+            if reason != FocusReason.popup-activation && reason != FocusReason.window-activation { root.lost-focus(); }
         }
         key-pressed(event) => {
             if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
@@ -555,8 +560,32 @@ export component EpisodeGrid inherits Rectangle {
     // page scrolls it into view).
     in property <int> focus-next: 0;
     in property <int> next: AppState.episode-next;
+    // The focused card left the list and no other is there to take the
+    // keyboard: it is the page's again.
+    callback return-focus();
     // The card that last had keyboard focus, and its row at this width.
     property <int> held: -1;
+    property <string> held-id;
+    // It has the keyboard now, or a menu over it does.
+    property <bool> keyed: false;
+    // When the focused card goes (marked watched under Unwatched, or its
+    // download deleted under Downloaded), the one in its place takes the
+    // keyboard, or no key would do anything. A moment later: a card that only
+    // moved has said so by then.
+    property <bool> held-stays: root.keyed && root.held >= 0 && root.held < root.episodes.length && root.episodes[root.held].id == root.held-id;
+    Timer {
+        interval: 32ms;
+        running: root.keyed && !root.held-stays && !AppState.menu-open;
+        triggered => {
+            root.keyed = false;
+            if root.held < 0 || root.episodes.length == 0 {
+                root.return-focus();
+            } else {
+                root.step-to = Math.min(root.held, root.episodes.length - 1);
+                root.steps += 1;
+            }
+        }
+    }
     property <int> held-line: root.held < 0 ? -2 : Math.floor(root.held / root.cols);
     // An arrow key moves the keyboard to the card there: past the last row's
     // end it stays, and off the top or bottom the key is the page's.
@@ -660,7 +689,14 @@ export component EpisodeGrid inherits Rectangle {
                 opacity: root.settled && cell.here ? 1 : 0;
                 animate opacity { duration: root.settled && cell.here ? Theme.fade(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * 24ms) : 0ms; easing: ease-out; }
                 animate y { duration: root.settled ? Theme.ms(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * 24ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                got-focus => { root.held = i; }
+                got-focus => {
+                    root.held = i;
+                    root.held-id = ep.id;
+                    root.keyed = true;
+                }
+                lost-focus => { if root.held-id == ep.id { root.keyed = false; } }
+                property <int> at: i;
+                changed at => { if root.keyed && root.held-id == ep.id { root.held = self.at; } }
                 menu-requested(x, y, key) => { root.menu-requested(ep, x, y, key); }
                 arrow(x, y) => { return root.step(i, x, y); }
                 property <int> steps: root.steps;

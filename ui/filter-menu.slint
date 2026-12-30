@@ -422,7 +422,8 @@ export component FilterMenu inherits Rectangle {
                         return accept;
                     }
                     if event.text == Key.Return || event.text == " " {
-                        root.activate();
+                        // Held down, it's still one press.
+                        if !event.repeat { root.activate(); }
                         return accept;
                     }
                     reject

@@ -33,6 +33,7 @@ export component DetailsScreen inherits Rectangle {
     // watched (Shift+W does nothing on a series), F adds to favourites, D
     // downloads, V picks the version.
     public function handle-key(text: string, shift: bool, repeat: bool) -> bool {
+        root.next-waits = false;
         // The page is on its way out: its keys would act on what was there.
         if AppState.details-leaving {
             return text != Key.Escape;
@@ -117,9 +118,15 @@ export component DetailsScreen inherits Rectangle {
             return true;
         }
         // N: to the episode the page was opened at, or the next one to
-        // watch (keyboard focus on its card).
-        if (text == "n" || text == "N") && root.is-series && AppState.episodes.length > 0 && !AppState.episodes-loading {
-            root.focus-next += 1;
+        // watch (keyboard focus on its card). A filter that hides it goes.
+        if (text == "n" || text == "N") && root.is-series && (AppState.episodes.length > 0 || AppState.episode-next-hidden) && !AppState.episodes-loading {
+            if AppState.episode-next-hidden {
+                // Everything shows again, and then it goes there.
+                AppState.filter-reset("episodes");
+                root.next-waits = true;
+            } else {
+                root.focus-next += 1;
+            }
             return true;
         }
         // [ and ] go to the episode before or after this one.
@@ -191,6 +198,20 @@ export component DetailsScreen inherits Rectangle {
     // Bumped by W: presses a series' Mark watched button.
     property <int> mark-request: 0;
     property <int> focus-next: 0;
+    // Until the hidden cards have faded out, the others are in and the page has
+    // its new height.
+    property <bool> next-waits: false;
+    // A sheet is open over the page.
+    in property <bool> covered;
+    Timer {
+        interval: Theme.leave + Theme.move + 60ms;
+        running: root.next-waits;
+        triggered => {
+            root.next-waits = false;
+            // Not away from where the keyboard has gone meanwhile.
+            if !AppState.episode-next-hidden && !root.covered && !AppState.menu-open && root.here { root.focus-next += 1; }
+        }
+    }
     // Focus goes back to the page's keys.
     callback refocus();
     // The Rate sheet closed: focus goes back to the Rate button, when it
@@ -1027,6 +1048,7 @@ export component DetailsScreen inherits Rectangle {
                         live: root.arrived;
                         lead: 200ms;
                         focus-next: root.focus-next;
+                        return-focus => { root.refocus(); }
                         view-changed(first, last) => { AppState.episodes-view(first, last); }
                         menu-requested(ep, x, y, key) => {
                             download-menu.open("episode", ep.id, ep.number + (ep.number != "" ? " · " : "") + EpisodeWords.title(ep), x, y, key);

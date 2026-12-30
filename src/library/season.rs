@@ -254,7 +254,7 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
     }
     let seasons: Vec<Season> = st.get_seasons().iter().collect();
     let mut gone = false;
-    let Some((mut rows, next, only_here, hides)) = LIST.with_borrow_mut(|list| {
+    let Some((mut rows, next, has_target, only_here, hides)) = LIST.with_borrow_mut(|list| {
         // The first one of a page that is made of its downloads.
         if list.season.is_empty() && st.get_details_saved() {
             list.season = seasons.get(st.get_selected_season().max(0) as usize)?.id.clone();
@@ -279,10 +279,14 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
             }
         }
         let rows = FILTER.with_borrow(|f| filtered(&all, f));
-        let next = next_in(&all).and_then(|n| rows.iter().position(|r| r.id == n.id));
+        let next = next_in(&all).map(|e| e.id.clone());
         let hides = rows.is_empty() && !all.is_empty();
+        let has_target = {
+            let target = st.get_episode_target();
+            all.iter().any(|e| !target.is_empty() && e.id == target)
+        };
         list.all = all;
-        Some((rows, next, list.server.is_none(), hides))
+        Some((rows, next, has_target, list.server.is_none(), hides))
     }) else {
         if gone {
             // Its last download was deleted: the season beside it takes its place.
@@ -299,6 +303,7 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
     crate::downloads::mark_picked_episodes(&mut rows);
     let target = st.get_episode_target();
     let mark = rows.iter().position(|r| !target.is_empty() && r.id == target);
+    let to = mark.or_else(|| rows.iter().position(|r| next.as_ref() == Some(&r.id)));
     let now = st.get_episodes();
     if !now.iter().map(|e| e.id).eq(rows.iter().map(|e| e.id.clone())) {
         // The cards that stay glide to their places, and new ones fade in.
@@ -318,7 +323,8 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
     }
     stills::follow(w);
     st.set_episode_mark(mark.map_or(-1, |i| i as i32));
-    st.set_episode_next(mark.or(next).map_or(-1, |i| i as i32));
+    st.set_episode_next(to.map_or(-1, |i| i as i32));
+    st.set_episode_next_hidden(to.is_none() && (next.is_some() || has_target));
     st.set_episodes_local(only_here);
     st.set_episodes_hidden(hides);
     if st.get_downloads_selecting() {
@@ -450,6 +456,7 @@ pub(super) fn clear(w: &AppWindow) {
     st.set_episodes_hidden(false);
     st.set_episode_mark(-1);
     st.set_episode_next(-1);
+    st.set_episode_next_hidden(false);
     if st.get_downloads_selecting() {
         crate::downloads::selection_changed(w);
     }

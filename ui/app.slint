@@ -316,7 +316,8 @@ export component AppWindow inherits Window {
     function takes-undo(event: KeyEvent) -> bool {
         if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.shift && (event.text == "z" || event.text == "Z")
             && AppState.toast-undo {
-            AppState.toast-undo-pressed();
+            // Held down, it takes back one change, not all of them.
+            if !event.repeat { AppState.toast-undo-pressed(); }
             return true;
         }
         return false;
@@ -841,6 +842,7 @@ export component AppWindow inherits Window {
                     edge: root.edge;
                     end-edge: Theme.edge(root.width - Theme.rail-width);
                     poster-flying: handoff.flying;
+                    covered: root.sheet-showing();
                     refocus => { root.focus-for-screen(); }
                 }
             }

@@ -60,6 +60,24 @@ component ToastCard inherits Rectangle {
     property <length> pulled: 0px;
     property <duration> pulled-at;
 
+    // Its buttons and Delete wait a moment once it is in another place, or new:
+    // the second press of a double click, or one that was meant for the toast
+    // that stood here, must not reach this one. Closed, it can't be undone.
+    property <bool> ready: false;
+    property <int> depth: root.toast.depth;
+    changed depth => {
+        root.ready = false;
+        settle.restart();
+    }
+    settle := Timer {
+        interval: 400ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+    function dismiss() {
+        if root.ready { AppState.toast-dismissed(root.toast.number); }
+    }
+
     property <int> action-call: 0;
     changed focus-call => {
         if root.toast.depth == root.focus-depth && !root.toast.leaving {
@@ -74,7 +92,7 @@ component ToastCard inherits Rectangle {
     // changes its own height at once.
     property <length> lift: (root.spread ? root.spread-up : root.toast.depth * 8px) - root.pulled
         - (root.up || root.toast.depth > 0 ? 0px : Theme.travel(12px));
-    animate lift { duration: root.pulled > 0px ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
+    animate lift { duration: root.pulled > 0px && !root.toast.leaving ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
 
     width: root.covered ? root.front-width - root.toast.depth * 24px : root.own-width;
     height: root.covered ? root.front-height : root.own-height;
@@ -135,7 +153,8 @@ component ToastCard inherits Rectangle {
                 return accept;
             }
             if event.text == Key.Delete || event.text == Key.Backspace {
-                AppState.toast-dismissed(root.toast.number);
+                // Held down, it's still one press.
+                if !event.repeat { root.dismiss(); }
                 return accept;
             }
             if event.text == Key.UpArrow || event.text == Key.DownArrow {
@@ -211,7 +230,7 @@ component ToastCard inherits Rectangle {
                     changed has-focus => { root.action-focus = self.has-focus; }
                     property <int> call: root.action-call;
                     changed call => { self.focus-key(); }
-                    clicked => { AppState.toast-pressed(root.toast.number); }
+                    clicked => { if root.ready { AppState.toast-pressed(root.toast.number); } }
                 }
             }
             VerticalLayout {
@@ -225,7 +244,7 @@ component ToastCard inherits Rectangle {
                     icon-size: 16px;
                     icon-color: Theme.text-secondary;
                     enabled: !root.toast.leaving && !root.covered;
-                    clicked => { AppState.toast-dismissed(root.toast.number); }
+                    clicked => { root.dismiss(); }
                 }
             }
         }

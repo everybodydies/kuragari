@@ -1356,7 +1356,9 @@ fn show_season(st: &AppState, fresh: bool) {
     let target = st.get_episode_target();
     let at = |id: &SharedString| rows.iter().position(|e| e.id == *id).map_or(-1, |i| i as i32);
     let mark = if target.is_empty() { -1 } else { at(&target) };
+    let any = next.is_some() || SEASON.with_borrow(|(all, _)| all.iter().any(|e| !target.is_empty() && e.id == target));
     let next = if mark >= 0 { mark } else { next.map_or(-1, |id| at(&id)) };
+    st.set_episode_next_hidden(any && next < 0);
     let old = st.get_episodes();
     let kept = old.as_any().downcast_ref::<VecModel<Episode>>().filter(|_| !fresh && !rows.is_empty() && rows.iter().all(|r| old.iter().any(|o| o.id == r.id)));
     if let Some(old) = kept {
