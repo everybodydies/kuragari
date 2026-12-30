@@ -12,6 +12,8 @@ struct DetailsView: View {
     @State private var confirmed: Details?
     /// How often the page itself loaded.
     @State private var loads = 0
+    /// Counts the presses on Try Again.
+    @State private var retries = 0
     /// It opened with what was there already, and with this many changes made.
     /// `nil` once the server has answered.
     @State private var aheadAt: Int?
@@ -102,7 +104,8 @@ struct DetailsView: View {
             if hasSeasons {
                 ShowEpisodes(
                     show: details, local: local, seasons: seasons, season: $season, opensHere: route.downloaded,
-                    opened: details == nil ? kept?.opened : nil, stoodIn: isAlone, request: request
+                    opened: details == nil ? kept?.opened : nil, stoodIn: isAlone, request: request,
+                    pageFailed: problem != nil, retries: retries
                 )
                 .transition(.opacity)
             }
@@ -254,6 +257,12 @@ struct DetailsView: View {
 
     /// Why the page itself couldn't be loaded.
     private var problem: String? { loading[.title]?.problem }
+
+    /// Try Again on the page's own strip.
+    private func retry() async {
+        retries += 1
+        await load()
+    }
 
     /// What the page loads one by one.
     private enum Part: CaseIterable { case title, tracking, averages, quality, facts, airing, friends, seasons, similar, collection, bonus }
@@ -434,10 +443,10 @@ struct DetailsView: View {
                 .frame(maxWidth: .infinity)
                 VStack(spacing: 18) {
                     if let problem, details != nil {
-                        StaleStrip(message: problem) { await load() }.padding(.horizontal, -Theme.margin)
+                        StaleStrip(message: problem, retry: retry).padding(.horizontal, -Theme.margin)
                     } else if let problem, !isLoading {
                         // Without the server, what is on the iPhone still plays.
-                        StaleStrip(title: "Only what's downloaded shows", message: problem) { await load() }.padding(.horizontal, -Theme.margin)
+                        StaleStrip(title: "Only what's downloaded shows", message: problem, retry: retry).padding(.horizontal, -Theme.margin)
                     }
                     // All a collection has is in the "…".
                     if details.map(holdsTitles) != true { actions(details) }

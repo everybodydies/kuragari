@@ -299,6 +299,10 @@ struct ShowEpisodes: View {
     /// What is downloaded stood in for the show, and does until its episodes are in.
     let stoodIn: Bool
     let request: SeasonRequest?
+    /// The page above says that it couldn't be loaded.
+    let pageFailed: Bool
+    /// Counts the presses on Try Again up there, which is for these too.
+    let retries: Int
 
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
@@ -327,7 +331,8 @@ struct ShowEpisodes: View {
                 }
             }
             if let shown {
-                if let problem = model.problem {
+                // Unless the page says the same already.
+                if let problem = model.problem, !(pageFailed && (shown.isWhole || show == nil)) {
                     StaleStrip(title: shown.isWhole ? "Couldn't refresh" : "Only what's downloaded shows", message: problem) { await load() }
                 }
                 EpisodeStrip(episodes: shown.episodes, id: \.id, at: next(in: shown.episodes)) { episode, frame in
@@ -346,10 +351,14 @@ struct ShowEpisodes: View {
                 EpisodeStripSkeleton()
             }
         }
+        // They move as one when the page's strip above goes. Otherwise the pictures
+        // slide over the season's name, as their own answer comes at the same time.
+        .geometryGroup()
         // Before the page is drawn, so what is there doesn't come in late.
         .onAppear { model.open(season, app) }
         .task(id: SeasonWanted(season: season, changes: app.changes)) { await load() }
         .keepsTrying(model.missed, for: season) { await model.load(season, of: key, app, quietly: true) }
+        .onChange(of: retries) { if model.problem != nil { Task { await load() } } }
     }
 
     private func load() async { await model.load(season, of: key, app) }
