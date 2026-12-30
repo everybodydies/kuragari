@@ -11,6 +11,10 @@
 //!
 //! Alt+U and Alt+O become Page Up and Page Down, with Shift Home and End:
 //! there is no Fn to hold for them. Not on macOS, where those type characters.
+//!
+//! Super belongs to the desktop, so Slint never hears of it, nor of a key
+//! pressed with it: the screens take `meta` for Ctrl, as either may be Cmd or
+//! Ctrl on macOS. There this leaves both alone.
 
 use std::cell::Cell;
 
@@ -18,7 +22,7 @@ use slint::platform::{Key as SlintKey, WindowEvent};
 use slint::winit_030::winit;
 use slint::{ComponentHandle, SharedString};
 use winit::event::{ElementState, KeyEvent, WindowEvent as WinitEvent};
-use winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
 use crate::{AppWindow, KeyLayout};
@@ -45,6 +49,12 @@ pub fn before_slint(w: &AppWindow, event: &WinitEvent) -> bool {
     }
     match event {
         WinitEvent::ModifiersChanged(held) => HELD.set(held.state()),
+        // Also the made-up press for a Super held while the window gets focus.
+        WinitEvent::KeyboardInput { event, .. }
+            if !cfg!(target_os = "macos") && for_desktop(&event.logical_key, HELD.get(), event.state) =>
+        {
+            return true;
+        }
         WinitEvent::KeyboardInput { event, is_synthetic: false, .. } => {
             let held = HELD.get();
             let pressed = event.state == ElementState::Pressed;
@@ -67,6 +77,17 @@ pub fn before_slint(w: &AppWindow, event: &WinitEvent) -> bool {
         _ => {}
     }
     false
+}
+
+/// Whether a key is the desktop's: Super, and what is pressed while it is
+/// held. Slint still hears of the other modifiers, which may be held longer
+/// than Super, and of every key let go, which may have been pressed before it.
+fn for_desktop(key: &Key, held: ModifiersState, state: ElementState) -> bool {
+    match key {
+        Key::Named(NamedKey::Super) => true,
+        Key::Named(NamedKey::Control | NamedKey::Shift | NamedKey::Alt | NamedKey::AltGraph) => false,
+        _ => state == ElementState::Pressed && held.super_key(),
+    }
 }
 
 /// One of [`PLACED`] for a key in its place that types something else.
@@ -449,6 +470,25 @@ mod tests {
         assert_eq!(caps([None; 5]), "[ ] / , .");
         // No capital of one letter.
         assert_eq!(caps([Some('ß'), Some('+'), Some('-'), Some(','), Some('.')]), "ß + - , .");
+    }
+
+    #[test]
+    fn super_and_the_keys_with_it_are_the_desktops() {
+        use ElementState::{Pressed, Released};
+        let (sup, ctrl) = (ModifiersState::SUPER, ModifiersState::CONTROL);
+        let g = Key::Character("g".into());
+        assert!(for_desktop(&g, sup, Pressed));
+        assert!(for_desktop(&g, sup | ctrl, Pressed));
+        assert!(for_desktop(&Key::Named(NamedKey::Space), sup, Pressed));
+        assert!(!for_desktop(&g, ctrl, Pressed));
+        assert!(!for_desktop(&g, ModifiersState::empty(), Pressed));
+        // Super itself, before and while it counts as held.
+        assert!(for_desktop(&Key::Named(NamedKey::Super), ModifiersState::empty(), Pressed));
+        assert!(for_desktop(&Key::Named(NamedKey::Super), sup, Released));
+        // Space held for 2× and let go under Super still ends the 2×.
+        assert!(!for_desktop(&Key::Named(NamedKey::Space), sup, Released));
+        // Super let go first: Shift is still held.
+        assert!(!for_desktop(&Key::Named(NamedKey::Shift), sup, Pressed));
     }
 
     #[test]

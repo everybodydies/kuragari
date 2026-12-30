@@ -1,7 +1,8 @@
 # Keys
 
 Press `?` in the app to see the keys for the screen you're on. On macOS, use
-`⌘` where this page says `Ctrl`.
+`⌘` where this page says `Ctrl`. Anywhere else, keys pressed together with
+`Super` (the Windows key) are left to the desktop.
 
 `[`, `]` and `/` also work where a US keyboard has them, so you don't need
 `AltGr` or `Shift` on other layouts: on QWERTZ they are `Ü`, `+` and `-`. On
