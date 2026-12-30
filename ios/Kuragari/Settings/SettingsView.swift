@@ -7,6 +7,7 @@ struct SettingsView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var asksToSignOut = false
     @State private var search = ""
     @State private var searches = false
@@ -18,7 +19,9 @@ struct SettingsView: View {
             Group {
                 if isSearching { found } else { pages.environment(\.soughtSetting, sought) }
             }
+            .dynamicTypeSize(textSize)
             .searchable(text: $search, isPresented: $searches, prompt: "Find a setting")
+            .dynamicTypeSize(textSize.inField)
             // The title would go while searching, and the list jump as it is closed.
             .searchPresentationToolbarBehavior(.avoidHidingContent)
             .navigationTitle("Settings")

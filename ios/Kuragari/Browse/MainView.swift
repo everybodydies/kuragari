@@ -77,25 +77,40 @@ extension View {
     /// Opens a title's page out of the card that was tapped, and someone's out
     /// of their photo. Pulling such a page down closes it, which is iOS's own,
     /// so it has no `pullsToRefresh`: iOS would close it all the same.
-    func opensTitles(zoom: Namespace.ID) -> some View {
-        navigationDestination(for: Route.self) { route in
-            DetailsView(route: route, zoom: zoom)
-                .navigationTransition(.zoom(sourceID: route.source, in: zoom))
-        }
-        .navigationDestination(for: SeerrPick.self) { pick in
-            MissingTitleView(pick: .seerr(pick), zoom: zoom)
-                .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
-        }
-        .navigationDestination(for: FoundPick.self) { pick in
-            MissingTitleView(pick: .found(pick), zoom: zoom)
-                .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
-        }
-        .opensCatalogues(zoom: zoom)
-        .navigationDestination(for: RequestsRoute.self) { _ in RequestsView() }
-        .navigationDestination(for: SeasonRoute.self) { SeasonView(route: $0) }
-        .navigationDestination(for: PersonRoute.self) { route in
-            PersonView(route: route, zoom: zoom)
-                .navigationTransition(.zoom(sourceID: route.source, in: zoom))
-        }
+    func opensTitles(zoom: Namespace.ID) -> some View { modifier(OpensTitles(zoom: zoom)) }
+}
+
+private struct OpensTitles: ViewModifier {
+    let zoom: Namespace.ID
+
+    /// The pages have that of the one they open from: Search's stack may have
+    /// another, for its field.
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(for: Route.self) { route in
+                DetailsView(route: route, zoom: zoom)
+                    .dynamicTypeSize(textSize)
+                    .navigationTransition(.zoom(sourceID: route.source, in: zoom))
+            }
+            .navigationDestination(for: SeerrPick.self) { pick in
+                MissingTitleView(pick: .seerr(pick), zoom: zoom)
+                    .dynamicTypeSize(textSize)
+                    .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
+            }
+            .navigationDestination(for: FoundPick.self) { pick in
+                MissingTitleView(pick: .found(pick), zoom: zoom)
+                    .dynamicTypeSize(textSize)
+                    .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
+            }
+            .opensCatalogues(zoom: zoom, textSize: textSize)
+            .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().dynamicTypeSize(textSize) }
+            .navigationDestination(for: SeasonRoute.self) { SeasonView(route: $0).dynamicTypeSize(textSize) }
+            .navigationDestination(for: PersonRoute.self) { route in
+                PersonView(route: route, zoom: zoom)
+                    .dynamicTypeSize(textSize)
+                    .navigationTransition(.zoom(sourceID: route.source, in: zoom))
+            }
     }
 }

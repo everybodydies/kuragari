@@ -292,7 +292,8 @@ for: the letters beside a library, the week in the Calendar, the timeline.
 - **Large text**: rows of buttons stack, and titles get more lines. A choice's
   value goes under its name instead of being cut off. In the
   player text stops growing at the first accessibility size, or it would cover
-  the picture.
+  the picture. With small text, the words in a search field stay at 17 points, as
+  iOS keeps them in a toolbar (`inField` in `ios/Kuragari/Shared/SearchInBar.swift`).
 - **What a tap does**: a card opens its page. In a row of episodes the first tap picks one
   and the next plays it ([episodes.md](design/episodes.md)), unless Appearance says
   otherwise. What a tap doesn't do is in the card's menu.

@@ -2,6 +2,7 @@ import KuragariKit
 import SwiftUI
 
 struct SearchView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(AppModel.self) private var app
     @Namespace private var zoom
     @State private var text = ""
@@ -178,9 +179,11 @@ struct SearchView: View {
                 .toolbarTitleDisplayMode(.inlineLarge)
                 .opensTitles(zoom: zoom)
                 .opensListed(opener)
+                .dynamicTypeSize(textSize)
         }
         .environment(\.openPages, $path)
-        .searchable(text: $text, isPresented: $isOpen, placement: Self.place, prompt: "Movies, series and episodes")
+        .searchable(text: $text, isPresented: $isOpen, placement: Self.place, prompt: "Movies and series")
+        .dynamicTypeSize(textSize.inField)
         .searchFocused($isTyping)
         .autocorrectionDisabled()
         // Its tab was tapped while it shows.
