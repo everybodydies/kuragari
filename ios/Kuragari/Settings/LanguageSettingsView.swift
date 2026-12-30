@@ -41,7 +41,7 @@ struct LanguageSettingsView: View {
             } header: {
                 Text("Languages")
             } footer: {
-                Text("Audio and subtitles you pick while watching are chosen again for that show or movie.")
+                Text("Audio and subtitles you pick while watching are chosen again for that series or movie.")
             }
             Section {
                 SubtitleSample(settings: settings)

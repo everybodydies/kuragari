@@ -672,7 +672,7 @@ impl Kuragari {
                     .find(|r| r.name == option.name && r.episodes.iter().any(|e| wanted.contains(e.id.as_str())))
                     .map(|r| r.episodes.iter().map(|e| (*e).clone()).collect())
             })
-            .ok_or_else(|| Error::failed("The episodes aren't loaded any more. Open the show again."))?;
+            .ok_or_else(|| Error::failed("The episodes aren't loaded any more. Open the series again."))?;
         Ok(desk.add(&option.name, &items))
     }
 

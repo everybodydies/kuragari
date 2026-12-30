@@ -9,10 +9,9 @@
 //
 // It only lists what applies to the card: Play or Resume, Play from start
 // (what was started), Mark watched or unwatched, Add to or Remove from
-// favourites (films, shows, collections),
-// Download (films, episodes, the rest of a show) or Show in Downloads (films, episodes),
-// Remove from Continue Watching (that row only), Open details (an
-// episode's lead to its show), Request (Seerr cards that can be requested),
+// favourites (films, series, collections), Open details (an episode's lead to its series),
+// Download (films, episodes, the rest of a series) or Show in Downloads (films, episodes),
+// Remove from Continue Watching (that row only), Request (Seerr cards that can be requested),
 // Edit AniList or Simkl entry (cards of that service).
 // The episodes of a series' page have a menu of their own (download-menu.slint).
 // Play, Open and Request go straight to their AppState callbacks; the rest
@@ -47,7 +46,7 @@ export component CardMenu inherits Rectangle {
     property <bool> can-request;
     property <length> at-x;
     property <length> at-y;
-    // What row 4 does: "add", "show" (it is in Downloads), or "" for
+    // What row 6 does: "add", "show" (it is in Downloads), or "" for
     // nothing.
     property <string> download;
     // The ring's row (0..9 below), or -1 for none (opened by the pointer).
@@ -62,28 +61,28 @@ export component CardMenu inherits Rectangle {
     property <bool> jellyfin: card.kind != "request" && card.kind != "download-show";
 
     // Rows: 0 Play / Resume, 1 Play from start, 2 Mark watched / unwatched,
-    // 3 Add to / Remove from favourites, 4 Download / Show in Downloads,
-    // 5 Remove from Continue Watching, 6 Open details for an episode (its
-    // show), 7 Open details, 8 Request, 9 Edit its AniList or Simkl entry.
+    // 3 Add to / Remove from favourites, 4 Open details for an episode (its
+    // series), 5 Open details, 6 Download / Show in Downloads, 7 Remove from
+    // Continue Watching, 8 Request, 9 Edit its AniList or Simkl entry.
     pure function on(i: int) -> bool {
         return i == 0 ? root.playable && root.card.status != "current"
             : i == 1 ? root.playable && root.card.status != "current" && root.card.progress > 0 && !root.card.played
-            : i == 4 ? root.download != "" && !AppState.offline
+            : i == 6 ? root.download != "" && !AppState.offline
             : i == 2 ? root.jellyfin && (root.marks-shows || root.card.kind != "series") && root.card.kind != "folder" && root.card.kind != "collection"
             : i == 3 ? (root.card.kind == "movie" || root.card.kind == "series" || root.card.kind == "collection") && !AppState.offline
-            : i == 5 ? root.in-resume && root.playable && !AppState.offline
-            : i == 6 ? root.card.kind == "episode"
-            // An episode's details are its place on the series page: row 6.
+            : i == 7 ? root.in-resume && root.playable && !AppState.offline
+            : i == 4 ? root.card.kind == "episode"
+            // An episode's details are its place on the series page: row 4.
             // An extra has none.
-            : i == 7 ? (root.jellyfin || root.card.kind == "request") && root.card.status != "current" && root.card.kind != "episode" && root.card.kind != "extra"
+            : i == 5 ? (root.jellyfin || root.card.kind == "request") && root.card.status != "current" && root.card.kind != "episode" && root.card.kind != "extra"
             : i == 8 ? root.card.kind == "request" && root.card.status == "missing" && root.can-request
             : i == 9 ? root.card.list-id != ""
             : false;
     }
     pure function icon(i: int) -> string {
         return i == 0 ? "play" : i == 1 ? "restart" : i == 2 ? "check-circle"
-            : i == 3 ? (root.card.favourite ? "heart-filled" : "heart") : i == 4 ? "download" : i == 5 ? "close"
-            : i == 6 ? "info" : i == 7 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "folder" : "info")
+            : i == 3 ? (root.card.favourite ? "heart-filled" : "heart") : i == 6 ? "download" : i == 7 ? "close"
+            : i == 4 ? "info" : i == 5 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "folder" : "info")
             : i == 8 ? "plus" : "edit";
     }
     pure function label(i: int) -> string {
@@ -91,10 +90,10 @@ export component CardMenu inherits Rectangle {
             : i == 1 ? "Play from start"
             : i == 2 ? (root.card.played ? "Mark unwatched" : "Mark watched")
             : i == 3 ? (root.card.favourite ? "Remove from favourites" : "Add to favourites")
-            : i == 4 ? (root.download == "show" ? "Show in Downloads" : root.card.kind == "series" ? "Download all episodes" : "Download")
-            : i == 5 ? "Remove from Continue Watching"
-            : i == 6 ? "Open details"
-            : i == 7 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "Open" : "Open details")
+            : i == 6 ? (root.download == "show" ? "Show in Downloads" : root.card.kind == "series" ? "Download all episodes" : "Download")
+            : i == 7 ? "Remove from Continue Watching"
+            : i == 4 ? "Open details"
+            : i == 5 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "Open" : "Open details")
             : i == 8 ? "Request"
             : "Edit " + AppState.entry-service-of(root.card.list-id) + " entry";
     }
@@ -172,17 +171,17 @@ export component CardMenu inherits Rectangle {
             AppState.card-action(c.played ? "unwatched" : "watched", c.id, c.kind);
         } else if i == 3 {
             AppState.card-action(c.favourite ? "unfavourite" : "favourite", c.id, c.kind);
-        } else if i == 4 && root.download == "show" {
+        } else if i == 6 && root.download == "show" {
             AppState.card-show-download(c.id);
-        } else if i == 4 {
-            AppState.card-download(c.id, c.kind, c.title);
-        } else if i == 5 {
-            AppState.card-action("unresume", c.id, c.kind);
         } else if i == 6 {
-            AppState.card-action("series", c.id, c.kind);
-        } else if i == 7 && c.kind == "request" {
-            AppState.lists-open(c.id);
+            AppState.card-download(c.id, c.kind, c.title);
         } else if i == 7 {
+            AppState.card-action("unresume", c.id, c.kind);
+        } else if i == 4 {
+            AppState.card-action("series", c.id, c.kind);
+        } else if i == 5 && c.kind == "request" {
+            AppState.lists-open(c.id);
+        } else if i == 5 {
             AppState.open-item(c.id, c.kind);
         } else if i == 8 {
             AppState.request-card(c.id);

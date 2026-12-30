@@ -351,7 +351,7 @@ struct LibraryView: View {
         if cards == nil, let problem = loading.problem {
             LoadFailure(title: "Couldn't Load \(chosen?.name ?? "Your Library")", message: problem, offersDownloads: true) { await reload() }
         } else if libraries?.isEmpty == true {
-            ContentUnavailableView("No Libraries", systemImage: "square.grid.2x2", description: Text("Add a library for movies or shows on your server, and it shows up here."))
+            ContentUnavailableView("No Libraries", systemImage: "square.grid.2x2", description: Text("Add a library for movies or series on your server, and it shows up here."))
         } else if cards?.isEmpty == true, listing?.filters.isOn == true {
             // Dimmed in here, or it would light up again as it goes.
             NothingMatches(hides: "everything in this library") { filter(filters.cleared) }.dims(isStale)

@@ -131,9 +131,6 @@ fn menu_rows(list: &[Entry], offline: bool, auto: bool, marking: Marking) -> Vec
             rows.push(plain("from-start", "restart", "Play from start"));
         }
     }
-    if !offline && (!show || first.item.series_id.is_some()) {
-        rows.push(plain("details", "info", if show { "Show all episodes" } else { "Open details" }));
-    }
     if marking.can {
         // Of a show, those that are downloaded, as its card counts them.
         let (action, state) = if marking.watched { ("unwatched", "unwatched") } else { ("watched", "watched") };
@@ -144,11 +141,14 @@ fn menu_rows(list: &[Entry], offline: bool, auto: bool, marking: Marking) -> Vec
             if on { ("unfavourite", "heart-filled", "Remove from favourites") } else { ("favourite", "heart", "Add to favourites") };
         rows.push(plain(action, icon, text));
     }
+    if !offline && (!show || first.item.series_id.is_some()) {
+        rows.push(plain("details", "info", if show { "Show all episodes" } else { "Open details" }));
+    }
     rows.extend(transfer_rows(list, show, offline));
     if show && auto {
         rows.push(plain("auto-off", "auto-download", "Turn off auto-download"));
     }
-    rows.push(plain("select", "check-circle", "Select"));
+    rows.push(plain("select", "check-box", "Select"));
 
     let watched: Vec<&Entry> = list.iter().filter(|e| e.played).collect();
     let some = show && !watched.is_empty() && watched.len() < list.len();
@@ -156,7 +156,7 @@ fn menu_rows(list: &[Entry], offline: bool, auto: bool, marking: Marking) -> Vec
         rows.push(delete_row("delete-watched", "Delete watched episodes", format!("Delete {}", delete_label(watched)), true));
     }
     rows.push(if show {
-        delete_row("delete", "Delete show", format!("Delete {}", delete_label(list)), !some)
+        delete_row("delete", "Delete downloads", format!("Delete {}", delete_label(list)), !some)
     } else {
         delete_row("delete", "Delete download", delete_one_label(first), true)
     });
@@ -403,7 +403,7 @@ impl Selection {
         if self.place == Place::Episodes { self.ids.iter().any(|id| e.has_version(id)) } else { self.ids.contains(&group_key(&e.item)) }
     }
 
-    /// "3 shows · 12.4 GB".
+    /// "3 series · 12.4 GB".
     fn text(&self, picked: &[Entry]) -> String {
         if self.ids.is_empty() {
             return "Nothing selected".into();
@@ -413,7 +413,7 @@ impl Selection {
 
     fn count(&self, n: usize) -> String {
         let what = match self.place {
-            Place::Shows => "show",
+            Place::Shows => return format!("{n} series"),
             Place::Movies => "movie",
             Place::Episodes => "episode",
         };
@@ -672,7 +672,7 @@ mod tests {
                 "Turn off auto-download",
                 "Select",
                 "Delete watched episodes",
-                "Delete show"
+                "Delete downloads"
             ]
         );
         // One line between the harmless rows and the deletes, which all ask.
@@ -686,7 +686,7 @@ mod tests {
     #[test]
     fn offline_leaves_out_what_needs_the_server() {
         let list = [ep("a", 1, State::Done, false), ep("a", 2, State::Paused, false)];
-        assert_eq!(texts(&menu_rows(&list, true, false, Marking::default())), ["Play S1 · E1", "Select", "Delete show"]);
+        assert_eq!(texts(&menu_rows(&list, true, false, Marking::default())), ["Play S1 · E1", "Select", "Delete downloads"]);
         assert_eq!(texts(&menu_rows(&[movie(State::Failed)], true, false, Marking::default())), ["Select", "Delete download"]);
     }
 
@@ -777,8 +777,8 @@ mod tests {
             rows.into_iter().map(|r| r.text.to_string()).collect::<Vec<_>>()
         };
         let film = [movie(State::Done)];
-        assert_eq!(rows(&film, false, Some(false)), ["Play", "Open details", "Mark watched", "Add to favourites", "Select", "Delete download"]);
-        assert_eq!(rows(&film, false, None), ["Play", "Open details", "Mark watched", "Select", "Delete download"]);
+        assert_eq!(rows(&film, false, Some(false)), ["Play", "Mark watched", "Add to favourites", "Open details", "Select", "Delete download"]);
+        assert_eq!(rows(&film, false, None), ["Play", "Mark watched", "Open details", "Select", "Delete download"]);
         // A mark waits for the server, a favourite can't.
         assert_eq!(rows(&film, true, Some(true)), ["Play", "Mark watched", "Select", "Delete download"]);
         let mut show = [ep("a", 1, State::Done, true), ep("a", 2, State::Done, false)];
@@ -839,7 +839,7 @@ mod tests {
         let of = |s: &Selection| list.iter().filter(|e| s.covers(e)).cloned().collect::<Vec<_>>();
         let shows = Selection { place: Place::Shows, ids: ids(&["a"]), anchor: None };
         assert_eq!(of(&shows).len(), 2);
-        assert_eq!(shows.text(&of(&shows)), "1 show · 2.0 GB");
+        assert_eq!(shows.text(&of(&shows)), "1 series · 2.0 GB");
         assert_eq!(shows.delete_text(&of(&shows)), "Delete 2 episodes (2.0 GB)");
         let episode = Selection { place: Place::Episodes, ids: ids(&["a1"]), anchor: None };
         assert_eq!(episode.text(&of(&episode)), "1 episode · 1.0 GB");

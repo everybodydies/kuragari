@@ -263,7 +263,7 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                 let d = match result {
                     Ok(d) => d,
                     Err(jellyfin::Error::Unauthorized) if st.get_details_saved() => {
-                        return report(&app, w, "Couldn't load details", &jellyfin::Error::Unauthorized);
+                        return report(&app, w, "Couldn't load this title", &jellyfin::Error::Unauthorized);
                     }
                     // Its downloads show, or can: that beats an error.
                     Err(e)
@@ -285,13 +285,13 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                         return;
                     }
                     Err(e) if refreshing && by_itself && missed.is_some() => return log::info!("details, again: {e}"),
-                    Err(e) if refreshing => return report(&app, w, "Couldn't load details", &e),
+                    Err(e) if refreshing => return report(&app, w, "Couldn't load this title", &e),
                     // Said on the page itself, with Try again.
                     Err(e) => {
                         if matches!(e, jellyfin::Error::Unauthorized) {
                             // Not a blank page that reads as loaded.
                             st.set_details_error(library_error_text(&e, &st.get_server_name(), THIS_DEVICE).into());
-                            return report(&app, w, "Couldn't load details", &e);
+                            return report(&app, w, "Couldn't load this title", &e);
                         }
                         went_offline(w, &e);
                         let message = library_error_text(&e, &st.get_server_name(), THIS_DEVICE);

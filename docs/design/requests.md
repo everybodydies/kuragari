@@ -25,7 +25,7 @@ available · 1 of 3 seasons (`partial`), Available (`success`), Declined, No
 longer on the server, and Failed, all in `danger`. A click opens the title:
 in the library if it is there, else its page from AniList, Simkl or Seerr.
 
-Only what the account may do is there: Approve and Decline while it waits,
+Only what the account may do is there: Decline and Approve while it waits,
 Try again when it failed, and the bin. Below 620 px of room the ones with words go under
 the text; a lone bin stays at the end of the row. Approve is a secondary button, since a list of brand buttons would
 shout. Decline and the bin ask in the row with `ConfirmButtons`, and the
@@ -109,7 +109,7 @@ films"), and goes when that is one film.
 When nobody answered that on the Up next card, it is asked once more on the page
 the player closes onto, in the rating offer's place and before it
 (`ui/next-season-card.slint`): the poster, "Request season 3 of Meridian?", "2
-episodes left in season 2", "Request" (primary) and "No thanks" (ghost). Either
+episodes left in season 2", "No thanks" (ghost) and "Request" (primary). Either
 answer is for good. Playing something else is no answer: it asks once more with
 the next episode, or on the page again after the last one, and then no more.
 "Automatic" asks nothing: the

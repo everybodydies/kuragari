@@ -82,7 +82,7 @@ private extension Standing {
     /// whole show goes without saying. A line ends only
     /// after a dot.
     var more: String {
-        let about = scope.isEmpty || scope == "Whole show" ? [] : [scope]
+        let about = scope.isEmpty || scope == "Whole series" ? [] : [scope]
         return (about + stands.components(separatedBy: " · ").dropFirst() + (score.isEmpty ? [] : ["★ \(score)"])).map { $0.replacing(" ", with: "\u{A0}") }.joined(separator: "\u{A0}· ")
     }
 
@@ -90,7 +90,7 @@ private extension Standing {
 
     /// "Watching · 14 of 36", without what it is about: the menu tells.
     var stands: String {
-        let about = "\(scope.isEmpty ? "Whole show" : scope) · "
+        let about = "\(scope.isEmpty ? "Whole series" : scope) · "
         return (label.hasPrefix(about) ? String(label.dropFirst(about.count)) : label).titleCased
     }
 

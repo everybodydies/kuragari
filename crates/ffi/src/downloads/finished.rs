@@ -103,7 +103,7 @@ impl Kuragari {
         let account = desk.account()?;
         let watched = desk.shelf.list.with_entries(|es| !watched_shows(es, &account).is_empty()).unwrap_or(false);
         (watched && tracking::any_connected() == Some(true)).then(|| {
-            "Shows and seasons you've already completed and rated lose their downloads now. This can't be undone.".into()
+            "Series and seasons you've already completed and rated lose their downloads now. This can't be undone.".into()
         })
     }
 }

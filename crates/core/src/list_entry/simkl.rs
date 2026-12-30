@@ -176,7 +176,7 @@ pub fn finish(was: &Form, now: &Form, k: &Known, today: Date, want: usize, edit:
     let at = match date {
         Some(d) => at_noon(d).ok_or("Write the date as 2026-10-03.")?,
         None if k.movie || marks => NO_DATE.to_owned(),
-        None => return Err("Simkl keeps a date for every show that was watched. Pick one.".into()),
+        None => return Err("Simkl keeps a date for every series that was watched. Pick one.".into()),
     };
     if marks {
         edit.watched_at = Some(at.clone());

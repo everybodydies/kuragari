@@ -168,7 +168,7 @@ struct ListFilterMenu: View, Equatable {
                 OrderSection(words: order, descending: filters.descending) { new in change { $0.descending = new } }
             }
             group("Show", \.show, [("all", "Everything"), ("have", "In your library"), ("missing", "Not in your library")])
-            group("Type", \.kind, [("all", "All"), ("movie", "Movies"), ("show", "Shows"), ("anime", "Anime")])
+            group("Type", \.kind, [("all", "All"), ("movie", "Movies"), ("show", "Series"), ("anime", "Anime")])
             if both { group("From", \.from, [("both", "Both"), ("anilist", animeList.name), ("simkl", "Simkl")]) }
             // Always there and never off: when it came or turned off, the open menu would go back to its top.
             Button("Clear Filters") { set(filters.cleared) }

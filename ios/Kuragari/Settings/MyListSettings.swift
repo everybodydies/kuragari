@@ -35,7 +35,7 @@ struct MyListSettingsSection: View {
         let split = on.count < 2 ? "" : together
             ? "What you watch, rate and change goes to \(names) in one go."
             : "What you watch and rate goes to \(names). In the list editor you change each on its own."
-        let out = left.map { $0 == .simkl ? "Simkl gets your shows and movies, but no anime." : "\($0.name) gets nothing, and its lists don't show." }
+        let out = left.map { $0 == .simkl ? "Simkl gets your series and movies, but no anime." : "\($0.name) gets nothing, and its lists don't show." }
         return ([split] + out).filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

@@ -156,8 +156,8 @@ How a screen looks and moves, in both apps, is in its own file in `docs/design/`
   film for movies, TV for shows, a spark for libraries whose name starts
   with "Anime", stacked frames for collections, a folder for the rest.
 - Pages are full window. Content starts at `rail-width + 40 px`
-  (`+ 20 px` below 760 px). On Home the trailing margin is the same
-  40 px (20 px), without the rail's width. A back button on a square of glass floats at the top left
+  (`+ 20 px` below 760 px) and ends the same 40 px (20 px) before the right
+  edge on every page, without the rail's width (`end-edge`). A back button on a square of glass floats at the top left
   of the content when there is somewhere to go back to.
 
 ## Colour
@@ -304,13 +304,28 @@ part instead of building another.
 |---|---|---|
 | Start a title | Play, or Resume once it is started | `play` |
 | Go to a title's page | Open details ("Details" only where that doesn't fit). An anime page, which is one already, says "Open in library" | `info` |
-| Load again | Try again after a failure, Refresh otherwise | `reload`, never for anything else |
-| Watched | Mark watched / Mark unwatched | `check-circle` for both |
+| Load again | Try again after a failure, Refresh otherwise. `F5` and `Ctrl`+`R` do it on every page that comes from a server | `reload`, never for anything else |
+| Go to a title's page on a service | Open in, which leads to a page with each service and its logo; "Open in Simkl" when it is the only one | `external` |
+| Watched | Mark watched / Mark unwatched. At once, with Undo when a place to resume is lost | `check-circle` for both, in the accent once watched |
+| Take a score back | Remove rating | |
 | Watch a trailer | Trailer | `film`; on the iPhone a clapperboard |
 | Keep episodes downloaded | Auto-download | `auto-download` |
-| Pick everything / nothing in a list | Select all / Select none | `check-circle` / `minus` |
+| Pick everything / nothing in a list | Select all / Select none | `check-box` / `minus`; `check-box` also for Select |
 | Fill the screen | Fullscreen, Exit fullscreen: one word | `fullscreen` / `fullscreen-exit` |
 | Filters hide everything | "Nothing here matches", with Clear filters | `filter` |
+
+What has episodes is a **series** in everything both apps say, never a "show".
+
+The rows of a title's menu are in one order everywhere: Play or Resume, Play from start,
+Mark watched, Add to favourites, Open details, the download, then what only this place
+has, and what deletes last, under a line.
+
+In a pair of buttons the way out is left and the way on right: "No thanks" before
+"Request", Decline before Approve, Cancel before Delete.
+
+The pill with the keys (`KeyHint`) uses the same words on every page: "Enter opens · Space
+plays · R requests · F sorts and filters · Esc hides · ? all keys". It leaves out what a
+page doesn't have, adds its own before F, and always ends with "? all keys".
 
 A title stands in the same words everywhere, as a pill over its poster's top
 left: "In library", "Partly in library", "Requested", "On its way" (Seerr has

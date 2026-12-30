@@ -251,7 +251,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         // Waiting ones may fit now (or not any more).
         pump(app);
         refresh_ui(app, w, false);
-        let title = if title.is_empty() { "this show".to_string() } else { title.to_string() };
+        let title = if title.is_empty() { "this series".to_string() } else { title.to_string() };
         let ids = no_space();
         let waiting = with_entries(|es| {
             es.iter().filter(|e| ids.contains(&e.id) && group_key(&e.item) == key.as_str()).count()

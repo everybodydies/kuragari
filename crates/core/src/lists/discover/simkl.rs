@@ -30,7 +30,7 @@ pub(super) fn links() -> Vec<(String, String)> {
         ("Trending", "movies:trending"),
         ("Top rated", "movies:top"),
         ("Popular movies", "movies:popular"),
-        ("Popular shows", "shows:popular"),
+        ("Popular series", "shows:popular"),
         ("Popular anime", "anime:popular"),
     ]
     .map(|(text, key)| (text.to_owned(), key.to_owned()))
@@ -247,7 +247,7 @@ pub(super) async fn fetch(
         return Err(e);
     }
     let for_you = if no_sources { "Rate a few titles on Simkl, or finish some, and titles like them show up here." } else { "" };
-    Ok(Fetched { summary: "Movies, shows and anime".into(), note: String::new(), for_you: for_you.into(), rows, missing: answers.missing, matched: matcher.is_whole() })
+    Ok(Fetched { summary: "Movies, series and anime".into(), note: String::new(), for_you: for_you.into(), rows, missing: answers.missing, matched: matcher.is_whole() })
 }
 
 #[cfg(test)]

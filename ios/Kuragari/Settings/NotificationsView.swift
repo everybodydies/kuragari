@@ -22,7 +22,7 @@ struct NotificationsView: View {
             Section {
                 Toggle("New Episodes", isOn: news(\.episodes)).id("New Episodes").tint(Theme.brand)
             } footer: {
-                Text("When your server gets an episode of a show you've started watching.")
+                Text("When your server gets an episode of a series you've started watching.")
             }
             Section {
                 Toggle("Arrived Requests", isOn: news(\.requests)).id("Arrived Requests")
@@ -35,7 +35,7 @@ struct NotificationsView: View {
                 Toggle("Finished Downloads", isOn: news(\.downloads)).id("Finished Downloads").tint(Theme.brand)
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Once per movie, and once per show when no more of its episodes are waiting.")
+                    Text("Once per movie, and once per series when no more of its episodes are waiting.")
                     Text("Notifications come while Kuragari is closed. For new episodes and requests, iOS decides when Kuragari may look. That can take many hours, and it may not happen at all once you swipe Kuragari away or turn off Background App Refresh. After a restart, unlock this iPhone once.")
                 }
             }

@@ -95,7 +95,7 @@ they are named secondary buttons; otherwise they become 50 px outlined icon butt
 tooltips name them and their key. Download has a 2 px progress line along its bottom while
 it runs, named or not (`DownloadBar`, also under the mark on an episode's picture). A
 series' Download keeps its name (in the narrowest windows it is an icon too). Mark watched
-on a started movie asks first, in place of the tools ("This forgets where you stopped.").
+works at once; on a started movie the message has Undo, which puts the place back.
 Keys on the page: P or Space plays, R rates, M opens Fix match, V opens the versions, W
 marks watched, F adds to or takes out of favourites, D downloads, [ and ] step seasons, N
 goes to the episode the page was opened at, or the next one to watch (its card takes focus
@@ -118,8 +118,8 @@ seasons have none.
 ### The sliders menu
 
 What is set once, if ever, is behind the 50 px sliders icon at the end, also
-among named buttons: "More for this show" or "More for this movie". For a show,
-its menu starts with "What to skip in this show." and a row each for intros,
+among named buttons: "More for this series" or "More for this movie". For a series,
+its menu starts with "What to skip in this series." and a row each for intros,
 recaps, credits and previews with the choice on the right; a row opens "As in
 Settings" (with what that is), "Never skip", "Show a skip button" and "Skip
 automatically", and a pick goes back to the list. Any choice of its own lights
@@ -128,7 +128,7 @@ follow under "Set by you while watching", one row each with "Remove" (and Undo).
 Last, under a line, are Fix match and Manage on Seerr, with "1 waiting" on the
 right while a request there waits for this account's answer, and Open in. That
 leads to the title's web pages on AniList, MyAnimeList, Simkl and Seerr, each
-with its logo (Seerr with its list), as far as they are connected and have it. A
+with its logo, as far as they are connected and have it. A
 single one is named instead: "Open in Simkl". Delete from server
 stands by itself at the very end, in `danger`, for an account that Jellyfin lets
 delete the title. A movie has only what is under the line, so without any of it it
@@ -179,7 +179,7 @@ grids with their counts, laid out like the AniList lists:
   shows they only guest in. "2021 · Elena Marsh" names the part once Seerr
   has answered.
 - **Not in your library:** what Seerr can request, best known first, 60 at
-  most ("The 60 best known"). Posters are dimmed as in a collection; talk
+  most ("The 60 best known"). Their posters are as bright as the others; talk
   shows, news and appearances as themselves are left out. Hidden without
   Seerr and while "Show missing titles in the library" is off.
 
@@ -246,5 +246,5 @@ beside Back.
   it was made from: an icon for the kind of work with its score, or alone without
   one. They are the desktop's, as system symbols, with a closed book for the
   quill. A tap opens a small popover, where the desktop has its tooltip: "Based
-  on the manga Frieren". If the work is known, it ends with "Open on AniList ↗"
+  on the manga Frieren". If the work is known, it ends with "Open in AniList ↗"
   in the accent, and a tap anywhere on it opens the work's page in the app. The details at the end of the page say it too.

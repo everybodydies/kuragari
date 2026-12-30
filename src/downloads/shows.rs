@@ -207,7 +207,7 @@ pub(super) async fn sync_shows(app: &AppRef) {
     let (newly_failed, _) = downloads().map(|d| d.note_checks(errors)).unwrap_or_default();
     save_rules(app);
     for title in newly_failed {
-        app.toast(format!("Couldn't check {title} for new episodes. See Settings, Downloads."), true);
+        app.toast(format!("Couldn't check {title} for new episodes. See Settings, Auto-download."), true);
     }
     let added_total: usize = added.iter().map(|(_, ids)| ids.len()).sum();
     if changed || added_total + dropped > 0 {

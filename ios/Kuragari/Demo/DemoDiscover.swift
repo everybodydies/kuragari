@@ -7,7 +7,7 @@ nonisolated class DemoDiscover: DemoLists, @unchecked Sendable {
     private var discoverOpened = false
     private let usualRows = [
         ("al:season", "This season", "AniList"), ("al:for-you", "For you", "AniList"), ("al:trending", "Trending anime", "AniList"),
-        ("sk:movies", "Trending movies on Simkl", "Simkl"), ("sk:shows", "Trending shows on Simkl", "Simkl"),
+        ("sk:movies", "Trending movies on Simkl", "Simkl"), ("sk:shows", "Trending series on Simkl", "Simkl"),
     ].map { DiscoverChoice(key: $0.0, title: $0.1, service: $0.2, shown: true) }
     private var changedRows: [DiscoverChoice]?
     private var discoverRows: [DiscoverChoice] {
@@ -24,7 +24,7 @@ nonisolated class DemoDiscover: DemoLists, @unchecked Sendable {
         guard discoverOpened, tracking().anilist.connected || tracking().simkl.connected else { return nil }
         let rows = kind == .empty ? [] : discoverRows.filter(\.shown)
         return Discover(
-            links: [("Fall 2026", "AniList"), ("Winter 2027", "AniList"), ("Top rated", "AniList"), ("Trending movies on Simkl", "Simkl"), ("Trending shows on Simkl", "Simkl")]
+            links: [("Fall 2026", "AniList"), ("Winter 2027", "AniList"), ("Top rated", "AniList"), ("Trending movies on Simkl", "Simkl"), ("Trending series on Simkl", "Simkl")]
                 .map { CatalogueLink(title: $0.0, service: $0.1, key: $0.0) },
             rows: rows.enumerated().map { at, row in
                 DiscoverRow(
@@ -106,7 +106,7 @@ nonisolated class DemoDiscover: DemoLists, @unchecked Sendable {
         }
         let title = [filters.season.capitalized, filters.year.map { String($0) } ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
         return CatalogueChoices(
-            title: !title.isEmpty ? title : anilist ? "Anime" : filters.kind == "movies" ? "Movies" : filters.kind == "shows" ? "Shows" : "Anime",
+            title: !title.isEmpty ? title : anilist ? "Anime" : filters.kind == "movies" ? "Movies" : filters.kind == "shows" ? "Series" : "Anime",
             genres: choices(["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery"]), formats: anilist ? choices(["TV", "Movie", "OVA"]) : [],
             years: (1990 ... 2027).reversed(), earlier: step(-1), later: step(1)
         )

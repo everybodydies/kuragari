@@ -139,7 +139,7 @@ struct RequestsView: View {
             ContentUnavailableView {
                 Label(requests.onlyMine ? "You haven't requested anything" : "No requests yet", systemImage: "tray")
             } description: {
-                Text("Find a movie or show in Search and request it. It shows up here.")
+                Text("Find a movie or series in Search and request it. It shows up here.")
             } actions: {
                 Button("Open Search") { app.tab = .search }
                     .buttonStyle(PrimaryButtonStyle(fills: false))

@@ -104,6 +104,12 @@ component RequestActions inherits HorizontalLayout {
         alignment: center;
         HorizontalLayout {
             spacing: 4px;
+            decline := Button {
+                text: "Decline";
+                kind: "ghost";
+                compact: true;
+                clicked => { RequestKeys.ask(root.request.id, "decline", decline.has-focus); }
+            }
             Button {
                 text: "Approve";
                 icon: root.tight ? "" : "check";
@@ -112,12 +118,6 @@ component RequestActions inherits HorizontalLayout {
                     root.return-focus();
                     AppState.requests-act(root.request.id, "approve");
                 }
-            }
-            decline := Button {
-                text: "Decline";
-                kind: "ghost";
-                compact: true;
-                clicked => { RequestKeys.ask(root.request.id, "decline", decline.has-focus); }
             }
         }
     }
@@ -382,7 +382,7 @@ export component RequestsTab inherits VerticalLayout {
                     if AppState.requests-error == "": EmptyState {
                         icon: "clock";
                         title: AppState.requests-mine ? "You haven't requested anything" : "No requests yet";
-                        message: "Request a movie or show from Search or Home, and follow it here.";
+                        message: "Request a movie or series from Search or Home, and follow it here.";
                         HorizontalLayout {
                             padding-top: 8px;
                             alignment: center;

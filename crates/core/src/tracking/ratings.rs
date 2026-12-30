@@ -515,7 +515,7 @@ pub async fn rating_targets(
             seasonal: season.is_some(),
             scope: match (season, &fixed) {
                 (Some(n), Some(title)) => format!("{} · {title}", season_name(n)),
-                _ if show => "Whole show".into(),
+                _ if show => "Whole series".into(),
                 _ => String::new(),
             },
             current: queued.unwrap_or(current),

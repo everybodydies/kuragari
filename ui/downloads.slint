@@ -11,6 +11,7 @@ import { RingMoves } from "ring.slint";
 import { Prefs } from "prefs.slint";
 import { Button, Chip, ControlText, DownloadLine, EmptyState, FocusTrack, GridRing, Icon, LongFade, MediaCard, OfflineStrip, OfflineStripState, ProgressBar, ScrollIndicator, SelectMark, SmoothScroll, Format } from "components.slint";
 import { Arrive } from "arrive.slint";
+import { KeyHint } from "key-hint.slint";
 import { DownloadMenu, SelectChip, SelectionBar, SelectRoom } from "download-menu.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { FilterTags, TagRoom } from "filter-tags.slint";
@@ -19,7 +20,6 @@ import { SettingsSearch, SettingsSections } from "settings-widgets.slint";
 
 // What a tab shows when the filters hide everything on it.
 component FilteredOut inherits Arrive {
-    in property <string> what;   // "shows", "movies"
     full-height: 280px;
     VerticalLayout {
         alignment: center;
@@ -27,7 +27,7 @@ component FilteredOut inherits Arrive {
         EmptyState {
             height: 140px;
             icon: "filter";
-            title: "No " + root.what + " match these filters";
+            title: "Nothing here matches";
             message: "Clear the filters to see everything you've downloaded.";
         }
         HorizontalLayout {
@@ -320,6 +320,7 @@ component GroupGrid inherits Rectangle {
 
 export component DownloadsScreen inherits Rectangle {
     in property <length> edge: 48px;
+    in property <length> end-edge: edge;
 
     // ----- Keyboard -----
     // PageUp / PageDown / Home / End scroll the page.
@@ -350,6 +351,7 @@ export component DownloadsScreen inherits Rectangle {
     // first press only shows it), Enter opens or retries, Space or P plays,
     // Esc hides the ring. As on the library grid.
     property <bool> kb: false;
+    changed kb => { if !root.kb { hint.hide(); } }
     property <int> focus-index: 0;
     property <int> reveal-pulse: 0;
     property <bool> ring-shown: root.kb && !root.on-requests && root.grid-items.length > 0;
@@ -403,6 +405,8 @@ export component DownloadsScreen inherits Rectangle {
     }
     property <bool> selecting: AppState.downloads-selecting;
     changed selecting => {
+        // Its bar takes the hint's place.
+        if root.selecting { hint.hide(); }
         // The bar's buttons and a card's Play come and go with it, so the one
         // with the keyboard may be gone. The Select chip stays.
         if root.here && !root.chip-focused { root.return-focus(); }
@@ -415,6 +419,8 @@ export component DownloadsScreen inherits Rectangle {
     callback return-focus();
     // The Menu key on the card with the arrow ring.
     property <int> menu-pulse: 0;
+    // Opens Sort and filter: F, and what doesn't fit of the filters that are on.
+    property <int> filter-ask: 0;
     function menu-for(g: DownloadGroup, x: length, y: length, key: bool) {
         menu.open("group", g.id, g.title, x, y, key);
     }
@@ -440,6 +446,10 @@ export component DownloadsScreen inherits Rectangle {
             root.return-focus();
             return true;
         }
+        if (text == "f" || text == "F") && AppState.downloads.length > 0 {
+            root.filter-ask += 1;
+            return true;
+        }
         let n = root.grid-items.length;
         if n == 0 {
             return false;
@@ -447,6 +457,7 @@ export component DownloadsScreen inherits Rectangle {
         let arrow = RingMoves.is-arrow(text);
         if arrow && !root.kb {
             root.kb = true;
+            hint.show();
             root.focus-index = Math.clamp(root.focus-index, 0, n - 1);
             return true;
         }
@@ -504,35 +515,217 @@ export component DownloadsScreen inherits Rectangle {
     property <bool> any-active: AppState.downloads-active > 0;
     property <bool> narrow: root.width < 760px;
     // The row of tabs has room for its longer labels.
-    property <bool> roomy: root.width - 2 * root.edge >= 660px;
+    property <bool> roomy: root.width - root.edge - root.end-edge >= 660px;
 
     flick := SmoothScroll {
         active: AppState.screen == Screen.downloads;
         width: root.width;
         height: root.height;
+        top-inset: thebar.height;
         content-height: col.preferred-height;
 
         // Left-aligned with the other pages, not centred.
         col := VerticalLayout {
             width: root.width;
             padding-left: root.edge;
-            padding-right: root.edge;
-            padding-top: Theme.top-bar-height + 24px;
+            padding-right: root.end-edge;
+            padding-top: thebar.height + 16px;
             // Room to scroll the last row clear of the selection bar.
             padding-bottom: SelectRoom.end;
             spacing: 8px;
 
+
+
+            // Kept for the strip's fold once the server is back. Try again
+            // checks the server from here; Downloads stays on screen.
+            if AppState.offline || OfflineStripState.leaving: OfflineStrip {
+                showing: AppState.offline;
+                open-room: true;
+                message: "Downloads play as usual and unfinished ones carry on. What you watch syncs when your server is back.";
+                can-retry: true;
+                busy: AppState.reconnecting;
+                retry => {
+                    AppState.reconnecting = true;
+                    AppState.refresh-home();
+                }
+            }
+
+            // The space limit or a full disk holds downloads back. One notice at a time:
+            // without a connection to use, that comes first.
+            if AppState.downloads-no-space > 0 && !root.on-requests && !AppState.offline && !OfflineStripState.leaving
+                && !(AppState.downloads-held && root.any-active): OfflineStrip {
+                icon: "folder";
+                title: AppState.downloads-disk-full ? "Not enough free space" : "Space limit reached";
+                message: AppState.downloads-no-space-text;
+                open-room: true;
+                can-retry: !AppState.downloads-disk-full;
+                action: AppState.downloads-disk-full ? "" : "Change limit";
+                action-icon: "settings";
+                retry => {
+                    SettingsSearch.open(SettingsSections.downloads, "Space limit");
+                }
+            }
+
+            // The same strip, while "Don't download over cellular" holds
+            // something back.
+            if AppState.downloads-held && root.any-active && !root.on-requests && !AppState.offline && !OfflineStripState.leaving: OfflineStrip {
+                title: "You're on cellular";
+                message: "Downloads wait for Wi-Fi or another connection, then carry on.";
+                icon: "clock";
+                open-room: true;
+                can-retry: true;
+                action: "Settings";
+                action-icon: "settings";
+                retry => {
+                    SettingsSearch.open(SettingsSections.downloads, "Don't download over cellular");
+                }
+            }
+
+
+
+            Rectangle { height: 8px; }
+
+            LongFade {
+                height: tab-body.preferred-height;
+                level: root.content-shown && !root.tab-leaving ? 1 : 0;
+                animate level {
+                    duration: root.tab-leaving ? Theme.fade(Theme.fast) : root.content-shown ? Theme.fade(Theme.appear) : 0ms;
+                    easing: root.tab-leaving ? ease-in : ease-out;
+                }
+                tab-body := VerticalLayout {
+                    x: root.content-shown ? 0px : Theme.travel(root.travel-dir * 12px);
+                    y: 0;
+                    animate x { duration: root.content-shown ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+                    width: parent.width;
+                    height: self.preferred-height;
+                    spacing: Theme.sp-2;
+                    if root.drawn == 2: RequestsTab {
+                        view-height: root.height;
+                        return-focus => { root.return-focus(); }
+                    }
+
+                    if AppState.downloads.length == 0 && root.drawn != 2: Arrive {
+                        full-height: 360px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 20px;
+                            EmptyState {
+                                height: 140px;
+                                icon: "download";
+                                title: "Nothing downloaded yet";
+                                message: "Use Download on a movie or episode, or on a series for a season, to watch without a connection.";
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 8px;
+                                if !AppState.offline: Button {
+                                    kind: "primary";
+                                    icon: "home";
+                                    text: "Find something";
+                                    clicked => { AppState.go-home(); }
+                                }
+                                Button {
+                                    kind: "secondary";
+                                    icon: "settings";
+                                    text: "Download settings";
+                                    clicked => {
+                                        AppState.settings-tab = SettingsSections.downloads;
+                                        AppState.go-settings();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if AppState.downloads.length > 0 && root.drawn == 0: VerticalLayout {
+                        if AppState.download-shows.length > 0: GroupGrid {
+                            items: AppState.download-shows;
+                            min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+                            focus-index: root.kb ? root.focus-index : -1;
+                            reveal-pulse: root.reveal-pulse;
+                            menu-pulse: root.menu-pulse;
+                            menu-requested(g, x, y, key) => { root.menu-for(g, x, y, key); }
+                            init => { root.grid-cols = self.cols; root.grid-card-h = self.card-height; }
+                            changed cols => { root.grid-cols = self.cols; }
+                            changed card-height => { root.grid-card-h = self.card-height; }
+                        }
+                        if AppState.download-shows.length == 0 && AppState.downloads-filter-active > 0: FilteredOut { }
+                        if AppState.download-shows.length == 0 && AppState.downloads-filter-active == 0: Arrive {
+                            full-height: 240px;
+                            EmptyState {
+                                icon: "tv";
+                                title: "No episodes downloaded";
+                                message: "Use Download on a series to keep episodes here.";
+                            }
+                        }
+                    }
+                    if AppState.downloads.length > 0 && root.drawn == 1: VerticalLayout {
+                        if AppState.download-movies.length > 0: GroupGrid {
+                            items: AppState.download-movies;
+                            min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
+                            focus-index: root.kb ? root.focus-index : -1;
+                            reveal-pulse: root.reveal-pulse;
+                            menu-pulse: root.menu-pulse;
+                            menu-requested(g, x, y, key) => { root.menu-for(g, x, y, key); }
+                            init => { root.grid-cols = self.cols; root.grid-card-h = self.card-height; }
+                            changed cols => { root.grid-cols = self.cols; }
+                            changed card-height => { root.grid-card-h = self.card-height; }
+                        }
+                        if AppState.download-movies.length == 0 && AppState.downloads-filter-active > 0: FilteredOut { }
+                        if AppState.download-movies.length == 0 && AppState.downloads-filter-active == 0: Arrive {
+                            full-height: 240px;
+                            EmptyState {
+                                icon: "film";
+                                title: "No movies downloaded";
+                                message: "Use Download on a movie's page to keep it here.";
+                            }
+                        }
+                    }
+
+                }
+            }
+        }
+    }
+
+    ScrollIndicator {
+        x: root.width - self.width;
+        y: thebar.height + 4px;
+        height: root.height - self.y - 8px;
+        viewport-height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+
+    property <length> back-w: AppState.can-go-back ? 44px + 12px : 0px;
+    thebar := Rectangle {
+        y: 0;
+        height: barcol.preferred-height;
+        background: Theme.glass;
+        backdrop-blur: 24px;
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.hairline; }
+        TouchArea { }
+        barcol := VerticalLayout {
+            padding-left: root.edge;
+            padding-right: root.end-edge;
+            padding-bottom: root.tabs ? 12px : 0px;
+            spacing: 0px;
+            alignment: start;
             HorizontalLayout {
-                spacing: 12px;
-                VerticalLayout {
+                spacing: Theme.sp-3;
+                height: 72px;
+                padding-left: root.back-w;
+                HorizontalLayout {
                     horizontal-stretch: 1;
-                    spacing: 4px;
+                    spacing: Theme.sp-3;
                     Text {
                         text: "Downloads";
                         color: Theme.text;
                         font-family: Theme.font-display;
                         font-size: Theme.size-title;
                         font-weight: 700;
+                        letter-spacing: -0.3px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
                     }
                     if AppState.downloads-summary != "" || root.on-requests: Text {
                         // The numbers are this computer's, not Seerr's.
@@ -541,8 +734,11 @@ export component DownloadsScreen inherits Rectangle {
                             : (root.any-active ? AppState.downloads-active + (AppState.offline ? " waiting for a connection · " : AppState.downloads-held ? " waiting for Wi-Fi · " : " downloading · ") : "")
                             + AppState.downloads-summary;
                         color: Theme.text-secondary;
-                        font-size: Theme.size-body;
-                        wrap: word-wrap;
+                        font-size: Theme.size-headline;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
                     }
                 }
                 if AppState.downloads.length > 0 && !root.on-requests: VerticalLayout {
@@ -571,55 +767,8 @@ export component DownloadsScreen inherits Rectangle {
                     }
                 }
             }
-
-            // Kept for the strip's fold once the server is back. Try again
-            // checks the server from here; Downloads stays on screen.
-            if AppState.offline || OfflineStripState.leaving: OfflineStrip {
-                showing: AppState.offline;
-                open-room: true;
-                message: "Downloads play as usual and unfinished ones carry on. What you watch syncs when your server is back.";
-                can-retry: true;
-                busy: AppState.reconnecting;
-                retry => {
-                    AppState.reconnecting = true;
-                    AppState.refresh-home();
-                }
-            }
-
-            // The space limit or a full disk holds downloads back. One notice at a time:
-            // without a connection to use, that comes first.
-            if AppState.downloads-no-space > 0 && !root.on-requests && !AppState.offline && !OfflineStripState.leaving
-                && !(AppState.downloads-held && root.any-active): OfflineStrip {
-                icon: "folder";
-                title: AppState.downloads-disk-full ? "Not enough free space" : "Download limit reached";
-                message: AppState.downloads-no-space-text;
-                open-room: true;
-                can-retry: !AppState.downloads-disk-full;
-                action: AppState.downloads-disk-full ? "" : "Change limit";
-                action-icon: "settings";
-                retry => {
-                    SettingsSearch.open(SettingsSections.downloads, "Space limit");
-                }
-            }
-
-            // The same strip, while "Don't download over cellular" holds
-            // something back.
-            if AppState.downloads-held && root.any-active && !root.on-requests && !AppState.offline && !OfflineStripState.leaving: OfflineStrip {
-                title: "You're on cellular";
-                message: "Downloads wait for Wi-Fi or another connection, then carry on.";
-                icon: "clock";
-                open-room: true;
-                can-retry: true;
-                action: "Settings";
-                action-icon: "settings";
-                retry => {
-                    SettingsSearch.open(SettingsSections.downloads, "Don't download over cellular");
-                }
-            }
-
             if root.tabs: VerticalLayout {
-                padding-top: 16px;
-                padding-bottom: 8px;
+                padding: 0px;
                 // The tabs, and what goes with them at the other end: under
                 // them in a window too narrow for both.
                 tab-row := Rectangle {
@@ -627,7 +776,6 @@ export component DownloadsScreen inherits Rectangle {
                     property <bool> tagged: AppState.downloads-filter-tokens.length > 0 && AppState.downloads.length > 0 && !root.on-requests;
                     property <length> row-h: self.stacked ? views.preferred-height + 8px + tools.preferred-height : views.preferred-height;
                     property <bool> tags-beside: !self.stacked && self.width - views.preferred-width - tools.preferred-width - 32px >= TagRoom.least;
-                    property <int> menu-ask: 0;
                     if self.tagged: FilterTags {
                         x: tab-row.tags-beside ? views.preferred-width + 16px : 0px;
                         y: tab-row.tags-beside ? (tab-row.row-h - self.height) / 2 : tab-row.row-h + 8px;
@@ -637,7 +785,7 @@ export component DownloadsScreen inherits Rectangle {
                             root.return-focus();
                             AppState.filter-toggled("downloads", g, c);
                         }
-                        more => { root.return-focus(); tab-row.menu-ask += 1; }
+                        more => { root.return-focus(); root.filter-ask += 1; }
                     }
                     property <bool> stacked: views.preferred-width + 8px + tools.preferred-width > self.width;
                     height: self.row-h + (self.tagged && !self.tags-beside ? TagRoom.line : 0px);
@@ -648,7 +796,7 @@ export component DownloadsScreen inherits Rectangle {
                         height: self.preferred-height;
                         spacing: 8px;
                         Chip {
-                            text: "Shows · " + Format.count(AppState.download-shows.length);
+                            text: "Series · " + Format.count(AppState.download-shows.length);
                             selected: AppState.downloads-tab == 0;
                             clicked => { AppState.downloads-tab = 0; }
                         }
@@ -693,9 +841,8 @@ export component DownloadsScreen inherits Rectangle {
                             fm := FilterMenu {
                                 x: parent.width - self.width;
                                 width: self.preferred-width;
-                                property <int> ask: tab-row.menu-ask;
+                                property <int> ask: root.filter-ask;
                                 changed ask => { self.open(); }
-                                tip-keys: [];
                                 label: AppState.downloads-filter-label;
                                 active: AppState.downloads-filter-tokens.length;
                                 groups: AppState.downloads-filters;
@@ -709,118 +856,10 @@ export component DownloadsScreen inherits Rectangle {
                     }
                 }
             }
-
-            Rectangle { height: 8px; }
-
-            LongFade {
-                height: tab-body.preferred-height;
-                level: root.content-shown && !root.tab-leaving ? 1 : 0;
-                animate level {
-                    duration: root.tab-leaving ? Theme.fade(Theme.fast) : root.content-shown ? Theme.fade(Theme.appear) : 0ms;
-                    easing: root.tab-leaving ? ease-in : ease-out;
-                }
-                tab-body := VerticalLayout {
-                    x: root.content-shown ? 0px : Theme.travel(root.travel-dir * 12px);
-                    y: 0;
-                    animate x { duration: root.content-shown ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
-                    width: parent.width;
-                    height: self.preferred-height;
-                    spacing: Theme.sp-2;
-                    if root.drawn == 2: RequestsTab {
-                        view-height: root.height;
-                        return-focus => { root.return-focus(); }
-                    }
-
-                    if AppState.downloads.length == 0 && root.drawn != 2: Arrive {
-                        full-height: 360px;
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 20px;
-                            EmptyState {
-                                height: 140px;
-                                icon: "download";
-                                title: "Nothing downloaded yet";
-                                message: "Use Download on a movie or episode, or on a show for a season, to watch without a connection.";
-                            }
-                            HorizontalLayout {
-                                alignment: center;
-                                spacing: 8px;
-                                if !AppState.offline: Button {
-                                    kind: "primary";
-                                    icon: "home";
-                                    text: "Find something";
-                                    clicked => { AppState.go-home(); }
-                                }
-                                Button {
-                                    kind: "secondary";
-                                    icon: "settings";
-                                    text: "Download settings";
-                                    clicked => {
-                                        AppState.settings-tab = SettingsSections.downloads;
-                                        AppState.go-settings();
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if AppState.downloads.length > 0 && root.drawn == 0: VerticalLayout {
-                        if AppState.download-shows.length > 0: GroupGrid {
-                            items: AppState.download-shows;
-                            min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
-                            focus-index: root.kb ? root.focus-index : -1;
-                            reveal-pulse: root.reveal-pulse;
-                            menu-pulse: root.menu-pulse;
-                            menu-requested(g, x, y, key) => { root.menu-for(g, x, y, key); }
-                            init => { root.grid-cols = self.cols; root.grid-card-h = self.card-height; }
-                            changed cols => { root.grid-cols = self.cols; }
-                            changed card-height => { root.grid-card-h = self.card-height; }
-                        }
-                        if AppState.download-shows.length == 0 && AppState.downloads-filter-active > 0: FilteredOut { what: "shows"; }
-                        if AppState.download-shows.length == 0 && AppState.downloads-filter-active == 0: Arrive {
-                            full-height: 240px;
-                            EmptyState {
-                                icon: "tv";
-                                title: "No episodes downloaded";
-                                message: "Use Download on a show to keep episodes here.";
-                            }
-                        }
-                    }
-                    if AppState.downloads.length > 0 && root.drawn == 1: VerticalLayout {
-                        if AppState.download-movies.length > 0: GroupGrid {
-                            items: AppState.download-movies;
-                            min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
-                            focus-index: root.kb ? root.focus-index : -1;
-                            reveal-pulse: root.reveal-pulse;
-                            menu-pulse: root.menu-pulse;
-                            menu-requested(g, x, y, key) => { root.menu-for(g, x, y, key); }
-                            init => { root.grid-cols = self.cols; root.grid-card-h = self.card-height; }
-                            changed cols => { root.grid-cols = self.cols; }
-                            changed card-height => { root.grid-card-h = self.card-height; }
-                        }
-                        if AppState.download-movies.length == 0 && AppState.downloads-filter-active > 0: FilteredOut { what: "movies"; }
-                        if AppState.download-movies.length == 0 && AppState.downloads-filter-active == 0: Arrive {
-                            full-height: 240px;
-                            EmptyState {
-                                icon: "film";
-                                title: "No movies downloaded";
-                                message: "Use Download on a movie's page to keep it here.";
-                            }
-                        }
-                    }
-
-                }
-            }
         }
     }
-
-    ScrollIndicator {
-        x: root.width - self.width;
-        y: Theme.top-bar-height;
-        height: root.height - Theme.top-bar-height - 8px;
-        viewport-height: flick.height;
-        content-height: flick.content-height;
-        content-y <=> flick.content-y;
+    hint := KeyHint {
+        text: "Enter opens · Space plays · F sorts and filters · Esc hides · ? all keys";
     }
 
     bar := SelectionBar {

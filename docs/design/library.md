@@ -49,7 +49,7 @@ wasn't there. Scrolling, an
 arrow, Esc or opening a menu calls off a jump still loading. Hovered or focused, a title cut short shows in full on two lines
 over the subtitle. The first arrow press shows the keys once in a glass
 pill at the bottom of the window ("Enter opens · Space plays · A to Z jumps · F sorts and filters ·
-Esc hides · ? shows this"), which fades after 6 s (held while the pointer
+Esc hides · ? all keys"), which fades after 6 s (held while the pointer
 is on it); ? brings it back. Calendar and the AniList lists show the same
 pill with their own keys. The filter tokens' close mark is
 `text-secondary` at rest (3:1 on `fill-1`) and `text` lit. "Couldn't load

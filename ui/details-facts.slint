@@ -22,7 +22,7 @@ component CastFace inherits Rectangle {
     accessible-enabled: root.opens;
     accessible-label: root.member.name + (root.member.role != "" ? ", " + root.member.role : "")
         + (root.member.score != "" ? ", score " + root.member.score + " out of 100" : "")
-        + (root.member.url != "" ? ". Open on AniList" : "");
+        + (root.member.url != "" ? ". Open in AniList" : "");
     accessible-action-default => { root.open(); }
     function open() {
         if !root.opens { return; }

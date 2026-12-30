@@ -401,6 +401,12 @@ pub fn open(app: &AppRef, w: &AppWindow, id: u64) {
     });
 }
 
+/// F5: reads the page again under what it shows.
+pub fn reload(app: &AppRef, w: &AppWindow, id: u64) {
+    with_kept(id, |k| k.old = true);
+    again::quietly(true, || start(app, w, id));
+}
+
 /// Loads the page of `id` on the Details screen (again, on Try again or
 /// Back). A page opened a moment ago shows at once.
 pub fn start(app: &AppRef, w: &AppWindow, id: u64) {

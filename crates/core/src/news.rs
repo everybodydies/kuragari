@@ -354,7 +354,7 @@ fn episode_line(item: &Item, hide: bool) -> String {
 }
 
 fn show_name(item: &Item) -> String {
-    item.series_name.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "A show".into())
+    item.series_name.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "A series".into())
 }
 
 /// One notification per show, or one for all when there are many.
@@ -374,7 +374,7 @@ pub fn episode_notes(shows: &[Vec<Item>], hide_spoilers: bool) -> Vec<Note> {
             })
         })
         .collect();
-    together(notes, |n| format!("New episodes of {n} shows"))
+    together(notes, |n| format!("New episodes of {n} series"))
 }
 
 pub fn request_note(a: &Arrived, open: Open) -> Note {
@@ -501,7 +501,7 @@ mod tests {
         assert_eq!(episode_notes(&shows[..3], false).len(), 3);
         let all = episode_notes(&shows, false);
         assert_eq!(all.len(), 1);
-        assert_eq!(all[0].title, "New episodes of 5 shows");
+        assert_eq!(all[0].title, "New episodes of 5 series");
         assert_eq!(all[0].body, "Show a, Show b, Show c and 2 more");
     }
 

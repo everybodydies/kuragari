@@ -39,13 +39,13 @@ const fn row(service: Service, key: &'static str, alone: &'static str, beside: O
 const ROWS: [Row; 12] = [
     row(Service::AniList, ANILIST_SEASON, "This season", Some("This season")),
     row(Service::Simkl, SIMKL_MOVIES, "Trending movies on Simkl", Some("Trending movies on Simkl")),
-    row(Service::Simkl, SIMKL_SHOWS, "Trending shows on Simkl", Some("Trending shows on Simkl")),
+    row(Service::Simkl, SIMKL_SHOWS, "Trending series on Simkl", Some("Trending series on Simkl")),
     row(Service::Simkl, SIMKL_ANIME, "Trending anime on Simkl", None),
     row(Service::AniList, ANILIST_TRENDING, "Trending on AniList", Some("Trending anime")),
     row(Service::AniList, ANILIST_FOR_YOU, "For you", Some("Anime for you")),
-    row(Service::Simkl, SIMKL_FOR_YOU, "For you", Some("Movies and shows for you")),
+    row(Service::Simkl, SIMKL_FOR_YOU, "For you", Some("Movies and series for you")),
     row(Service::AniList, ANILIST_NEXT, "Coming next season", Some("Coming next season")),
-    row(Service::Simkl, SIMKL_SOON, "Coming soon", Some("Movies and shows coming soon")),
+    row(Service::Simkl, SIMKL_SOON, "Coming soon", Some("Movies and series coming soon")),
     row(Service::AniList, ANILIST_TOP, "Top rated", Some("Top rated anime")),
     row(Service::AniList, ANILIST_MOVIES, "Popular movies", None),
     row(Service::Simkl, SIMKL_TOP, "Top rated", None),
@@ -111,17 +111,17 @@ mod tests {
             [
                 "This season",
                 "Trending movies on Simkl",
-                "Trending shows on Simkl",
+                "Trending series on Simkl",
                 "Trending anime",
                 "Anime for you",
-                "Movies and shows for you",
+                "Movies and series for you",
                 "Coming next season",
-                "Movies and shows coming soon",
+                "Movies and series coming soon",
                 "Top rated anime",
             ]
         );
         assert_eq!(titles(&usual, &[Service::AniList]), ["This season", "Trending on AniList", "For you", "Coming next season", "Top rated", "Popular movies"]);
-        assert_eq!(titles(&usual, &[Service::Simkl]), ["Trending movies on Simkl", "Trending shows on Simkl", "Trending anime on Simkl", "For you", "Coming soon", "Top rated"]);
+        assert_eq!(titles(&usual, &[Service::Simkl]), ["Trending movies on Simkl", "Trending series on Simkl", "Trending anime on Simkl", "For you", "Coming soon", "Top rated"]);
         assert!(titles(&usual, &[]).is_empty());
     }
 
@@ -143,12 +143,12 @@ mod tests {
     fn an_order_holds_when_a_service_goes_and_comes_back() {
         let usual = Arrangement::default();
         let a = with_moved(&usual, &BOTH, SIMKL_SHOWS, ANILIST_SEASON);
-        assert_eq!(titles(&a, &BOTH)[..3], ["Trending shows on Simkl", "This season", "Trending movies on Simkl"]);
-        assert_eq!(titles(&a, &[Service::Simkl])[..2], ["Trending shows on Simkl", "Trending movies on Simkl"]);
+        assert_eq!(titles(&a, &BOTH)[..3], ["Trending series on Simkl", "This season", "Trending movies on Simkl"]);
+        assert_eq!(titles(&a, &[Service::Simkl])[..2], ["Trending series on Simkl", "Trending movies on Simkl"]);
         assert!(!is_arranged(&a, &[Service::AniList]), "nothing of AniList's moved");
         // Simkl is away, and a row of AniList's moves: Simkl's stay in order.
         let b = with_moved(&a, &[Service::AniList], ANILIST_TOP, ANILIST_SEASON);
-        assert_eq!(titles(&b, &BOTH)[..4], ["Trending shows on Simkl", "Top rated anime", "This season", "Trending movies on Simkl"]);
+        assert_eq!(titles(&b, &BOTH)[..4], ["Trending series on Simkl", "Top rated anime", "This season", "Trending movies on Simkl"]);
     }
 
     #[test]

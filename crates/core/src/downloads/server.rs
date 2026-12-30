@@ -65,7 +65,7 @@ pub(crate) async fn is_away(client: &Client, e: &jellyfin::Error) -> bool {
 /// Why a show's episodes couldn't be checked, while the server is there.
 pub fn why_not_checked(e: &jellyfin::Error) -> String {
     match e {
-        jellyfin::Error::NotFound(_) => "the server no longer has this show".into(),
+        jellyfin::Error::NotFound(_) => "the server no longer has this series".into(),
         e => e.to_string(),
     }
 }

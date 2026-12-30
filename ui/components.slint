@@ -188,6 +188,8 @@ export component Icon inherits Path {
         name == "calendar" ? "M 4 6 L 20 6 L 20 20 L 4 20 Z M 4 10.5 L 20 10.5 M 8.5 3.5 L 8.5 7.5 M 15.5 3.5 L 15.5 7.5" :
         name == "clock" ? "M 3.5 12 A 8.5 8.5 0 1 0 20.5 12 A 8.5 8.5 0 1 0 3.5 12 Z M 12 7.5 L 12 12 L 15 14" :
         // Watched: a check in a circle (the watched badge, outlined).
+        // A ticked box, as Select turns the cards into.
+        name == "check-box" ? "M 7 4 L 17 4 A 3 3 0 0 1 20 7 L 20 17 A 3 3 0 0 1 17 20 L 7 20 A 3 3 0 0 1 4 17 L 4 7 A 3 3 0 0 1 7 4 Z M 8.2 12.4 L 10.9 15 L 15.9 9.3" :
         name == "check-circle" ? "M 3.5 12 A 8.5 8.5 0 1 0 20.5 12 A 8.5 8.5 0 1 0 3.5 12 Z M 8.2 12.4 L 10.9 15 L 15.9 9.3" :
         // Playback settings: a dial, a magnifier with a plus, a moon, one and
         // two speakers, a wand, a lit screen, a bar chart.
@@ -1174,7 +1176,7 @@ component NotePill inherits Rectangle {
     }
 }
 
-// A tracking service's logo, in one colour like the text beside it, where it
+// The logo of a tracking service or Seerr, in one colour like the text beside it, where it
 // stands for the service's name. Whoever uses it says the name to a screen
 // reader and in a tooltip.
 export component ServiceIcon inherits Image {
@@ -1184,7 +1186,8 @@ export component ServiceIcon inherits Image {
     width: root.size;
     height: root.size;
     source: root.service == "AniList" ? @image-url("../assets/credits/anilist.svg")
-        : root.service == "MyAnimeList" ? @image-url("../assets/credits/myanimelist.svg") : @image-url("../assets/credits/simkl.svg");
+        : root.service == "MyAnimeList" ? @image-url("../assets/credits/myanimelist.svg")
+        : root.service == "Seerr" ? @image-url("../assets/credits/seerr.svg") : @image-url("../assets/credits/simkl.svg");
     colorize: root.color;
 }
 

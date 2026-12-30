@@ -143,7 +143,7 @@ fn episode_choice(item: &Item) -> Choice {
     Choice {
         label: "Episode".into(),
         question: question(&name),
-        text: text(size_of([item]).map(format_bytes), &again("the show", "Sonarr")),
+        text: text(size_of([item]).map(format_bytes), &again("the series", "Sonarr")),
         button: "Delete episode".into(),
         to_type: String::new(),
         job: job(item, name, item.series_id.clone(), &Known::Unsure),
@@ -160,10 +160,10 @@ fn show_choices(show: &Item, parts: &[Item], known: &Known) -> Vec<Choice> {
         by_season.entry(e.season_id.as_deref().unwrap_or_default()).or_default().push(e);
     }
     let mut choices = vec![Choice {
-        label: "Whole show".into(),
+        label: "Whole series".into(),
         question: question(&show.name),
-        text: text(episodes_there(&episodes), &whole(known, "show", "Sonarr")),
-        button: if episodes.is_empty() { "Delete show".into() } else { delete_episodes(episodes.len()) },
+        text: text(episodes_there(&episodes), &whole(known, "series", "Sonarr")),
+        button: if episodes.is_empty() { "Delete series".into() } else { delete_episodes(episodes.len()) },
         to_type: show.name.trim().to_owned(),
         job: job(show, show.name.clone(), None, known),
     }];
@@ -176,7 +176,7 @@ fn show_choices(show: &Item, parts: &[Item], known: &Known) -> Vec<Choice> {
         Some(Choice {
             label: s.name.clone(),
             question: question(&name),
-            text: text(episodes_there(there), &again("the show", "Sonarr")),
+            text: text(episodes_there(there), &again("the series", "Sonarr")),
             button: delete_episodes(there.len()),
             to_type: String::new(),
             job: job(s, name, Some(show.id.clone()), &Known::Unsure),
@@ -400,19 +400,19 @@ mod tests {
         let show = item("show", ItemKind::Series, "Caminandes");
         let all = show_choices(&show, &parts, &Known::Managed(vec![managed("show")]));
         // Season 3 has no files.
-        assert_eq!(all.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Whole show", "Season 1", "Season 0"]);
+        assert_eq!(all.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Whole series", "Season 1", "Season 0"]);
         assert_eq!(all[0].question, "Delete Caminandes from the server?");
         assert_eq!(
             all[0].text,
             "3 episodes, 412 MB. The files are deleted for everyone who uses this server. \
-             The show also leaves Sonarr, so it isn't downloaded again."
+             The series also leaves Sonarr, so it isn't downloaded again."
         );
         assert_eq!((all[0].button.as_str(), all[0].to_type.as_str()), ("Delete 3 episodes", "Caminandes"));
         assert_eq!(all[1].question, "Delete Season 1 of Caminandes from the server?");
         assert_eq!(
             all[1].text,
             "2 episodes, 300 MB. The files are deleted for everyone who uses this server. \
-             If Sonarr looks after the show, it may download it again."
+             If Sonarr looks after the series, it may download it again."
         );
         assert_eq!((all[1].to_type.as_str(), all[1].job.series_id.as_deref()), ("", Some("show")));
         assert!(!all[1].job.through_seerr);

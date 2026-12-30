@@ -8,7 +8,7 @@ pub fn plural(n: usize) -> &'static str {
 
 /// Said when a show's auto-download is turned on or changed.
 pub fn auto_download_text(next: u32, title: &str, cleanup: Cleanup) -> String {
-    let title = if title.is_empty() { "this show" } else { title };
+    let title = if title.is_empty() { "this series" } else { title };
     let s = plural(next as usize);
     format!("Keeping the next {next} unwatched episode{s} of {title} downloaded. {}", cleanup.sentence())
 }
@@ -22,7 +22,7 @@ pub fn new_episodes_text(added: &[(String, usize)], held: bool) -> Option<String
     match started.as_slice() {
         [] => None,
         [(title, n)] if !title.is_empty() => Some(format!("{doing} {n} new episode{} of {title}", plural(*n))),
-        _ => Some(format!("{doing} {total} new episodes of {} synced shows", started.len())),
+        _ => Some(format!("{doing} {total} new episodes of {} synced series", started.len())),
     }
 }
 

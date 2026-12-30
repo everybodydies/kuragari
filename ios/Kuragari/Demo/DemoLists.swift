@@ -77,7 +77,7 @@ nonisolated class DemoLists: DemoTracking, @unchecked Sendable {
             streams: onAniList && !bare ? [StreamPlace(name: "Crunchyroll", url: "https://www.crunchyroll.com"), StreamPlace(name: "Netflix", url: "https://www.netflix.com")] : [], streamsLine: onAniList && !bare ? "On Crunchyroll and Netflix" : "",
             facts: factsWith(facts: facts(film: false), basedOn: onAniList && !bare ? madeFrom : nil), basedOn: onAniList && !bare ? madeFrom : nil, next: onAniList && !bare ? AiringEpisode(episode: hard ? 1234 : 8, airsAt: Int64(Date.now.timeIntervalSince1970) + 3 * 86400) : nil,
             related: bare ? [] : (0 ..< (hard ? 20 : 3)).map { foundCard($0 + 80) }, more: bare ? [] : (0 ..< 12).map { foundCard($0 + 120) },
-            note: hard ? "AniList splits this show into parts. This is the one you're at." : "", again: nil
+            note: hard ? "AniList splits this series into parts. This is the one you're at." : "", again: nil
         )
     }
 
@@ -106,7 +106,7 @@ nonisolated class DemoLists: DemoTracking, @unchecked Sendable {
             if onSeerr.contains("al:\(n)") { (card.id, card.kind) = (n % 2 == 0 ? "tv:\(n)" : "movie:\(n)", "request") }
         }
         card.subtitle = here ? "S2 · Ep 5 of 12" : kind == .worst ? "Rewatching · Watched 1071 of 1234" : "Watched 4 of 12"
-        if found { card.subtitle = onAniList ? "TV · 2026" : n % 2 == 0 ? "Show · 2026" : "Movie · 2026" }
+        if found { card.subtitle = onAniList ? "TV · 2026" : n % 2 == 0 ? "Series · 2026" : "Movie · 2026" }
         card.unplayed = 0
         card.played = false
         card.progress = here && !found ? 0.42 : 0

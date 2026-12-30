@@ -2091,7 +2091,7 @@ export component PlayerOverlay inherits Rectangle {
                         y: (panel.row-h - self.height) / 2;
                         icon: "subtitles";
                         label: AppState.track-summary == "" ? "Audio and subtitles" : "Audio and subtitles: " + AppState.track-summary;
-                        tip: "Audio & subtitles";
+                        tip: "Audio and subtitles";
                         tip-keys: ["T"];
                         tip-detail: AppState.track-summary;
                         on: AppState.subtitle-tracks.length > 0 && !AppState.subtitle-tracks[0].selected;
@@ -2701,6 +2701,7 @@ export component PlayerOverlay inherits Rectangle {
                     clicked => { AppState.up-next-answer(false); }
                 }
                 Button {
+                    kind: "secondary";
                     text: "Request";
                     compact: true;
                     clicked => { AppState.up-next-answer(true); }

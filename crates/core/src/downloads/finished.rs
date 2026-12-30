@@ -231,7 +231,7 @@ pub fn watched_downloads(list: &[Entry], account: &(String, String), key: &str, 
 
 /// The question.
 pub fn finished_title(a: &Ask) -> String {
-    let title = if a.title.is_empty() { "this show" } else { &a.title };
+    let title = if a.title.is_empty() { "this series" } else { &a.title };
     match a.seasons.as_slice() {
         // Season 0 here: episodes without a season number.
         [] | [0] => format!("Finished with {title}?"),
@@ -422,7 +422,7 @@ mod tests {
             list.iter().flat_map(|w| w.seasons.iter().map(|n| n.season)).collect::<Vec<_>>()
         };
         assert_eq!(left(&ask(&[1])), [2]);
-        assert!(left(&ask(&[])).is_empty(), "the whole show");
+        assert!(left(&ask(&[])).is_empty(), "the whole series");
         assert_eq!(left(&Ask { key: "other".into(), ..ask(&[]) }), [1, 2]);
         assert_eq!(left(&Ask { account: ("s".into(), "else".into()), ..ask(&[]) }), [1, 2]);
     }

@@ -292,13 +292,13 @@ struct AutoDownloadsView: View {
                     NavigationLink("Connect Simkl") { ServiceView(service: .simkl) }
                 }
                 ChoiceRow(
-                    name: "Episodes of each show", value: DownloadChoice.episodes(settings.watchingPerShow),
+                    name: "Episodes of each series", value: DownloadChoice.episodes(settings.watchingPerShow),
                     picked: Binding { settings.watchingPerShow } set: { new in app.downloads.set { $0.watchingPerShow = new } },
                     custom: [CustomNumber(range: 1 ... 99, unit: "episodes") { $0 }]
                 ) {
                     ForEach(DownloadChoice.perShow.with(settings.watchingPerShow), id: \.self) { Text(DownloadChoice.episodes($0)).tag($0) }
                 }
-                .id("Episodes of each show")
+                .id("Episodes of each series")
                 if settings.watchesList {
                     ChoiceRow(
                         name: "Episodes in total", value: DownloadChoice.episodes(settings.watchingTotal),
@@ -316,31 +316,31 @@ struct AutoDownloadsView: View {
                         if settings.autoWatching && anilist { Text(app.downloads.watchingStatus(.aniList)) }
                         if settings.autoWatchingMal && mal { Text(app.downloads.watchingStatus(.myAnimeList)) }
                         if settings.autoWatchingSimkl && simkl { Text(app.downloads.watchingStatus(.simkl)) }
-                        Text("\(app.downloads.watchingTotalStatus) Watching one makes room for the next. A show on several lists counts once, and shows with their own number don't count.")
+                        Text("\(app.downloads.watchingTotalStatus) Watching one makes room for the next. A series on several lists counts once, and series with their own number don't count.")
                         Text(settings.watchingNextSeason ? "When a season runs out, the first episodes of the next one download too, up to the same numbers." : "Only the seasons you're watching download, not the ones after them.")
                     } else {
-                        Text("Every show you're watching on AniList, MyAnimeList or Simkl can keep its next episodes downloaded, as far as it's in your library. You choose how many.")
+                        Text("Every series you're watching on AniList, MyAnimeList or Simkl can keep its next episodes downloaded, as far as it's in your library. You choose how many.")
                         if !anilist && !mal && !simkl { Text("That needs the service to be connected.") }
-                        Text("Shows set to \"As in Settings\" keep the same number of episodes, also without a list.")
+                        Text("Series set to \"As in Settings\" keep the same number of episodes, also without a list.")
                     }
                 }
             }
             Section {
                 if shows.isEmpty {
-                    Text(settings.watchesList ? "No show has its own number. To set one, open a show, tap the arrow under Play and choose Auto-download." : "No show does yet. Open a show, tap the arrow under Play and choose Auto-download.")
+                    Text(settings.watchesList ? "No series has its own number. To set one, open a series, tap the arrow under Play and choose Auto-download." : "No series does yet. Open a series, tap the arrow under Play and choose Auto-download.")
                         .foregroundStyle(Theme.secondary)
                 }
                 ForEach(shows, id: \.key) { show in
                     NavigationLink { ShowDownloadsForm(key: show.key, title: show.title) } label: { row(show) }
                 }
             } header: {
-                Text(settings.watchesList ? "Shows with Their Own Number" : "Shows That Keep Episodes Downloaded")
+                Text(settings.watchesList ? "Series with Their Own Number" : "Series That Keep Episodes Downloaded")
             }
             Section {
-                Toggle("Stop Auto-download When Deleting a Show", isOn: Binding { settings.stopAutoOnDelete } set: { on in app.downloads.set { $0.stopAutoOnDelete = on } }).id("Stop Auto-download When Deleting a Show")
+                Toggle("Stop Auto-download When Deleting a Series", isOn: Binding { settings.stopAutoOnDelete } set: { on in app.downloads.set { $0.stopAutoOnDelete = on } }).id("Stop Auto-download When Deleting a Series")
                     .tint(Theme.brand)
             } footer: {
-                Text("Deleting a whole show from Downloads turns off its auto-download too. If this is off, its next episodes download again.")
+                Text("Deleting a whole series from Downloads turns off its auto-download too. If this is off, its next episodes download again.")
             }
             Section {
                 Toggle("Auto-download Newer Files", isOn: Binding { settings.autoNewer } set: { on in app.downloads.set { $0.autoNewer = on } }).id("Auto-download Newer Files")

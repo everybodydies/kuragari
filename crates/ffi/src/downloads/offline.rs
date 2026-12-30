@@ -115,7 +115,7 @@ impl Desk {
             wide: true,
             cards: go_on(&list).into_iter().map(|e| self.wide_card(e)).collect(),
         }];
-        for (series, key, title) in [(true, "downloads:shows", "Downloaded Shows"), (false, "downloads:movies", "Downloaded Movies")] {
+        for (series, key, title) in [(true, "downloads:shows", "Downloaded Series"), (false, "downloads:movies", "Downloaded Movies")] {
             let cards = groups.iter().filter(|g| g.series == series).map(|g| self.title_card(&g.key, &g.entries)).collect();
             rows.push(HomeRow { key: key.into(), title: title.into(), wide: false, cards });
         }

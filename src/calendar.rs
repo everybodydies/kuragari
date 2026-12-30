@@ -20,9 +20,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use kuragari_core::dates::Date;
+use kuragari_core::lists::{EntryId, Of, Request, Target, Wanted};
 pub(crate) use kuragari_core::calendar::Marks;
 use kuragari_core::calendar::{
-    self as core, Basis, Entry, Open, Picks, adopt_marks, ask, basis, end_words, failed_note, found, known, read_marks, unreachable_message, within,
+    self as core, Basis, Entry, Kind, Open, Picks, adopt_marks, ask, basis, end_words, failed_note, found, known, read_marks, Status, unreachable_message, within,
 };
 use kuragari_core::again::{Again, Passes, noting, said};
 use slint::{ComponentHandle, Model, SharedString};
@@ -256,6 +257,15 @@ fn key(app: &AppRef, w: &AppWindow, what: &str) -> bool {
             match play {
                 Some(id) => st.invoke_play(id.into(), true),
                 None => open(app, w, &e.key),
+            }
+            true
+        }
+        "request" | "edit" => {
+            let Some(e) = entry().filter(|e| !e.list_id.is_empty()) else { return focused.is_some() };
+            if what == "edit" {
+                st.invoke_entry_edit(e.list_id, e.title);
+            } else if st.get_seerr_enabled() {
+                crate::lists::request(app, &e.list_id);
             }
             true
         }
@@ -923,6 +933,25 @@ pub(crate) fn mark(id: &str, change: impl Fn(&mut Marks)) -> Option<Marks> {
 pub(crate) fn put_back(app: &AppRef, id: &str, was: Marks) {
     mark(id, |m| *m = Marks { favourite: m.favourite, ..was });
     refresh(app);
+}
+
+/// What Seerr is asked for an anime that is on the Calendar and not in the library.
+pub(crate) fn want_of(entry: EntryId) -> Option<(Wanted, Request)> {
+    let id = entry.anilist()?;
+    with_state(|s| s.entries.iter().find(|e| e.library_id.is_none() && e.open == Open::Anime(id)).map(wish_for)).flatten()
+}
+
+fn wish_for(e: &Entry) -> (Wanted, Request) {
+    let anilist = if let Open::Anime(id) = e.open { Some(id) } else { None };
+    let film = e.kind == Kind::Movie;
+    let place = e.on_seerr.iter().find(|p| p.movie == film).and_then(|p| Some((i32::try_from(p.tmdb).ok()?, p.season)));
+    let target = match place {
+        Some((tmdb, _)) if film => Target::movie(tmdb),
+        Some((tmdb, season)) => Target::tv(tmdb, season.map_or(Of::Unclear, Of::Season)),
+        None => Target::Search,
+    };
+    let wanted = Wanted { entry: anilist.map(EntryId::AniList), anilist, target, title: e.title.clone(), also: Vec::new(), year: None, movie: film };
+    (wanted, if e.status == Status::Requested { Request::Requested } else { Request::Missing })
 }
 
 /// What the Calendar calls the card `id`, for a toast.

@@ -112,6 +112,24 @@ export component AppearancePage inherits SettingsPage {
             toggled => { Prefs.changed(); }
         }
     }
+
+    SettingsGroup {
+        title: "Clicking";
+        ChoiceRow {
+            title: "Clicking a Continue Watching card";
+            options: [{ label: "Opens details", value: 0 }, { label: "Plays", value: 1 }];
+            value: Prefs.continue-click-plays ? 1 : 0;
+            picked(v) => { Prefs.continue-click-plays = v == 1; Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Clicking an episode";
+            description: "Episode cards on a series page.";
+            options: [{ label: "Plays", value: 0 }, { label: "Opens details", value: 1 }];
+            value: Prefs.episode-click-opens ? 1 : 0;
+            picked(v) => { Prefs.episode-click-opens = v == 1; Prefs.changed(); }
+        }
+    }
 }
 
 export component HomePage inherits SettingsPage {
@@ -124,13 +142,6 @@ export component HomePage inherits SettingsPage {
             description: "The rotating Continue Watching header.";
             checked <=> Prefs.show-hero;
             toggled => { Prefs.changed(); }
-        }
-        RowDivider { }
-        ChoiceRow {
-            title: "Clicking a Continue Watching card";
-            options: [{ label: "Opens details", value: 0 }, { label: "Plays", value: 1 }];
-            value: Prefs.continue-click-plays ? 1 : 0;
-            picked(v) => { Prefs.continue-click-plays = v == 1; Prefs.changed(); }
         }
     }
 
@@ -150,7 +161,7 @@ export component HomePage inherits SettingsPage {
             RowDivider { }
             SettingRow {
                 title: "Airing this week";
-                description: "Shows you watch or plan to, with a new episode soon.";
+                description: "Series you watch or plan to, with a new episode soon.";
                 link: "Connect a tracking service";
                 link-clicked => { SettingsSearch.open(SettingsSections.tracking, "AniList"); }
             }
@@ -217,7 +228,7 @@ export component HomePage inherits SettingsPage {
         title: "Discover rows";
         SettingRow {
             title: "No rows yet";
-            description: "Discover, in Lists, has movies, shows and anime from AniList and Simkl.";
+            description: "Discover, in Lists, has movies, series and anime from AniList and Simkl.";
             link: "Connect a tracking service";
             link-clicked => { SettingsSearch.open(SettingsSections.tracking, "AniList"); }
         }

@@ -108,7 +108,7 @@ nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
     override func titleTracking(id: String, season: String?, shown _: [Standing]) async throws -> TitleTracking {
         try await answer()
         let film = id.hasPrefix("m")
-        let simkl = Standing(service: "Simkl", state: film ? "completed" : "watching", label: film ? "Completed" : "Whole show · Watching · 14 of 36", score: "8", url: "https://simkl.com", entry: "sk:tv:1", scope: "")
+        let simkl = Standing(service: "Simkl", state: film ? "completed" : "watching", label: film ? "Completed" : "Whole series · Watching · 14 of 36", score: "8", url: "https://simkl.com", entry: "sk:tv:1", scope: "")
         let anilist = Standing(service: "AniList", state: "watching", label: kind == .worst ? "Season 40 · Rewatching · 1071 of 1234" : "Season \(season ?? "1") · Watching · 5 of 12", score: "", url: "https://anilist.co", entry: "al:1", scope: kind == .worst ? "Season 40" : "Season \(season ?? "1")", average: "84")
         let mal = Standing(service: "MyAnimeList", state: "watching", label: anilist.label, score: "8", url: "https://myanimelist.net", entry: "mal:1", scope: anilist.scope, average: "8.4")
         var made = anilist
@@ -132,12 +132,12 @@ private nonisolated final class DemoMatch: FixMatch, @unchecked Sendable {
     required init(unsafeFromHandle handle: UInt64) { fatalError("a demo has no handle") }
 
     override func scope() -> String {
-        film ? "" : aniList ? "Season 2 only. AniList has an entry for each season." : "An anime entry covers Season 2 only. A TV show entry covers every season."
+        film ? "" : aniList ? "Season 2 only. AniList has an entry for each season." : "An anime entry covers Season 2 only. A TV series entry covers every season."
     }
     override func skipTip() -> String { "Send nothing for it" }
     override func now() async throws -> MatchNow {
         try? await Task.sleep(for: .milliseconds(600))
-        return hard ? .unknown : aniList ? .automatic(title: "\(name) 2nd Season", note: "TV · 12 episodes") : .fixed(title: name, note: "TV show · 2023 · 36 episodes")
+        return hard ? .unknown : aniList ? .automatic(title: "\(name) 2nd Season", note: "TV · 12 episodes") : .fixed(title: name, note: "TV series · 2023 · 36 episodes")
     }
     override func search(text: String) async throws -> [MatchResult] {
         try? await Task.sleep(for: .milliseconds(600))
@@ -177,7 +177,7 @@ private nonisolated final class DemoRating: Rating, @unchecked Sendable {
 
     init(film: Bool, name: String) {
         rated = { _, _ in }
-        given = [RatingPlace(service: "Simkl", scope: film ? "" : "Whole show", score: 80, waiting: false, unrated: false)]
+        given = [RatingPlace(service: "Simkl", scope: film ? "" : "Whole series", score: 80, waiting: false, unrated: false)]
         if !film { given.append(RatingPlace(service: "AniList", scope: "Season 2 · \(name) 2nd Season", score: nil, waiting: false, unrated: true)) }
         if !film { given.append(RatingPlace(service: "MyAnimeList", scope: "Season 2 · \(name) 2nd Season", score: 80, waiting: false, unrated: false)) }
         super.init(noHandle: NoHandle())

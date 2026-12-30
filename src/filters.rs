@@ -547,7 +547,7 @@ pub fn library_menu(shape: LibraryShape, genres: &[String], years: &[i32]) -> Me
     .columns(3)];
     let mut watched = vec![Choice::new("all", "All"), Choice::new("unwatched", "Unwatched"), Choice::new("watched", "Watched")];
     if !shape.series_only {
-        watched.push(Choice::new("progress", "In progress"));
+        watched.insert(2, Choice::new("progress", "In progress"));
     }
     groups.push(Group::single("watched", "Watched", watched).columns(if shape.series_only { 3 } else { 2 }));
     groups.push(
@@ -600,7 +600,7 @@ pub fn search_menu(requests: bool) -> Menu {
     groups.push(Group::single(
         "type",
         "Type",
-        vec![Choice::new("all", "All"), Choice::new("movie", "Movies"), Choice::new("show", "Shows")],
+        vec![Choice::new("all", "All"), Choice::new("movie", "Movies"), Choice::new("show", "Series")],
     ));
     Menu::new(groups)
 }
@@ -625,7 +625,7 @@ pub fn calendar_menu() -> Menu {
         Group::multi(
             "type",
             "Type",
-            vec![Choice::new("anime", "Anime"), Choice::new("show", "Shows"), Choice::new("movie", "Movies")],
+            vec![Choice::new("anime", "Anime"), Choice::new("show", "Series"), Choice::new("movie", "Movies")],
         ),
         Group::multi(
             "status",
@@ -663,7 +663,7 @@ pub fn lists_menu(kinds: bool, both: bool) -> Menu {
         menu.groups.push(Group::single(
             "type",
             "Type",
-            vec![Choice::new("all", "All"), Choice::new("movie", "Movies"), Choice::new("show", "Shows"), Choice::new("anime", "Anime")],
+            vec![Choice::new("all", "All"), Choice::new("movie", "Movies"), Choice::new("show", "Series"), Choice::new("anime", "Anime")],
         ));
     }
     if both {
@@ -772,8 +772,8 @@ pub fn episodes_menu() -> Menu {
         Group::sort("order", "Order", vec![SortChoice::one_way("first", "First to last"), SortChoice::one_way("last", "Last to first")]),
         Group::single(
             "watched",
-            "Show",
-            vec![Choice::new("all", "All"), Choice::new("unwatched", "Unwatched"), Choice::new("watched", "Watched"), Choice::new("progress", "In progress")],
+            "Watched",
+            vec![Choice::new("all", "All"), Choice::new("unwatched", "Unwatched"), Choice::new("progress", "In progress"), Choice::new("watched", "Watched")],
         )
         .columns(2),
         Group::multi("only", "Only", vec![Choice::new("downloaded", "Downloaded")]).columns(2),

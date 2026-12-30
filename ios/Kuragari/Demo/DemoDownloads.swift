@@ -62,10 +62,10 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
     private var downloadFilters = DownloadFilters(sort: .added, descending: true, seen: nil, auto: nil)
     private var isAnswered = false
     private func isListed(_ key: String) -> Bool { downloadSettingsNow.watchesList && ["s0", "s2", "s4"].contains(key) }
-    override func watchingStatus(service: TrackingService) -> String { "3 shows on your \(service.name) list are in your library." }
+    override func watchingStatus(service: TrackingService) -> String { "3 series on your \(service.name) list are in your library." }
     override func watchingTotalStatus() -> String { "7 of \(downloadSettingsNow.watchingTotal) unwatched episodes downloaded or waiting." }
     override func ratedQuestion() -> String? {
-        "Shows and seasons you've already completed and rated lose their downloads now. This can't be undone."
+        "Series and seasons you've already completed and rated lose their downloads now. This can't be undone."
     }
     override func finishedQuestion() -> FinishedQuestion? {
         guard kind != .empty, downloadSettingsNow.deleteWhenRated, !isAnswered else { return nil }
@@ -86,7 +86,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
     }
     private var firstRules: [String: ShowDownloads] { [
         "s0": ShowDownloads(key: "s0", title: names[0], next: 3, onList: isListed("s0"), afterWatching: .rightAway, quality: nil, problem: ""),
-        "s4": ShowDownloads(key: "s4", title: names[4], next: 1, onList: isListed("s4"), afterWatching: nil, quality: 4, problem: "the server no longer has this show"),
+        "s4": ShowDownloads(key: "s4", title: names[4], next: 1, onList: isListed("s4"), afterWatching: nil, quality: 4, problem: "the server no longer has this series"),
     ] }
 
     private func change(_ key: String, _ title: String, _ change: (inout ShowDownloads) -> Void) {
@@ -199,7 +199,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
 
     override func downloadedHome() -> [HomeRow] {
         let cards = kind == .empty ? [] : (0 ..< (kind == .worst ? 30 : 6)).filter { isHere("c\($0)") }.map { card($0) }
-        let rows = [("downloads:shows", "Downloaded Shows", cards.filter { $0.kind == "series" }), ("downloads:movies", "Downloaded Movies", cards.filter { $0.kind == "movie" })]
+        let rows = [("downloads:shows", "Downloaded Series", cards.filter { $0.kind == "series" }), ("downloads:movies", "Downloaded Movies", cards.filter { $0.kind == "movie" })]
         let begun = cards.isEmpty ? [] : [card(0, wide: true), card(3, wide: true)]
         return ([HomeRow(key: "continue", title: "Continue Watching", wide: true, cards: begun)] + rows.map { HomeRow(key: $0.0, title: $0.1, wide: false, cards: $0.2) }).filter { !$0.cards.isEmpty }
     }

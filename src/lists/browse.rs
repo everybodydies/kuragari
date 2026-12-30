@@ -364,6 +364,11 @@ fn rematch(app: &AppRef, w: &AppWindow, service: Service, matcher: &Matcher) {
     load_card_images(app, &changed, models);
 }
 
+/// F5: the first page again, under what shows.
+pub fn reload(app: &AppRef, w: &AppWindow) {
+    load(app, w, false, Duration::ZERO);
+}
+
 /// Reads the first page again (another season, filter or order), or the
 /// next one. While a change loads, the titles before it stay, dimmed.
 ///
@@ -376,7 +381,8 @@ fn load(app: &AppRef, w: &AppWindow, next: bool, wait: Duration) {
     }
     let Some((service, query, page)) = with(|b| (b.service, b.query(), if next { b.page + 1 } else { 1 })) else { return };
     let generation = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    if !again::begin(app, Part::Browse) {
+    let by_itself = again::begin(app, Part::Browse);
+    if !by_itself {
         st.set_browse_loading(true);
         st.set_browse_refreshing(!next && st.get_browse_items().row_count() > 0);
         st.set_browse_error(SharedString::new());
@@ -446,11 +452,11 @@ fn load(app: &AppRef, w: &AppWindow, next: bool, wait: Duration) {
                 slint::Timer::single_shot(LEAVE, move || {
                     let Some(w) = ui.upgrade() else { return };
                     if GEN.load(Ordering::SeqCst) == generation {
-                        show_answer(&app3, &w, asked, result, next);
+                        show_answer(&app3, &w, asked, result, next, by_itself);
                     }
                 });
             } else {
-                show_answer(&app3, w, asked, result, next);
+                show_answer(&app3, w, asked, result, next, by_itself);
             }
         },
     );
@@ -459,7 +465,7 @@ fn load(app: &AppRef, w: &AppWindow, next: bool, wait: Duration) {
 /// How long the titles before a change take to fade out (Theme.leave).
 const LEAVE: Duration = Duration::from_millis(140);
 
-fn show_answer(app: &AppRef, w: &AppWindow, asked: Query, result: Result<(Vec<Pick>, u32, bool), String>, next: bool) {
+fn show_answer(app: &AppRef, w: &AppWindow, asked: Query, result: Result<(Vec<Pick>, u32, bool), String>, next: bool, by_itself: bool) {
     let st = w.global::<AppState>();
     st.set_browse_refreshing(false);
     match result {
@@ -469,6 +475,12 @@ fn show_answer(app: &AppRef, w: &AppWindow, asked: Query, result: Result<(Vec<Pi
                 with(|b| b.shown = Some(asked));
             }
             show_page(app, w, picks, next, page, has_more);
+        }
+        // F5 failed: what shows is still the answer to the same question.
+        Err(e) if !next && with(|b| b.shown.as_ref() == Some(&asked)).unwrap_or(false) => {
+            if !by_itself {
+                app.toast(format!("Couldn't refresh this page. {e}"), true);
+            }
         }
         Err(e) => {
             // A change that failed: what was there isn't its answer.
@@ -719,7 +731,7 @@ mod tests {
         let (title, q) = open("anime:genre:isekai");
         assert_eq!((title.as_str(), q.genre.as_deref()), ("Popular anime", Some("isekai")));
         // The Search button: the kind picked last.
-        assert_eq!((open("all").0.as_str(), open("all").1.genre), ("Trending shows on Simkl", None));
+        assert_eq!((open("all").0.as_str(), open("all").1.genre), ("Trending series on Simkl", None));
     }
 
     #[test]
@@ -766,7 +778,7 @@ mod tests {
         b.menu.pick("genre", "drama");
         b.search("harbour");
         let q = b.simkl_query();
-        assert_eq!((q.search.as_str(), q.genre, b.title().as_str()), ("harbour", None, "Shows"));
+        assert_eq!((q.search.as_str(), q.genre, b.title().as_str()), ("harbour", None, "Series"));
         b.pick_catalog(0);
         b.menu.pick("show", "unlisted");
         b.search("");

@@ -44,7 +44,7 @@ Nothing in this bar has a hover hint: they opened over the chips beside
 them. The keys are in the ? sheet and the first-arrow pill. The menu
 button says the order and its direction ("Last updated · Newest"). The
 first arrow press shows the keys once in Library's key pill ("Enter opens
-· Space plays · R requests · [ ] switches lists · F filters · Esc hides").
+· Space plays · R requests · [ ] switches lists · F sorts and filters · Esc hides · ? all keys").
 Switching lists lights the chip at once, fades the old list out (110 ms) and the new one in over 180 ms as it slides 12 px from
 its chip's side; "Not in your library" waves in two steps after the half
 above it, and menu picks use Library's short wave.
@@ -175,16 +175,17 @@ Discover, Browse, the Calendar, or another anime's page), filled from
 AniList: same head, poster handoff and arrival. Meta "2026 · TV · Airing
 · 24 episodes · ★ 8.4", the AniList pill and the airing pill. Actions:
 the main one (primary), Add to Planning until it is on a list, Rate, Trailer, and
-the sliders, whose menu opens it on AniList, Simkl and Seerr (while connected), and in the
-library for a show that is partly there. Too narrow, Add to Planning and Trailer
+the sliders, whose menu has Open in, as a title in the library has it
+([title.md](title.md#the-sliders-menu)): AniList first, then Simkl and Seerr while
+connected; and Open in library for a series that is partly there. Too narrow, Add to Planning and Trailer
 become outlined icon buttons.
 With Seerr the main button is only about getting the title: "Request" (also R),
-"Request more" while some of a show is there or asked for, and "Requested" or "On its
+"Request more" while some of a series is there or asked for, and "Requested" or "On its
 way" (with the clock) all open the request sheet. "Open in library" takes its place once
 all of it is there. An account that can't request has a grey "Can't be requested",
 with why under the buttons. For an anime only the season whose page it is counts. Without Seerr it is only about your list:
 "Add to Planning", then "Edit list entry".
-"Open on Seerr" opens the title's page on the user's own Seerr. Seerr is asked
+Seerr under Open in opens the title's page on the user's own Seerr. Seerr is asked
 for it first, by its TMDB id or else by name, and the sliders rest for at most
 4 seconds. If Seerr doesn't have it, its search opens with the title filled in.
 Nothing opens once the page was left.
@@ -194,8 +195,8 @@ Anime set to Only Simkl. Where it stands on Simkl is a pill beside AniList's,
 unless anime is only on AniList. When the services cut a show up
 differently, a title of Simkl's opens at the part the user is at, and one caption
 line under the buttons says so. Simkl's pill is then about the whole entry and
-opens it on Simkl. For an anime Simkl has no entry for, "Open on Simkl" goes to the
-closest one, which a note in the menu says. Under the description the genres as chips, each
+opens it on Simkl. For an anime Simkl has no entry for, Simkl under Open in goes to the
+closest one, which a note under it says. Under the description the genres as chips, each
 opening Browse. Then "Where to watch" (streaming sites, open the
 browser), "Characters & voices" (the cast row: character over voice
 actor), "People you follow" (as on Details), "Related" (the franchise: "Prequel · 2023 · Completed", prequels

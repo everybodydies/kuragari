@@ -8,7 +8,7 @@ use super::*;
 use crate::lists::picks::ListsView;
 
 const ON_SIMKL: EntryId = EntryId::Simkl(Catalog::Anime, 70);
-const MATCHED: &str = "AniList splits this show into parts. This is the one you're at.";
+const MATCHED: &str = "AniList splits this series into parts. This is the one you're at.";
 
 struct App {
     store: Store,

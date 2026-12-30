@@ -1114,7 +1114,7 @@ fn deleting_a_show_stops_its_auto_download_and_undo_resumes_it() {
     assert_eq!(rules["own-cleanup"], rule(0, Some(Cleanup::Keep)));
     assert_eq!(rules["not-synced"], before["not-synced"]);
     assert_eq!(rules["other"], before["other"]);
-    assert_eq!(stopped_text(&stopped), " and turned off auto-download for 2 shows");
+    assert_eq!(stopped_text(&stopped), " and turned off auto-download for 2 series");
     assert_eq!(stopped_text(&stopped[..1]), " and turned off auto-download for Show");
     assert_eq!(stopped_text(&[]), "");
 
@@ -1719,7 +1719,7 @@ fn auto_download_says_what_it_added() {
     let of = |shows: &[(&str, usize)]| shows.iter().map(|(s, n)| (s.to_string(), *n)).collect::<Vec<_>>();
     assert_eq!(new_episodes_text(&of(&[("Glasshouse", 0)]), false), None, "no space for any");
     assert_eq!(new_episodes_text(&of(&[("Glasshouse", 1), ("Foxglove", 0)]), false).unwrap(), "Downloading 1 new episode of Glasshouse");
-    assert_eq!(new_episodes_text(&of(&[("Glasshouse", 2), ("Foxglove", 1)]), true).unwrap(), "Waiting for Wi-Fi to download 3 new episodes of 2 synced shows");
+    assert_eq!(new_episodes_text(&of(&[("Glasshouse", 2), ("Foxglove", 1)]), true).unwrap(), "Waiting for Wi-Fi to download 3 new episodes of 2 synced series");
     let (limit, disk) = (Room { most: 50 * GB, disk: false }, Room { most: 50 * GB, disk: true });
     assert_eq!(short_of_space_text(1, Some(limit), "computer"), ". 1 waits for space under your 50 GB limit");
     assert_eq!(short_of_space_text(2, Some(disk), "iPhone"), ". 2 wait for space on this iPhone");

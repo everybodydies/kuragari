@@ -37,10 +37,7 @@ fn sites(lines: &ModelRc<TrackerLine>, on_seerr: bool) -> Vec<Opt> {
     (0..)
         .zip(SERVICES)
         .filter(|(_, service)| has(service))
-        .map(|(value, service)| {
-            let (icon, logo) = if service == SEERR { ("list", "") } else { ("", service) };
-            Opt { label: service.into(), value, icon: icon.into(), service: logo.into(), ..Default::default() }
-        })
+        .map(|(value, service)| Opt { label: service.into(), value, service: service.into(), ..Default::default() })
         .collect()
 }
 

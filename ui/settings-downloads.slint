@@ -45,7 +45,7 @@ export component DownloadsPage inherits SettingsPage {
                     }
                 }
                 Button {
-                    text: "Show";
+                    text: "Open folder";
                     icon: "folder";
                     compact: true;
                     clicked => { AppState.open-downloads-folder(); }
@@ -142,7 +142,7 @@ export component DownloadsPage inherits SettingsPage {
             description: Prefs.delete-watched == 0 ? "Watched downloads stay until you delete them."
                 : Prefs.delete-watched == 1 ? "Deleted as soon as one counts as watched."
                 : Prefs.delete-watched == 2 ? "Deleted some time after watching, so you can still go back to them."
-                : "Counted per show, and all movies as one group. Older watched ones are deleted.";
+                : "Counted per series, and all movies as one group. Older watched ones are deleted.";
             options: [{ label: "Keep", value: 0 }, { label: "Delete right away", value: 1 }, { label: "Delete after a set time", value: 2 }, { label: "Keep the last few", value: 3 }];
             value <=> Prefs.delete-watched;
             // Per-show settings live on the show's page, under Downloaded.
@@ -169,7 +169,7 @@ export component DownloadsPage inherits SettingsPage {
         if Prefs.delete-watched == 3: FadeIn {
             ChoiceRow {
                 title: "Watched downloads to keep";
-                description: "The most recently watched ones of each show, and of movies.";
+                description: "The most recently watched ones of each series, and of movies.";
                 options: [{ label: "1 download", value: 1 }, { label: "2 downloads", value: 2 }, { label: "3 downloads", value: 3 }, { label: "5 downloads", value: 5 }, { label: "10 downloads", value: 10 }];
                 custom: true;
                 custom-unit: "downloads";
@@ -184,8 +184,8 @@ export component DownloadsPage inherits SettingsPage {
             title: "Delete when completed";
             // Without a tracker the app asks (ui/finished-card.slint).
             description: !AppState.tracked
-                ? "Asks when you finish a show or season. Nothing is deleted unless you say so. With a tracking service connected, rating it is enough."
-                : "Once you've rated a show and it's Completed on Simkl, its downloads are deleted and auto-download stops. AniList and MyAnimeList work per season.";
+                ? "Asks when you finish a series or season. Nothing is deleted unless you say so. With a tracking service connected, rating it is enough."
+                : "Once you've rated a series and it's Completed on Simkl, its downloads are deleted and auto-download stops. AniList and MyAnimeList work per season.";
             link: AppState.tracked ? "" : "Connect a tracking service";
             link-clicked => { SettingsSearch.open(SettingsSections.tracking, "Simkl"); }
             checked <=> Prefs.delete-when-rated;
@@ -205,9 +205,9 @@ export component AutoDownloadPage inherits SettingsPage {
             // Two rows for all lists only show while one is on.
             also-lit: !root.listed
                 && (SettingsSearch.flash == "Episodes in total" || SettingsSearch.flash == "Continue with next season");
-            description: !AppState.anilist.connected ? "Every show you're watching on AniList. Needs AniList to be connected."
+            description: !AppState.anilist.connected ? "Every series you're watching on AniList. Needs AniList to be connected."
                 : Prefs.auto-watching ? AppState.watching-status
-                : "Every show you're watching on AniList, as far as it's in your library. You choose how many episodes.";
+                : "Every series you're watching on AniList, as far as it's in your library. You choose how many episodes.";
             link: AppState.anilist.connected ? "" : "Connect AniList";
             link-clicked => { SettingsSearch.open(SettingsSections.tracking, "AniList"); }
             enabled: AppState.anilist.connected || Prefs.auto-watching;
@@ -217,9 +217,9 @@ export component AutoDownloadPage inherits SettingsPage {
         RowDivider { }
         ToggleRow {
             title: "Auto-download your MyAnimeList Watching list";
-            description: !AppState.mal.connected ? "Every show you're watching on MyAnimeList. Needs MyAnimeList to be connected."
+            description: !AppState.mal.connected ? "Every series you're watching on MyAnimeList. Needs MyAnimeList to be connected."
                 : Prefs.auto-watching-mal ? AppState.watching-status-mal
-                : "Every show you're watching on MyAnimeList, as far as it's in your library. A show on several lists counts once.";
+                : "Every series you're watching on MyAnimeList, as far as it's in your library. A series on several lists counts once.";
             link: AppState.mal.connected ? "" : "Connect MyAnimeList";
             link-clicked => { SettingsSearch.open(SettingsSections.tracking, "MyAnimeList"); }
             enabled: AppState.mal.connected || Prefs.auto-watching-mal;
@@ -229,9 +229,9 @@ export component AutoDownloadPage inherits SettingsPage {
         RowDivider { }
         ToggleRow {
             title: "Auto-download your Simkl Watching list";
-            description: !AppState.simkl.connected ? "Every TV show and anime you're watching on Simkl. Needs Simkl to be connected."
+            description: !AppState.simkl.connected ? "Every TV series and anime you're watching on Simkl. Needs Simkl to be connected."
                 : Prefs.auto-watching-simkl ? AppState.watching-status-simkl
-                : "Every TV show and anime you're watching on Simkl, as far as it's in your library. A show on several lists counts once.";
+                : "Every TV series and anime you're watching on Simkl, as far as it's in your library. A series on several lists counts once.";
             link: AppState.simkl.connected ? "" : "Connect Simkl";
             link-clicked => { SettingsSearch.open(SettingsSections.tracking, "Simkl"); }
             enabled: AppState.simkl.connected || Prefs.auto-watching-simkl;
@@ -240,9 +240,9 @@ export component AutoDownloadPage inherits SettingsPage {
         }
         RowDivider { }
         ChoiceRow {
-            title: "Episodes of each show";
-            description: root.listed ? "The next ones you haven't watched. A show can have its own number, in the Auto-download menu on its page."
-                : "The next ones you haven't watched, for shows set to \"As in Settings\" in the Auto-download menu on their page.";
+            title: "Episodes of each series";
+            description: root.listed ? "The next ones you haven't watched. A series can have its own number, in the Auto-download menu on its page."
+                : "The next ones you haven't watched, for series set to \"As in Settings\" in the Auto-download menu on their page.";
             options: [{ label: "1 episode", value: 1 }, { label: "3 episodes", value: 3 }, { label: "6 episodes", value: 6 }, { label: "12 episodes", value: 12 }];
             custom: true;
             custom-unit: "episodes";
@@ -254,7 +254,7 @@ export component AutoDownloadPage inherits SettingsPage {
         if root.listed: FadeIn {
             ChoiceRow {
                 title: "Episodes in total";
-                description: AppState.watching-total + " Watching one makes room for the next. Shows with their own number don't count.";
+                description: AppState.watching-total + " Watching one makes room for the next. Series with their own number don't count.";
                 options: [{ label: "5 episodes", value: 5 }, { label: "10 episodes", value: 10 }, { label: "20 episodes", value: 20 }, { label: "30 episodes", value: 30 }, { label: "50 episodes", value: 50 }, { label: "100 episodes", value: 100 }];
                 custom: true;
                 custom-max: 999;
@@ -275,8 +275,8 @@ export component AutoDownloadPage inherits SettingsPage {
         }
         RowDivider { }
         ToggleRow {
-            title: "Stop auto-download when deleting a show";
-            description: "Deleting a whole show from Downloads turns off its auto-download too. Off: its next episodes download again.";
+            title: "Stop auto-download when deleting a series";
+            description: "Deleting a whole series from Downloads turns off its auto-download too. Off: its next episodes download again.";
             checked <=> Prefs.stop-sync-on-delete;
             toggled => { Prefs.changed(); }
         }
@@ -290,10 +290,10 @@ export component AutoDownloadPage inherits SettingsPage {
     }
 
     SettingsGroup {
-        title: "Shows";
-        note: "These shows keep their next unwatched episodes downloaded as you watch. New episodes are checked every 15 minutes.";
+        title: "Series";
+        note: "These series keep their next unwatched episodes downloaded as you watch. New episodes are checked every 15 minutes.";
         if AppState.synced-shows.length == 0: SettingRow {
-            title: root.listed ? "No show has its own number" : "No shows auto-download yet";
+            title: root.listed ? "No series has its own number" : "No series auto-download yet";
             description: "Open a series, press Download and pick Auto-download.";
             control-width: 0px;
         }

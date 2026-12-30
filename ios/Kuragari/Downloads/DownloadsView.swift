@@ -46,7 +46,7 @@ struct DownloadsView: View {
                 } else if let page, !page.hiding, cards.isEmpty {
                     ContentUnavailableView(
                         "No Downloads", systemImage: "arrow.down.circle",
-                        description: Text("Open a movie or show and tap the arrow under Play. It then plays here without a connection.")
+                        description: Text("Open a movie or series and tap the arrow under Play. It then plays here without a connection.")
                     )
                 }
             }
@@ -83,7 +83,7 @@ struct DownloadsView: View {
         List(selection: $picked) {
             if let page {
                 if hasStatus(page) { status(page).plainRow().selectionDisabled() }
-                section("Shows", page.shows)
+                section("Series", page.shows)
                 section("Movies", page.films)
                 // A row, to scroll under the space line where large text needs the room.
                 if page.hiding, cards.isEmpty { nothing.plainRow().selectionDisabled() }

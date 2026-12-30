@@ -203,7 +203,7 @@ struct CalendarFilterMenu: View, Equatable {
     private var isOn: Bool { !(filters.sources.isEmpty && filters.kinds.isEmpty && filters.statuses.isEmpty) }
 
     private static let sources = [("anilist", "AniList"), ("jellyfin", "Jellyfin"), ("seerr", "Seerr")]
-    private static let kinds = [("anime", "Anime"), ("show", "Shows"), ("movie", "Movies")]
+    private static let kinds = [("anime", "Anime"), ("show", "Series"), ("movie", "Movies")]
     private static let statuses = [("airing", "Airing"), ("available", "In library"), ("requested", "Requested")]
 
     var body: some View {

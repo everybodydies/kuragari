@@ -693,6 +693,11 @@ export component AppWindow inherits Window {
                 AppState.lists-refresh();
                 return accept;
             }
+            // Held down it is still one.
+            if (AppState.screen == Screen.details || AppState.screen == Screen.person || AppState.screen == Screen.browse) && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
+                if !event.repeat { AppState.page-refresh(); }
+                return accept;
+            }
             if AppState.screen == Screen.downloads && AppState.downloads-tab == 2 && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
                 AppState.requests-refresh();
                 return accept;
@@ -821,6 +826,7 @@ export component AppWindow inherits Window {
                 active: AppState.screen == Screen.details;
                 details := DetailsScreen {
                     edge: root.edge;
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
                     poster-flying: handoff.flying;
                     refocus => { root.focus-for-screen(); }
                 }
@@ -844,6 +850,7 @@ export component AppWindow inherits Window {
                 active: AppState.screen == Screen.downloads;
                 downloads := DownloadsScreen {
                     edge: root.edge;
+                    end-edge: Theme.edge(root.width - Theme.rail-width);
                     return-focus => { keys.focus(); }
                 }
             }

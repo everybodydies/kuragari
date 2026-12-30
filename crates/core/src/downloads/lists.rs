@@ -528,7 +528,7 @@ mod tests {
         assert_eq!(look.into_keys().collect::<Vec<_>>(), ["d"]);
         assert_eq!(keep, HashSet::from(["a".to_string(), "b".into()]));
         assert!(found.status(Service::AniList).starts_with("Couldn't read your list from AniList"));
-        assert_eq!(found.status(Service::Simkl), "2 shows on your Simkl list are in your library.");
+        assert_eq!(found.status(Service::Simkl), "2 series on your Simkl list are in your library.");
         Lists { anilist: List::Off, ..now }.note(&mut found);
         assert!(found.anilist.shows.is_empty() && !found.anilist.failed);
     }

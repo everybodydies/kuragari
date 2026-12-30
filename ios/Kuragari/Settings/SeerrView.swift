@@ -49,7 +49,7 @@ struct SeerrView: View {
         Section {
             NavigationLink("Rows on Home") { HomeSettingsView() }
             toggle("In Search", state.settings.inSearch) { $0.inSearch = $1 }
-            toggle("Missing Seasons on a Show's Page", state.settings.inLibrary) { $0.inLibrary = $1 }
+            toggle("Missing Seasons on a Series' Page", state.settings.inLibrary) { $0.inLibrary = $1 }
         } header: {
             Text("Show Seerr")
         } footer: {
@@ -64,17 +64,17 @@ struct SeerrView: View {
             }
             .id("Seasons Ticked at First")
         } header: {
-            Text("When You Request a Show")
+            Text("When You Request a Series")
         } footer: {
             Text("You can change them before each request.")
         }
         Section {
-            Picker("Request Next Season", selection: Binding(get: { state.settings.nextSeason }, set: { new in app.seerr.set { $0.nextSeason = new } })) {
+            Picker("Request the Next Season", selection: Binding(get: { state.settings.nextSeason }, set: { new in app.seerr.set { $0.nextSeason = new } })) {
                 Text("Off").tag(UInt8(0))
                 Text("Ask").tag(UInt8(1))
                 Text("Automatic").tag(UInt8(2))
             }
-            .id("Request Next Season")
+            .id("Request the Next Season")
             if state.settings.nextSeason != 0 {
                 ChoiceRow(
                     name: "When to Ask", value: Self.before(state.settings.nextSeasonBefore),
@@ -117,7 +117,7 @@ struct SeerrView: View {
                 Text(state.label).foregroundStyle(Theme.secondary)
             }
         } footer: {
-            Text("Request movies and shows that aren't on your server yet. Seerr gets them there.")
+            Text("Request movies and series that aren't on your server yet. Seerr gets them there.")
         }
     }
 

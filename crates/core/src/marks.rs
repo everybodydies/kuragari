@@ -453,7 +453,7 @@ pub fn season_title(key: i32) -> String {
 /// A [`season_key`] in a sentence: "Recap saved for Season 2".
 pub fn season_phrase(key: i32) -> String {
     match key {
-        ..0 => "this show".into(),
+        ..0 => "this series".into(),
         0 => "the specials".into(),
         n => format!("Season {n}"),
     }
@@ -629,7 +629,7 @@ mod tests {
         assert_eq!(["Opening", "Chapter 5"].map(chapter_label), ["Chapter “Opening”", "Chapter 5"]);
         assert_eq!(chapter_words("Chapter 5"), "“Chapter 5”");
         assert_eq!([-1, 0, 2].map(season_title), ["No season", "Specials", "Season 2"]);
-        assert_eq!([-1, 0, 2].map(season_phrase), ["this show", "the specials", "Season 2"]);
+        assert_eq!([-1, 0, 2].map(season_phrase), ["this series", "the specials", "Season 2"]);
         assert_eq!([-1.0, 88.9, 3723.0].map(clock), ["0:00", "1:28", "1:02:03"]);
     }
 

@@ -2171,7 +2171,7 @@ fn a_saved_picks_note_tells_its_catalog() {
     for (note, show, catalog) in [
         ("Anime · 2019 · 26 episodes", true, Anime),
         ("Anime movie · 2020", false, Anime),
-        ("TV show · 2008", true, Tv),
+        ("TV series · 2008", true, Tv),
         ("Movie · 1999", false, Movie),
         ("", true, Tv),
         ("", false, Movie),

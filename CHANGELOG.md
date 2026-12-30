@@ -8,12 +8,12 @@ says so.
 The first version, 0.9.0, and still a beta. What Kuragari can do:
 
 - Play your Jellyfin library with mpv, the video player inside it: resume, pick
-  audio and subtitles, and skip intros, recaps, credits and previews. If a show
+  audio and subtitles, and skip intros, recaps, credits and previews. If a series
   has none marked, set them yourself.
 - Keep your lists on AniList, MyAnimeList and Simkl up to date when you finish an
   episode, and change them in one place.
 - Request what your library lacks through Seerr, down to the season.
-- Download movies, episodes and whole shows, and have the next episodes arrive by
+- Download movies, episodes and whole series, and have the next episodes arrive by
   themselves. What you watched offline is sent once you are back online.
 - Find new anime by season, and see in the calendar what airs next.
 - Watch together with friends, through Jellyfin's SyncPlay.

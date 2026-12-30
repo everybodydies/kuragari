@@ -309,7 +309,7 @@ async fn a_change_that_waits_shows_on_the_titles_page() {
     s.server.reset().await;
     s.simkl("/sync/watched", answer(json!([{ "result": true, "simkl": 5, "list": "watching", "episodes_watched": 5, "episodes_aired": 12 }]))).await;
     let up = line().await;
-    assert_eq!((up.state, up.label.as_str(), up.scope.as_str(), up.score), ("dropped", "Dropped · 5 of 12", "Whole show", Some(Some(40))));
+    assert_eq!((up.state, up.label.as_str(), up.scope.as_str(), up.score), ("dropped", "Dropped · 5 of 12", "Whole series", Some(Some(40))));
 }
 
 /// Seerr's page of a title the library lacks.
@@ -325,7 +325,7 @@ async fn a_title_the_library_lacks_shows_the_users_own_score() {
     let [anilist, simkl] = &both[..] else { panic!("a line for each: {both:?}") };
     assert_eq!((anilist.state, anilist.scope.as_str(), anilist.score), ("completed", "Season 1", Some(Some(85))));
     assert_eq!((anilist.entry.as_str(), anilist.url.as_str()), ("al:8801", "https://anilist.co/anime/8801"));
-    assert_eq!((simkl.label.as_str(), simkl.scope.as_str(), simkl.entry.as_str()), ("Watching · 5 of 12", "Whole show", "sk:tv:8802"));
+    assert_eq!((simkl.label.as_str(), simkl.scope.as_str(), simkl.entry.as_str()), ("Watching · 5 of 12", "Whole series", "sk:tv:8802"));
     assert!(lines(true).await.iter().all(|l| l.scope.is_empty()), "a film has no seasons");
     let anime = tracking::entry_lines(&s.app, &[EntryId::Simkl(Catalog::Anime, 8802)], false).await;
     let anime = anime[0].line.as_ref().expect("an answer");

@@ -281,7 +281,7 @@ export struct DiscoverLink {
 // One tracker a rating goes to, in the Rate sheet.
 export struct RateTarget {
     service: string,     // "Simkl" | "AniList"
-    scope: string,       // "Whole show", "Season 2 · Frieren 2nd Season", "" for a film
+    scope: string,       // "Whole series", "Season 2 · Frieren 2nd Season", "" for a film
     current: int,        // 1 to 10, 0 = not rated
     waiting: bool,       // `current` is queued and not sent yet
     selected: bool,      // the rating goes here
@@ -394,7 +394,7 @@ export struct SyncedShow {
     title: string,
     count: int,          // unwatched episodes kept downloaded, 0 = left out of the Watching list's
     quality: int,        // its own download quality in Mbit/s, 0 original, -1 as in Settings
-    cleanup: string,     // "Watched: keep the last 2 watched (this show)", or why checking failed
+    cleanup: string,     // "Watched: keep the last 2 watched (this series)", or why checking failed
     failed: bool,        // the last check for new episodes failed
     on-list: bool,       // on a Watching list, while that auto-downloads
 }
@@ -807,6 +807,7 @@ export global AppState {
     in property <string> library-error: "";
     callback library-retry();
     callback library-refresh();                // F5: again, keeping what is shown
+    callback page-refresh();                   // the same for a title, a person and Browse
     // A filter-and-sort menu's picks; screen is "library", "search",
     // "downloads", "calendar", "lists" or "browse".
     callback filter-toggled(string, int, int);   // screen, group, choice
@@ -1312,7 +1313,7 @@ export global AppState {
     in property <bool> downloads-selecting: false;
     in property <int> downloads-selected: 0;
     in property <bool> downloads-selected-all: false;
-    in property <string> downloads-selected-text: "";    // "3 shows · 12.4 GB"
+    in property <string> downloads-selected-text: "";    // "3 series · 12.4 GB"
     in property <string> downloads-selected-delete: "";  // "Delete 27 episodes (12.4 GB)"
     in property <string> downloads-selected-delete-brief: "";  // "Delete 27 episodes"
     in property <string> downloads-selected-mark: "";     // "watched", "unwatched", or "" where nothing is marked
@@ -1438,7 +1439,7 @@ export global AppState {
     // The same show on the other service, from the page of a title you don't have.
     callback open-browse(string, string);
     in property <int> browse-opened: 0;          // bumped each time it is opened, so it starts at the top
-    in property <string> browse-title: "";       // "Fall 2026", "2026", "Top rated", "All anime"; "Trending shows on Simkl"
+    in property <string> browse-title: "";       // "Fall 2026", "2026", "Top rated", "All anime"; "Trending series on Simkl"
     in property <bool> browse-title-names-service: false;
     in property <string> browse-summary: "";     // the filters that are on: "Movie · Drama, Mystery"
     in-out property <string> browse-text: "";    // the search field, as typed

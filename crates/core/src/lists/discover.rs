@@ -127,7 +127,7 @@ pub fn links_of(services: &[Service]) -> Vec<(Service, String, String)> {
     match (services.contains(&Service::AniList), services.contains(&Service::Simkl)) {
         (true, true) => {
             let anime = links(this_season()).into_iter().take(3).chain([("Top rated anime".to_owned(), "top".to_owned())]).collect();
-            let rest = [("Top rated movies", "movies:top"), ("Popular movies", "movies:popular"), ("Popular shows", "shows:popular")];
+            let rest = [("Top rated movies", "movies:top"), ("Popular movies", "movies:popular"), ("Popular series", "shows:popular")];
             on(Service::AniList, anime).chain(on(Service::Simkl, rest.map(|(text, key)| (text.to_owned(), key.to_owned())).to_vec())).collect()
         }
         (false, true) => on(Service::Simkl, simkl::links()).collect(),
@@ -387,7 +387,7 @@ pub fn shown<'a>(arrangement: &Arrangement, loaded: &[(Service, Option<&'a Fetch
         (true, false) => "The rows that are turned on have no titles right now.",
     };
     if both {
-        summary = "Movies, shows and anime".into();
+        summary = "Movies, series and anime".into();
         // A service that didn't answer has no rows to say it in.
         if let Some((silent, _)) = loaded.iter().find(|l| l.1.is_none()) {
             let then = if waits(*silent) { "Kuragari keeps trying." } else { "Refresh to try again." };

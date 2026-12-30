@@ -910,7 +910,7 @@ export component PlaybackSettings inherits Rectangle {
             if root.has-mode: Rectangle { height: 1px; background: Theme.hairline; }
             if root.has-mode: GroupHead {
                 height: root.head-h;
-                text: SkipParts.page-own ? "What to do" : "What to do in this show";
+                text: SkipParts.page-own ? "What to do" : "What to do in this series";
             }
             // Not an `if`: Left and Right step through it.
             HorizontalLayout {
@@ -920,7 +920,7 @@ export component PlaybackSettings inherits Rectangle {
                 padding-bottom: Theme.sp-2;
                 alignment: start;
                 modes := Segments {
-                    label: SkipParts.page-own ? "What to do" : "What to do in this show";
+                    label: SkipParts.page-own ? "What to do" : "What to do in this series";
                     lead: SkipParts.page-own ? 74px : 112px;
                     pitch: 74px;
                     options: SkipParts.page-own
@@ -983,7 +983,7 @@ export component PlaybackSettings inherits Rectangle {
             }
             Text {
                 text: root.page == 5
-                    ? "Plus shows subtitles later, minus earlier. Kept while you watch this show."
+                    ? "Plus shows subtitles later, minus earlier. Kept while you watch this series."
                     : "Plus plays the sound later, minus earlier. Kept for everything you play.";
                 color: Theme.text-secondary;
                 font-size: Theme.size-caption;

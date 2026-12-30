@@ -45,29 +45,29 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Titles to request on a person's page | Yes | Yes |
 | A film's collection, More like this | Yes | Yes |
 | Trailer of a title in the library: a file on the server plays, a link opens its page | Yes, a link opens in the browser | Yes, in the "…" of its page; a link opens in a sheet |
-| Extras of a movie, show or season (deleted scenes, interviews, creditless openings) in a row on its page, to play and mark watched | Yes; they can't be downloaded | Yes; they can't be downloaded |
+| Extras of a movie, series or season (deleted scenes, interviews, creditless openings) in a row on its page, to play and mark watched | Yes; they can't be downloaded | Yes; they can't be downloaded |
 | File quality, when it ends, and the Details panel on title pages | Yes | Yes |
-| Search | Yes, narrowed to movies or shows, and to what is in the library or can be requested | Yes; only what the library has can be narrowed, to movies, shows or episodes |
+| Search | Yes, narrowed to movies or series, and to what is in the library or can be requested | Yes; only what the library has can be narrowed, to movies, series or episodes |
 | Recent searches, of each Jellyfin user their own | Yes | Yes |
-| Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes, with the seasons of a show Seerr knows | Yes, with the seasons of a show Seerr knows. For a title of Seerr's own rows, related and similar titles come from AniList or Simkl once one is connected |
+| Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes, with the seasons of a series Seerr knows | Yes, with the seasons of a series Seerr knows. For a title of Seerr's own rows, related and similar titles come from AniList or Simkl once one is connected |
 | Where a title the library lacks stands on your lists, with your own score | Yes | Yes, behind the bookmark on its page |
 | A title's line from a tracking service stays while that service doesn't answer | Yes | Yes |
 | Open Browse from a genre, on the page of a title the library lacks | Yes | Yes, from the line with its genres |
-| Download from a poster's menu | Yes: movies, episodes and all of a show | Yes: movies, episodes and all of a show |
+| Download from a poster's menu | Yes: movies, episodes and all of a series | Yes: movies, episodes and all of a series |
 | A menu on every poster and episode: play, mark watched, favourite, download | Yes, by right-click or the Menu key | Yes, by holding it; episodes in a list can be swiped too |
 | Home, an open library, title or person and the Calendar load again by themselves when you watch or mark something on another device, or once offline progress has synced | Yes, and when a notification for new episodes comes; after a pause on the other device once the window comes to the front | Yes; after a pause on the other device once the app is opened again |
 | A Home row that can't be loaded stays as it was, with a strip that says so | Yes | Yes |
 | Load a page again by hand | Yes, with `F5`, on Home, libraries, the Calendar, Lists and Requests | Yes, by pulling it down; on a title's or person's page that closes it, and they load again by themselves |
 | Banner on Home moves on by itself | Yes, every 8 seconds | Yes, every 8 seconds; not while a finger is on it or the page moves, with Reduce Motion, VoiceOver or Switch Control |
 | Remove from Continue Watching | Yes | Yes |
-| Delete a movie, show, season or episode from the server, if your Jellyfin account may. It asks first, a whole show for its name too, and Undo stops it for 10 seconds. With Seerr connected as someone who manages requests, a whole title leaves Sonarr or Radarr as well | Yes, in the menu behind the sliders button of the title's page, and in an episode's menu there | Yes, in the "…" of the title's page, and in an episode's menu there |
+| Delete a movie, series, season or episode from the server, if your Jellyfin account may. It asks first, a whole series for its name too, and Undo stops it for 10 seconds. With Seerr connected as someone who manages requests, a whole title leaves Sonarr or Radarr as well | Yes, in the menu behind the sliders button of the title's page, and in an episode's menu there | Yes, in the "…" of the title's page, and in an episode's menu there |
 | Favourites | Yes, a heart on the title's page | Yes, in the "…" of the title's page |
-| Mark an episode, season or show watched, or unwatched again, which keeps when and how often it was played | Yes | Yes, episodes also in the season's list |
-| Mark one season watched or unwatched from the show's page, also once all of them are watched | Yes | Yes |
+| Mark an episode, season or series watched, or unwatched again, which keeps when and how often it was played | Yes | Yes, episodes also in the season's list |
+| Mark one season watched or unwatched from the series' page, also once all of them are watched | Yes | Yes |
 | Mark everything up to an episode watched, with Undo | Yes | Yes |
 | Undo after marking one movie or episode watched, back to where it was left | Yes; on its own page only if it had been started | Yes |
 | Rewatch | Yes | Yes. Each app goes on only with what was started in it |
-| "Start a rewatch?" when the first episode of a finished show is played | Yes | Yes. Neither asks in Watch Together, offline or for a movie |
+| "Start a rewatch?" when the first episode of a finished series is played | Yes | Yes. Neither asks in Watch Together, offline or for a movie |
 | Keep rewatches on Simkl (PRO and VIP) | Yes | Yes, under Settings > Simkl |
 | Watch Together | Yes | Yes. Leaving the app, a call or the sleep timer pauses only the iPhone; it catches up afterwards. Outside a group the video pauses while the sheet covers it |
 
@@ -114,7 +114,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Skip intros, recaps, credits and previews | Yes | Yes |
 | Skip them in a download without the server, also when it only found them after the download | Yes, once the app was open online since | Yes, once the app was open online since |
 | A skip button nobody presses leaves after 5 seconds, or as long as you set, and comes back with the controls | Yes; `Enter` skips meanwhile too | Yes; with VoiceOver or Switch Control it stays |
-| Set a show's parts to skip yourself | Yes | Yes |
+| Set a series' parts to skip yourself | Yes | Yes |
 | Always skip the first or last chapter as a part | Yes | Yes |
 | Add parts of your own to skip, with a name | Yes | Yes |
 | Skip automatic parts that follow straight on each other (a preview, then the intro) in one go, with one countdown; can be turned off | Yes | Yes |
@@ -124,7 +124,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | So does jumping elsewhere: on the timeline, with the skip buttons or to a chapter | Yes, also with the keys | Yes, also with a double tap and from the lock screen |
 | The next episode over the credits, with a way to watch them | Yes | Yes |
 | The next episode over the last seconds of an episode without credits | Yes, with "Stop after this" | Yes, with "No Countdown After the End" on; else it comes up once the episode is over |
-| Languages, also per library, and track choices kept per show | Yes | Yes |
+| Languages, also per library, and track choices kept per series | Yes | Yes |
 | Choose how far the skip buttons go | Yes, a short and a long skip | Yes, from 1 second to 10 minutes; also for a double tap and the lock screen |
 | Chapter marks | Yes | Yes |
 | Preview pictures on the timeline, also offline | Yes: the server's, which are saved with downloads, else made on the computer (for a stream only of the original file and not over cellular) | Yes, the same way, while a finger moves along it |
@@ -180,8 +180,8 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Status on a title's page for each service, and ratings | Yes | Yes |
 | AniList scores out of 100, MyAnimeList's and Simkl's out of 10 | Yes | Yes |
 | Your own score on covers | Yes | Yes |
-| Average score on each service among the facts on a title's page | Yes, except on a downloaded show's page | Yes |
-| What a title is based on, beside those scores and among its details: a manga or novel with its AniList score for anime, for other titles only what kind of work it is | Yes, named on hover, and a click opens the work on AniList; except on a downloaded show's page | Yes, named with a tap, and a tap on that opens the work on AniList |
+| Average score on each service among the facts on a title's page | Yes, except on a downloaded series' page | Yes |
+| What a title is based on, beside those scores and among its details: a manga or novel with its AniList score for anime, for other titles only what kind of work it is | Yes, named on hover, and a click opens the work on AniList; except on a downloaded series' page | Yes, named with a tap, and a tap on that opens the work on AniList |
 | How a Japanese title is read, in Latin letters below it among the facts on a title's page: from AniList, or converted if it is all in katakana | Yes | Yes |
 | People you follow on AniList, on an anime's page | Yes | Yes |
 | Offer to rate what you finished | Yes | Yes |
@@ -203,7 +203,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | The anime lists that match your library are checked once a day, also while the app stays open | Yes | Yes, when the app comes to the front too |
 | One page for an anime on several services: where it stands on each, and a link to each website | Yes | Yes, from Lists, Discover, Browse, Search and the Calendar |
 | Order and hide the rows of Discover | Yes, in Settings > Home and Discover | Yes, in Settings > Home and Discover |
-| Calendar of AniList's airing anime, new episodes of the library's shows and Seerr's requests, each episode once | Yes, by week or month | Part: no month grid (too small on an iPhone); a week across the top jumps to a day instead |
+| Calendar of AniList's airing anime, new episodes of the library's series and Seerr's requests, each episode once | Yes, by week or month | Part: no month grid (too small on an iPhone); a week across the top jumps to a day instead |
 | Coming back to the Calendar keeps your place; choosing it again in the navigation while it is open goes back to today. Left at today, it is at today on a later day too | Yes | Yes |
 | Sort and filter the Calendar by source, type and status | Yes | Yes |
 | "Finale" on a season's last episode, in the Calendar and Airing this week | Yes | Yes |
@@ -217,17 +217,17 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Choose seasons and quality | Yes | Yes |
 | Request a later season or part ("Cour 2") from AniList or Simkl: only its season is ticked, or the sheet says that Seerr doesn't list it yet, that it is part of a season you have or asked for, or that the season isn't certain | Yes | Yes |
 | "Requested" on an anime from your lists, Discover or Search only for the season that was requested | Yes | Yes |
-| Searching for a season or part by its own name finds the show under "Request" | Yes | Yes |
+| Searching for a season or part by its own name finds the series under "Request" | Yes | Yes |
 | Search says how many titles it leaves out under "Request" for being in your library, with Show and Hide | Yes | Yes |
-| Missing seasons on a show's page | Yes | Yes, in the menu of the season's name |
+| Missing seasons on a series' page | Yes | Yes, in the menu of the season's name |
 | A title's window on Seerr, also for one in your library: request more of its seasons, and see who asked for the others. Approve, decline, retry or delete those requests, as far as your account may | Yes, with "Manage on Seerr" in the title's menu, and with "Requested" on the page of one you don't have | Yes, with "Manage on Seerr" in the "…" of the title's page, and with "Requested" on the page of one you don't have |
 | List of requests: approve, decline, retry, delete, and only your own | Yes | Yes |
 | How many requests wait for your answer | Yes, on Downloads in the rail, where the Requests tab is | Yes, on Home's Requests button |
 | A request that can't reach Seerr says that it wasn't sent, with Try again | Yes | Yes |
 | Missing films of a collection | Yes | Yes |
 | Open a Seerr title as Lists does | Yes, on the same page with the list editor | Yes, on the same page with the list editor |
-| Open a title the library lacks on Seerr's own site, or Seerr's search for its name if it isn't found | Yes, with "Open on Seerr" in the sliders menu of the page | Yes, with "Open in" in the "…" of the page |
-| Request with one click, or ask for the quality first | Yes, from a cover; on a title's own page Request always opens the window | No: Request always opens the sheet, with the quality and a show's seasons |
+| Open a title the library lacks on Seerr's own site, or Seerr's search for its name if it isn't found | Yes, with "Open in" in the sliders menu of the page | Yes, with "Open in" in the "…" of the page |
+| Request with one click, or ask for the quality first | Yes, from a cover; on a title's own page Request always opens the window | No: Request always opens the sheet, with the quality and a series' seasons |
 | Choose which seasons are ticked at first, and whether Seerr shows in Search and on title pages | Yes | Yes |
 | Request the next season near the end of one, two episodes before the last or as many as you pick: asked, automatic or off | Yes, on the Up next card, then on a card once the player has closed | Yes, in a message as the episode ends, then on a card once the player has closed |
 
@@ -235,49 +235,49 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 
 | Feature | Desktop | iPhone |
 |---|---|---|
-| Download a movie, an episode, a season or a whole show, and watch offline | Yes | Yes |
+| Download a movie, an episode, a season or a whole series, and watch offline | Yes | Yes |
 | See only your own progress in Downloads, not what another user watched of theirs | Yes | Yes |
 | Play a download of another user on this computer or iPhone without changing what that user has watched | Yes | Yes |
 | A download starts without waiting for a server that doesn't answer | Yes | Yes |
-| Title pages of downloads without the server: description, facts and cast | Part: shows; a movie has no page then | Yes, shows and movies |
+| Title pages of downloads without the server: description, facts and cast | Part: series; a movie has no page then | Yes, series and movies |
 | Go on while the app is closed | No | Yes, also while the iPhone is locked: iOS moves the videos. On iOS 26 and later the queue goes on too, with its progress on the lock screen, unless iOS or the user stops that (Settings > Downloads says when iOS didn't allow it); then, and before iOS 26, the next ones may wait until it charges on Wi-Fi or the app is opened |
 | Quality and space limit | Yes | Yes |
 | Wait while the disk is full, and carry on once there is room | Yes, with a notice on the Downloads page | Yes |
-| Smaller downloads keep the subtitles, the audio track picked for the show or in your language, and your other preferred languages | Yes | Yes; the other languages come once the video is there, so with the app closed they may wait until iOS finds time |
+| Smaller downloads keep the subtitles, the audio track picked for the series or in your language, and your other preferred languages | Yes | Yes; the other languages come once the video is there, so with the app closed they may wait until iOS finds time |
 | Stream although there is a download | Yes, a setting | Yes, a setting |
 | Leave out subtitle files beside the video | Yes, a setting | Yes, a setting |
 | Pause or resume all downloads at once | Yes, with a button | Yes, with a button that is one or the other |
 | Undo after deleting or adding downloads | Yes | Yes |
-| Mark a downloaded movie, or the downloaded episodes of a show, and make it a favourite, from its menu in Downloads | Yes | Yes |
+| Mark a downloaded movie, or the downloaded episodes of a series, and make it a favourite, from its menu in Downloads | Yes | Yes |
 | Space used and free, on the Downloads page | Yes | Yes |
 | Say so when a downloaded file is gone, and take it back once it is there again | Yes, when it is played and within about 15 minutes | Yes, when the app starts or comes back |
 | Choose the folder downloads go to, and open it | Yes | Doesn't fit: an app on an iPhone has its own folder |
 | Numbers of your own in settings (quality, space, days, countdowns, subtitle size) | Yes | Yes, with "Custom…" at the end of each list |
-| A downloaded show's page with the tracking services, cast and similar titles | Yes, the same page as online | Yes, the same page as online |
-| See only what is downloaded of a show | Yes, with the filter of the episodes. The list has them all together, as on the iPhone | Yes, with the filter of the season's list. The page has all episodes together, each with its size or how far its download is, and opened from Downloads it starts at the next downloaded one |
-| Sort and filter the episodes of a season: first or last first, unwatched, watched, in progress, only downloaded | Yes, on the show's page, until it is left | Yes, in the season's list, until it is left |
+| A downloaded series' page with the tracking services, cast and similar titles | Yes, the same page as online | Yes, the same page as online |
+| See only what is downloaded of a series | Yes, with the filter of the episodes. The list has them all together, as on the iPhone | Yes, with the filter of the season's list. The page has all episodes together, each with its size or how far its download is, and opened from Downloads it starts at the next downloaded one |
+| Sort and filter the episodes of a season: first or last first, unwatched, watched, in progress, only downloaded | Yes, on the series' page, until it is left | Yes, in the season's list, until it is left |
 | Choose how many download at the same time | Yes, 1 to 4 | Yes, 1 to 4, also while the app is closed |
 | Wait while on cellular | Yes, off by default | Yes, on by default |
-| Keep a show's next episodes downloaded | Yes, in the Download menu on its page, whose icon shows when it is on | Yes, in the download menu on its page, whose icon shows when it is on |
-| Set a show's auto-download to "As in Settings", so it follows the number there | Yes | Yes |
-| Download an episode again when you set it back to unwatched, also in another Jellyfin app, while its show auto-downloads | Yes, also when later episodes fill the total: nothing is deleted for it | Yes, the same |
+| Keep a series' next episodes downloaded | Yes, in the Download menu on its page, whose icon shows when it is on | Yes, in the download menu on its page, whose icon shows when it is on |
+| Set a series' auto-download to "As in Settings", so it follows the number there | Yes | Yes |
+| Download an episode again when you set it back to unwatched, also in another Jellyfin app, while its series auto-downloads | Yes, also when later episodes fill the total: nothing is deleted for it | Yes, the same |
 | Look for new episodes while the app is closed | No | Only when iOS lets it, which can take many hours |
 | Auto-download the AniList or MyAnimeList Watching list | Yes | Yes |
 | Auto-download the Simkl Watching list | Yes, with its own switch | Yes, with its own switch |
 | Go on with the next season when one on those lists runs out | Yes, a setting, on by default | Yes, a setting, on by default |
-| Keep auto-download on when deleting a show | Yes, a setting | Yes, a setting |
-| Delete after watching, right away or after hours or days, also per show | Yes | Yes |
+| Keep auto-download on when deleting a series | Yes, a setting | Yes, a setting |
+| Delete after watching, right away or after hours or days, also per series | Yes | Yes |
 | Keep a download while it plays again | Yes | Yes |
 | Delete when completed and rated, or ask without a tracking service | Yes | Yes |
-| Quality per show | Yes | Yes |
-| Select several downloads, to pause, resume or delete them | Yes, shows, movies or a show's episodes | Yes, shows, movies or a show's episodes |
-| Select several episodes of a season, downloaded or not, to download, delete or mark them watched or unwatched | Yes, on the show's page, also to pause or resume them | Yes, in the season's list, also to pause or resume them |
-| See on a title's page how far its downloads are, a show's together | Yes, a line in the Download button | Yes, a ring in the download button |
+| Quality per series | Yes | Yes |
+| Select several downloads, to pause, resume or delete them | Yes, series, movies or a series' episodes | Yes, series, movies or a series' episodes |
+| Select several episodes of a season, downloaded or not, to download, delete or mark them watched or unwatched | Yes, on the series' page, also to pause or resume them | Yes, in the season's list, also to pause or resume them |
+| See on a title's page how far its downloads are, a series' together | Yes, a line in the Download button | Yes, a ring in the download button |
 | Size, speed and time left, or why it failed, under each episode and movie | Yes | Yes |
 | See when the server has a newer file, and download it again | Yes: under the episode or movie, in the menus and on the title's page | Yes: under the episode or movie, in the menus with Delete and on the title's page |
 | Auto-download newer files | Yes, a setting, off by default | Yes, a setting, off by default |
 | Keep what was watched offline when the file on the server was replaced | Yes | Yes |
-| Mark a movie, episode, season or show watched or unwatched while the server is away: it shows at once and is sent when the server is back | Yes, with Undo | Yes, with Undo |
+| Mark a movie, episode, season or series watched or unwatched while the server is away: it shows at once and is sent when the server is back | Yes, with Undo | Yes, with Undo |
 | Watched on without the server, but another device got further meanwhile: that place stays, and a message offers the one from here | Yes | Yes |
 | See which downloads have progress that still has to sync | Yes, an icon before the size, with a tooltip, about 2 seconds after the video was closed | Yes, an icon after the size, as soon as on the desktop |
 | Sort downloads by date, title or size, and filter them by watched and auto-download | Yes | Yes |

@@ -86,7 +86,7 @@ async fn search_parses_movies_and_tv_and_skips_people() {
                   "originalTitle": "Fight Club", "releaseDate": "1999-10-15", "adult": false, "video": false,
                   "mediaInfo": { "id": 1, "tmdbId": 550, "tvdbId": null, "status": 5, "requests": [],
                                  "createdAt": "2020-09-12T10:00:27.000Z", "updatedAt": "2020-09-12T10:00:27.000Z" } },
-                { "id": 1399, "mediaType": "tv", "posterPath": "/got.jpg", "overview": "A show",
+                { "id": 1399, "mediaType": "tv", "posterPath": "/got.jpg", "overview": "A series",
                   "name": "Game of Thrones", "originalName": "Game of Thrones", "originCountry": ["US"],
                   "firstAirDate": "2011-04-17",
                   "mediaInfo": { "id": 2, "tmdbId": 1399, "tvdbId": 121361, "status": 2,

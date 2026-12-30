@@ -108,7 +108,7 @@ private struct PartView: View {
                 // One without a place isn't there yet.
                 if page.place != .nowhere {
                     Section {
-                        ListedChoice(name: isOwn ? "What to do" : "In this show", all: isOwn ? Array(Self.modes.dropFirst()) : Self.modes, picked: Binding(get: { page.mode }, set: { mode in
+                        ListedChoice(name: isOwn ? "What to do" : "In this series", all: isOwn ? Array(Self.modes.dropFirst()) : Self.modes, picked: Binding(get: { page.mode }, set: { mode in
                             change { try $0.setPartMode(kind: kind, mode: mode) }
                         }))
                         if isOwn {

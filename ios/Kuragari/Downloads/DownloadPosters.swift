@@ -21,7 +21,7 @@ struct DownloadPosters<Top: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 top
-                section("Shows", page.shows, id: "Shows", places: shows)
+                section("Series", page.shows, id: "Series", places: shows)
                 let movies = places.section("Movies", after: page.shows.count, filters: String(describing: page.filters))
                 section("Movies", page.films, id: movies, places: places.below)
             }

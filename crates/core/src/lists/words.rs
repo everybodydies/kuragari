@@ -175,7 +175,7 @@ mod tests {
         let mixed = Look { sort: 0, mixed: true };
         let mut show = row(Bucket::Watching);
         show.kind = Kind::Show;
-        assert_eq!(card_subtitle(&show, mixed, false), "Show · Watched 5 of 28", "all its seasons are one entry");
+        assert_eq!(card_subtitle(&show, mixed, false), "Series · Watched 5 of 28", "all its seasons are one entry");
         assert_eq!(card_subtitle(&show, Look::default(), false), "Watched 5 of 28");
         let mut anime = row(Bucket::Watching);
         anime.season = Some(2);

@@ -217,7 +217,8 @@ impl Picked {
     /// "Fall 2026", "2026", or what the whole catalogue is narrowed to.
     pub fn title(&self) -> String {
         if self.service == Service::Simkl {
-            let kind = KIND_NAMES.get(self.kind).copied().unwrap_or_default();
+            // The key of its series says "shows".
+            let kind = ["movies", "series", "anime"].get(self.kind).copied().unwrap_or_default();
             return match self.sort.as_str() {
                 "match" => format!("{}{}", kind[..1].to_uppercase(), &kind[1..]),
                 "popular" => format!("Popular {kind}"),

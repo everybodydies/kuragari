@@ -42,7 +42,7 @@ Search page, they type as usual.
 | `↑` / `↓` | Volume up / down |
 | `M` | Mute |
 | `F` | Fullscreen (or double-click) |
-| `T` | Audio & subtitles menu |
+| `T` | Audio and subtitles menu |
 | `A` / `S` | Next audio / subtitle track |
 | `[` / `]` | Slower / faster |
 | `Backspace` | Normal speed |
@@ -100,7 +100,8 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `D` | Download (or open Downloads; on an episode already downloaded, its menu) |
 | `N` | Go to the next episode to watch |
 | `[` / `]` | Previous / next season (on an episode's page: episode) |
-| `Ctrl`+`A` | Select every episode that shows, or none once all are |
+| `Ctrl`+`R` or `F5` | Reload the page |
+| `Ctrl`+`A` | Select every episode that series, or none once all are |
 | `Delete` or `Backspace` | While selecting: delete what's selected (asks first) |
 
 ## Search
@@ -121,13 +122,15 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 |---|---|
 | `←` `→` `↑` `↓` | Move over the entries |
 | `Tab` / `Shift`+`Tab` | Next / previous entry |
-| `Enter` | Open the focused entry |
+| `Enter` | Open the focused title |
 | `Space` or `P` | Play a library episode |
+| `R` | Request a title you don't have |
+| `E` | Edit its entry on your list |
 | `[` / `]` | Previous / next week or month |
 | `T` | Back to today |
 | `Ctrl`+`R` or `F5` | Reload the calendar |
 | `W` / `M` | Week / month view |
-| `F` | Filter menu |
+| `F` | Sort and filter |
 | `Esc` | Hide the focus ring |
 
 ## Lists
@@ -135,12 +138,12 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | Key | What it does |
 |---|---|
 | `←` `→` `↑` `↓` | Move over both grids |
-| `Enter` | Open a title |
+| `Enter` | Open the focused title |
 | `Space` or `P` | Play it |
 | `R` | Request a title you don't have |
 | `E` | Edit its entry on your list |
 | `[` / `]` | Previous / next list |
-| `Ctrl`+`F` | Search |
+| `Ctrl`+`F` | Search for a title |
 | `F` | Sort and filter |
 | `Ctrl`+`R` or `F5` | Reload the lists |
 | `Esc` | Hide the focus ring |
@@ -150,15 +153,16 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | Key | What it does |
 |---|---|
 | `←` `→` `↑` `↓` | Move over the posters |
-| `Enter` | Open a title |
+| `Enter` | Open the focused title |
 | `Space` or `P` | Play one from your library |
 | `R` | Request a title you don't have |
 | `E` | Edit its entry on your list |
-| `[` / `]` | Previous / next season. With no year picked: previous / next of movies, shows and anime |
+| `[` / `]` | Previous / next season. With no year picked: previous / next of movies, series and anime |
 | `T` | Back to this season (AniList) |
 | `Ctrl`+`F` | Search all of AniList or Simkl |
 | `↓` or `Enter` | In the search field: move to the posters |
 | `F` | Sort and filter |
+| `Ctrl`+`R` or `F5` | Reload the titles |
 | `Esc` | Hide the focus ring |
 
 ## Page of a title you don't have
@@ -167,6 +171,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 |---|---|
 | `R` | Request it, or see its requests |
 | `E` | Edit its entry on your list |
+| `Ctrl`+`R` or `F5` | Reload the page |
 | `Tab` | Move over the buttons and posters |
 
 ## Cast page
@@ -174,9 +179,10 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | Key | What it does |
 |---|---|
 | `←` `→` `↑` `↓` | Move over both grids |
-| `Enter` | Open a title |
+| `Enter` | Open the focused title |
 | `Space` or `P` | Play it |
 | `R` | Request a title you don't have |
+| `Ctrl`+`R` or `F5` | Reload the page |
 | `Esc` | Hide the focus ring |
 
 ## Downloads
@@ -184,9 +190,10 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | Key | What it does |
 |---|---|
 | `←` `→` `↑` `↓` | Move over the cards |
-| `Enter` | Open a show or request, or play |
+| `Enter` | Open a series or request, or play |
 | `Space` or `P` | Play |
 | `Ctrl`+`R` or `F5` | On Requests: load them again |
+| `F` | Sort and filter |
 | `Ctrl`+`A` | Select everything on the tab, or nothing once it all is |
 | `Space` or `Enter` | While selecting: add or remove the card |
 | `Delete` or `Backspace` | While selecting: delete what's selected. On Requests: delete the request with the ring (both ask first) |

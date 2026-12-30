@@ -15,8 +15,8 @@ place of the summary ([downloads.md](downloads.md)). A download that the server 
 where its number puts it, and a season that only downloads are left of is among the others.
 
 Select and **Filter** stand at the right end of the "Episodes" line, after the missing seasons' request.
-Filter is the menu of Library and Downloads: Order (First to last, Last to first), Show (All, Unwatched,
-Watched, In progress) and Only (Downloaded, with those on their way). It stays on in another season and
+Filter is the menu of Library and Downloads: Order (First to last, Last to first), Watched (All, Unwatched,
+In progress, Watched) and Only (Downloaded, with those on their way). It stays on in another season and
 is off once the page is left; an order alone doesn't light it. When it hides everything, "Nothing here matches"
 stands there with Clear filters. Play and N go by the whole season. Under 900 px the seasons take a line
 of their own, under 1200 px the request does.

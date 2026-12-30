@@ -300,6 +300,7 @@ export component PersonScreen inherits Rectangle {
                     }
                 }
                 missing-grid := PosterGrid {
+                    dim-absent: false;
                     items: AppState.person-missing;
                     enter: true;
                     glide-ring: true;
@@ -388,7 +389,7 @@ export component PersonScreen inherits Rectangle {
     }
 
     hint := KeyHint {
-        text: "Enter opens · Space plays · R requests · Esc hides";
+        text: "Enter opens · Space plays · R requests · Esc hides · ? all keys";
     }
 
     card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }

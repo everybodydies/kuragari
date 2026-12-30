@@ -771,14 +771,21 @@ export component CalendarScreen inherits Rectangle {
     // (the first press shows it, from today, or from the top of the view
     // when today isn't in it): in the week Up and Down go a row, then to the
     // next or previous day; in the month they walk a cell's lines and then a
-    // week. Enter opens, Space or P plays a library episode, Esc hides the
-    // ring. [ and ] go a week or month on, T comes back to today, W and M
+    // week. Enter opens, Space or P plays a library episode, R requests and E
+    // edits an anime the library lacks, Esc hides the ring. [ and ] go a week or month on, T comes back to today, W and M
     // switch the view, F opens the menu.
     property <length> head-w: root.narrow ? 0px : 96px;
     property <int> per-row: Math.max(1, Math.floor((root.content-w - root.head-w + Theme.card-gap) / (root.card-w + Theme.card-gap)));
     property <int> menu-ask: 0;
     // The Menu key: the ringed poster or line asks for its actions menu.
     property <int> menu-pulse: 0;
+    // An anime the library lacks can be requested, though its poster doesn't say so.
+    property <Card> menu-card;
+    function open-menu(c: Card, x: length, y: length, key: bool) {
+        root.menu-card = c;
+        if AppState.seerr-enabled && c.kind == "request" && c.list-id != "" && c.status == "" { root.menu-card.status = "missing"; }
+        card-menu.open(root.menu-card, false, true, x, y, key);
+    }
     public function handle-key(text: string) -> bool {
         if text == Key.UpArrow || text == Key.DownArrow || text == Key.LeftArrow || text == Key.RightArrow {
             let dir = text == Key.UpArrow ? "up" : text == Key.DownArrow ? "down" : text == Key.LeftArrow ? "left" : "right";
@@ -801,6 +808,8 @@ export component CalendarScreen inherits Rectangle {
         if text == "t" || text == "T" { AppState.calendar-step(0); return true; }
         if text == "w" || text == "W" { AppState.calendar-set-month(false); return true; }
         if text == "m" || text == "M" { AppState.calendar-set-month(true); return true; }
+        if text == "r" || text == "R" { return AppState.calendar-key("request"); }
+        if text == "e" || text == "E" { return AppState.calendar-key("edit"); }
         if text == "f" || text == "F" {
             root.menu-ask += 1;
             return true;
@@ -908,7 +917,7 @@ export component CalendarScreen inherits Rectangle {
                     short-wave: root.menu-wave;
                     seen: parent.seen || root.landing;
                     menu-pulse: root.menu-pulse;
-                    menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                    menu-requested(c, x, y, key) => { root.open-menu(c, x, y, key); }
                 }
                 if self.built && AppState.calendar-month: Rectangle {
                     for d[i] in week.days: MonthCell {
@@ -920,7 +929,7 @@ export component CalendarScreen inherits Rectangle {
                         narrow: root.narrow;
                         focus-entry: AppState.calendar-focus-day == d.id ? AppState.calendar-focus-entry : -1;
                         menu-pulse: root.menu-pulse;
-                        menu-requested(c, x, y, key) => { card-menu.open(c, false, false, x, y, key); }
+                        menu-requested(c, x, y, key) => { root.open-menu(c, x, y, key); }
                         open(key) => { AppState.calendar-open(key); }
                         open-day(n) => { AppState.calendar-open-day(n); }
                     }
@@ -1005,7 +1014,7 @@ export component CalendarScreen inherits Rectangle {
             icon: AppState.calendar-hiding ? "filter" : "calendar";
             title: AppState.calendar-hiding ? "Nothing here matches" : "Nothing on your calendar yet";
             message: AppState.calendar-hiding ? "Your filters hide everything on your calendar."
-                : "Airing anime you follow on AniList, new episodes of your library's shows and your Seerr requests show up here.";
+                : "Airing anime you follow on AniList, new episodes of your library's series and your Seerr requests show up here.";
             if AppState.calendar-hiding: HorizontalLayout {
                 alignment: center;
                 padding-top: 8px;
@@ -1229,7 +1238,7 @@ export component CalendarScreen inherits Rectangle {
 
     // The entries' keys, once, on the first arrow press (Library's pill).
     hint := KeyHint {
-        text: "Enter opens · Space plays · " + KeyLayout.bracket-left + " " + KeyLayout.bracket-right + " changes " + (AppState.calendar-month ? "month" : "week") + " · T today · F filters · Esc hides";
+        text: "Enter opens · Space plays · " + (AppState.seerr-enabled ? "R requests · " : "") + "E edits · " + KeyLayout.bracket-left + " " + KeyLayout.bracket-right + " changes " + (AppState.calendar-month ? "month" : "week") + " · T today · F sorts and filters · Esc hides · ? all keys";
     }
 
     card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; marks-shows: false; }

@@ -70,7 +70,7 @@ export component SourceScore inherits Rectangle {
     // Its role can't change, so each kind has its own element for it.
     if root.live: Rectangle {
         accessible-role: AccessibleRole.button;
-        accessible-label: root.words + ". Open on AniList";
+        accessible-label: root.words + ". Open in AniList";
         accessible-action-default => { AppState.open-url(root.source.url); }
     }
     if !root.live: Rectangle {
@@ -223,7 +223,7 @@ export component TrackerPill inherits Pressable {
     // Its role can't change, so each kind has its own element for it.
     if root.live: Rectangle {
         accessible-role: AccessibleRole.button;
-        accessible-label: root.words + (root.edits ? ". Edit" : ". Open on " + root.line.service);
+        accessible-label: root.words + (root.edits ? ". Edit" : ". Open in " + root.line.service);
         accessible-action-default => { root.activate(); }
     }
     if !root.live: Rectangle {
@@ -289,7 +289,7 @@ export component TrackerPill inherits Pressable {
         HoverTip { text: root.service; shown: parent.has-hover; }
     }
     if root.live: HoverTip {
-        text: (root.edits ? "Edit " + root.service + " entry" : "Open on " + root.line.service);
+        text: (root.edits ? "Edit " + root.service + " entry" : "Open in " + root.line.service);
         keys: root.edits && root.has-key ? ["E"] : [];
         shown: touch.has-hover || fs.has-focus;
         focused: fs.has-focus;

@@ -167,6 +167,26 @@ pub fn refresh_current(app: &AppRef, w: &AppWindow) {
     }
 }
 
+/// F5 on the page of a title, on someone's or in Browse: loads it again under what it shows.
+pub(super) fn reload_page(app: &AppRef, w: &AppWindow) {
+    let st = w.global::<AppState>();
+    // One already on its way will do.
+    let loading = match app.route() {
+        Route::Person { .. } => st.get_person_loading(),
+        Route::Browse { .. } => st.get_browse_loading() || st.get_browse_refreshing(),
+        _ => st.get_details_loading(),
+    };
+    if loading {
+        return;
+    }
+    match app.route() {
+        Route::Anime { id } => crate::lists::reload_anime(app, w, id),
+        Route::Title { id } => crate::again::quietly(true, || crate::titles::start(app, w, &id)),
+        Route::Browse { .. } => crate::lists::browse_reload(app, w),
+        _ => refresh_current(app, w),
+    }
+}
+
 /// When what shows was last asked for because it may be old.
 static ASKED_AGAIN: Mutex<Option<Instant>> = Mutex::new(None);
 /// The title page that was left may be old.

@@ -236,7 +236,7 @@ pub(super) fn offline_rows(list: &[Entry], rows: &[DownloadRow], shows: Vec<Down
     };
     [
         row(crate::home_rows::CONTINUE, "Continue Watching", true, cont),
-        row("downloads:shows", "Downloaded shows", false, cards(shows, "download-show")),
+        row("downloads:shows", "Downloaded series", false, cards(shows, "download-show")),
         row("downloads:movies", "Downloaded movies", false, cards(movies, "movie")),
     ]
     .into_iter()
@@ -280,14 +280,14 @@ pub(super) fn fill_rules(w: &AppWindow) {
         .filter(|(k, r)| r.sync > 0 || (r.left_out && on_list.contains(*k)))
         .map(|(k, r)| SyncedShow {
             key: k.as_str().into(),
-            title: if r.title.is_empty() { "Unknown show".into() } else { r.title.as_str().into() },
+            title: if r.title.is_empty() { "Unknown series".into() } else { r.title.as_str().into() },
             count: menu_value(Some(r), on_list.contains(k)),
             on_list: on_list.contains(k),
             quality: quality_of(r),
             cleanup: match (&r.error, r.cleanup) {
                 (Some(e), _) => format!("Couldn't check for new episodes: {e}"),
                 _ if r.sync == 0 => "On your Watching list, but left out of auto-download".into(),
-                (None, Some(c)) => format!("Watched: {} (this show)", c.describe().to_lowercase()),
+                (None, Some(c)) => format!("Watched: {} (this series)", c.describe().to_lowercase()),
                 (None, None) => format!("Watched: {} (as in Settings)", global.describe().to_lowercase()),
             }
             .into(),

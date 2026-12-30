@@ -15,7 +15,7 @@ import { DownloadMenu, SelectChip, SelectionBar, SelectRoom } from "download-men
 import { FilterMenu } from "filter-menu.slint";
 import { AverageScore, SourceScore, PillRoom, QualityBadge, StandPill, TrackerPill, AiringPill } from "details-pills.slint";
 import { CastRow, FactsGrid, Overview } from "details-facts.slint";
-import { PlayButton, VersionButton, RestartButton, RewatchButton, RateButton, ToolActions, AnimeActions, ConfirmTools } from "details-actions.slint";
+import { PlayButton, VersionButton, RestartButton, RewatchButton, RateButton, ToolActions, AnimeActions } from "details-actions.slint";
 
 component MissingButton inherits Button {
     kind: "ghost";
@@ -50,12 +50,6 @@ export component DetailsScreen inherits Rectangle {
                 bar.ask-delete();
                 return true;
             }
-        }
-        // The question goes first, then the page.
-        if text == Key.Escape && root.confirm {
-            root.confirm = false;
-            root.refocus();
-            return true;
         }
         // Held down, a switch is still one press.
         if repeat && (text == "w" || text == "W" || text == "f" || text == "F" || text == "d" || text == "D") {
@@ -100,9 +94,7 @@ export component DetailsScreen inherits Rectangle {
                 return false;
             }
             if root.is-series {
-                if AppState.mark-options.length > 0 && !root.confirm { root.mark-request += 1; }
-            } else if AppState.details.progress > 0 && !AppState.details.played {
-                root.ask(true);
+                if AppState.mark-options.length > 0 { root.mark-request += 1; }
             } else {
                 AppState.toggle-played(AppState.details.id);
             }
@@ -116,7 +108,7 @@ export component DetailsScreen inherits Rectangle {
             DownloadPress.press(AppState.details.id, AppState.details.download-state, AppState.details.download-newer);
             return true;
         }
-        if (text == "d" || text == "D") && root.is-series && !root.confirm {
+        if (text == "d" || text == "D") && root.is-series {
             root.download-request += 1;
             return true;
         }
@@ -147,6 +139,7 @@ export component DetailsScreen inherits Rectangle {
         false
     }
     in property <length> edge: 48px;
+    in property <length> end-edge: edge;
 
     property <bool> narrow: root.width < 900px;
     property <bool> short: root.height < 960px;
@@ -191,24 +184,14 @@ export component DetailsScreen inherits Rectangle {
         AppState.downloads-select-all();
         return true;
     }
-    // Mark watched asks first, in place of the tools.
-    property <bool> confirm: false;
     // Bumped by D: presses the series' download button.
     property <int> download-request: 0;
     // Bumped by V: opens the versions.
     property <int> version-request: 0;
     // Bumped by W: presses a series' Mark watched button.
     property <int> mark-request: 0;
-    // Asked from the keyboard: the confirm takes focus.
-    property <bool> confirm-grab: false;
     property <int> focus-next: 0;
-    function ask(by-key: bool) {
-        root.confirm-grab = by-key;
-        root.confirm = true;
-        // The tools (which may have had focus) are gone: keep the page keys.
-        if !by-key { root.refocus(); }
-    }
-    // After the confirm closes, focus goes back to the page's keys.
+    // Focus goes back to the page's keys.
     callback refocus();
     // The Rate sheet closed: focus goes back to the Rate button, when it
     // was opened from the keyboard (R, or Enter on the focused button).
@@ -236,7 +219,7 @@ export component DetailsScreen inherits Rectangle {
         }
     }
     // Width of the info column beside the poster.
-    property <length> info-w: root.width - 2 * root.edge - (root.show-poster ? root.poster-w + 32px : 0px);
+    property <length> info-w: root.width - root.edge - root.end-edge - (root.show-poster ? root.poster-w + 32px : 0px);
     // "Ends at" goes on the time-left line once a movie is started.
     property <bool> ends-here: AppState.ends-at != "" && !(AppState.details.progress > 0 && AppState.details.progress-label != "");
     // Tracker pills share the badge row when the info column has room.
@@ -273,7 +256,7 @@ export component DetailsScreen inherits Rectangle {
     property <bool> trailer-named: m-tools-named.preferred-width <= root.tools-room;
     // The trailer gives up its name first, so the others can keep theirs.
     property <bool> tools-labelled: root.trailer-named || m-tools-named-but.preferred-width <= root.tools-room;
-    property <length> w-d: root.confirm ? m-confirm.preferred-width : root.trailer-named ? m-tools-named.preferred-width : root.tools-labelled ? m-tools-named-but.preferred-width : root.tools-tight ? m-tools-tight.preferred-width : m-tools.preferred-width;
+    property <length> w-d: root.trailer-named ? m-tools-named.preferred-width : root.tools-labelled ? m-tools-named-but.preferred-width : root.tools-tight ? m-tools-tight.preferred-width : m-tools.preferred-width;
     property <bool> tools-tight: !root.tools-labelled && m-tools.preferred-width > root.info-w;
     property <int> row-v: root.w-v > 0 && root.w-a > 0 && root.w-a + root.gap + root.w-v > root.info-w ? 1 : 0;
     property <length> end-v: root.w-v == 0 ? root.w-a : root.row-v == 0 ? root.w-a + (root.w-a > 0 ? root.gap : 0px) + root.w-v : root.w-v;
@@ -285,7 +268,6 @@ export component DetailsScreen inherits Rectangle {
 
     // Back to the top when an item opens.
     function start-over() {
-        root.confirm = false;
         flick.content-y = 0;
     }
     property <string> current-id: AppState.details.id;
@@ -472,7 +454,7 @@ export component DetailsScreen inherits Rectangle {
             Rectangle {
                 x: root.edge;
                 y: head-blocks.y + head-blocks.height + 40px;
-                width: root.width - 2 * root.edge;
+                width: root.width - root.edge - root.end-edge;
                 height: series-blocks.preferred-height;
                 opacity: root.loading && AppState.details.kind == "series" ? 1 : 0;
                 visible: self.opacity > 0.01;
@@ -495,7 +477,7 @@ export component DetailsScreen inherits Rectangle {
                 width: root.width;
                 height: Math.max(self.min-height, self.preferred-height);
                 padding-left: root.edge;
-                padding-right: root.edge;
+                padding-right: root.end-edge;
                 padding-top: root.head-top;
                 // Room to scroll the end clear of the selection bar.
                 padding-bottom: SelectRoom.end;
@@ -835,8 +817,7 @@ export component DetailsScreen inherits Rectangle {
                                     if r == root.row-b && AppState.details.can-restart: RestartButton { tip-side: parent.tip-side; }
                                     if r == root.row-b && root.can-rewatch: RewatchButton { tip-side: parent.tip-side; }
                                     if r == root.row-c && AppState.rate-available: RateButton { tip-side: parent.tip-side; refocus: root.rate-refocus; opened(by-key) => { root.rate-by-key = by-key; } }
-                                    // Back from a confirm, the tools fade in again.
-                                    if r == root.row-d && !root.confirm: FadeIn {
+                                    if r == root.row-d: FadeIn {
                                         hug: true;
                                         ToolActions {
                                             tip-side: r > 0 ? TipSide.below : TipSide.auto;
@@ -846,16 +827,8 @@ export component DetailsScreen inherits Rectangle {
                                             tight: root.tools-tight;
                                             download-request: root.download-request;
                                             mark-request: root.mark-request;
-                                            ask => { root.ask(false); }
                                             options-refocus: root.options-refocus;
                                             sheet-opened(by-key) => { root.options-by-key = by-key; }
-                                        }
-                                    }
-                                    if r == root.row-d && root.confirm: ConfirmTools {
-                                        grab: root.confirm-grab;
-                                        done => {
-                                            root.confirm = false;
-                                            root.refocus();
                                         }
                                     }
                                 }
@@ -1290,7 +1263,6 @@ export component DetailsScreen inherits Rectangle {
     m-tools-tight := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: false; tight: true; }
     m-tools-named := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: true; trailer-named: true; }
     m-tools-named-but := ToolActions { visible: false; x: 0; y: 0; is-series: root.is-series; labelled: true; }
-    m-confirm := ConfirmTools { visible: false; x: 0; y: 0; }
 
     // Once the title has scrolled away: a solid top bar naming the page,
     // so the back button no longer floats over the artwork.
@@ -1308,7 +1280,7 @@ export component DetailsScreen inherits Rectangle {
             y: root.past-head ? 16px : 20px;
             animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
             height: 40px;
-            width: root.width - self.x - root.edge;
+            width: root.width - self.x - root.end-edge;
             text: AppState.details.title;
             color: Theme.text;
             font-size: Theme.size-headline;

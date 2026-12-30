@@ -273,7 +273,7 @@ fn group_card<'a>(auto: bool, key: String, entries: Vec<&'a Entry>, no_room: &Ha
         key,
         series,
         title: if series {
-            first.item.series_name.clone().unwrap_or_else(|| "Unknown show".into())
+            first.item.series_name.clone().unwrap_or_else(|| "Unknown series".into())
         } else {
             first.item.name.clone()
         },

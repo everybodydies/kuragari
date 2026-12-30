@@ -75,7 +75,7 @@ pub fn connected_label(base_url: &str, user: &User, version: &str) -> String {
     match (user.can_request_movies(), user.can_request_tv()) {
         (true, true) => {}
         (false, false) => label.push_str(" · This user can't make requests"),
-        (true, false) => label.push_str(" · This user can't request shows"),
+        (true, false) => label.push_str(" · This user can't request series"),
         (false, true) => label.push_str(" · This user can't request movies"),
     }
     label
@@ -615,7 +615,7 @@ pub fn quality_options(loaded: &Loaded, title: QualityFor) -> (Vec<QualityOption
             let note = if title.in_sonarr {
                 // Not certain: Seerr doesn't notice when a show with
                 // episodes on the server is taken out of Sonarr.
-                "If Sonarr still has this show, it keeps its quality.".into()
+                "If Sonarr still has this series, it keeps its quality.".into()
             } else {
                 q.default_name(title.anime).map(|n| format!("Usually {n}.")).unwrap_or_default()
             };
@@ -651,7 +651,7 @@ pub fn load_error_text(e: &Error, can_search: bool, device: &str) -> String {
     match e {
         e if e.is_away() => server_away("Seerr", e.by_proxy(), device),
         Error::Unauthorized(_) | Error::InvalidApiKey => "Seerr rejected the API key. Reconnect it in Settings.".into(),
-        Error::Api { .. } if can_search => "Seerr couldn't find this show's seasons. Try again, or search for it by name.".into(),
+        Error::Api { .. } if can_search => "Seerr couldn't find this series' seasons. Try again, or search for it by name.".into(),
         _ => "Seerr couldn't list the seasons. Try again in a moment.".into(),
     }
 }
@@ -883,7 +883,7 @@ mod tests {
         );
         // A login for a proxy in the address isn't for the screen.
         assert_eq!(connected_label("https://jo:hunter2@h:5055/seerr", &user(2), ""), "Connected to h:5055 as mia");
-        assert!(connected_label("http://h", &user(262_144), "1").ends_with("can't request shows"));
+        assert!(connected_label("http://h", &user(262_144), "1").ends_with("can't request series"));
         assert!(connected_label("http://h", &user(524_288), "1").ends_with("can't request movies"));
         assert_eq!(host_of("nohost"), "nohost");
     }

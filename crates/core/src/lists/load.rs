@@ -87,7 +87,7 @@ async fn fetch_anilist(app: &Arc<impl Host>, again: bool, favourite: impl Fn(&Li
 fn anilist_lists(app: &Arc<impl Host>, user: String, entries: Vec<ListEntry>, library: &LibraryIndex, mapper: Option<&animemap::Mapper>) -> Fetched {
     let note = match mapper {
         Some(_) => String::new(),
-        None => "Some shows may be listed as not in your library because Kuragari couldn't check them all. Shows with an AniList link on your server are matched.".into(),
+        None => "Some series may be listed as not in your library because Kuragari couldn't check them all. Series with an AniList link on your server are matched.".into(),
     };
     let from_mal: HashSet<u64> = entries.iter().filter(|e| e.is_from_mal()).map(|e| e.media.id).collect();
     let mut rows = rows_of(entries, library, mapper);

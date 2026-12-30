@@ -1758,24 +1758,22 @@ fn set_download_actions(app: &AppWindow) {
         if show {
             rows.push(row("from-start", "restart", "Play from start", "", false));
         }
-        if online {
-            rows.push(row("details", "info", if show { "Show all episodes" } else { "Open details" }, "", false));
-        }
         let played = [st.get_download_shows(), st.get_download_movies()].iter().any(|m| m.iter().any(|g| g.id == id && g.played));
         let state = if played { "unwatched" } else { "watched" };
         rows.push(row(state, "check-circle", &if show { format!("Mark episodes {state}") } else { format!("Mark {state}") }, "", false));
         if online {
             rows.push(row("favourite", "heart", "Add to favourites", "", false));
+            rows.push(row("details", "info", if show { "Show all episodes" } else { "Open details" }, "", false));
         }
         if online && show {
             rows.push(row("pause", "pause", "Pause downloads", "", false));
             rows.push(row("auto-off", "auto-download", "Turn off auto-download", "", false));
         }
-        rows.push(row("select", "check-circle", "Select", "", false));
+        rows.push(row("select", "check-box", "Select", "", false));
         if show {
             rows.push(row("delete-watched", "trash", "Delete watched episodes", "Delete 3 episodes (4.1 GB)", true));
             let all = if worst { "Delete 1122 episodes (1431.7 GB)" } else { "Delete 6 episodes (8.1 GB)" };
-            rows.push(row("delete", "trash", "Delete show", all, false));
+            rows.push(row("delete", "trash", "Delete downloads", all, false));
         } else {
             rows.push(row("delete", "trash", "Delete download", "Delete download (1.4 GB)", true));
         }
@@ -2166,7 +2164,7 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
     st.set_tracker_lines(model(if series {
         vec![
             TrackerLine { service: s("AniList"), state: s("watching"), label: s("Season 2 · Watching · 7 of 12"), id: s("al:154587"), url: s("https://anilist.co/anime/154587"), ..Default::default() },
-            TrackerLine { service: s("Simkl"), state: s("watching"), label: s("Whole show · Watching · 14 of 36"), id: s("sk:tv:17465"), url: s("https://simkl.com/tv/17465"), ..Default::default() },
+            TrackerLine { service: s("Simkl"), state: s("watching"), label: s("Whole series · Watching · 14 of 36"), id: s("sk:tv:17465"), url: s("https://simkl.com/tv/17465"), ..Default::default() },
         ]
     } else {
         vec![TrackerLine { service: s("Simkl"), state: s("planned"), label: s("Planning"), id: s("sk:movie:53536"), url: s("https://simkl.com/movies/53536"), ..Default::default() }]
@@ -2666,28 +2664,28 @@ const LIST_PLANNING: &[(&str, &str, bool)] = &[
 
 /// Simkl's Watching list: (title, kind, card line, progress, in library).
 const SIMKL_WATCHING: &[(&str, &str, &str, f32, bool)] = &[
-    ("Harbour Nine", "show", "Show · Watched 23 of 62", 0.37, true),
+    ("Harbour Nine", "show", "Series · Watched 23 of 62", 0.37, true),
     ("Iron Orchard", "anime", "Anime · S2 · Ep 3 of 13", 0.23, true),
-    ("The Salt Ledger", "show", "Show · Watched 7 of 9", 0.78, true),
+    ("The Salt Ledger", "show", "Series · Watched 7 of 9", 0.78, true),
     ("The Ninth Lighthouse", "anime", "Anime · Ep 18 of 24", 0.75, true),
-    ("Low Season", "show", "Show · Not started · 8 eps", 0.0, true),
+    ("Low Season", "show", "Series · Not started · 8 eps", 0.0, true),
     ("Crimson Tide Academy", "anime", "Anime · Watched 4", 0.0, false),
-    ("Embers of the Valley", "show", "Show · Watched 31 of 40", 0.0, false),
+    ("Embers of the Valley", "show", "Series · Watched 31 of 40", 0.0, false),
 ];
 /// Planning, where the films are too.
 const SIMKL_PLANNED: &[(&str, &str, &str, f32, bool)] = &[
     ("Salt & Signal", "movie", "2026 · Movie", 0.0, true),
     ("Moss and Starlight", "anime", "2025 · Anime · Airing", 0.0, true),
     ("Northbound", "movie", "2023 · Movie", 0.0, false),
-    ("Winter Harbour Diaries", "show", "2027 · Show · Not yet aired", 0.0, false),
+    ("Winter Harbour Diaries", "show", "2027 · Series · Not yet aired", 0.0, false),
 ];
 
 /// The worst a Simkl list holds: a light novel's title, one letter, right to
 /// left, a show past 1,000 episodes, no poster.
 const SIMKL_WORST: &[(&str, &str, &str, f32, bool)] = &[
     ("My Next Life as a Villainess: All Routes Lead to Doom! The Movie and Everything That Came Before It", "anime", "Anime · S12 · Ep 1,071 of 1,122", 0.95, true),
-    ("M", "show", "Show · Not started · 1 ep", 0.0, true),
-    ("مسلسل باب الحارة", "show", "Show · Watched 1204 of 13872", 0.09, true),
+    ("M", "show", "Series · Not started · 1 ep", 0.0, true),
+    ("مسلسل باب الحارة", "show", "Series · Watched 1204 of 13872", 0.09, true),
     ("葬送のフリーレン 〜旅の終わりから始まる、ふたりの物語〜", "anime", "Anime · S2 · Watched 3 of 12", 0.0, false),
     ("Untitled", "movie", "Movie", 0.0, false),
 ];
@@ -2699,7 +2697,7 @@ fn set_simkl_lists(st: &AppState, tab: i32, kind: &str) {
     let (mut have, mut missing) = (Vec::new(), Vec::new());
     for (i, (title, k, line, progress, lib)) in all.iter().enumerate().filter(|(_, r)| kind == "all" || r.1 == kind) {
         // One kind: the lines don't name it.
-        let line = if kind == "all" { line.to_string() } else { line.split(" · ").filter(|p| !["Show", "Anime", "Movie"].contains(p)).collect::<Vec<_>>().join(" · ") };
+        let line = if kind == "all" { line.to_string() } else { line.split(" · ").filter(|p| !["Series", "Anime", "Movie"].contains(p)).collect::<Vec<_>>().join(" · ") };
         let in_library = if *k == "movie" { "movie" } else { "series" };
         let mut c = card(&format!("si{tab}{i}"), if *lib { in_library } else { "request" }, title, &line, (!worst || i % 2 == 0).then(|| poster(60 + 10 * tab as u32 + i as u32)));
         c.list_id = s(&format!("sk:tv:{tab}{i}"));
@@ -2994,14 +2992,14 @@ fn set_simkl_discover(st: &AppState) {
     set_discover(st, true);
     let titles = [
         ("Trending movies on Simkl", "movies:trending"),
-        ("Trending shows on Simkl", "shows:trending"),
+        ("Trending series on Simkl", "shows:trending"),
         ("Trending anime on Simkl", "anime:trending"),
         ("For you", ""),
         ("Coming soon", ""),
         ("Top rated", "movies:top"),
     ];
-    let days = ["24 Dec · Movie", "27 Dec · Season 2", "1 Jan · Show", "3 Jan · Anime", "8 Jan · Season 14", "9 Jan · Movie · Planning", "15 Jan · Movie", "19 Jan · Show"];
-    let kinds = ["Movie · 1994", "Show · 2008 · Completed", "Anime · 2009"];
+    let days = ["24 Dec · Movie", "27 Dec · Season 2", "1 Jan · Series", "3 Jan · Anime", "8 Jan · Season 14", "9 Jan · Movie · Planning", "15 Jan · Movie", "19 Jan · Series"];
+    let kinds = ["Movie · 1994", "Series · 2008 · Completed", "Anime · 2009"];
     let mine = st.get_lists_discover();
     let from = [1, 0, 3, 2, 3, 4];
     let rows = titles.iter().zip(from).enumerate().map(|(r, ((title, more), from))| {
@@ -3027,9 +3025,9 @@ fn set_simkl_discover(st: &AppState) {
         DiscoverRow { title: s(title), more: s(more), service: s("Simkl"), cards: model(cards.collect()) }
     });
     st.set_lists_discover(model(rows.collect()));
-    let links = ["Trending", "Top rated", "Popular movies", "Popular shows", "Popular anime"];
+    let links = ["Trending", "Top rated", "Popular movies", "Popular series", "Popular anime"];
     st.set_lists_discover_links(model(links.iter().map(|l| DiscoverLink { text: s(l), key: s("all"), service: s("Simkl") }).collect()));
-    st.set_lists_discover_summary(s("Movies, shows and anime"));
+    st.set_lists_discover_summary(s("Movies, series and anime"));
 }
 
 /// The other services' part of an editor for several: Simkl's, and with
@@ -3241,9 +3239,9 @@ fn set_my_discover(st: &AppState) {
     });
     st.set_lists_discover_none(s(if rows.is_empty() { "Every row is turned off." } else { "" }));
     st.set_lists_discover(model(rows));
-    let links = [("Summer 2026", "AniList"), ("Fall 2026", "AniList"), ("Winter 2027", "AniList"), ("Top rated anime", "AniList"), ("Top rated movies", "Simkl"), ("Popular movies", "Simkl"), ("Popular shows", "Simkl")];
+    let links = [("Summer 2026", "AniList"), ("Fall 2026", "AniList"), ("Winter 2027", "AniList"), ("Top rated anime", "AniList"), ("Top rated movies", "Simkl"), ("Popular movies", "Simkl"), ("Popular series", "Simkl")];
     st.set_lists_discover_links(model(links.iter().map(|(l, on)| DiscoverLink { text: s(l), key: s("all"), service: s(on) }).collect()));
-    st.set_lists_discover_summary(s("Movies, shows and anime"));
+    st.set_lists_discover_summary(s("Movies, series and anime"));
 }
 
 /// My list has only Simkl's titles.
@@ -3260,7 +3258,7 @@ fn set_simkl_browse(st: &AppState, kind: i32) {
     st.set_browse_dated(false);
     let searching = !st.get_browse_query().is_empty();
     st.set_browse_title_names_service(!searching);
-    st.set_browse_title(if searching { s(["Movies", "Shows", "Anime"][kind as usize]) } else { s(&format!("Trending {name} on Simkl")) });
+    st.set_browse_title(if searching { s(["Movies", "Series", "Anime"][kind as usize]) } else { s(&format!("Trending {name} on Simkl")) });
     let m = st.get_browse_items();
     for i in 0..m.row_count() {
         let mut c = m.row_data(i).unwrap();
@@ -3294,7 +3292,7 @@ fn set_browse_search(st: &AppState, text: &str) {
 fn find_cards(from: usize, n: usize) -> Vec<Card> {
     let mut cards = browse_cards(0, 2024, from, n, true);
     for (i, c) in cards.iter_mut().enumerate() {
-        let (kind, id) = [("Anime", "al:5"), ("Show", "sk:tv:"), ("Movie", "sk:movie:"), ("Anime movie", "al:7")][(from + i) % 4];
+        let (kind, id) = [("Anime", "al:5"), ("Series", "sk:tv:"), ("Movie", "sk:movie:"), ("Anime movie", "al:7")][(from + i) % 4];
         c.list_id = s(&format!("{id}{}", from + i));
         c.subtitle = s(&format!("{kind} · 20{:02}{}", 26 - i % 20, if i % 7 == 1 { " · Completed" } else { "" }));
         c.own_score = s("");
@@ -3493,7 +3491,7 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
         other: s("Simkl"),
         other_url: s("https://simkl.com/anime/900"),
         other_note: s(""),
-        note: s(if std::env::var("PREVIEW_HOP_NOTE").is_ok() { "AniList splits this show into parts. This is the one you're at." } else { "" }),
+        note: s(if std::env::var("PREVIEW_HOP_NOTE").is_ok() { "AniList splits this series into parts. This is the one you're at." } else { "" }),
         id: s("al:900"),
         service: s("AniList"),
         request: s(request),
@@ -4624,7 +4622,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 movies[0].unsynced = true;
                 st.set_home_rows(model(vec![
                     HomeRow { key: s("continue"), title: s("Continue Watching"), wide: true, cards: model(cont), ..Default::default() },
-                    HomeRow { key: s("downloads:shows"), title: s("Downloaded shows"), wide: false, cards: model(shows), ..Default::default() },
+                    HomeRow { key: s("downloads:shows"), title: s("Downloaded series"), wide: false, cards: model(shows), ..Default::default() },
                     HomeRow { key: s("downloads:movies"), title: s("Downloaded movies"), wide: false, cards: model(movies), ..Default::default() },
                 ]));
                 st.set_home_offline(true);
@@ -4711,7 +4709,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             c.status = s("absent");
                             m.set_row_data(i, c);
                         }
-                        st.set_lists_note(s("Some shows may be listed as not in your library because Kuragari couldn't check them all. Shows with an AniList link on your server are matched."));
+                        st.set_lists_note(s("Some series may be listed as not in your library because Kuragari couldn't check them all. Series with an AniList link on your server are matched."));
                     }
                     if screen.starts_with("lists-discover") {
                         st.set_lists_discovering(true);
@@ -4931,7 +4929,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 st.set_anime(a);
                 let anilist = |state: &str, label: &str| TrackerLine { service: s("AniList"), state: s(state), label: s(label), id: s("al:154587"), ..Default::default() };
                 st.set_tracker_lines(model(if worst {
-                    let simkl = TrackerLine { service: s("Simkl"), state: s("watching"), url: s("https://simkl.com/tv/1"), label: s("Whole show · Watching · 1121 of 1122"), ..Default::default() };
+                    let simkl = TrackerLine { service: s("Simkl"), state: s("watching"), url: s("https://simkl.com/tv/1"), label: s("Whole series · Watching · 1121 of 1122"), ..Default::default() };
                     vec![anilist("watching", "Season 23 · Rewatching · 1121 of 1122"), simkl]
                 } else {
                     vec![anilist("planned", "Planning")]
@@ -5254,9 +5252,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if on {
             st.set_synced_shows(model(vec![
-                SyncedShow { key: s("s0"), title: s("Meridian"), count: 3, quality: 6, cleanup: s("Watched: keep the last 2 (this show)"), failed: false, on_list: false },
+                SyncedShow { key: s("s0"), title: s("Meridian"), count: 3, quality: 6, cleanup: s("Watched: keep the last 2 (this series)"), failed: false, on_list: false },
                 SyncedShow { key: s("s1"), title: s("Low Tide Station"), count: 5, quality: -1, cleanup: s("Watched: delete 1 week after watching (as in Settings)"), failed: false, on_list: false },
-                SyncedShow { key: s("s2"), title: s("Harbor Lights"), count: 2, quality: -1, cleanup: s("Couldn't check for new episodes: the server no longer has this show"), failed: true, on_list: false },
+                SyncedShow { key: s("s2"), title: s("Harbor Lights"), count: 2, quality: -1, cleanup: s("Couldn't check for new episodes: the server no longer has this series"), failed: true, on_list: false },
             ]));
         }
     }
@@ -5281,9 +5279,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let status = |service: &str, shows: u32| match mode.as_str() {
             "failed" => format!("Couldn't read your list from {service}. Trying again in a few minutes."),
-            "none" => format!("None of the shows on your {service} list are in your library."),
-            "worst" => format!("124 shows on your {service} list are in your library."),
-            _ => format!("{shows} shows on your {service} list are in your library."),
+            "none" => format!("None of the series on your {service} list are in your library."),
+            "worst" => format!("124 series on your {service} list are in your library."),
+            _ => format!("{shows} series on your {service} list are in your library."),
         };
         st.set_watching_status(s(&status("AniList", 12)));
         st.set_watching_status_simkl(s(&status("Simkl", 5)));
@@ -5680,7 +5678,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     st.set_rate_targets(model(vec![
         RateTarget {
             service: s("Simkl"),
-            scope: s(if series_rate { "Whole show" } else { "" }),
+            scope: s(if series_rate { "Whole series" } else { "" }),
             current: if rated { 80 } else { 0 },
             waiting: false,
             selected: true,
@@ -6049,7 +6047,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if mode == "insonarr" {
             st.set_seerr_sheet_quality_kept(true);
-            st.set_seerr_sheet_quality_note(s("If Sonarr still has this show, it keeps its quality."));
+            st.set_seerr_sheet_quality_note(s("If Sonarr still has this series, it keeps its quality."));
         }
         // Names from people's Radarr and Sonarr set-ups, and many of them.
         if mode == "worst" || mode == "movie-worst" {
@@ -6064,7 +6062,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_seerr_sheet_qualities(model(options));
             st.set_seerr_sheet_quality(15);
             st.set_seerr_sheet_quality_kept(true);
-            st.set_seerr_sheet_quality_note(s("If Sonarr still has this show, it keeps its quality."));
+            st.set_seerr_sheet_quality_note(s("If Sonarr still has this series, it keeps its quality."));
         }
         if mode == "noquality" {
             st.set_seerr_sheet_qualities(model(vec![q("Seerr's default", 0)]));
@@ -6080,7 +6078,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if mode == "failed" {
             st.set_seerr_sheet_load_failed(true);
             st.set_seerr_sheet_can_search(true);
-            st.set_seerr_sheet_error(s("Seerr couldn't find this show's seasons. Try again, or search for it by name."));
+            st.set_seerr_sheet_error(s("Seerr couldn't find this series' seasons. Try again, or search for it by name."));
         }
         // Opened a moment after start, as in the app, so it takes focus.
         let w = app.as_weak();
@@ -6771,11 +6769,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return change_episodes(&st, |e| e.id == id, |e| (e.played, e.progress) = (!e.played, 0.0));
             }
             let mut d = st.get_details();
+            let left_off = d.progress > 0.0;
             d.played = !d.played;
             d.can_restart = false;
             d.progress = 0.0;
+            if d.played && left_off {
+                d.play_label = s("Play");
+            }
             set_details_tinted(&st, d.clone());
-            preview_toasts::say(&app, if d.played { "Marked as watched" } else { "Marked as unwatched" });
+            if d.played && left_off {
+                preview_toasts::say(&app, &format!("^Marked {} as watched", d.title));
+            } else if !d.played {
+                preview_toasts::say(&app, "Marked as unwatched");
+            }
         });
     }
     {
@@ -7505,12 +7511,12 @@ fn set_server_delete(app: &AppWindow, in_library: bool) {
     };
     let seasons = if mode == "worst" { 38 } else { 4 };
     let everyone = "The files are deleted for everyone who uses this server.";
-    let again = "If Sonarr looks after the show, it may download it again.";
+    let again = "If Sonarr looks after the series, it may download it again.";
     // Question, text, button, name to type.
     let words = move |i: i32| match (mode.as_str(), i) {
         ("movie", _) => (name.to_string(), format!("2 versions, 11.4 GB. {everyone} The movie also leaves Radarr, so it isn't downloaded again."), "Delete movie".to_string(), ""),
         ("worst", 0) => (name.to_string(), format!("1,204 episodes, 3127.4 GB. {everyone} {again}"), "Delete 1,204 episodes".into(), name),
-        (_, 0) => (name.to_string(), format!("48 episodes, 61.0 GB. {everyone} The show also leaves Sonarr, so it isn't downloaded again."), "Delete 48 episodes".into(), name),
+        (_, 0) => (name.to_string(), format!("48 episodes, 61.0 GB. {everyone} The series also leaves Sonarr, so it isn't downloaded again."), "Delete 48 episodes".into(), name),
         (_, i) => (format!("Season {i} of {name}"), format!("12 episodes, 15.2 GB. {everyone} {again}"), "Delete 12 episodes".into(), ""),
     };
     let mode = std::env::var("PREVIEW_SERVER_DELETE").unwrap_or_default();
@@ -7523,7 +7529,7 @@ fn set_server_delete(app: &AppWindow, in_library: bool) {
         st.set_server_delete_to_type(s(to_type));
     };
     if mode != "movie" {
-        let label = |i| if i == 0 { "Whole show".to_string() } else { format!("Season {i}") };
+        let label = |i| if i == 0 { "Whole series".to_string() } else { format!("Season {i}") };
         st.set_server_delete_choices(model((0..=seasons).map(|i| Opt { label: s(&label(i)), value: i, ..Default::default() }).collect()));
     }
     pick(&st, 0);

@@ -6,9 +6,9 @@ use super::picks::Pick;
 /// Parts of a show followed on AniList.
 const PARTS: usize = 6;
 
-const FIRST_PART: &str = "AniList splits this show into parts. This is the first.";
-const YOUR_PART: &str = "AniList splits this show into parts. This is the one you're at.";
-const A_PART: &str = "AniList splits this show into parts. This is one of them.";
+const FIRST_PART: &str = "AniList splits this series into parts. This is the first.";
+const YOUR_PART: &str = "AniList splits this series into parts. This is the one you're at.";
+const A_PART: &str = "AniList splits this series into parts. This is one of them.";
 
 /// How long an entry is, and the shows that go on from it.
 #[derive(Debug, Clone, PartialEq, Eq)]

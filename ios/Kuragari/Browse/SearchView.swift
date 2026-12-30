@@ -154,7 +154,7 @@ struct SearchView: View {
                 .opensListed(opener)
         }
         .environment(\.openPages, $path)
-        .searchable(text: $text, isPresented: $isOpen, placement: Self.place, prompt: "Movies, shows and episodes")
+        .searchable(text: $text, isPresented: $isOpen, placement: Self.place, prompt: "Movies, series and episodes")
         .searchFocused($isTyping)
         .autocorrectionDisabled()
         // Its tab was tapped while it shows.
@@ -277,7 +277,7 @@ struct SearchView: View {
     /// The kinds the library's results are of, once there are several.
     private var kinds: [(key: String, name: String)] {
         let here = Set((found?.cards ?? []).map(\.kind))
-        let kinds = [("movie", "Movies"), ("series", "Shows"), ("episode", "Episodes")].filter { here.contains($0.0) }
+        let kinds = [("movie", "Movies"), ("series", "Series"), ("episode", "Episodes")].filter { here.contains($0.0) }
         return kinds.count > 1 ? [("", "All")] + kinds : []
     }
 
@@ -376,7 +376,7 @@ struct SearchView: View {
         } else if words.isEmpty {
             ContentUnavailableView(
                 "Search Your Server", systemImage: "magnifyingglass",
-                description: Text("Movies, shows and single episodes\(elsewhere.isEmpty ? "" : ", and titles on \(elsewhere.formatted(.list(type: .and)))").")
+                description: Text("Movies, series and single episodes\(elsewhere.isEmpty ? "" : ", and titles on \(elsewhere.formatted(.list(type: .and)))").")
             )
         } else if !isEmpty {
             EmptyView()

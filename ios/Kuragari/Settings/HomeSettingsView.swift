@@ -19,7 +19,7 @@ struct HomeAndDiscoverView: View {
                 } header: {
                     Text("Rows on Discover")
                 } footer: {
-                    Text("Discover has movies, shows and anime from them.")
+                    Text("Discover has movies, series and anime from them.")
                 }
             }
             SearchSectionChoices()

@@ -1544,7 +1544,7 @@ export component SyncButton inherits MenuButton {
     picked(v) => { AppState.set-show-sync(root.key, root.title, v); }
     more-rows: [{ label: "Quality", detail: DownloadQuality.name(root.quality) }];
     more-label: "Quality";
-    more-heading: "For new downloads of this show. Episodes you already have stay as they are.";
+    more-heading: "For new downloads of this series. Episodes you already have stay as they are.";
     more-options: DownloadQuality.show-options;
     more-value: root.quality;
     more-picked(v) => { AppState.set-show-quality(root.key, root.title, v); }
@@ -1597,9 +1597,9 @@ export component TitleOptionsButton inherits MenuButton {
     icon-only: true;
     icon: "settings";
     active: root.own || root.extra.length > 0;
-    text: root.is-series ? "More for this show" : "More for this movie";
-    tip: root.active ? "Skipping is changed for this show" : root.text;
-    heading: root.is-series ? "What to skip in this show." : "";
+    text: root.is-series ? "More for this series" : "More for this movie";
+    tip: root.active ? "Skipping is changed for this series" : root.text;
+    heading: root.is-series ? "What to skip in this series." : "";
     paged: true;
     actions: true;
     options: !root.is-series ? [] : root.own ? [root.parts[0], root.parts[1], root.parts[2], root.parts[3], { label: "Use Settings for all", value: -1, icon: "settings" }] : root.parts;

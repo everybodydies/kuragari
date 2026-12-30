@@ -22,7 +22,7 @@ is no browser, DOM or CSS. UI lives in `ui/*.slint`; rendered checks use
 ## Users
 
 - Today: one person (the author), who runs their own Jellyfin server and
-  watches a lot of anime and TV shows.
+  watches a lot of anime and TV series.
 - Planned: a public release for people in the same situation: Jellyfin
   server owners who want a fast native client instead of the web player,
   and who track what they watch on Simkl, AniList or MyAnimeList and request new titles

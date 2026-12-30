@@ -27,12 +27,12 @@ page, a movie's collection, similar titles and extras share one menu
 | Action | Those covers | Lists | Calendar |
 |---|---|---|---|
 | Play or Resume | Yes | Yes | Yes |
-| Play from Start | Yes for a movie, an episode or an extra. No for a show: its cover doesn't know where Play goes on | Yes for a movie | Yes for a movie or an episode |
+| Play from Start | Yes for a movie, an episode or an extra. No for a series: its cover doesn't know where Play goes on | Yes for a movie | Yes for a movie or an episode |
 | Open Its Page | Yes in Continue Watching when a tap plays there (a setting). No elsewhere: a tap does it | No: a tap does it | No: a tap does it |
-| Mark Watched or Unwatched | Yes | No: it could be taken for the entry on the list. The title's page does it | Yes for a movie or an episode. No for a show: the row is a single date |
-| Add to or Remove from Favourites | Yes for a movie, show or collection | Yes | Yes |
+| Mark Watched or Unwatched | Yes | No: it could be taken for the entry on the list. The title's page does it | Yes for a movie or an episode. No for a series: the row is a single date |
+| Add to or Remove from Favourites | Yes for a movie, series or collection | Yes | Yes |
 | Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes for a movie or an episode | Yes for a movie | Yes for a movie or an episode |
-| Download All Episodes, and Pause, Resume, newer files or Delete for a show's downloads | Yes for a show | Yes for a show | Yes for a show |
+| Download All Episodes, and Pause, Resume, newer files or Delete for a series' downloads | Yes for a series | Yes for a series | Yes for a series |
 | Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
 | Request More, Add to Planning, Edit List Entry, Open AniList or Simkl | No: they need the entry on the list | Yes | No: they need the entry on the list |
 
@@ -54,7 +54,7 @@ white button is only about getting the title, without it only about your list.
 | Action | White button | Buttons under it | The "…" |
 |---|---|---|---|
 | Request, Request More, Requested: the window on Seerr | Yes, with Seerr | No: it is the white button | No: it is the white button |
-| Open in Library | Yes, once all of it is there | No: the white button or the "…" has it | Yes, for a show that is partly there |
+| Open in Library | Yes, once all of it is there | No: the white button or the "…" has it | Yes, for a series that is partly there |
 | Add to Planning | Yes, without Seerr | Yes, the bookmark: the list editor opens with Planning picked | No: the bookmark is always there |
 | Edit List Entry | Yes, without Seerr, once it is on a list | Yes, the bookmark | No: the bookmark is always there |
 | Rate | No: it isn't about your scores | Yes, the star | No: the star is always there |
@@ -64,7 +64,7 @@ white button is only about getting the title, without it only about your list.
 
 It has no Mark Watched, Download, Fix Match or Delete: there is no file, and its entry is known.
 
-### Episodes on a show's page
+### Episodes on a series' page
 
 Downloaded or not, an episode offers the same. In its menu Episode Details stands
 above the download's own actions, of which Delete Download comes last, with only Delete from
@@ -83,15 +83,15 @@ Server under it, below a line.
 | Sort and filter | No: a row to scroll sideways | Yes, left of the "…": the order, watched or not, only downloaded |
 | Download Season | No: the title page's Download does it | Yes, in the "…" |
 | Auto-download, Download Settings | No: the title page has them | Yes, in the "…" |
-| Pause, resume or delete all downloads of the show | No: the title page's Download does it | No: the title page's Download and Downloads do it |
+| Pause, resume or delete all downloads of the series | No: the title page's Download does it | No: the title page's Download and Downloads do it |
 
 ### The "…" of a title's page
 
 What is needed now and then. The buttons on the page do the rest.
 
-| Action | Movie | Show |
+| Action | Movie | Series |
 |---|---|---|
-| Skip Settings, Download Settings | No: they are for a show's episodes | Yes |
+| Skip Settings, Download Settings | No: they are for a series' episodes | Yes |
 | Fix Match | Yes, while a service is connected | Yes, while a service is connected |
 | Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
 | Open in AniList, MyAnimeList, Simkl or Seerr | Yes, those connected that have it | Yes, those connected that have it |
@@ -101,13 +101,13 @@ What is needed now and then. The buttons on the page do the rest.
 
 | Action | Hold a row or poster | Swipe a row | Select |
 |---|---|---|---|
-| Play or Resume | Yes | No: a tap does it, or opens the show | No: one at a time |
+| Play or Resume | Yes | No: a tap does it, or opens the series | No: one at a time |
 | Play from Start | Yes | No: rarely used | No: one at a time |
 | Open Details | Yes | No: rarely used | No: one at a time |
-| Mark Watched or Unwatched | Yes; of a show the downloaded episodes | No: Delete is the one swipe here | No: it is for the files |
+| Mark Watched or Unwatched | Yes; of a series the downloaded episodes | No: Delete is the one swipe here | No: it is for the files |
 | Add to or Remove from Favourites | Yes, with the server | No: rarely used | No: it is for the files |
 | Pause, Resume | Yes | No: the row has a button | Yes |
-| Auto-download | Yes for a show | No: it is a choice of several | No: it is set for each show |
+| Auto-download | Yes for a series | No: it is a choice of several | No: it is set for each series |
 | Download Again, newer files | Yes | No: rarely used | No: rarely used |
 | Delete | Yes | Yes | Yes |
 
@@ -147,7 +147,7 @@ or starts a download needs a tap on its button instead.
 | Action | iPhone, the button under Play | Desktop, the Download button or `D` |
 |---|---|---|
 | Download a movie | Yes, at once | Yes, at once |
-| Download all seasons, or one | Yes, first in a show's menu | Yes, first in a show's menu |
+| Download all seasons, or one | Yes, first in a series' menu | Yes, first in a series' menu |
 | Auto-download: as in Settings, off, the next 1, 3, 6 or 12 episodes, or another number | Yes, below the seasons; another number in Download Settings | Yes, in Download settings |
 | Quality | Yes, in Download Settings | Yes, in Download settings |
 | After watching | Yes, in Download Settings | Yes, in Download settings |
@@ -163,15 +163,15 @@ Right-click, or press the Menu key or `Shift`+`F10`. All screens share one menu
 | Action | Home, libraries, Search, a person, title pages, Lists, Discover | Calendar by week | Calendar by month |
 |---|---|---|---|
 | Play or Resume | Yes, also with `Space` or `P` | Yes, also with `Space` or `P` | Yes |
-| Play from start | Yes for a movie, an episode or an extra. No for a show: its cover doesn't know where Play goes on | Yes for a movie or an episode | Yes for a movie or an episode |
-| Mark watched or unwatched | Yes | Yes for a movie or an episode. No for a show: the card is a single date | As by week |
-| Add to or remove from favourites | Yes for a movie, show or collection | Yes | Yes |
-| Download, or Show in Downloads | Yes | Yes for a movie or an episode. No for a show: the card is a single date | As by week |
+| Play from start | Yes for a movie, an episode or an extra. No for a series: its cover doesn't know where Play goes on | Yes for a movie or an episode | Yes for a movie or an episode |
+| Mark watched or unwatched | Yes | Yes for a movie or an episode. No for a series: the card is a single date | As by week |
+| Add to or remove from favourites | Yes for a movie, series or collection | Yes | Yes |
+| Open details | Yes | Yes | Yes |
+| Download, or Show in Downloads | Yes | Yes for a movie or an episode. No for a series: the card is a single date | As by week |
 | Download all episodes | Yes | No: the card is a single date | No: the line is a single date |
 | Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
-| Open details | Yes | Yes | Yes |
-| Request | Yes, also on hover and with `R` | Open | Open |
-| Edit the entry on your list | Yes for titles from your lists, also with `E` | Yes for an anime you don't have | Yes for an anime you don't have |
+| Request | Yes, also on hover and with `R` | Yes for a title you don't have, also with `R` | As by week |
+| Edit the entry on your list | Yes for titles from your lists, also with `E` | Yes for an anime you don't have, also with `E` | As by week |
 | Add to Planning | On hover, for titles from AniList or Simkl. No in the menu: Edit entry does it | Open | Open |
 
 ### The page of a title you don't have
@@ -181,16 +181,16 @@ With Seerr the main button is only about getting the title, without it only abou
 | Action | Main button | Buttons beside it | The sliders menu |
 |---|---|---|---|
 | Request, Request more, Requested: the window on Seerr | Yes, with Seerr, also with `R` | No: it is the main button | No: it is the main button |
-| Open in library | Yes, once all of it is there | No: the main button or the menu has it | Yes, for a show that is partly there |
+| Open in library | Yes, once all of it is there | No: the main button or the menu has it | Yes, for a series that is partly there |
 | Add to Planning | Yes, without Seerr | Yes, until it is on a list | No: it has a button |
 | Edit the entry on your list | Yes, without Seerr, once it is on a list | Yes, the pills under the title and `E` | No: the pills are there |
 | Rate | No: it isn't about your scores | Yes | No: it has a button |
 | Trailer | No: it isn't what most come for | Yes, if there is one | No: it has a button |
-| Open on AniList, Simkl or Seerr | No | No: rarely used | Yes, those connected that have it |
+| Open in AniList, MyAnimeList, Simkl or Seerr | No | No: rarely used | Yes, those connected that have it |
 
-A click on one of a show's seasons opens the same window with only that one ticked.
+A click on one of a series' seasons opens the same window with only that one ticked.
 
-### Episodes on a show's page
+### Episodes on a series' page
 
 Right-click, or press the Menu key or `Shift`+`F10` (`ui/download-menu.slint`). The rows are
 in this order, downloaded or not.
@@ -213,7 +213,7 @@ in this order, downloaded or not.
 
 What is set once, if ever. The buttons on the page do the rest.
 
-| Action | Movie | Show |
+| Action | Movie | Series |
 |---|---|---|
 | What to skip | No: a movie goes by Settings | Yes |
 | Fix match | Yes, also with `M`, while a service is connected | Yes, also with `M`, while a service is connected |
@@ -227,7 +227,7 @@ pages on the services. An episode has none of its own there.
 
 Delete from server is in no cover's menu, has no key or swipe and doesn't take
 several titles at once, in both apps: it can't be undone, so it is only where the
-title is open. An episode's is in the menu of the show's page.
+title is open. An episode's is in the menu of the series' page.
 
 ### Downloads
 
@@ -236,24 +236,24 @@ title is open. An episode's is in the menu of the show's page.
 | Play or Resume | Yes | No: one at a time |
 | Play from start | Yes | No: one at a time |
 | Open details, or Show all episodes | Yes | No: one at a time |
-| Mark watched or unwatched | Yes; of a show the downloaded episodes | No: it is for the files |
+| Mark watched or unwatched | Yes; of a series the downloaded episodes | No: it is for the files |
 | Add to or remove from favourites | Yes, with the server | No: it is for the files |
 | Pause, Resume | Yes | Yes |
-| Turn off auto-download | Yes for a show. The rest is on its page | No: it is set for each show |
+| Turn off auto-download | Yes for a series. The rest is on its page | No: it is set for each series |
 | Download again, newer files | Yes | No: rarely used |
-| Delete watched episodes | Yes for a show | No: a show's menu does it |
-| Delete | Yes | Yes |
+| Delete watched episodes | Yes for a series | No: a series' menu does it |
+| Delete | Yes, last: "Delete downloads" for a series | Yes |
 
 ### Requests
 
-Approve, Decline, Try again and Delete are buttons on the row, so it has no
+Decline, Approve, Try again and Delete are buttons on the row, so it has no
 menu. `Delete` or `Backspace` asks to delete the one with the ring.
 
 ## Questions while you watch
 
 | Question | Desktop | iPhone |
 |---|---|---|
-| Request the show's next season? | "Request" and "No thanks" on the Up next card, then on the card at the bottom right | "Request Season 3" on the message in the player, which goes away by itself, then "Request" and "No Thanks" on the card over the tab bar |
+| Request the series' next season? | "Request" and "No thanks" on the Up next card, then on the card at the bottom right | "Request Season 3" on the message in the player, which goes away by itself, then "Request" and "No Thanks" on the card over the tab bar |
 
 Without a card over the end (no next episode, autoplay off, a Watch Together
 group) only the last card asks.
@@ -264,7 +264,7 @@ group) only the last card asks.
 |---|---|---|
 | Marked a movie or an episode watched | Yes from a cover; on its page only if it had been started, as the button puts back the rest | Yes, wherever it was marked |
 | Marked one unwatched | No: marking it watched again puts it back | No: marking it watched again puts it back |
-| Marked a show, a season, several picked or up to an episode | Yes | Yes |
+| Marked a series, a season, several picked or up to an episode | Yes | Yes |
 | Marked something while the server is away | Yes | Yes |
 | Removed from Continue Watching | Yes | Yes |
 | Changed a favourite | Yes | No: the same button puts it back |
@@ -275,9 +275,9 @@ group) only the last card asks.
 
 ## Between the apps
 
-Other differences between the two menus of a show's downloads:
+Other differences between the two menus of a series' downloads:
 
 - **Delete watched episodes** is only in the desktop
   app. Open for the iPhone.
 - **Auto-download** in that menu can be set to anything on the iPhone, and only
-  turned off in the desktop app, whose show page has the whole choice.
+  turned off in the desktop app, whose series page has the whole choice.

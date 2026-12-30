@@ -474,7 +474,7 @@ export component RequestSheet inherits Rectangle {
                         Button {
                             compact: true;
                             kind: "ghost";
-                            icon: root.all-selected ? "minus" : "check-circle";
+                            icon: root.all-selected ? "minus" : "check-box";
                             text: root.all-selected ? "Select none" : "Select all";
                             enabled: !root.busy;
                             clicked => { AppState.seerr-sheet-select-all(!root.all-selected); }

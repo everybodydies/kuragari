@@ -1217,7 +1217,7 @@ pub fn request(app: &AppRef, w: &AppWindow, id: &str) -> bool {
             k.main.target.map(|t| (t.tmdb, k.main.title.clone(), free))
         });
         match show.flatten() {
-            Some((.., true)) if !crate::requests::may_request(false) => app.toast("Your Seerr account can't request shows", true),
+            Some((.., true)) if !crate::requests::may_request(false) => app.toast("Your Seerr account can't request series", true),
             Some((tmdb, title, _)) => crate::requests::open_season(app, tmdb, title, season),
             None => {}
         }

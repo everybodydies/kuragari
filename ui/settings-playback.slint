@@ -9,16 +9,6 @@ export component PlaybackPage inherits SettingsPage {
     property <[Opt]> skip-choices: [{ label: "Off", value: 0 }, { label: "Show button", value: 1 }, { label: "Automatic", value: 2 }];
 
     SettingsGroup {
-        ChoiceRow {
-            title: "Clicking an episode";
-            description: "Episode cards on a series page.";
-            options: [{ label: "Plays", value: 0 }, { label: "Opens details", value: 1 }];
-            value: Prefs.episode-click-opens ? 1 : 0;
-            picked(v) => { Prefs.episode-click-opens = v == 1; Prefs.changed(); }
-        }
-    }
-
-    SettingsGroup {
         title: "Next episode";
         ToggleRow {
             title: "Play the next episode automatically";
@@ -50,7 +40,7 @@ export component PlaybackPage inherits SettingsPage {
 
     SettingsGroup {
         title: "Skipping";
-        note: "Where your server marks these parts, or a chapter is named for them. A show can have its own choice, on its page. What neither finds you can set while you watch, under Parts to skip.";
+        note: "Where your server marks these parts, or a chapter is named for them. A series can have its own choice, on its page. What neither finds you can set while you watch, under Parts to skip.";
         SegmentRow {
             title: "Skip intros";
             options: root.skip-choices;
@@ -82,7 +72,7 @@ export component PlaybackPage inherits SettingsPage {
         RowDivider { }
         ChoiceRow {
             title: "Wait before skipping";
-            description: "For automatic skips, here or on a show's page. The skip button shows the countdown.";
+            description: "For automatic skips, here or on a series' page. The skip button shows the countdown.";
             options: [{ label: "Skip straight away", value: 0 }, { label: "3 seconds", value: 3 }, { label: "5 seconds", value: 5 }, { label: "10 seconds", value: 10 }];
             custom: true;
             custom-max: 60;
@@ -206,8 +196,8 @@ export component ControlsPage inherits SettingsPage {
         }
         RowDivider { }
         ToggleRow {
-            title: "Show chapters on the seek bar";
-            description: "Marks where chapters start. Hover the bar to see the chapter name.";
+            title: "Show chapters on the timeline";
+            description: "Marks where chapters start. Hover the timeline to see the chapter name.";
             checked <=> Prefs.show-chapters;
             toggled => { Prefs.changed(); }
         }

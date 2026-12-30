@@ -229,7 +229,7 @@ impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Kind::Movie => "Movie",
-            Kind::Show => "Show",
+            Kind::Show => "Series",
             Kind::Anime => "Anime",
         }
     }

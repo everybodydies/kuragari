@@ -446,7 +446,7 @@ fn spans(segments: &[Segment]) -> Vec<(PartKind, f64, f64, bool)> {
 async fn a_part_can_be_set_for_the_season() {
     let (_server, app, playback) = with_chapters().await;
     let parts = playback.parts().expect("an episode");
-    assert_eq!((parts.scope.as_str(), parts.summary.as_str()), ("this show", "1 of 4 found"));
+    assert_eq!((parts.scope.as_str(), parts.summary.as_str()), ("this series", "1 of 4 found"));
     assert_eq!(parts.parts[1].note, "Found: 0:00 to 1:30");
 
     // Setting one that Settings leave alone gives it a button.
@@ -529,7 +529,7 @@ async fn a_part_of_ones_own_is_added_named_and_removed() {
     let set = app.set_parts("show".into());
     assert_eq!(set[0].title, "Sponsor, No season");
     let removed = app.remove_part("show".into(), set[0].season, set[0].kind).expect("remove").expect("was set");
-    assert_eq!(removed.message(), "Sponsor removed for this show");
+    assert_eq!(removed.message(), "Sponsor removed for this series");
     assert!(app.set_parts("show".into()).is_empty());
     removed.undo().expect("undo");
     // As it was, but its number stays free for one that is being added.

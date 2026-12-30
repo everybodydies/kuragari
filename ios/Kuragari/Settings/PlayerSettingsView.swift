@@ -23,7 +23,7 @@ struct PlayerSettingsView: View {
     var body: some View {
         List {
             Section {
-                Toggle("Play the Next Episode by Itself", isOn: app.player(\.autoplayNext)).id("Play the Next Episode by Itself").tint(Theme.brand)
+                Toggle("Play the Next Episode Automatically", isOn: app.player(\.autoplayNext)).id("Play the Next Episode Automatically").tint(Theme.brand)
                 if settings.autoplayNext {
                     ListedChoice(name: "Countdown", all: Self.countdowns, unit: "seconds", picked: app.player(\.countdown), range: 1 ... 120)
                     if settings.countdown > 0 {
@@ -53,11 +53,11 @@ struct PlayerSettingsView: View {
             } header: {
                 Text("Skipping")
             } footer: {
-                Text("Where your server marks these parts, or a chapter is named for them. A show can have its own choice, on its page. The wait is for what is skipped automatically. When such parts follow straight on each other, like a preview and the intro, they can go together, with one wait and one jump. A skip button that has left comes back with the controls.")
+                Text("Where your server marks these parts, or a chapter is named for them. A series can have its own choice, on its page. The wait is for what is skipped automatically. When such parts follow straight on each other, like a preview and the intro, they can go together, with one wait and one jump. A skip button that has left comes back with the controls.")
             }
             Section {
                 ListedChoice(name: "Count as Watched At", all: Self.watched, unit: "%", picked: app.player(\.watchedPercent), range: 50 ... 100)
-                Toggle("Count as Watched at the Credits", isOn: app.player(\.watchedAtCredits)).id("Count as Watched at the Credits")
+                Toggle("Count as Watched When the Credits Start", isOn: app.player(\.watchedAtCredits)).id("Count as Watched When the Credits Start")
                     .tint(Theme.brand)
                     .disabled(settings.watchedPercent >= 100)
             } header: {
@@ -94,7 +94,7 @@ struct PlayerSettingsView: View {
             }
             Section {
                 ListedChoice(name: "Audio Channels", all: Self.channels, picked: app.player(\.channels))
-                Toggle("Even Out Volume When Mixing Down", isOn: app.player(\.normalizeDownmix)).id("Even Out Volume When Mixing Down").tint(Theme.brand)
+                Toggle("Normalise Volume When Downmixing", isOn: app.player(\.normalizeDownmix)).id("Normalise Volume When Downmixing").tint(Theme.brand)
             } header: {
                 Text("Sound")
             } footer: {

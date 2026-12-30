@@ -274,7 +274,7 @@ fn waiting_over(waits: Option<StatusLine>, there: Option<StatusLine>) -> Option<
 }
 
 /// What Simkl's line about a series is about: it tracks all of it.
-const WHOLE_SHOW: &str = "Whole show";
+const WHOLE_SHOW: &str = "Whole series";
 
 /// How long the pills wait for the scores on Simkl. They are lists of their
 /// own there, and where the title stands is worth showing without them.

@@ -160,7 +160,7 @@ async fn a_link_opens_what_it_says() {
     assert!(app.with_season(any, "spring".into()).year.is_some());
     let shows = app.catalogue_filters("Simkl".into(), "shows:top".into());
     let c = app.catalogue_choices(shows);
-    assert_eq!((c.title.as_str(), c.formats.len(), c.earlier), ("Top rated shows", 0, None));
+    assert_eq!((c.title.as_str(), c.formats.len(), c.earlier), ("Top rated series", 0, None));
     assert!(c.genres.iter().any(|g| g.key == "korean-drama" && g.name == "Korean drama"));
 }
 
@@ -188,7 +188,7 @@ async fn a_simkl_search_goes_by_text_alone() {
     assert_eq!(start.genres, ["drama"]);
     let found = app.catalogue_search(start.clone(), None, "harbour".into());
     assert_eq!((found.search.as_str(), found.genres.len(), found.year, found.sort.as_str()), ("harbour", 0, None, "match"));
-    assert_eq!(app.catalogue_choices(found.clone()).title, "Shows");
+    assert_eq!(app.catalogue_choices(found.clone()).title, "Series");
     assert_eq!(app.catalogue_search(found.clone(), Some(start.clone()), String::new()), start);
     // Another kind doesn't have these genres.
     let movies = app.catalogue_search(CatalogueFilters { kind: "movies".into(), ..found }, Some(start.clone()), String::new());

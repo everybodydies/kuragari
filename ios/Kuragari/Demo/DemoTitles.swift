@@ -124,7 +124,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
     override func serverDeleteChoices(itemId: String) async throws -> [ServerDelete] {
         try await answer()
         let everyone = "The files are deleted for everyone who uses this server."
-        let again = "If Sonarr looks after the show, it may download it again."
+        let again = "If Sonarr looks after the series, it may download it again."
         if itemId.hasPrefix("m") {
             return [ServerDelete(id: 0, label: "Movie", question: "Delete \(opened) from the server?", text: "3 versions, 82.5 GB. \(everyone) The movie also leaves Radarr, so it isn't downloaded again.", button: "Delete movie", toType: "")]
         }
@@ -132,8 +132,8 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
             return [ServerDelete(id: 0, label: "Episode", question: "Delete \(opened) S2 · E4 from the server?", text: "1.4 GB. \(everyone) \(again)", button: "Delete episode", toType: "")]
         }
         let show = ServerDelete(
-            id: 0, label: "Whole show", question: "Delete \(opened) from the server?",
-            text: "48 episodes, 61.0 GB. \(everyone) The show also leaves Sonarr, so it isn't downloaded again.", button: "Delete 48 episodes", toType: opened
+            id: 0, label: "Whole series", question: "Delete \(opened) from the server?",
+            text: "48 episodes, 61.0 GB. \(everyone) The series also leaves Sonarr, so it isn't downloaded again.", button: "Delete 48 episodes", toType: opened
         )
         return [show] + (1 ... (kind == .worst ? 40 : 4)).map { n in
             ServerDelete(id: UInt64(n), label: "Season \(n)", question: "Delete Season \(n) of \(opened) from the server?", text: "12 episodes, 15.2 GB. \(everyone) \(again)", button: "Delete 12 episodes", toType: "")

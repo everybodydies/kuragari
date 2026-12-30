@@ -14,12 +14,12 @@ Right-click a card, or any episode on a show's page (its menu is in
 (`ui/download-menu.slint`; rows from `src/downloads/actions.rs`). It is the
 card actions menu's panel and rows. Only what applies is listed: Play or
 Resume (a show names the episode), Play from start once that was started, for a
-film Mark watched and for a show "Mark episodes watched" (the downloaded ones, as its
+film Mark watched and for a series "Mark episodes watched" (the downloaded ones, as its
 card counts them; also offline), Add to favourites (not offline, nor before that is known), Open
 details (not offline), Pause / Resume downloads or Try again (not
 offline), Download again or "Download 2 newer files" (not offline), Turn off
 auto-download, Select, then under a hairline Delete watched
-episodes (when unwatched ones stay) and Delete show or Delete download.
+episodes (when unwatched ones stay) and Delete downloads (a series) or Delete download.
 
 The deletes are red, as in every menu. Picking one leaves
 two rows, "Delete 6 episodes (8.1 GB)" in red and Cancel. The panel shrinks
@@ -35,7 +35,7 @@ a pill meanwhile, as its check would look like the box's. Shift+click adds every
 last one clicked. The cards' own Play steps aside meanwhile.
 
 The selection bar floats at the foot of the page (52 px, the toast's glass,
-at most 760 px, 880 px for episodes; the toast moves above it): "3 shows · 12.4 GB", Select all /
+at most 760 px, 880 px for episodes; the toast moves above it): "3 series · 12.4 GB", Select all /
 none, Download for episodes that aren't downloaded, Pause and Resume when they'd do something, Mark watched for episodes
 (Mark unwatched once all picked are), Delete in red (it counts only what is downloaded, and rests without any), and Done. Below
 640 px of room (880 px for episodes) the buttons are icons, and a window under 600 px drops the
@@ -78,7 +78,7 @@ offers Undo for 8 s. Under a rule follows "Download settings", which opens to
 Auto-download ("Off", "Next 3"), Quality and After watching, each with what it is set to on the right. After another rule come "Download 2 newer files" and Pause or Resume downloads,
 as they apply, and in red "Delete all downloads" with the size, which asks on a page of its own
 ("Delete 6 episodes (8.1 GB)"). Auto-download's choices are "As in Settings" (the number of
-"Episodes of each show", which the show then follows), Off, the next 1, 3, 6 or 12
+"Episodes of each series", which the series then follows), Off, the next 1, 3, 6 or 12
 episodes, and a number of one's own. A press swaps the list for its
 choices; the row on top, Left or Esc goes back one list. After watching has as in Settings, Keep, Delete right away, after 6 or 12 hours, 1 or 3 days, 1 or 2 weeks or 1 month,
 Keep the last one or 3, and a number or a time of one's own. When a choice would delete something now, the
@@ -93,7 +93,7 @@ Auto-download), a show on that list auto-downloads by itself, and is
 "As in Settings" ("Watching list, next 3" on the right) until it gets a choice of its own. Picking a number
 gives the show its own; Off leaves it out, and Settings then lists it as
 "Off" so it can be put back. Each switch's own line says what is on its list
-("12 shows on your AniList list are in your library.") or why it can't be read. "Episodes of each show" follows,
+("12 series on your AniList list are in your library.") or why it can't be read. "Episodes of each series" follows,
 also without a list, as shows set to "As in Settings" go by it. Only while a list is on:
 "Episodes in total", whose line says how much is used ("18 of 20 unwatched episodes downloaded or
 waiting."), and "Continue with next season".

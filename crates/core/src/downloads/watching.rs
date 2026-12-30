@@ -59,9 +59,9 @@ pub fn watching_text(list: ListCheck, service: &str) -> String {
     match list {
         ListCheck::Failed => format!("Couldn't read your list from {service}. Trying again in a few minutes."),
         ListCheck::NotYet => format!("Checks your list once Jellyfin and {service} answer."),
-        ListCheck::Shows(0) => format!("None of the shows on your {service} list are in your library."),
+        ListCheck::Shows(0) => format!("None of the series on your {service} list are in your library."),
         ListCheck::Shows(n) => {
-            format!("{n} show{} on your {service} list {} in your library.", plural(n), if n == 1 { "is" } else { "are" })
+            format!("{n} series on your {service} list {} in your library.", if n == 1 { "is" } else { "are" })
         }
     }
 }
@@ -1155,8 +1155,8 @@ mod tests {
     #[test]
     fn status_wording() {
         let text = |n| watching_text(ListCheck::Shows(n), "Simkl");
-        assert_eq!((text(1), text(12)), ("1 show on your Simkl list is in your library.".into(), "12 shows on your Simkl list are in your library.".into()));
-        assert_eq!(text(0), "None of the shows on your Simkl list are in your library.");
+        assert_eq!((text(1), text(12)), ("1 series on your Simkl list is in your library.".into(), "12 series on your Simkl list are in your library.".into()));
+        assert_eq!(text(0), "None of the series on your Simkl list are in your library.");
         assert_eq!(watching_text(ListCheck::NotYet, "Simkl"), "Checks your list once Jellyfin and Simkl answer.");
         assert!(watching_text(ListCheck::Failed, "Simkl").starts_with("Couldn't read your list from Simkl."));
         assert_eq!(total_text(3, 20), "3 of 20 unwatched episodes downloaded or waiting.");

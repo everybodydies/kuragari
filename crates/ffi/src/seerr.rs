@@ -1122,11 +1122,11 @@ impl Known {
         let asked = self.requests.iter().any(|r| !r.is_4k && r.status == RequestStatus::Failed);
         let (open, allowed, what) = match media_type {
             MediaType::Movie => (stand == Stand::Missing && !asked, user.is_none_or(User::can_request_movies), "movies"),
-            MediaType::Tv => (seasons.iter().any(|s| s.can_request), user.is_none_or(User::can_request_tv), "shows"),
+            MediaType::Tv => (seasons.iter().any(|s| s.can_request), user.is_none_or(User::can_request_tv), "series"),
         };
         let note = match (open, allowed) {
             (true, false) => format!("Your Seerr account can't request {what}."),
-            (false, _) if media_type == MediaType::Tv && seasons.is_empty() => "Seerr has no seasons of this show yet.".into(),
+            (false, _) if media_type == MediaType::Tv && seasons.is_empty() => "Seerr has no seasons of this series yet.".into(),
             _ if !about_season.is_empty() => about_season,
             (false, _) if media_type == MediaType::Tv => "Every season is requested or in the library.".into(),
             (false, _) if asked && stand == Stand::Missing => "It was requested before, and that failed. It can be sent again.".into(),

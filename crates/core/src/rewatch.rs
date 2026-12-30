@@ -700,7 +700,7 @@ pub async fn offer<H: Host>(host: &Arc<H>, client: &Client, item: &Item, simkl_k
     let choices = choices_at(&seasons.inspect_err(failed).ok()?, &episodes.inspect_err(failed).ok()?, item);
     let connected = crate::tracking::connected_services();
     let counted = if simkl_keeps { connected } else { connected.without(Services::of(|s| s == Service::Simkl)) };
-    let title = item.series_name.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| "this show".into());
+    let title = item.series_name.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| "this series".into());
     (!choices.is_empty()).then_some(Offer { series, title, choices, counted })
 }
 

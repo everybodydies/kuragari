@@ -48,14 +48,15 @@ pub const SECTIONS: [&str; 13] = [
 /// (section, title, description, extra words people may search for).
 /// Descriptions follow the rows' own text (the default state where it
 /// changes); the extra words are never shown. They also hold the name of the
-/// section a setting was in before, for those who look for it there.
+/// section a setting was in before, for those who look for it there, and
+/// "show" for what the app calls a series.
 const INDEX: &[(usize, &str, &str, &str)] = &[
     // General
     (section::GENERAL, "Jellyfin", "Your server and user. Sign out here.", "server account sign out"),
     (section::GENERAL, "Notifications", "What your system tells you about while Kuragari is open.", "notify alert desktop"),
-    (section::GENERAL, "New episodes", "When your server gets an episode of a show you've started watching.", "notify alert desktop"),
+    (section::GENERAL, "New episodes", "When your server gets an episode of a series you've started watching.", "notify alert desktop show shows"),
     (section::GENERAL, "Arrived requests", "When something you requested on Seerr is on your server.", "notify alert desktop seerr available"),
-    (section::GENERAL, "Finished downloads", "While you aren't using Kuragari: once per movie, and once per show when no more of its episodes are waiting.", "notify alert desktop"),
+    (section::GENERAL, "Finished downloads", "While you aren't using Kuragari: once per movie, and once per series when no more of its episodes are waiting.", "notify alert desktop show shows"),
     (section::GENERAL, "New versions", "When a new Kuragari is out. Asks GitHub once a day.", "notify update upgrade release latest check"),
     (section::GENERAL, "Messages in the app", "Short messages at the bottom when something went as it should.", "toast popup in-app notifications turn off hide"),
     (section::GENERAL, "Sync messages", "When what you watched reaches Jellyfin or a tracking service. Also the line on the Up next card.", "toast popup in-app notifications turn off hide synced watched jellyfin simkl anilist"),
@@ -67,16 +68,15 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::GENERAL, "Data folder", "Where Kuragari keeps its settings and lists.", "path directory location database config"),
     (section::GENERAL, "Credits", "What Kuragari is made with, and where its data comes from.", "attribution slint tmdb simkl anilist mpv thanks"),
     // Playback
-    (section::PLAYBACK, "Clicking an episode", "Episode cards on a series page.", "open details appearance"),
     (section::PLAYBACK, "Play the next episode automatically", "", "autoplay auto play next episode binge"),
     (section::PLAYBACK, "Up next countdown", "How long Up next shows before the next episode starts.", "autoplay timer"),
     (section::PLAYBACK, "No countdown after the end", "Up next counts down only while the episode still plays.", "autoplay next episode instant at once skip"),
-    (section::PLAYBACK, "Skipping", "Intros, recaps, credits and previews. A show can have its own choice, on its page.", "segments markers plugin automatic button"),
+    (section::PLAYBACK, "Skipping", "Intros, recaps, credits and previews. A series can have its own choice, on its page.", "segments markers plugin automatic button show shows"),
     (section::PLAYBACK, "Skip intros", "Off, with a button, or automatically.", "intro opening op segments automatic"),
     (section::PLAYBACK, "Skip recaps", "The look back at earlier episodes.", "recap previously on segments automatic"),
     (section::PLAYBACK, "Skip credits", "Skipping the credits of an episode goes to the next one.", "credits ending ed outro segments automatic"),
     (section::PLAYBACK, "Skip previews", "The look ahead at the next episode.", "preview next time teaser segments automatic"),
-    (section::PLAYBACK, "Wait before skipping", "For automatic skips, here or on a show's page. The skip button shows the countdown.", "delay countdown seconds automatic intro credits"),
+    (section::PLAYBACK, "Wait before skipping", "For automatic skips, here or on a series' page. The skip button shows the countdown.", "delay countdown seconds automatic intro credits show shows"),
     (section::PLAYBACK, "Skip connected parts together", "One countdown and one jump when automatic parts follow straight on each other.", "joined at once in one go automatic preview recap intro credits"),
     (section::PLAYBACK, "Hide skip button after", "If you don't press it. It comes back with the controls, and Enter still skips.", "fade disappear seconds intro credits never"),
     (section::PLAYBACK, "Use chapter names when the server has no marks", "Finds these parts by chapters named Opening, Ending and so on. Server marks need Jellyfin 10.10 or newer and a plugin.", "chapters segments markers plugin intro opening op ending ed credits recap preview"),
@@ -88,7 +88,7 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::CONTROLS, "Short skip", "Arrow keys and the skip buttons.", "seek jump seconds"),
     (section::CONTROLS, "Long skip", "Shift + arrow keys, and J and L.", "seek jump seconds"),
     (section::CONTROLS, "Rewind when resuming", "Go back a little when you continue a video or play on after a pause.", "resume continue pause unpause"),
-    (section::CONTROLS, "Show chapters on the seek bar", "Marks where chapters start. Hover the bar to see the chapter name.", "chapters timeline"),
+    (section::CONTROLS, "Show chapters on the timeline", "Marks where chapters start. Hover the timeline to see the chapter name.", "chapters timeline"),
     (section::CONTROLS, "Click the video to play or pause", "Double-click always toggles fullscreen.", "mouse"),
     (section::CONTROLS, "Maximum volume", "", "loud boost"),
     (section::CONTROLS, "Keep the playback speed", "Off: every video starts at normal speed.", "speed rate"),
@@ -98,7 +98,7 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::LANGUAGES, "Preferred audio languages", "The order audio languages are picked in.", "dub language"),
     (section::LANGUAGES, "Preferred subtitle languages", "The order subtitle languages are picked in.", "subtitle language"),
     (section::LANGUAGES, "Show subtitles", "Always, only for other languages, or off.", "subs captions"),
-    (section::LANGUAGES, "Remember track choices per show or movie", "Audio and subtitle tracks you pick are chosen again when you come back and for the next episodes.", ""),
+    (section::LANGUAGES, "Remember track choices per series or movie", "Audio and subtitle tracks you pick are chosen again when you come back and for the next episodes.", "show shows"),
     (section::LANGUAGES, "Languages per library", "Audio and subtitle languages for one library, like Japanese audio for anime.", "dub anime movies"),
     // Subtitle style
     (section::SUBTITLE_STYLE, "Font", "Leave empty for the default.", "subtitle typeface"),
@@ -129,9 +129,10 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::APPEARANCE, "Show watched checkmarks", "", "played"),
     (section::APPEARANCE, "Show unwatched episode counts", "", "badge"),
     (section::APPEARANCE, "Hide spoilers", "Blurs the picture and hides the title and summary of episodes you haven't started.", "blur"),
+    (section::APPEARANCE, "Clicking an episode", "Episode cards on a series page.", "open details playback"),
+    (section::APPEARANCE, "Clicking a Continue Watching card", "", "resume play open details home"),
     // Home and Discover
     (section::HOME, "Show the banner on Home", "The rotating Continue Watching header.", "hero"),
-    (section::HOME, "Clicking a Continue Watching card", "", "resume play open details appearance"),
     (section::HOME, "Home rows", "Which rows Home shows, and their order.", "hide show reorder order move arrange sort seerr discover trending popular coming soon continue watching next up recently added airing favourites favorites"),
     (section::HOME, "Discover rows", "Which rows Discover shows, and their order.", "tracking simkl anilist my list categories category hide show disable reorder order move arrange sort trending movies shows anime season for you coming soon next top rated"),
     (section::HOME, "Search results", "What Search shows first.", "order reorder move arrange sort sections library lists request seerr anilist simkl"),
@@ -147,18 +148,18 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::DOWNLOADS, "Play the downloaded copy", "Also when the server can be reached: starts faster and uses no bandwidth. Off: stream, and use the download only when offline.", "offline"),
     (section::DOWNLOADS, "After watching", "What happens to a download once it's watched.", "delete cleanup"),
     (section::DOWNLOADS, "Delete after", "How long a watched download stays, with “Delete after a set time”.", "days cleanup watched"),
-    (section::DOWNLOADS, "Watched downloads to keep", "How many of each show stay, with “Keep the last few”.", "cleanup number last"),
-    (section::DOWNLOADS, "Delete when completed", "Asks when you finish a show or season. With a tracking service connected, rating it deletes its downloads.", "cleanup rated finished"),
+    (section::DOWNLOADS, "Watched downloads to keep", "How many of each series stay, with “Keep the last few”.", "cleanup number last show shows"),
+    (section::DOWNLOADS, "Delete when completed", "Asks when you finish a series or season. With a tracking service connected, rating it deletes its downloads.", "cleanup rated finished show shows"),
     // Auto-download
-    (section::AUTO_DOWNLOAD, "Auto-download your AniList Watching list", "Every show you're watching on AniList. You choose how many episodes.", "anilist sync automatic cap limit"),
-    (section::AUTO_DOWNLOAD, "Auto-download your MyAnimeList Watching list", "Every show you're watching on MyAnimeList. You choose how many episodes.", "mal sync automatic cap limit"),
-    (section::AUTO_DOWNLOAD, "Auto-download your Simkl Watching list", "Every TV show and anime you're watching on Simkl. You choose how many episodes.", "simkl sync automatic cap limit"),
-    (section::AUTO_DOWNLOAD, "Episodes of each show", "How many of the next ones auto-download for each show.", "anilist simkl sync next number"),
-    (section::AUTO_DOWNLOAD, "Episodes in total", "The most unwatched episodes the Watching list auto-downloads, all shows together.", "anilist simkl sync cap limit maximum"),
+    (section::AUTO_DOWNLOAD, "Auto-download your AniList Watching list", "Every series you're watching on AniList. You choose how many episodes.", "anilist sync automatic cap limit show shows"),
+    (section::AUTO_DOWNLOAD, "Auto-download your MyAnimeList Watching list", "Every series you're watching on MyAnimeList. You choose how many episodes.", "mal sync automatic cap limit show shows"),
+    (section::AUTO_DOWNLOAD, "Auto-download your Simkl Watching list", "Every TV series and anime you're watching on Simkl. You choose how many episodes.", "simkl sync automatic cap limit show shows"),
+    (section::AUTO_DOWNLOAD, "Episodes of each series", "How many of the next ones auto-download for each series.", "anilist simkl sync next number show shows"),
+    (section::AUTO_DOWNLOAD, "Episodes in total", "The most unwatched episodes the Watching list auto-downloads, all series together.", "anilist simkl sync cap limit maximum show shows"),
     (section::AUTO_DOWNLOAD, "Continue with next season", "When a season on your Watching list runs out, the first episodes of the next one download too.", "anilist simkl sync sequel following"),
-    (section::AUTO_DOWNLOAD, "Stop auto-download when deleting a show", "Deleting a whole show from Downloads turns off its auto-download too. Off: its next episodes download again.", "sync remove series"),
+    (section::AUTO_DOWNLOAD, "Stop auto-download when deleting a series", "Deleting a whole series from Downloads turns off its auto-download too. Off: its next episodes download again.", "sync remove series show shows"),
     (section::AUTO_DOWNLOAD, "Auto-download newer files", "Replaces a download once its file on the server was replaced, unless you've watched it. The old copy is deleted first.", "replace update upgrade new version again"),
-    (section::AUTO_DOWNLOAD, "Shows", "The shows that keep their next unwatched episodes downloaded as you watch.", "sync auto-downloaded series"),
+    (section::AUTO_DOWNLOAD, "Series", "The series that keep their next unwatched episodes downloaded as you watch.", "sync auto-downloaded shows"),
     // Tracking
     (section::TRACKING, "Simkl", "Marks episodes and movies as watched on Simkl when you finish them.", "tracking scrobble client id api app"),
     (section::TRACKING, "AniList", "Updates your anime list when you finish an episode.", "tracking anime client id api redirect url token"),
@@ -172,10 +173,10 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::TRACKING, "What gets updated", "Choose which libraries update which service.", "libraries to track exclude ignore separate tracking"),
     (section::TRACKING, "Update automatically", "Off keeps you signed in but sends nothing you watch. Ratings are still sent.", "simkl anilist myanimelist mal scrobble tracking pause stop"),
     // Seerr
-    (section::REQUESTS, "Seerr", "Request movies and shows that aren't on your server yet.", "jellyseerr overseerr requests"),
-    (section::REQUESTS, "Show missing titles in the library", "Movies missing from a collection and seasons missing from a show, on their pages.", "seerr request hide collection requests"),
+    (section::REQUESTS, "Seerr", "Request movies and series that aren't on your server yet.", "jellyseerr overseerr requests show shows"),
+    (section::REQUESTS, "Show missing titles in the library", "Movies missing from a collection and seasons missing from a series, on their pages.", "seerr request hide collection requests show shows"),
     (section::REQUESTS, "Show Seerr results in search", "Titles you can request, below the ones in your library.", "request hide requests"),
-    (section::REQUESTS, "Seasons ticked at first", "When you request a show. You can change them before it goes to Seerr.", "seerr season picker default select requests"),
+    (section::REQUESTS, "Seasons ticked at first", "When you request a series. You can change them before it goes to Seerr.", "seerr season picker default select requests show shows"),
     (section::REQUESTS, "Ask for the quality of movies", "Before each movie request.", "seerr request profile radarr 4k 1080p requests"),
     (section::REQUESTS, "Request the next season", "Near the end of a season, if it isn't on your server yet.", "seerr automatic ask while watching requests"),
     (section::REQUESTS, "When to ask", "How many episodes are left then. In a short season, after the first episode.", "seerr next season episodes before last requests"),
@@ -300,10 +301,11 @@ mod tests {
     fn every_setting_can_be_found() {
         // Parts of a row that opens, the names over groups whose settings are
         // all found by their own titles, and steps of connecting.
-        const LEFT_OUT: [&str; 29] = [
+        const LEFT_OUT: [&str; 30] = [
             "Audio",
             "Backup",
             "Cards and episodes",
+            "Clicking",
             "Create an API client on AniList",
             "Create an app on MyAnimeList",
             "Create an app on Simkl",

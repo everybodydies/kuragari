@@ -465,7 +465,7 @@ struct CalendarView: View {
                 ContentUnavailableView {
                     Label("Nothing on Your Calendar Yet", systemImage: "calendar")
                 } description: {
-                    Text("Airing anime you follow on AniList, new episodes of your library's shows and your Seerr requests show up here.")
+                    Text("Airing anime you follow on AniList, new episodes of your library's series and your Seerr requests show up here.")
                 } actions: {
                     if let connect = connect(page) {
                         Button(connect) { showsSettings = true }.buttonStyle(PrimaryButtonStyle(fills: false))

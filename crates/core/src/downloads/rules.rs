@@ -317,8 +317,8 @@ pub fn stopped_text(stopped: &[(String, ShowRule)]) -> String {
     match stopped {
         [] => String::new(),
         [(_, r)] if !r.title.is_empty() => format!(" and turned off auto-download for {}", r.title),
-        [_] => " and turned off auto-download for the show".into(),
-        many => format!(" and turned off auto-download for {} shows", many.len()),
+        [_] => " and turned off auto-download for the series".into(),
+        many => format!(" and turned off auto-download for {} series", many.len()),
     }
 }
 

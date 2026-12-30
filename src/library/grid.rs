@@ -360,7 +360,7 @@ pub(super) fn library_counts(lib: &LibraryState, matching: Option<u32>) -> (Stri
     let filtered = lib.menu.active() > 0;
     let (one, many) = match lib.kinds.as_slice() {
         [ItemKind::Movie] => ("movie", "movies"),
-        [ItemKind::Series] => ("show", "shows"),
+        [ItemKind::Series] => ("series", "series"),
         [ItemKind::BoxSet] => ("collection", "collections"),
         [] => ("item", "items"),
         _ => ("title", "titles"),

@@ -48,11 +48,11 @@ mod simkl;
 
 pub(crate) use kuragari_core::lists::{EntryId, bubble};
 pub use kuragari_core::lists::anilist_id;
-pub use browse::{filter_changed as browse_filter_changed, returned as browse_returned};
+pub use browse::{filter_changed as browse_filter_changed, reload as browse_reload, returned as browse_returned};
 pub use search::{beside_changed as search_beside_changed, has as in_services, retry as retry_services, search as search_services, split_changed as search_split_changed};
 pub use shelf::{has as on_shelf, returned as shelf_returned, search as search_shelf};
 pub(crate) use page::{is_film, part as anime_part, wanted as anime_wanted};
-pub use page::{kept as anime_kept, open as open_anime, start as start_anime};
+pub use page::{kept as anime_kept, open as open_anime, reload as reload_anime, start as start_anime};
 pub(crate) use page::{Loaded as LoadedAnime, read as read_anime, ready as anime_ready, show as show_anime};
 pub use picks::plan;
 pub(crate) use mine::simkl_progress;
@@ -893,7 +893,7 @@ fn want_of(entry: EntryId) -> Option<(Wanted, Request)> {
         let r = state.as_ref()?.rows.iter().find(|r| r.entry == entry && r.hit.is_none())?;
         Some((Wanted::from(r), r.request))
     });
-    from_list.or_else(|| picks::want_of(entry))
+    from_list.or_else(|| picks::want_of(entry)).or_else(|| crate::calendar::want_of(entry))
 }
 
 /// It turned out which title and season `entry` is on Seerr.

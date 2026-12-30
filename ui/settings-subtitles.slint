@@ -63,6 +63,8 @@ component LangRow inherits VerticalLayout {
             alignment: end;
             TextLink {
                 text: root.codes ? "Done" : "Edit as codes";
+                base: Theme.accent;
+                font-weight: 600;
                 clicked => { root.codes = !root.codes; }
             }
         }
@@ -145,6 +147,8 @@ component LibraryLangs inherits VerticalLayout {
             alignment: end;
             TextLink {
                 text: root.open ? "Done" : "Change";
+                base: Theme.accent;
+                font-weight: 600;
                 accessible-label: self.text + ", " + root.lib.name;
                 accessible-description: root.lib.summary;
                 clicked => { root.open = !root.open; }
@@ -188,6 +192,8 @@ component LibraryLangs inherits VerticalLayout {
             alignment: start;
             TextLink {
                 text: root.codes ? "Hide the codes" : "Edit as codes";
+                base: Theme.accent;
+                font-weight: 600;
                 clicked => { root.codes = !root.codes; }
             }
         }
@@ -292,7 +298,7 @@ export component LanguagesPage inherits SettingsPage {
         }
         RowDivider { }
         ToggleRow {
-            title: "Remember track choices per show or movie";
+            title: "Remember track choices per series or movie";
             description: "Audio and subtitle tracks you pick are chosen again when you come back and for the next episodes.";
             checked <=> Prefs.remember-tracks;
             toggled => { Prefs.changed(); }

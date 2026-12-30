@@ -578,7 +578,7 @@ pub fn title_changed(app: &AppRef, media_type: MediaType, tmdb_id: u64) {
 
 /// For [`season_rows`]: no season is ticked at first.
 const NONE_TICKED: u8 = 3;
-const NO_SEASONS: &str = "Seerr has no seasons of this show yet.";
+const NO_SEASONS: &str = "Seerr has no seasons of this series yet.";
 
 /// How long quitting waits for a request whose Undo offer it ended.
 const QUIT_SEND: std::time::Duration = std::time::Duration::from_secs(8);

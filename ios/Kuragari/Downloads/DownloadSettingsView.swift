@@ -21,7 +21,7 @@ struct DownloadSettingsView: View {
     private var auto: String {
         if settings.watchesList { return settings.autoWatching && settings.autoWatchingSimkl ? "Watching lists" : "Watching list" }
         let count = app.downloads.auto.count
-        return count == 0 ? "Off" : count == 1 ? "1 show" : "\(count) shows"
+        return count == 0 ? "Off" : count == 1 ? "1 series" : "\(count) series"
     }
 
     /// What waiting downloads do once the app is left.
@@ -89,19 +89,19 @@ struct DownloadSettingsView: View {
             Section {
                 AfterWatchingPicker(show: nil, choice: settings.afterWatching) { new in app.downloads.set { $0.afterWatching = new ?? .keep } }
             } footer: {
-                Text("A show can have its own choice here, and its own quality: tap the arrow under Play on its page.")
+                Text("A series can have its own choice here, and its own quality: tap the arrow under Play on its page.")
             }
             Section {
                 Toggle("Delete When Completed", isOn: Binding(get: { settings.deleteWhenRated }, set: deleteWhenRated)).id("Delete When Completed")
                     .tint(Theme.brand)
-                    .confirmationDialog("Delete completed shows?", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { _ in
+                    .confirmationDialog("Delete completed series?", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { _ in
                         Button("Delete", role: .destructive) { app.downloads.set { $0.deleteWhenRated = true } }
                         Button("Cancel", role: .cancel) {}
                     } message: { Text($0) }
             } footer: {
                 Text(app.tracking.connected
-                    ? "Once you've rated a show and it's Completed on Simkl, its downloads are deleted and auto-download stops. AniList and MyAnimeList work per season."
-                    : "Kuragari asks when you finish a show or season. Nothing is deleted unless you say so. With a tracking service connected, rating it is enough.")
+                    ? "Once you've rated a series and it's Completed on Simkl, its downloads are deleted and auto-download stops. AniList and MyAnimeList work per season."
+                    : "Kuragari asks when you finish a series or season. Nothing is deleted unless you say so. With a tracking service connected, rating it is enough.")
             }
             Section {
                 Button {

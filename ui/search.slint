@@ -13,6 +13,7 @@ import { RingGrid, RingMoves, RingSpot } from "ring.slint";
 import { Prefs } from "prefs.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { CardMenu } from "card-menu.slint";
+import { KeyHint } from "key-hint.slint";
 import { NoticeSlot } from "calendar.slint";
 import { Button, CardRow, EmptyState, ErrorState, FocusRing, GridRing, Handoff, Icon, IconButton, KeyFocus, LoadingMore, LongFade, MediaCard, PosterGrid, OfflineStrip, ScrollIndicator, SmoothScroll, SectionTitle, SkeletonGrid, Spinner, TextField, Format, SectionHead } from "components.slint";
 
@@ -363,6 +364,7 @@ export component SearchScreen inherits Rectangle {
     // request), E edits its entry. Up from the first row or Esc goes back to
     // the field, Esc in the field clears it, and typing goes to the field.
     property <bool> kb: false;
+    changed kb => { if !root.kb { hint.hide(); } }
     // Bumped by the Menu key: the ringed card opens its actions menu.
     property <int> menu-pulse: 0;
     property <RingSpot> at;      // grid: a place in `sections`
@@ -452,6 +454,7 @@ export component SearchScreen inherits Rectangle {
             return false;
         }
         root.kb = true;
+        hint.show();
         root.at = first;
         root.reveal-focus();
         return true;
@@ -915,7 +918,7 @@ export component SearchScreen inherits Rectangle {
                         icon: "search";
                         title: "Find something to watch";
                         message: root.downloads-only ? "Search your downloads by title."
-                            : root.seerr-on ? "Search your library by title, or find new movies and shows to request."
+                            : root.seerr-on ? "Search your library by title, or find new movies and series to request."
                             : "Search your library by title.";
                         Text {
                             text: "Press " + KeyLayout.slash + " or " + KeyLayout.ctrl + "+F to search from anywhere, and ↓ to move into the results.";
@@ -1097,6 +1100,11 @@ export component SearchScreen inherits Rectangle {
             direction-picked(g, d) => { AppState.filter-direction("search", g, d); }
             reset => { AppState.filter-reset("search"); }
         }
+    }
+
+    // The first time the ring shows: what the keys do.
+    hint := KeyHint {
+        text: "Enter opens · Space plays · " + (AppState.seerr-enabled && root.seerr-n + root.own-n + root.find-ringed(0) + root.find-ringed(1) > 0 ? "R requests · " : "") + "Esc goes to the field · ? all keys";
     }
 
     // The card actions menu (right-click, Menu key, Shift+F10).

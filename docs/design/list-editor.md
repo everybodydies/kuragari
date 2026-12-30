@@ -17,10 +17,10 @@ the Rate sheet: a centred `surface-raised` panel (500 px) with ten equal
 `accent-soft` with accent numbers; the score itself is solid `brand`.
 Under them "8/10" and its word in accent ("Very good"; 1 Appalling to 10
 Masterpiece). Then one ticked row per tracker: the service, its scope
-("Whole show" on Simkl, "Season 2 · <AniList title>" on AniList and
+("Whole series" on Simkl, "Season 2 · <AniList title>" on AniList and
 MyAnimeList, which score each season) and the score there now ("7/10" on Simkl, "73/100" on
 AniList whatever the sheet's scale, "Not rated", or "73/100 · waiting to sync"
-while it's queued). "Clear rating" sits bottom
+while it's queued). "Remove rating" sits bottom
 left when something is rated; it asks first in place of the buttons
 ("Remove the rating from Simkl and AniList?", Keep it / Remove rating).
 Cancel and "Save 8/10" bottom right; with no service ticked a line says

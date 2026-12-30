@@ -499,7 +499,7 @@ impl Playback {
 
     /// One that was left alone gets a button, or setting it would do nothing.
     fn set_part(&self, kind: PartKind, mark: Option<Mark>) -> Result<Vec<Segment>> {
-        let Some(series) = self.series() else { return Err(Error::failed("Only a show has parts to set.")) };
+        let Some(series) = self.series() else { return Err(Error::failed("Only a series has parts to set.")) };
         let turn_on = mark.is_some() && self.own_marks().mode(self.skips(), kind.into()) == 0;
         self.inner.change_parts(series, self.season(), |marks| marks.set(kind.into(), mark))?;
         let mut state = self.state();
@@ -513,7 +513,7 @@ impl Playback {
 
     /// Changes a part of the user's own without moving it.
     fn change_own(&self, change: impl FnOnce(&mut SeasonMarks)) -> Result<Vec<Segment>> {
-        let Some(series) = self.series() else { return Err(Error::failed("Only a show has parts to set.")) };
+        let Some(series) = self.series() else { return Err(Error::failed("Only a series has parts to set.")) };
         self.inner.change_parts(series, self.season(), change)?;
         Ok(self.settle(&mut self.state().placed))
     }

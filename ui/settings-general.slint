@@ -111,7 +111,7 @@ export component GeneralPage inherits SettingsPage {
         note: "Your system shows these while Kuragari is open. Click one to open what it's about.";
         ToggleRow {
             title: "New episodes";
-            description: "When your server gets an episode of a show you've started watching.";
+            description: "When your server gets an episode of a series you've started watching.";
             checked <=> Prefs.notify-episodes;
             toggled => { Prefs.changed(); }
         }
@@ -128,7 +128,7 @@ export component GeneralPage inherits SettingsPage {
         RowDivider { }
         ToggleRow {
             title: "Finished downloads";
-            description: "While you aren't using Kuragari: once per movie, and once per show when no more of its episodes are waiting.";
+            description: "While you aren't using Kuragari: once per movie, and once per series when no more of its episodes are waiting.";
             checked <=> Prefs.notify-downloads;
             toggled => { Prefs.changed(); }
         }

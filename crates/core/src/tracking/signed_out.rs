@@ -401,7 +401,7 @@ fn about_to_send(s: Service, watched: &[Watched]) -> String {
             let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
             let of = match shows.iter().collect::<BTreeSet<_>>().len() {
                 0 | 1 => shows.first().map(|show| (*show).to_owned()).unwrap_or_default(),
-                n => count(n, "show"),
+                n => format!("{n} series"),
             };
             let episodes = (!shows.is_empty()).then(|| format!("{} of {of}", count(shows.len(), "episode")));
             let films = (films > 0).then(|| count(films, "movie"));
@@ -427,7 +427,7 @@ mod tests {
             (&["Frieren S1E5"][..], "Frieren S1E5"),
             (&["Perfect Blue"], "Perfect Blue"),
             (&["Frieren S1E5", "Frieren S1E6-7"], "2 episodes of Frieren"),
-            (&["Frieren S1E5", "Mushishi E3"], "2 episodes of 2 shows"),
+            (&["Frieren S1E5", "Mushishi E3"], "2 episodes of 2 series"),
             (&["Frieren S1E5", "Perfect Blue"], "1 episode of Frieren and 1 movie"),
             (&["Perfect Blue", "Apollo 13"], "2 movies"),
         ] {

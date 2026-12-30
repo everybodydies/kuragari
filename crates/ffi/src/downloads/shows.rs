@@ -205,7 +205,7 @@ impl Kuragari {
             parts.push(cleanup_text(n, bytes));
         }
         if whole > 0 {
-            parts.push("A show that has ended and that you've watched in full loses all its downloads.".into());
+            parts.push("A series that has ended and that you've watched in full loses all its downloads.".into());
         }
         (!parts.is_empty()).then(|| parts.join(" "))
     }
@@ -381,7 +381,7 @@ impl Desk {
             self.save_rules();
         }
         for title in failed {
-            self.say(format!("Couldn't check {title} for new episodes. See Settings, Auto-download."), true);
+            self.say(format!("Couldn't check {title} for new episodes. See Settings, Downloads."), true);
         }
         if changed {
             self.shelf.listener.server_moved();

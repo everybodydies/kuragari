@@ -316,7 +316,7 @@ export component SelectionBar inherits Rectangle {
                         clicked => { AppState.downloads-select-all(); }
                     }
                     if root.brief: IconButton {
-                        icon: AppState.downloads-selected-all ? "minus" : "check-circle";
+                        icon: AppState.downloads-selected-all ? "minus" : "check-box";
                         icon-size: 18px;
                         size: 32px;
                         label: AppState.downloads-selected-all ? "Select none" : "Select all";
@@ -462,7 +462,7 @@ export component SelectChip inherits Chip {
     in property <bool> roomy;
     in-out property <bool> chip-focused;
     text: "Select";
-    icon: root.roomy ? "check-circle" : "";
+    icon: root.roomy ? "check-box" : "";
     selected: AppState.downloads-selecting;
     changed key-focused => { root.chip-focused = self.key-focused; }
     clicked => { AppState.downloads-select(!AppState.downloads-selecting); }

@@ -539,7 +539,7 @@ export component BrowseScreen inherits Rectangle {
                         // new ones would lose the keyboard.
                         if root.kinds-show: HorizontalLayout {
                             spacing: Theme.sp-2;
-                            for name[i] in ["Movies", "Shows", "Anime"]: StripChip {
+                            for name[i] in ["Movies", "Series", "Anime"]: StripChip {
                                 text: name;
                                 selected: AppState.browse-kind == i;
                                 // The season is the one to keep in view.
@@ -627,7 +627,7 @@ export component BrowseScreen inherits Rectangle {
     }
 
     hint := KeyHint {
-        text: "Enter opens · Space plays · R requests · E edits · " + KeyLayout.bracket-left + " " + KeyLayout.bracket-right + " changes " + (root.steps-kinds ? "type" : "season") + " · F filters · Esc hides";
+        text: "Enter opens · Space plays · R requests · E edits · " + KeyLayout.bracket-left + " " + KeyLayout.bracket-right + " changes " + (root.steps-kinds ? "type" : "season") + " · F sorts and filters · Esc hides · ? all keys";
     }
     card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
 }

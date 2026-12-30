@@ -85,20 +85,20 @@ export component NextSeasonCard inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: Theme.sp-2;
-                    alignment: start;
-                    yes := Button {
-                        kind: "primary";
-                        text: "Request";
-                        compact: true;
-                        enabled: root.showing;
-                        clicked => { root.answer(true); }
-                    }
+                    alignment: end;
                     no := Button {
                         kind: "ghost";
                         text: "No thanks";
                         compact: true;
                         enabled: root.showing;
                         clicked => { root.answer(false); }
+                    }
+                    yes := Button {
+                        kind: "primary";
+                        text: "Request";
+                        compact: true;
+                        enabled: root.showing;
+                        clicked => { root.answer(true); }
                     }
                 }
             }

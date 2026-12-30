@@ -35,7 +35,7 @@
 
 - **Your anime lists, built in.** AniList, MyAnimeList and Simkl in one place.
   Finish an episode, and they update by themselves.
-- **Skipping you control.** Intros, recaps, credits and previews. If a show has
+- **Skipping you control.** Intros, recaps, credits and previews. If a series has
   none marked, set them yourself.
 - **Missing something?** Request it through Seerr without leaving the app, down to
   the season.

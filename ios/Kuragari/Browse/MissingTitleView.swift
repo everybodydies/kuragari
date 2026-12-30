@@ -476,7 +476,7 @@ struct MissingTitleView: View {
                 ForEach(all, id: \.service) { one in
                     Button { visit(one.page) } label: { Label(one.service, image: one.service) }
                 }
-                if onSeerr { Button("Seerr", systemImage: "tray.full", action: openOnSeerr) }
+                if onSeerr { Button(action: openOnSeerr) { Label("Seerr", image: "Seerr") } }
             }
             .menuOrder(.fixed)
         } else if let one = all.first {

@@ -42,7 +42,7 @@ the names of the other.
   apps.
 - The download folder, the audio output, the volume, and anything else picked
   in the player.
-- Choices made for one title or show, corrected tracker matches, and
+- Choices made for one title or series, corrected tracker matches, and
   downloads.
 
 ## How it is read

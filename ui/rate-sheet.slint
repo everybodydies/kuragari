@@ -296,7 +296,7 @@ export component RateSheet inherits Rectangle {
         running: root.open && !root.entered;
         triggered => { root.entered = true; }
     }
-    // "Clear rating" asks first: it removes the score on every ticked service.
+    // "Remove rating" asks first: it removes the score on every ticked service.
     property <bool> confirm-clear: false;
     // The buttons swap places with the question: the sheet keeps the keys.
     changed confirm-clear => { if root.open { keys.focus(); } }
@@ -438,7 +438,7 @@ export component RateSheet inherits Rectangle {
                 spacing: Theme.sp-2;
                 if root.any-rated: Button {
                     kind: "ghost";
-                    text: "Clear rating";
+                    text: "Remove rating";
                     enabled: root.selected-count > 0;
                     clicked => { root.confirm-clear = true; }
                 }

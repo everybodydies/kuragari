@@ -126,7 +126,7 @@ impl Sheet {
         if self.anilist {
             format!("{name} only. AniList has an entry for each season.")
         } else {
-            format!("An anime entry covers {name} only. A TV show entry covers every season.")
+            format!("An anime entry covers {name} only. A TV series entry covers every season.")
         }
     }
 
@@ -135,7 +135,7 @@ impl Sheet {
         let by_season = self.season.is_some() && (self.anilist || match_fixes::with(|f| f.simkl_by_season(&self.item.id)));
         let what = match &self.season {
             Some(s) if by_season => format!("for {} of it", tracking::season_name(s.number)),
-            Some(_) => "for the whole show".into(),
+            Some(_) => "for the whole series".into(),
             None => "for it".into(),
         };
         format!("Send nothing {what} to {}", service_name(self.anilist))

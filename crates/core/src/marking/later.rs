@@ -142,7 +142,7 @@ fn describe(list: &Downloads, target: &Target, played: bool) -> String {
             marked(&format!("everything up to {last}"), played)
         }
         Target::Episodes { series, scope } => {
-            let title = found(&|e| is_of(e, series)).and_then(|i| i.series_name).unwrap_or_else(|| "the show".into());
+            let title = found(&|e| is_of(e, series)).and_then(|i| i.series_name).unwrap_or_else(|| "the series".into());
             let mut scope = scope.clone();
             if let Scope::Season { id, name, .. } = &mut scope
                 && name.is_empty()

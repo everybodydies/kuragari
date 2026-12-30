@@ -23,11 +23,11 @@ struct SkipSheet: View {
                     part("Recaps", \.recap, app.playerSettings.skipRecap)
                     part("Credits", \.credits, app.playerSettings.skipCredits)
                     part("Previews", \.preview, app.playerSettings.skipPreview)
-                    if changed { Button("Use the Settings for All Shows") { set(Self.asInSettings) } }
+                    if changed { Button("Use the Settings for All Series") { set(Self.asInSettings) } }
                 } header: {
                     Text(title)
                 } footer: {
-                    Text("Counts for this show only.")
+                    Text("Counts for this series only.")
                 }
                 if !marked.isEmpty {
                     Section {

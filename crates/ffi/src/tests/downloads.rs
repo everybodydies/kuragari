@@ -1583,7 +1583,7 @@ async fn the_last_few_go_once_the_show_has_ended_and_all_is_watched() {
     t.watched(&[1, 2, 3], "Ended").await;
     t.after_watching(AfterWatching::Keep);
     let question = t.app.cleanup_question(None, Some(AfterWatching::KeepLast { count: 5 })).expect("the show may have ended");
-    assert!(question.starts_with("A show that has ended"), "{question}");
+    assert!(question.starts_with("A series that has ended"), "{question}");
     t.after_watching(AfterWatching::KeepLast { count: 5 });
     t.app.check_downloads().await;
     t.gone("e2").await;
@@ -1815,7 +1815,7 @@ async fn a_show_on_simkls_list_goes_on_after_what_was_watched_there() {
     t.look_simkl(1, List::Off, Some(&[(1, 1)])).await;
     t.arrived("e2").await;
     assert!(t.mark("e1").is_none() && t.mark("e3").is_none());
-    assert_eq!(t.app.watching_status(TrackingService::Simkl), "1 show on your Simkl list is in your library.");
+    assert_eq!(t.app.watching_status(TrackingService::Simkl), "1 series on your Simkl list is in your library.");
     assert!(t.page().auto && t.app.show_downloads("s".into()).on_list);
     // Without an answer it stays.
     t.look_simkl(2, List::Off, None).await;
@@ -1964,7 +1964,7 @@ async fn shows_on_the_watching_list_keep_their_next_episodes() {
     // AniList has the first as watched, and there is room for one.
     t.arrived("e2").await;
     assert!(t.mark("e1").is_none() && t.mark("e3").is_none());
-    assert_eq!(t.app.watching_status(TrackingService::AniList), "1 show on your AniList list is in your library.");
+    assert_eq!(t.app.watching_status(TrackingService::AniList), "1 series on your AniList list is in your library.");
     assert_eq!(t.app.watching_total_status(), "1 of 1 unwatched episodes downloaded or waiting.");
     let show = t.app.show_downloads("s".into());
     assert_eq!((show.next, show.on_list, t.page().shows[0].next), (None, true, 2));

@@ -163,7 +163,7 @@ component PlayerKeysRight inherits VerticalLayout {
         entries: [
             { keys: [["↑"], ["↓"]], sep: "/", action: "Volume up / down (or the wheel)" },
             { keys: [["M"]], action: "Mute" },
-            { keys: [["T"]], action: "Audio & subtitles menu" },
+            { keys: [["T"]], action: "Audio and subtitles menu" },
             { keys: [["A"], ["S"]], sep: "/", action: "Next audio / subtitle track" },
         ];
     }
@@ -223,7 +223,8 @@ export component ShortcutsSheet inherits Rectangle {
         { keys: [["V"]], action: "Pick a version, when there are several" },
         { keys: [["N"]], action: "Go to the next episode to watch" },
         { keys: [["["], ["]"]], sep: "/", action: "Previous / next season" },
-        { keys: [["Ctrl", "A"]], action: "Select the downloaded episodes, or none" },
+        { keys: [["Ctrl", "A"]], action: "Select all episodes, or none" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the page" },
         { keys: [["Delete"], ["Backspace"]], action: "Delete what's selected (asks first)" },
     ];
     // One episode's page.
@@ -233,6 +234,7 @@ export component ShortcutsSheet inherits Rectangle {
         { keys: [["W"]], action: "Mark watched or unwatched" },
         { keys: [["D"]], action: "Download (or open Downloads)" },
         { keys: [["V"]], action: "Pick a version, when there are several" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the page" },
         { keys: [["Tab"], ["Shift", "Tab"]], sep: "/", action: "Next / previous control" },
     ];
     property <[KeyEntry]> search-keys: [
@@ -247,18 +249,20 @@ export component ShortcutsSheet inherits Rectangle {
     property <[KeyEntry]> calendar-keys: [
         { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the entries" },
         { keys: [["Tab"], ["Shift", "Tab"]], sep: "/", action: "Next / previous entry" },
-        { keys: [["Enter"]], action: "Open the focused entry" },
+        { keys: [["Enter"]], action: "Open the focused title" },
         { keys: [["Space"], ["P"]], action: "Play a library episode" },
+        { keys: [["R"]], action: "Request a title you don't have" },
+        { keys: [["E"]], action: "Edit its entry on your list" },
         { keys: [["["], ["]"]], sep: "/", action: "Previous / next week or month" },
         { keys: [["T"]], action: "Back to today" },
         { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the calendar" },
         { keys: [["W"], ["M"]], sep: "/", action: "Week / month view" },
-        { keys: [["F"]], action: "Filter menu" },
+        { keys: [["F"]], action: "Sort and filter" },
         { keys: [["Esc"]], action: "Hide the focus ring" },
     ];
     property <[KeyEntry]> lists-keys: [
         { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over both grids" },
-        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Enter"]], action: "Open the focused title" },
         { keys: [["Space"], ["P"]], action: "Play it" },
         { keys: [["R"]], action: "Request a title you don't have" },
         { keys: [["E"]], action: "Edit its entry on your list" },
@@ -270,14 +274,15 @@ export component ShortcutsSheet inherits Rectangle {
     ];
     property <[KeyEntry]> person-keys: [
         { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over both grids" },
-        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Enter"]], action: "Open the focused title" },
         { keys: [["Space"], ["P"]], action: "Play one from your library" },
         { keys: [["R"]], action: "Request a title you don't have" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the page" },
         { keys: [["Esc"]], action: "Hide the focus ring" },
     ];
     property <[KeyEntry]> browse-keys: [
         { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the posters" },
-        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Enter"]], action: "Open the focused title" },
         { keys: [["Space"], ["P"]], action: "Play one from your library" },
         { keys: [["R"]], action: "Request a title you don't have" },
         { keys: [["E"]], action: "Edit its entry on your list" },
@@ -285,37 +290,42 @@ export component ShortcutsSheet inherits Rectangle {
         { keys: [["T"]], action: "Back to this season" },
         { keys: [["Ctrl", "F"]], action: "Search all of AniList" },
         { keys: [["F"]], action: "Sort and filter" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the titles" },
         { keys: [["Esc"]], action: "Hide the focus ring" },
     ];
-    // By movies, shows and anime instead of seasons.
+    // By movies, series and anime instead of seasons.
     property <[KeyEntry]> simkl-browse-keys: [
         { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the posters" },
-        { keys: [["Enter"]], action: "Open a title" },
+        { keys: [["Enter"]], action: "Open the focused title" },
         { keys: [["Space"], ["P"]], action: "Play one from your library" },
         { keys: [["R"]], action: "Request a title you don't have" },
         { keys: [["E"]], action: "Edit its Simkl entry" },
         { keys: [["["], ["]"]], sep: "/", action: "Previous / next type" },
         { keys: [["Ctrl", "F"]], action: "Search all of Simkl" },
         { keys: [["F"]], action: "Sort and filter" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the titles" },
         { keys: [["Esc"]], action: "Hide the focus ring" },
     ];
     // An anime the library lacks: nothing to play or mark.
     property <[KeyEntry]> anime-keys: [
         { keys: [["R"]], action: "Request it" },
         { keys: [["E"]], action: "Edit its entry on your list" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the page" },
         { keys: [["Tab"]], action: "Move over the buttons and posters" },
     ];
     // Any other title it lacks, from Simkl or Seerr.
     property <[KeyEntry]> title-keys: [
         { keys: [["R"]], action: "Request it" },
         { keys: [["E"]], action: "Edit its Simkl entry" },
+        { keys: [["Ctrl", "R"], ["F5"]], action: "Reload the page" },
         { keys: [["Tab"]], action: "Move over the buttons and posters" },
     ];
     property <[KeyEntry]> downloads-keys: [
         { keys: [["←"], ["→"], ["↑"], ["↓"]], sep: " ", action: "Move over the cards" },
-        { keys: [["Enter"]], action: "Open a show, or play" },
+        { keys: [["Enter"]], action: "Open a series, or play" },
         { keys: [["Space"], ["P"]], action: "Play" },
         { keys: [["Ctrl", "R"], ["F5"]], action: "Reload your requests" },
+        { keys: [["F"]], action: "Sort and filter" },
         { keys: [["Ctrl", "A"]], action: "Select all, or none" },
         { keys: [["Delete"], ["Backspace"]], action: "Delete what's selected, or a request (asks first)" },
         { keys: [["["], ["]"]], sep: "/", action: "Previous / next tab" },

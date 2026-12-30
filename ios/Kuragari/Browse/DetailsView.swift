@@ -729,7 +729,7 @@ struct DetailsView: View {
                         .disabled(!pagesFit)
                 }
                 if let onSeerr {
-                    Button("Seerr", systemImage: "tray.full") { visit(onSeerr) }
+                    Button { visit(onSeerr) } label: { Label("Seerr", image: "Seerr") }
                 }
             }
             .menuOrder(.fixed)

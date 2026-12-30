@@ -79,8 +79,8 @@ be allowed to: an administrator sets that in Jellyfin, for each user.
 
 1. Open the title, then the menu behind the sliders button (on the iPhone the **…**
    at the top), and press **Delete from server**. For one episode, use its own menu
-   on the show's page.
-2. For a show, pick the whole show or a season.
+   on the series' page.
+2. For a series, pick the whole series or a season.
 3. Read what is deleted, and type the name if you are asked for it. Clicking or
    tapping the name in the question copies it, so you can paste it. Then press
    **Delete**.
@@ -88,7 +88,7 @@ be allowed to: an administrator sets that in Jellyfin, for each user.
 You have 10 seconds to press **Undo**. Closing the app doesn't stop it. Signing out does.
 
 **It comes back:** Sonarr or Radarr downloaded it again. With Seerr connected and
-allowed to manage requests, a whole movie or show leaves them too. For a season or
+allowed to manage requests, a whole movie or series leaves them too. For a season or
 an episode, stop monitoring it in Sonarr first.
 
 ## A service tracks the wrong title

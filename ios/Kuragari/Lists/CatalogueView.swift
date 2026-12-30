@@ -239,7 +239,7 @@ struct CatalogueView: View {
             model.set(new, app)
         }) {
             Text("Movies").tag("movies")
-            Text("Shows").tag("shows")
+            Text("Series").tag("shows")
             Text("Anime").tag("anime")
         }
         .pickerStyle(.segmented)

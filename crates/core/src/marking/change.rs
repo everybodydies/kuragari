@@ -180,7 +180,7 @@ pub async fn mark<H: Host>(app: &Arc<H>, client: Client, series: String, scope: 
 async fn mark_now<H: Host>(app: &Arc<H>, client: Client, series: String, mut scope: Scope, played: bool, undo_seconds: u32) -> Result<Outcome<H>, Failed> {
     let list = episodes_for(&client, &series, &mut scope).await?;
     later::follow(app, &client, &list, &mut scope).await?;
-    let title = list.iter().find_map(|e| e.series_name.clone()).unwrap_or_else(|| "the show".into());
+    let title = list.iter().find_map(|e| e.series_name.clone()).unwrap_or_else(|| "the series".into());
     let code = match &scope {
         Scope::UpTo(id) => list.iter().find(|e| e.id == *id).map(episode_code).unwrap_or_default(),
         _ => String::new(),

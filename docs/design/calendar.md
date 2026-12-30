@@ -75,13 +75,13 @@ show's next episode is there too, as "Requested" only if its season was requeste
   Up / Down walk a cell's lines, then a week, and Left / Right go day to
   day. Tab / Shift+Tab walk the entries of the week (month) in order,
   then the page's buttons. Enter opens, Space or P
-  plays a library episode (opens anything else), Esc clears. [ and ] go to
+  plays a library episode (opens anything else), R requests a title you don't
+  have, E edits its entry on your list, Esc clears. [ and ] go to
   the previous or next week (month),
   T today, W / M switch view, F opens the menu. The first arrow press
-  shows these once in Library's key pill ("Enter opens · Space plays ·
-  [ ] changes week · T today · F filters · Esc hides").
+  shows these once in Library's key pill.
 - Clicking an entry opens its title (the page of a title you don't have when
-  the library lacks it).
+  the library lacks it). The menu of one you don't have offers Request, with Seerr.
 
 ### Animations
 

@@ -1,9 +1,9 @@
 // The buttons on a details page: play, rate, mark, download and the rest.
 
 import { Theme } from "theme.slint";
-import { Anime, AppState, Opt, SeasonDownload } from "state.slint";
+import { Anime, AppState, MenuAction, Opt, SeasonDownload } from "state.slint";
 import { Prefs } from "prefs.slint";
-import { AfterWatching, AutoDownload, ConfirmButtons, DownloadQuality, MenuButton, TitleOptionsButton } from "settings-widgets.slint";
+import { AfterWatching, AutoDownload, DownloadQuality, MenuButton, TitleOptionsButton } from "settings-widgets.slint";
 import { RateWords } from "rate-sheet.slint";
 import { Button, Icon, IconButton } from "components.slint";
 import { FadeIn } from "settings-widgets.slint";
@@ -143,7 +143,7 @@ component SeriesDownloadButton inherits MenuButton {
     property <string> auto-words: "Auto-download: " + AutoDownload.name(root.auto).to-lowercase();
     spoken: root.auto != 0 ? root.text + ", " + root.auto-words : root.text;
     tip: root.auto != 0 ? root.auto-words
-        : AppState.offline ? "This show's downloads"
+        : AppState.offline ? "This series' downloads"
         : root.one && root.whole.note != "" ? root.whole.note : "Choose what to download";
     tip-keys: ["D"];
     roomy: true;
@@ -165,9 +165,9 @@ component SeriesDownloadButton inherits MenuButton {
     property <bool> on-delete: root.page == 3;
     more-label: root.on-auto ? "Auto-download" : root.on-after ? "After watching" : root.on-delete ? "Delete all downloads" : "Quality";
     more-heading: root.on-auto ? AutoDownload.heading
-        : root.on-after ? (root.after < 0 ? "As in Settings: " + AppState.download-show-cleanup-default + "." : "This show only. Settings has the default for every show.")
+        : root.on-after ? (root.after < 0 ? "As in Settings: " + AppState.download-show-cleanup-default + "." : "This series only. Settings has the default for every series.")
         : root.on-delete ? "Deletes them from this device only."
-        : "For new downloads of this show. Episodes you already have stay as they are.";
+        : "For new downloads of this series. Episodes you already have stay as they are.";
     more-note: root.on-auto && AppState.details-cleanup != "" ? AppState.details-cleanup + " Change it under After watching." : "";
     more-options: root.on-auto ? AutoDownload.options(AppState.details-on-list)
         : root.on-after ? AfterWatching.options(root.after)
@@ -273,8 +273,6 @@ export component ToolActions inherits HorizontalLayout {
     in property <TipSide> tip-side: auto;
     in property <int> download-request: 0;
     in property <int> mark-request: 0;
-    // Marking watched asks first (DetailsScreen.confirm).
-    callback ask();
     // The options menu opened a sheet, and if with the keyboard; bumped when
     // it closes.
     callback sheet-opened(bool);
@@ -301,11 +299,7 @@ export component ToolActions inherits HorizontalLayout {
         DownloadPress.press(AppState.details.id, root.dl, AppState.details.download-newer);
     }
     function played() {
-        if AppState.details.progress > 0 && !AppState.details.played {
-            root.ask();
-        } else {
-            AppState.toggle-played(AppState.details.id);
-        }
+        AppState.toggle-played(AppState.details.id);
     }
     if !root.is-series && AppState.details.can-download && root.labelled: Button {
         tip-side: root.tip-side;
@@ -342,6 +336,7 @@ export component ToolActions inherits HorizontalLayout {
     if !root.is-series && root.labelled: Button {
         tip-side: root.tip-side;
         kind: "secondary";
+        active: AppState.details.played;
         icon: "check-circle";
         text: root.played-text;
         tip: root.played-text;
@@ -452,6 +447,16 @@ export component AnimeActions inherits Rectangle {
     property <bool> finding: AppState.seerr-opening != "" && AppState.seerr-opening == root.a.id;
     // Some of it is there, and the main button requests the rest.
     property <bool> in-part: root.a.library-id != "" && root.a.request != "in-library";
+    property <Opt> own-site: { label: root.a.service, value: 0, service: root.a.service };
+    property <Opt> other-site: { label: root.a.other, value: 2, service: root.a.other };
+    property <Opt> seerr-site: { label: "Seerr", value: 1, service: "Seerr" };
+    // AniList is always first, as in the library.
+    property <bool> swapped: root.a.other == "AniList";
+    property <Opt> first-site: root.swapped ? root.other-site : root.own-site;
+    property <Opt> second-site: root.swapped ? root.own-site : root.other-site;
+    function open-site(v: int) {
+        if v == 1 { AppState.open-on-seerr(root.a.id); } else { AppState.open-url(v == 2 ? root.a.other-url : root.a.url); }
+    }
     width: row.preferred-width;
     height: 40px;
     row := HorizontalLayout {
@@ -500,28 +505,23 @@ export component AnimeActions inherits Rectangle {
             text: "More for this title";
             actions: true;
             enabled: !root.finding;
-            property <Opt> library: { label: "Open in library", value: 3, icon: "stack" };
-            property <Opt> own: { label: "Open on " + root.a.service, value: 0, icon: "external" };
-            property <Opt> seerr: { label: "Open on Seerr", value: 1, icon: "external" };
-            property <Opt> other: { label: "Open on " + root.a.other, value: 2, icon: "external" };
-            // One list for each case: Slint can't put one together.
-            options: root.in-part
-                ? (root.on-seerr && root.a.other != "" ? [self.library, self.own, self.other, self.seerr]
-                    : root.on-seerr ? [self.library, self.own, self.seerr]
-                    : root.a.other != "" ? [self.library, self.own, self.other] : [self.library, self.own])
-                : (root.on-seerr && root.a.other != "" ? [self.own, self.other, self.seerr]
-                    : root.on-seerr ? [self.own, self.seerr]
-                    : root.a.other != "" ? [self.own, self.other] : [self.own]);
-            note: root.a.other-note;
-            picked(i) => {
-                if i == 3 {
-                    AppState.open-item(root.a.library-id, root.a.library-kind);
-                } else if i == 1 {
-                    AppState.open-on-seerr(root.a.id);
-                } else {
-                    AppState.open-url(i == 2 ? root.a.other-url : root.a.url);
-                }
+            // The same rows and page as in the library (`TitleOptionsButton`): with a single
+            // site, "Open in" names it and opens it at once.
+            property <[Opt]> sites: root.on-seerr && root.a.other != "" ? [root.first-site, root.second-site, root.seerr-site]
+                : root.on-seerr ? [root.first-site, root.seerr-site]
+                : root.a.other != "" ? [root.first-site, root.second-site] : [root.first-site];
+            property <MenuAction> library: { label: "Open in library", value: 3, icon: "stack" };
+            property <MenuAction> open: self.sites.length == 1 ? { label: "Open in " + root.a.service, value: 0, icon: "external" }
+                : { label: "Open in", value: 4, icon: "external", leads: true };
+            foot: root.in-part ? [self.library, self.open] : [self.open];
+            foot-picked(v) => {
+                if v == 3 { AppState.open-item(root.a.library-id, root.a.library-kind); } else { root.open-site(v); }
             }
+            more-label: "Open in";
+            more-value: -1;
+            more-options: self.sites;
+            more-note: root.a.other-note;
+            more-picked(v) => { root.open-site(v); }
         }
     }
     // A hidden copy, measured to know whether the names fit.
@@ -533,49 +533,5 @@ export component AnimeActions inherits Rectangle {
         if root.score >= 0: RateButton { enabled: false; score: root.score; }
         if root.a.trailer != "": Button { enabled: false; icon: "film"; text: "Trailer"; }
         Rectangle { width: 40px; }
-    }
-}
-
-// In place of the tools while the page asks first: before marking a started
-// movie watched (that drops its resume point). Fades in, no movement.
-export component ConfirmTools inherits Rectangle {
-    // Opened from the keyboard: the confirm takes focus.
-    in property <bool> grab: false;
-    callback done();
-    property <bool> shown: false;
-    init => {
-        if root.grab { yes.focus-key(); }
-    }
-    Timer {
-        interval: 16ms;
-        running: !root.shown;
-        triggered => { root.shown = true; }
-    }
-    min-width: row.preferred-width;
-    height: 40px;
-    opacity: root.shown ? 1 : 0;
-    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
-    // The shared inline confirm: [Cancel][action], clicks ignored for the
-    // first 400 ms. Marking watched drops progress, so it reads as danger.
-    row := HorizontalLayout {
-        height: root.height;
-        spacing: 10px;
-        alignment: start;
-        yes := ConfirmButtons {
-            compact: false;
-            icon: "check-circle";
-            text: "Mark watched";
-            confirmed => {
-                AppState.toggle-played(AppState.details.id);
-                root.done();
-            }
-            cancelled => { root.done(); }
-        }
-        Text {
-            text: "This forgets where you stopped.";
-            color: Theme.text-secondary;
-            font-size: Theme.size-caption;
-            vertical-alignment: center;
-        }
     }
 }

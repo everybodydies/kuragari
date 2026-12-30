@@ -238,6 +238,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
             refresh_library(app, w);
         }
     });
+    on!(on_page_refresh, |app, w| navigation::reload_page(app, w));
     on!(on_open_neighbour, |app, w, id| open_neighbour(app, w, id.to_string()));
     on!(on_library_retry, |app, w| {
         // Nothing shown yet: start over; otherwise fetch the page that failed.

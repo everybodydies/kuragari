@@ -66,7 +66,7 @@ struct ResetSection: View {
                     Button("Reset", role: .destructive) { app.resetSettings() }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Every setting goes back to its default, also the rows on Home and the languages of each library. Your sign-ins and downloads stay, and so does what you set for single shows.")
+                    Text("Every setting goes back to its default, also the rows on Home and the languages of each library. Your sign-ins and downloads stay, and so does what you set for single series.")
                 }
                 .id("Reset All Settings")
         }

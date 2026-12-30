@@ -32,7 +32,7 @@ pub async fn playable(client: &Client, item: Item, next: Option<Item>, marks: im
             let mut eps = client.episodes(&item.id, None).await?;
             eps.iter_mut().for_each(marks);
             first_to_play(eps)
-                .ok_or_else(|| jellyfin::Error::Playback("this show has no episodes".into()))
+                .ok_or_else(|| jellyfin::Error::Playback("this series has no episodes".into()))
         }
         ItemKind::Season => {
             let series = item.series_id.clone().unwrap_or_default();

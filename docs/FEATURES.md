@@ -11,23 +11,23 @@ keyboard shortcuts. What the iPhone app has of this is in
 - **Jellyfin**: sign-in with a password or Quick Connect (remembered in the OS keychain),
   home (Continue Watching, Next Up, Recently Added per library), library grids with
   sorting, filters (watched, favourites, genre, decade, rating, 4K, HDR) and a key for
-  every letter, details pages (movies, shows with seasons and episodes, one episode with
+  every letter, details pages (movies, series with seasons and episodes, one episode with
   the previous and next one beside it), search, playback with resume, one audio &
   subtitles menu, volume, chapter marks and preview pictures on the seek bar (chapter name
   on hover; pictures from the server, saved with downloads, else made from the video),
   progress reporting back to the server (kept and sent later when it is away), what you
   watch or mark on another device showing on the open page by itself, mark watched /
-  unwatched (an episode, a season, the whole show, or everything up to an episode),
+  unwatched (an episode, a season, the whole series, or everything up to an episode),
   auto-play of the next episode with an up-next countdown, intro / recap / credits /
   preview skipping (Jellyfin 10.10+ media segments, else chapter names) with its own
-  choices per show, and parts you set yourself once per season by chapter, as always the
+  choices per series, and parts you set yourself once per season by chapter, as always the
   first or last one, or by time, also extra ones of your own, an Up next list, and a
   streaming quality limit. What plays also shows in your system's media controls, and
   media keys work.
 - **Trailers and extras**: a title's page has a Trailer button when Jellyfin
   has one, as a file (plays in Kuragari) or as a link (opens the website). The
   row Extras has the deleted scenes, interviews, behind-the-scenes videos,
-  creditless openings and so on of a movie, a show and its seasons. They
+  creditless openings and so on of a movie, a series and its seasons. They
   can't be downloaded, and don't count on Simkl or AniList.
 - **Playback settings** in the player: speed, zoom, sleep timer, audio and
   subtitle sync, audio output, loudness, channels, your own mpv shaders
@@ -38,7 +38,7 @@ keyboard shortcuts. What the iPhone app has of this is in
   finish them (when the credits start if they are marked, otherwise at
   90 %; both can be changed). The Simkl status on a title's page opens its
   entry, which links to the title on simkl.com.
-- **Airing this week**: a row on Home with the shows in your library that have
+- **Airing this week**: a row on Home with the series in your library that have
   an episode in the next seven days, out of what you watch or plan to on
   AniList and Simkl. A season's last episode says "Finale", here and in the
   Calendar: for anime once AniList knows how many there are, and for other
@@ -59,7 +59,7 @@ keyboard shortcuts. What the iPhone app has of this is in
   too. One switch in Settings > Tracking turns this off. What was watched
   before you connected a service isn't sent, and marking something
   unwatched doesn't take it off any of them.
-- **Rewatch**: a finished series gets a Rewatch button (the whole show or
+- **Rewatch**: a finished series gets a Rewatch button (the whole series or
   one season). Its episodes become unwatched on Jellyfin, auto-download
   fetches them again, and AniList and MyAnimeList switch to Rewatching with the
   first episode and count one more rewatch at the last. For a film it plays from
@@ -70,7 +70,7 @@ keyboard shortcuts. What the iPhone app has of this is in
   series asks "Start a rewatch?" too: all seasons, only this one, or just play
   it, which counts nothing. Films and other episodes don't ask.
 - **Lists**: the Lists item on the rail has your lists on every service
-  in one: anime as AniList has it (or MyAnimeList without it), movies and shows from Simkl, each title
+  in one: anime as AniList has it (or MyAnimeList without it), movies and series from Simkl, each title
   once. Filter & sort narrows it by type, by service and by what your
   library has. While one service is down, the others' titles still show.
   Discover has AniList's and Simkl's picks on one page. Settings puts its rows
@@ -93,13 +93,13 @@ keyboard shortcuts. What the iPhone app has of this is in
 - **What it is based on**: beside the scores on a title's page, an icon
   stands for what it was made from, such as a manga, a book or a game. Hover over it, or tap it on the
   iPhone, to see what it is. For anime that is the manga or novel, with its own
-  score on AniList and its name. For movies and other shows it is only the kind
+  score on AniList and its name. For movies and other series it is only the kind
   of work, such as a book, when TMDB says so. Click the icon, or tap what the
   iPhone shows, to open the manga or novel on AniList.
 - **Your lists and your library**: each list is split into what your library
   has and what it lacks, with Seerr's Request in the menu (right-click) of the
   missing titles. An anime season counts as missing while the library only has
-  other seasons of its show, and one part of a season while it only has the
+  other seasons of its series, and one part of a season while it only has the
   other. It can be ordered by last update, title, your score, the
   average score or progress. Every cover shows the service's average score,
   out of 100 on AniList and out of 10 on the others, and beside it yours in the
@@ -108,8 +108,8 @@ keyboard shortcuts. What the iPhone app has of this is in
   what you scored highest, what comes out soon and the best rated. With one
   service connected, it has that one's rows.
 - **Browse**: Discover's See all opens the
-  services' whole catalogs, with Movies, Shows and Anime to switch between.
-  Movies and shows are Simkl's; anime is AniList's when it is connected, any
+  services' whole catalogs, with Movies, Series and Anime to switch between.
+  Movies and series are Simkl's; anime is AniList's when it is connected, any
   season back to 1960. Genre, year, format and order narrow it down. A search
   finds titles on your lists or not, and goes along to another kind.
 - **AniList at once**: your AniList lists, Discover and anime pages show what
@@ -131,15 +131,15 @@ keyboard shortcuts. What the iPhone app has of this is in
   a restart. The same goes for Add to Planning.
 - **Ratings**: a Rate button on movie and series pages (for a downloaded
   show offline too) sends a 1 to 10
-  score to Simkl (the movie or whole show), AniList and MyAnimeList (the movie
+  score to Simkl (the movie or whole series), AniList and MyAnimeList (the movie
   or the season picked on the page), and shows the score you gave. Rate on 1 to
   10 or 1 to 100 (Settings > Tracking): AniList gets the exact score,
   the others the score rounded to 1 to 10. The service's pill on the page has the
   score you gave there. Finishing a movie or a season you
   haven't rated offers to rate it once the player closes (Settings >
   Tracking turns that off).
-- **Delete from server**: a movie, a show, a season or an episode, from the title's
-  page, if Jellyfin lets the account. It says what goes, asks for a whole show's
+- **Delete from server**: a movie, a series, a season or an episode, from the title's
+  page, if Jellyfin lets the account. It says what goes, asks for a whole series'
   name, and sends nothing before 10 seconds of Undo are over. With Seerr a whole title
   leaves Sonarr or Radarr too, so it isn't downloaded again.
 - **Open in**: the page of a title in your library on AniList, MyAnimeList, Simkl or
@@ -148,13 +148,13 @@ keyboard shortcuts. What the iPhone app has of this is in
 - **Fix match**: when a service has the wrong title for a movie or
   series, Fix match in the sliders menu on its page (or M) searches the service for the right
   one, or turns tracking off for it there. AniList and
-  MyAnimeList are set together per season, with the episode the season starts at in the entry; Simkl for the whole show,
+  MyAnimeList are set together per season, with the episode the season starts at in the entry; Simkl for the whole series,
   or per season when you pick an anime entry. Updates still waiting to be
   sent move to the new match. Your choice is used for
   status, updates and ratings from then on. What was sent to the wrong
   title before stays there until you remove it on the service's site.
 - **Seerr**: API-key sign-in; search shows "Request" results next to your library, with a
-  season picker for shows and a quality choice (the profiles in your Radarr or Sonarr) for
+  season picker for series and a quality choice (the profiles in your Radarr or Sonarr) for
   each request. A title from AniList or Simkl that is a later season ticks only that
   season, and one that Seerr doesn't list yet says so. Titles you have are left out of
   "Request", with a line that shows them. Home adds Trending, Popular and Coming Soon rows
@@ -174,24 +174,24 @@ keyboard shortcuts. What the iPhone app has of this is in
   once and are sent when it's back, unless the title was played on another device since.
   With a newer file on the server the download says so and offers "Download again";
   nothing is replaced by itself unless "Auto-download newer files" is on in Settings. A
-  show can auto-download (in the Download menu on its page): its next few unwatched
+  series can auto-download (in the Download menu on its page): its next few unwatched
   episodes, as many as you pick, stay downloaded and the next ones download as you watch.
-  An episode you set back to unwatched downloads again. Deleting a whole show turns that
+  An episode you set back to unwatched downloads again. Deleting a whole series turns that
   off for it too (a switch in Settings). Settings can do the same for your whole Watching
-  list on AniList, MyAnimeList, Simkl or several, with a number of episodes per show and a
-  total for all of them. A show on several lists counts once. When a season runs out, it
+  list on AniList, MyAnimeList, Simkl or several, with a number of episodes per series and a
+  total for all of them. A series on several lists counts once. When a season runs out, it
   goes on with the next one (a switch in Settings). Watched downloads can be kept, deleted
-  right away, deleted a set time after watching, or trimmed to the last few per show;
-  Settings has the default and each show can override it. A change that would delete
+  right away, deleted a set time after watching, or trimmed to the last few per series;
+  Settings has the default and each series can override it. A change that would delete
   downloads asks first. A space limit holds new downloads back when there's no room
-  (nothing is deleted for it), 1 to 4 download at the same time (2 by default), and a show
+  (nothing is deleted for it), 1 to 4 download at the same time (2 by default), and a series
   can have its own download quality, from the Quality row of its download menus. Downloads
   can also wait while you're on cellular, a phone's hotspot or a metered network (off by
-  default). A show's page has all its episodes in one list, with the size of those on
+  default). A series' page has all its episodes in one list, with the size of those on
   this computer, and its Filter and Select work on both kinds. Without the server the
   page shows only what is downloaded, and keeps the series'
   description, facts and cast, so it reads the same offline. Search covers your downloads
-  while the server can't be reached. Right-click any movie, episode or show to download
+  while the server can't be reached. Right-click any movie, episode or series to download
   it. Right-click a download to play it (also from the start), mark it watched, make it a
   favourite, pause or delete it, or select several and pause, resume or delete them
   together. The iPhone app goes on downloading while it is closed. It finds new episodes
@@ -209,7 +209,7 @@ keyboard shortcuts. What the iPhone app has of this is in
 Settings has thirteen sections, and a search that finds any setting. Number
 settings take a value of your own under "Custom…".
 
-- *General*: your Jellyfin account; notifications for new episodes of shows
+- *General*: your Jellyfin account; notifications for new episodes of series
   you've started, Seerr requests that arrived, finished downloads and new
   versions of Kuragari, each with its own switch (they come while Kuragari is
   open, those of finished downloads only while you use another window, and a
@@ -229,7 +229,7 @@ settings take a value of your own under "Custom…".
 - *Player controls*: short / long skip lengths, rewind when resuming
   (a stopped video, or after a pause), chapter marks, click to pause, maximum volume, keep speed, fullscreen behaviour.
 - *Languages and subtitles*: preferred audio and subtitle languages, when to show
-  subtitles, remembering track choices per show, and languages per library.
+  subtitles, remembering track choices per series, and languages per library.
 - *Subtitle style*: font, size, colour, bold / italic, outline, background box,
   position, black bars and ASS override, with a preview that stays in sight.
 - *Audio and video*: audio output, channels (original / 5.1 / stereo), downmix
@@ -243,7 +243,7 @@ settings take a value of your own under "Custom…".
   A wide screen fits more cards in a row instead of bigger ones.
 - *Downloads*: folder, quality, waiting while on cellular, downloads at the
   same time, space limit, playing the downloaded copy, and what happens to downloads after watching.
-- *Auto-download*: your Watching lists, and every show that keeps its
+- *Auto-download*: your Watching lists, and every series that keeps its
   next episodes downloaded.
 - *Tracking*: the sign-ins to AniList, MyAnimeList and Simkl, whether what you watched elsewhere is
   synced, ratings, and which service hears about which library.
