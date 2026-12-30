@@ -730,6 +730,7 @@ export component SearchScreen inherits Rectangle {
                                 VerticalLayout {
                                     alignment: center;
                                     opacity: root.seerr-late ? 1 : 0;
+                                    visible: self.opacity > 0.01;
                                     animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
                                     Spinner { size: 16px; tint: Theme.text-secondary; }
                                 }
@@ -827,6 +828,7 @@ export component SearchScreen inherits Rectangle {
                                     alignment: center;
                                     property <bool> busy: section.f.loading && (find-sec.n == 0 || section.f.refreshing);
                                     opacity: self.busy ? 1 : 0;
+                                    visible: self.opacity > 0.01;
                                     animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
                                     Spinner { size: 16px; tint: Theme.text-secondary; }
                                 }

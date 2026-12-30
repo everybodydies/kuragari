@@ -6,18 +6,16 @@ use std::collections::{HashMap, HashSet};
 
 use jellyfin::ItemKind;
 use kuragari_core::downloads::{Hit, find};
-use slint::{ComponentHandle, Image, Model};
+use slint::Image;
 
 use crate::app::AppRef;
 use crate::downloads::{self, Entry};
 use crate::library::{SearchScope, join, search_subtitle};
-use crate::{AppState, AppWindow, Card, DownloadGroup, download_info};
+use crate::{Card, DownloadGroup, download_info};
 
 thread_local! {
-    /// The last search's shows and movies, for their posters: the next one,
-    /// a letter later, mostly needs the same.
-    static LAST: RefCell<Vec<DownloadGroup>> = const { RefCell::new(Vec::new()) };
-    /// The same for its episodes: their shows' own posters.
+    /// The own posters of the shows that the last search found episodes of: the
+    /// next one, a letter later, mostly needs the same.
     static SHOW_POSTERS: RefCell<HashMap<String, Image>> = RefCell::default();
 }
 
@@ -33,25 +31,20 @@ fn title_subtitle(entries: &[&Entry]) -> String {
 }
 
 /// The finished downloads that match `query`, as cards for Search.
-pub fn cards(app: &AppRef, w: &AppWindow, query: &str, scope: SearchScope) -> Vec<Card> {
+pub fn cards(app: &AppRef, query: &str, scope: SearchScope) -> Vec<Card> {
     let list = downloads::playable_offline();
     let hits = find(&list, query, scope.movies, scope.shows, |series| download_info::original_title(app, series));
 
-    // The shows and movies the hits are about, with the posters that are
-    // loaded already: by Downloads (its cards may be filtered) or by the
-    // last search.
+    // The shows and movies the hits are about.
     let key_of = |hit: &Hit| match hit {
         Hit::Title(key) => key.clone(),
         Hit::Episode(i) => downloads::group_key(&list[*i].item),
     };
     let keys: Vec<String> = hits.iter().map(key_of).collect();
     let about: Vec<Entry> = list.iter().filter(|e| keys.contains(&downloads::group_key(&e.item))).cloned().collect();
-    let st = w.global::<AppState>();
-    let mut loaded: Vec<DownloadGroup> = st.get_download_shows().iter().chain(st.get_download_movies().iter()).collect();
-    loaded.extend(LAST.take());
-    let (shows, movies) = downloads::groups_of(&about, &HashSet::new(), &loaded);
-    let groups: Vec<DownloadGroup> = shows.into_iter().chain(movies).collect();
-    LAST.set(groups.clone());
+    let (shows, movies) = downloads::groups_of(&about, &HashSet::new());
+    let mut groups: Vec<DownloadGroup> = shows.into_iter().chain(movies).collect();
+    downloads::read_posters(&about, &mut groups);
 
     let before = SHOW_POSTERS.take();
     let mut posters: HashMap<String, Image> = HashMap::new();
@@ -79,10 +72,11 @@ pub fn cards(app: &AppRef, w: &AppWindow, query: &str, scope: SearchScope) -> Ve
                     }
                 }
                 Hit::Episode(i) => {
-                    let r = downloads::row_of(&list[*i], false);
+                    let e = &list[*i];
+                    let subtitle = downloads::subtitle_of(&e.item);
                     // Never a still of an episode: it could give one away.
                     if !posters.contains_key(key)
-                        && let Some(img) = before.get(key).cloned().or_else(|| downloads::show_poster(&list[*i]))
+                        && let Some(img) = before.get(key).cloned().or_else(|| downloads::show_poster(e))
                     {
                         posters.insert(key.clone(), img);
                     }
@@ -90,15 +84,15 @@ pub fn cards(app: &AppRef, w: &AppWindow, query: &str, scope: SearchScope) -> Ve
                     Card {
                         has_image: poster.is_some(),
                         image: poster.unwrap_or_default(),
-                        id: r.id,
+                        id: e.id.as_str().into(),
                         kind: "episode".into(),
-                        title: r.title,
+                        title: e.item.name.as_str().into(),
                         safe_title: g.title.clone(),
-                        safe_subtitle: r.subtitle.clone(),
+                        safe_subtitle: subtitle.as_str().into(),
                         // The number first: a long show name would cut it off.
-                        subtitle: join(&[r.subtitle.to_string(), g.title.to_string()]).into(),
-                        progress: if r.played { 0.0 } else { r.watched },
-                        played: r.played,
+                        subtitle: join(&[subtitle, g.title.to_string()]).into(),
+                        progress: if e.played { 0.0 } else { e.watched_fraction() },
+                        played: e.played,
                         ..Default::default()
                     }
                 }

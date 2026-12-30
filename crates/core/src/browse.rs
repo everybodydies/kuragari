@@ -78,7 +78,7 @@ impl Picks<'_> {
     /// server can't filter by.
     pub fn query(&self, kinds: &[ItemKind]) -> ItemsQuery {
         let (by, order) = order(self.sort, self.descending, kinds);
-        let mut q = ItemsQuery::new().sort(by, order);
+        let mut q = ItemsQuery::new().sort(by, order).fields(CARD_FIELDS);
         match self.watched {
             Watched::Any => {}
             Watched::Unwatched => q = q.filter(ItemFilter::IsUnplayed),
@@ -134,8 +134,17 @@ fn sieve(q: &mut ItemsQuery) -> impl Fn(&Item) -> bool + use<> {
     move |item| (!hdr || is_hdr(item)) && (!uhd || main_video(item).and_then(crate::facts::resolution) == Some("4K"))
 }
 
+/// All that [`crate::cards::library_card`] shows and isn't sent anyway. A grid
+/// loads thousands of titles, and some of the other fields make the server look
+/// up more for each.
+const CARD_FIELDS: [&str; 2] = [
+    "DateCreated",
+    // With it the server also says how much of a show was watched.
+    "RecursiveItemCount",
+];
+
 fn with_streams() -> impl Iterator<Item = &'static str> {
-    jellyfin::DEFAULT_FIELDS.iter().copied().chain(["MediaStreams"])
+    CARD_FIELDS.into_iter().chain(["MediaStreams"])
 }
 
 fn main_video(item: &Item) -> Option<&MediaStream> {
@@ -272,6 +281,7 @@ mod tests {
         assert!(get("years").is_some_and(|y| y.starts_with("1990,1991") && y.ends_with("2028,2029")));
         assert_eq!(get("minCommunityRating"), Some("7"));
         assert_eq!(get("is4K"), Some("true"));
+        assert_eq!(get("fields"), Some("DateCreated,RecursiveItemCount"), "no more than the cards show");
     }
 
     #[test]

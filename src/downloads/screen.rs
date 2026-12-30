@@ -25,27 +25,9 @@ pub(super) fn shown_size(e: &Entry) -> String {
     if e.state == State::Done { status_text(e, None) } else { String::new() }
 }
 
-pub fn row_of(e: &Entry, no_room: bool) -> DownloadRow {
-    DownloadRow {
-        id: e.id.as_str().into(),
-        title: e.item.name.as_str().into(),
-        subtitle: subtitle_of(&e.item).into(),
-        group: group_of(&e.item).into(),
-        group_key: group_key(&e.item).into(),
-        state: shown_state(e, no_room).into(),
-        watched: e.watched_fraction(),
-        played: e.played,
-        image: Default::default(),
-        image_blurred: Default::default(),
-        has_image: false,
-    }
-}
-
 /// The downloads that play without the server.
 pub fn playable_offline() -> Vec<Entry> {
-    let mut list = visible_entries();
-    list.retain(|e| e.state == State::Done);
-    list
+    visible_entries_where(|e| e.state == State::Done)
 }
 
 /// [`shown_name`] as Settings' "Hide spoilers" has it.
@@ -55,55 +37,25 @@ pub(super) fn name_shown(e: &Entry) -> String {
 
 /// As whoever is signed in sees them.
 pub(super) fn visible_entries() -> Vec<Entry> {
+    visible_entries_where(|_| true)
+}
+
+/// Those of them that are `wanted`, without copying the others.
+pub(super) fn visible_entries_where(wanted: impl Fn(&Entry) -> bool) -> Vec<Entry> {
     let viewer = mgr().and_then(|m| account(&m.app));
-    with_entries(|es| in_order(es, viewer.as_ref())).unwrap_or_default()
+    with_entries(|es| in_order_where(es, viewer.as_ref(), wanted)).unwrap_or_default()
 }
 
 /// Brings the Downloads screen, the rail badge and the download buttons on
-/// details pages up to date. `full`: the list itself may have changed.
-pub fn refresh_ui(app: &AppRef, w: &AppWindow, full: bool) {
+/// details pages up to date.
+pub fn refresh_ui(app: &AppRef, w: &AppWindow) {
     let no_room = update_no_space(app);
     let limit = space_limit();
     let list = visible_entries();
     finished::downloads_changed(&list);
     forget_heard(&list);
     let st = w.global::<AppState>();
-    let mut rows: Vec<DownloadRow> = list.iter().map(|e| row_of(e, no_room.contains(&e.id))).collect();
-    let current = st.get_downloads();
-    let same_ids = current.row_count() == rows.len()
-        && rows.iter().enumerate().all(|(i, r)| current.row_data(i).is_some_and(|c| c.id == r.id));
-    if same_ids && !full {
-        for (i, mut r) in rows.into_iter().enumerate() {
-            if let Some(old) = current.row_data(i) {
-                r.image = old.image.clone();
-                r.image_blurred = old.image_blurred.clone();
-                r.has_image = old.has_image;
-                if old != r {
-                    current.set_row_data(i, r);
-                }
-            }
-        }
-    } else {
-        // Keep loaded thumbnails.
-        let old: Vec<DownloadRow> = current.iter().collect();
-        for (r, e) in rows.iter_mut().zip(&list) {
-            if let Some(o) = old.iter().find(|o| o.id == r.id && o.has_image) {
-                r.image = o.image.clone();
-                r.image_blurred = o.image_blurred.clone();
-                r.has_image = true;
-            } else if let Some(path) = &e.thumb
-                && let Ok(img) = slint::Image::load_from_path(Path::new(path))
-            {
-                if e.item.kind == ItemKind::Episode {
-                    r.image_blurred = crate::images::blurred(&img);
-                }
-                r.image = img;
-                r.has_image = true;
-            }
-        }
-        st.set_downloads(model(rows));
-    }
-    fill_groups(app, w);
+    fill_groups(app, w, &list);
     st.set_downloads_summary(space_summary(&list, limit, free_space_cached(&root_dir(app))).into());
     st.set_downloads_active(
         list.iter()
@@ -120,6 +72,7 @@ pub fn refresh_ui(app: &AppRef, w: &AppWindow, full: bool) {
     st.set_downloads_disk_full(room.is_some_and(|r| r.disk));
     st.set_downloads_over_limit(limit.is_some_and(|l| used > l));
     st.set_downloads_held(held());
+    st.set_downloads_count(list.len() as i32);
     st.set_downloads_playable(list.iter().any(|e| e.state == State::Done));
     let acct = account(app);
     st.set_downloads_pausable(own_in(&list, PAUSABLE, acct.as_ref()).len() as i32);
@@ -129,7 +82,7 @@ pub fn refresh_ui(app: &AppRef, w: &AppWindow, full: bool) {
     show_selection(w);
     crate::download_info::downloads_changed(app, w);
     if st.get_home_offline() {
-        st.set_home_rows(model(offline_home_rows(app, w)));
+        st.set_home_rows(model(offline_home_rows(app, w, &list)));
         crate::prefs::arrange_home(w);
     }
     crate::library::refresh_download_results(app, w);
@@ -145,16 +98,14 @@ pub(super) fn own_in(list: &[Entry], states: &[State], acct: Option<&Account>) -
 }
 
 /// Brings the cards on the Shows and Movies tabs up to date.
-pub(super) fn fill_groups(app: &AppRef, w: &AppWindow) {
+pub(super) fn fill_groups(app: &AppRef, w: &AppWindow, list: &[Entry]) {
     let st = w.global::<AppState>();
-    let list = with_marks(visible_entries());
+    forget_posters(list);
+    let list = with_marks(list);
     let no_room = list.iter().filter(|e| lacks_space(&e.id)).map(|e| e.id.clone()).collect();
-    let (mut shows, mut movies) = groups_of(
-        &list,
-        &no_room,
-        &st.get_download_shows().iter().chain(st.get_download_movies().iter()).collect::<Vec<_>>(),
-    );
+    let (mut shows, mut movies) = groups_of(&list, &no_room);
     apply_menu(w, &menu(app), &list, &mut shows, &mut movies);
+    load_posters(app, &list, [&shows, &movies]);
     // The cards that stay are updated in place (a progress tick, one deleted
     // or added, another order), so they stay put, progress glides and only
     // new ones arrive.
@@ -167,45 +118,60 @@ pub(super) fn fill_groups(app: &AppRef, w: &AppWindow) {
 }
 
 /// Home's rows while offline, from what's downloaded, whatever the Downloads
-/// screen's filters hide. The images come from its models as far as they are
-/// there.
-fn offline_home_rows(app: &AppRef, w: &AppWindow) -> Vec<HomeRow> {
+/// screen's filters hide.
+fn offline_home_rows(app: &AppRef, w: &AppWindow, list: &[Entry]) -> Vec<HomeRow> {
     let st = w.global::<AppState>();
-    let list = visible_entries();
     let no_room = list.iter().filter(|e| lacks_space(&e.id)).map(|e| e.id.clone()).collect();
-    // Those that are filtered out are on Home already.
-    let home = st.get_home_rows();
-    let on_home = home.iter().filter(|r| r.key.starts_with("downloads:")).flat_map(|r| r.cards.iter().collect::<Vec<_>>());
-    let loaded = on_home.filter(|c| c.has_image).map(|c| DownloadGroup { id: c.id, poster: c.image, has_poster: true, ..Default::default() });
-    let old: Vec<_> = st.get_download_shows().iter().chain(st.get_download_movies().iter()).chain(loaded).collect();
-    let (mut shows, mut movies) = groups_of(&list, &no_room, &old);
-    sort_as_picked(&menu(app), &list, [&mut shows, &mut movies]);
-    offline_rows(&list, &st.get_downloads().iter().collect::<Vec<_>>(), shows, movies)
+    let (mut shows, mut movies) = groups_of(list, &no_room);
+    sort_as_picked(&menu(app), list, [&mut shows, &mut movies]);
+    posters_wanted();
+    load_posters(app, list, [&shows, &movies]);
+    let shown: HashMap<SharedString, Card> = st
+        .get_home_rows()
+        .iter()
+        .filter(|r| st.get_home_offline() && r.key == crate::home_rows::CONTINUE)
+        .flat_map(|r| r.cards.iter().collect::<Vec<_>>())
+        .filter(|c| c.has_image)
+        .map(|c| (c.id.clone(), c))
+        .collect();
+    let picture = |e: &Entry| {
+        if let Some(c) = shown.get(e.id.as_str()) {
+            return Some((c.image.clone(), c.image_blurred.clone()));
+        }
+        let still = load_image(Path::new(e.thumb.as_deref()?))?;
+        let blurred = if e.item.kind == ItemKind::Episode { crate::images::blurred(&still) } else { Default::default() };
+        Some((still, blurred))
+    };
+    offline_rows(list, picture, shows, movies)
 }
 
 /// What you were watching and the next episode of each show, then the shows and
-/// the movies. `rows`: those of the Downloads screen, for their pictures.
-pub(super) fn offline_rows(list: &[Entry], rows: &[DownloadRow], shows: Vec<DownloadGroup>, movies: Vec<DownloadGroup>) -> Vec<HomeRow> {
+/// the movies. `picture`: the wide one of a download, and its blurred copy for an
+/// episode.
+pub(super) fn offline_rows(
+    list: &[Entry],
+    picture: impl Fn(&Entry) -> Option<(slint::Image, slint::Image)>,
+    shows: Vec<DownloadGroup>,
+    movies: Vec<DownloadGroup>,
+) -> Vec<HomeRow> {
     let ready: Vec<Entry> = list.iter().filter(|e| e.state == State::Done).cloned().collect();
     let episode_card = |e: &Entry| {
-        let r = row_of(e, false);
-        let picture = rows.iter().find(|r| r.id == e.id.as_str() && r.has_image);
+        let picture = picture(e);
+        let has_image = picture.is_some();
+        let (image, image_blurred) = picture.unwrap_or_default();
         let item = e.item_now();
-        let movie = r.group_key == r.id;
+        let movie = item.kind != ItemKind::Episode;
+        let (group, subtitle) = (group_of(&item), subtitle_of(&item));
         Card {
-            id: r.id,
+            id: e.id.as_str().into(),
             kind: if movie { "movie" } else { "episode" }.into(),
-            title: if movie { r.title.clone() } else { r.group.clone() },
-            subtitle: if movie {
-                r.subtitle.clone()
-            } else {
-                crate::library::join(&[r.subtitle.to_string(), r.title.to_string()]).into()
-            },
-            safe_title: r.group,
-            safe_subtitle: r.subtitle,
-            image: picture.map(|p| p.image.clone()).unwrap_or_default(),
-            image_blurred: picture.map(|p| p.image_blurred.clone()).unwrap_or_default(),
-            has_image: picture.is_some(),
+            title: if movie { item.name.as_str().into() } else { group.as_str().into() },
+            subtitle: if movie { subtitle.as_str().into() } else { crate::library::join(&[subtitle.clone(), item.name.clone()]).into() },
+            safe_title: group.into(),
+            safe_subtitle: subtitle.into(),
+            image,
+            image_blurred,
+            has_image,
             progress: kuragari_core::cards::resume_progress(&item),
             played: kuragari_core::cards::done_with(&item),
             ..Default::default()
@@ -247,7 +213,7 @@ pub(super) fn offline_rows(list: &[Entry], rows: &[DownloadRow], shows: Vec<Down
 /// Puts the downloads on Home while offline (and keeps them current).
 pub fn show_offline_home(app: &AppRef, w: &AppWindow) {
     let st = w.global::<AppState>();
-    let rows = offline_home_rows(app, w);
+    let rows = offline_home_rows(app, w, &visible_entries());
     st.set_has_hero(false);
     st.set_home_error("".into());
     st.set_home_rows(model(rows));
@@ -305,7 +271,6 @@ pub(super) fn fill_rules(w: &AppWindow) {
 pub(super) fn update_progress(app: &AppRef, w: &AppWindow, id: &str) {
     let Some(e) = with_entries(|es| es.iter().find(|e| e.id == id).cloned()).flatten() else { return };
     let st = w.global::<AppState>();
-    update_rows(&st.get_downloads(), |r| r.id == id, |r| r.state = e.state.as_str().into());
     let show = group_key(&e.item);
     update_card(&st, &show);
     if st.get_details().id == show {

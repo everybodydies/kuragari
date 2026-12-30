@@ -141,7 +141,7 @@ pub(super) fn look_for_files(app: &AppRef, lost: bool) -> bool {
         looking.store(false, Ordering::SeqCst);
         if changed {
             save(&app);
-            app.clone().on_ui(move |w| refresh_ui(&app, w, true));
+            app.clone().on_ui(move |w| refresh_ui(&app, w));
         }
     });
     true

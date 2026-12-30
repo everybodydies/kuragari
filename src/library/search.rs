@@ -93,6 +93,10 @@ pub(super) fn show_search_menu(w: &AppWindow, menu: &Menu, fresh: bool) {
 pub(super) fn go_search(app: &AppRef, w: &AppWindow) {
     show_search_menu(w, &search_menu(app, w), true);
     app.push(w, Route::Search);
+    // Then it searches the downloads.
+    if w.global::<AppState>().get_offline() {
+        crate::downloads::read_all_posters(app, w);
+    }
 }
 
 /// Opens Search with `text` in the field and searches the library and
@@ -169,7 +173,7 @@ pub(super) fn search(app: &AppRef, w: &AppWindow, text: String) {
 /// Shows the downloads that match in place of the library's results.
 fn show_download_results(app: &AppRef, w: &AppWindow, query: &str, scope: SearchScope) {
     let st = w.global::<AppState>();
-    let cards = crate::download_search::cards(app, w, query, scope);
+    let cards = crate::download_search::cards(app, query, scope);
     if let Some(m) = sync_model(&st.get_search_library(), cards, |c| c.id.clone()) {
         st.set_search_library(m);
     }

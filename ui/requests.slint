@@ -414,7 +414,7 @@ export component RequestsTab inherits VerticalLayout {
                 init => { self.more(); }
                 changed near => { self.more(); }
                 changed loads => { self.more(); }
-                if !AppState.requests-more-failed: Spinner { size: 20px; }
+                if end.near && !AppState.requests-more-failed: Spinner { size: 20px; }
                 if AppState.requests-more-failed: HorizontalLayout {
                     alignment: center;
                     spacing: 12px;

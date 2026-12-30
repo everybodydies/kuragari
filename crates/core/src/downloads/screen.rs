@@ -146,19 +146,42 @@ fn count<'a>(list: impl IntoIterator<Item = &'a Entry>) -> (usize, u64) {
     list.into_iter().fold((0, 0), |(n, bytes), e| (n + 1, bytes + e.on_disk()))
 }
 
-/// A download before `e`, also of an earlier season, still is to be watched.
-/// Specials only count among themselves.
-pub fn is_behind(show: &[Entry], e: &Entry) -> bool {
-    let number = |e: &Entry| Some((e.item.parent_index_number?, e.item.index_number?));
-    let Some(at) = number(e) else { return false };
-    show.iter().any(|o| !o.played && is_special(&o.item) == is_special(&e.item) && number(o).is_some_and(|n| n < at))
+/// Where watching a show has got to: tells whether a download before another,
+/// also of an earlier season, still is to be watched. Specials only count among
+/// themselves.
+pub struct Unwatched {
+    /// The first of the episodes, and of the specials.
+    first: [Option<(i32, i32)>; 2],
+}
+
+impl Unwatched {
+    pub fn of(show: &[Entry]) -> Self {
+        let first = |special| show.iter().filter(|e| !e.played && is_special(&e.item) == special).filter_map(Self::number).min();
+        Self { first: [first(false), first(true)] }
+    }
+
+    fn number(e: &Entry) -> Option<(i32, i32)> {
+        Some((e.item.parent_index_number?, e.item.index_number?))
+    }
+
+    pub fn is_before(&self, e: &Entry) -> bool {
+        self.first[usize::from(is_special(&e.item))].zip(Self::number(e)).is_some_and(|(first, at)| first < at)
+    }
 }
 
 /// The downloads as the screens list them: shows by name, then films. What
 /// another account watched of its downloads isn't shown to `viewer`. Signed
 /// out (`None`), everything shows as its owner left it.
 pub fn in_order(es: &[Entry], viewer: Option<&Account>) -> Vec<Entry> {
-    let mut list: Vec<Entry> = es.iter().filter(|e| !e.removed).cloned().collect();
+    in_order_where(es, viewer, |_| true)
+}
+
+/// [`in_order`] of the `wanted` ones only, without copying the others.
+pub fn in_order_where(es: &[Entry], viewer: Option<&Account>, wanted: impl Fn(&Entry) -> bool) -> Vec<Entry> {
+    let mut list: Vec<&Entry> = es.iter().filter(|e| !e.removed && wanted(e)).collect();
+    // Movies after the shows.
+    list.sort_by_cached_key(|e| (e.item.kind != ItemKind::Episode, e.sort_key()));
+    let mut list: Vec<Entry> = list.into_iter().cloned().collect();
     for e in list.iter_mut().filter(|e| viewer.is_some_and(|v| !e.belongs_to(v))) {
         e.position_ticks = 0;
         e.played = false;
@@ -168,9 +191,6 @@ pub fn in_order(es: &[Entry], viewer: Option<&Account>) -> Vec<Entry> {
         e.played_there = None;
         e.item.user_data = None;
     }
-    list.sort_by_key(|e| e.sort_key());
-    // Movies after the shows.
-    list.sort_by_key(|e| e.item.kind != ItemKind::Episode);
     list
 }
 
@@ -200,17 +220,23 @@ pub struct Group<'a> {
 /// The cards for `list`, in its order. `auto`: whether a show (by its key)
 /// auto-downloads.
 pub fn group<'a>(list: &'a [Entry], no_room: &HashSet<String>, waits: Option<&str>, auto: impl Fn(&str) -> bool) -> Vec<Group<'a>> {
-    let mut groups: Vec<(String, Vec<&Entry>)> = Vec::new();
-    let mut at: HashMap<String, usize> = HashMap::new();
+    grouped(list).into_iter().map(|(key, entries)| group_card(auto(key), key.to_owned(), entries, no_room, waits)).collect()
+}
+
+/// The downloads of each show or film with its [`group_key`], in the order
+/// they first come.
+pub fn grouped<'a>(list: impl IntoIterator<Item = &'a Entry>) -> Vec<(&'a str, Vec<&'a Entry>)> {
+    let mut groups: Vec<(&str, Vec<&Entry>)> = Vec::new();
+    let mut at: HashMap<&str, usize> = HashMap::new();
     for e in list {
-        let key = group_key(&e.item);
-        let i = *at.entry(key.clone()).or_insert_with(|| {
+        let key = group_key_ref(&e.item);
+        let i = *at.entry(key).or_insert_with(|| {
             groups.push((key, Vec::new()));
             groups.len() - 1
         });
         groups[i].1.push(e);
     }
-    groups.into_iter().map(|(key, entries)| group_card(auto(&key), key, entries, no_room, waits)).collect()
+    groups
 }
 
 fn group_card<'a>(auto: bool, key: String, entries: Vec<&'a Entry>, no_room: &HashSet<String>, waits: Option<&str>) -> Group<'a> {
@@ -320,8 +346,9 @@ fn first_of<'a>(list: impl Iterator<Item = &'a Entry> + Clone, wanted: impl Fn(&
 }
 
 /// The episode Play starts: one already started, else the first unwatched.
-pub fn next_of(list: &[Entry]) -> Option<&Entry> {
-    let ready = || list.iter().filter(|e| e.state == State::Done);
+pub fn next_of<'a>(list: impl IntoIterator<Item = &'a Entry, IntoIter: Clone>) -> Option<&'a Entry> {
+    let list = list.into_iter();
+    let ready = || list.clone().filter(|e| e.state == State::Done);
     ready().find(|e| e.is_started()).or_else(|| first_of(ready(), |e| !e.played)).or_else(|| first_of(ready(), |_| true))
 }
 
@@ -333,16 +360,8 @@ pub fn go_on(list: &[Entry]) -> Vec<&Entry> {
     const MOST: usize = 12;
     let mut out: Vec<&Entry> = list.iter().filter(|e| e.position_ticks > 0).collect();
     out.sort_by_key(|e| std::cmp::Reverse(e.last_seen()));
-    let begun: HashSet<String> = out.iter().map(|e| group_key(&e.item)).collect();
-    let mut shows: Vec<(String, Vec<&Entry>)> = Vec::new();
-    for e in list.iter().filter(|e| e.item.kind == ItemKind::Episode) {
-        let key = group_key(&e.item);
-        match shows.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, of)) => of.push(e),
-            None if begun.contains(&key) => {}
-            None => shows.push((key, vec![e])),
-        }
-    }
+    let begun: HashSet<&str> = out.iter().map(|e| group_key_ref(&e.item)).collect();
+    let mut shows = grouped(list.iter().filter(|e| e.item.kind == ItemKind::Episode && !begun.contains(group_key_ref(&e.item))));
     shows.sort_by_key(|(_, of)| std::cmp::Reverse(of.iter().filter_map(|e| e.last_seen()).max()));
     out.extend(shows.iter().filter_map(|(_, of)| first_of(of.iter().copied(), |e| !e.played)));
     out.truncate(MOST);
@@ -358,10 +377,9 @@ pub fn is_of(e: &Entry, id: &str) -> bool {
 /// server, of the downloads `list` in order. `named`: the episode its button
 /// names, which the server chose. Once that was watched here, the one after it.
 pub fn next_in<'a>(list: &'a [Entry], id: &str, named: Option<&str>) -> Option<&'a Entry> {
-    let of: Vec<Entry> = list.iter().filter(|e| is_of(e, id)).cloned().collect();
+    let of: Vec<&Entry> = list.iter().filter(|e| is_of(e, id)).collect();
     let from = named.and_then(|n| of.iter().position(|e| e.id == n)).map(|at| &of[at..]);
-    let next = from.and_then(|on| on.iter().find(|e| e.state == State::Done && !e.played)).or_else(|| next_of(&of))?;
-    list.iter().find(|e| e.id == next.id)
+    from.and_then(|on| on.iter().copied().find(|e| e.state == State::Done && !e.played)).or_else(|| next_of(of.iter().copied()))
 }
 
 /// "Resume S1 · E3", or "Play" for a film.

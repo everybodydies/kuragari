@@ -2,11 +2,12 @@
 //! made here from the video when there are none.
 
 use super::*;
-use slint::{Rgba8Pixel, SharedPixelBuffer};
+use crate::images::Picture;
+use slint::SharedPixelBuffer;
 use std::sync::Arc;
 
 /// Trickplay tiles kept decoded. A tile is a 10×10 grid of frames, about
-/// 23 MB as RGBA at 320 px, so scrubbing a long film would otherwise keep
+/// 17 MB at 320 px, so scrubbing a long film would otherwise keep
 /// hundreds of MB.
 const TRICKPLAY_TILES_KEPT: usize = 4;
 
@@ -126,8 +127,6 @@ pub(super) fn trickplay_at(app: &AppRef, secs: f64) {
     }
 }
 
-type Tile = SharedPixelBuffer<Rgba8Pixel>;
-
 /// Loads the tile of the frame that is wanted, if it's time to.
 fn load_trickplay(app: &AppRef) {
     let fetch = TRICKPLAY.with(|t| {
@@ -146,8 +145,8 @@ fn load_trickplay(app: &AppRef) {
             };
             t.loading.remove(&tile);
             match result {
-                Ok(buffer) => {
-                    t.tiles.insert(tile, slint::Image::from_rgba8(buffer));
+                Ok(picture) => {
+                    t.tiles.insert(tile, picture.into_image());
                     true
                 }
                 Err(e) => {
@@ -165,7 +164,7 @@ fn load_trickplay(app: &AppRef) {
 }
 
 /// Gets one tile from where the pictures are.
-fn tile_of(app: &AppRef, t: &Trickplay, tile: u32) -> impl Future<Output = anyhow::Result<Tile>> + Send + use<> {
+fn tile_of(app: &AppRef, t: &Trickplay, tile: u32) -> impl Future<Output = anyhow::Result<Picture>> + Send + use<> {
     let (previews, item_id, client) = (t.previews.clone(), t.item_id.clone(), app.jf());
     let making = t.maker.clone();
     async move {
@@ -178,7 +177,7 @@ fn tile_of(app: &AppRef, t: &Trickplay, tile: u32) -> impl Future<Output = anyho
     }
 }
 
-async fn made(making: Making, second: f64) -> Option<Tile> {
+async fn made(making: Making, second: f64) -> Option<Picture> {
     let Making { maker, streams } = making;
     // It may be on cellular by now.
     if streams && on_cellular().await {
@@ -187,15 +186,11 @@ async fn made(making: Making, second: f64) -> Option<Tile> {
     let (tell, told) = tokio::sync::oneshot::channel();
     maker.at(second, move |still| {
         // The player may be closed by now.
-        let _ = tell.send(still.map(|s| Tile::clone_from_slice(&rgba(&s.rgb), s.width, s.height)));
+        let _ = tell.send(still.map(|s| Picture::Opaque(SharedPixelBuffer::clone_from_slice(&s.rgb, s.width, s.height))));
     });
     // Or the picture would keep the video open after the player.
     drop(maker);
     told.await.ok().flatten()
-}
-
-fn rgba(rgb: &[u8]) -> Vec<u8> {
-    rgb.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect()
 }
 
 #[cfg(test)]

@@ -63,7 +63,7 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use crate::app::{AppRef, Route, ToastKind, model, sync_model, update_rows};
 use crate::filters::{self, Menu, Saved};
-use crate::{AppState, AppWindow, Card, DownloadGroup, DownloadRow, HomeRow, Episode, Screen, Opt, SeasonDownload, SettingsSearch, SyncedShow};
+use crate::{AppState, AppWindow, Card, DownloadGroup, HomeRow, Episode, Screen, Opt, SeasonDownload, SettingsSearch, SyncedShow};
 
 mod actions;
 mod cellular;
@@ -203,7 +203,8 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     on!(on_go_downloads, |app, w| {
         app.push(w, Route::Downloads);
         select(w, false);
-        refresh_ui(app, w, true);
+        posters_wanted();
+        refresh_ui(app, w);
         know_favourites(app);
         // Start on the tab that has something in it.
         let st = w.global::<AppState>();
@@ -237,7 +238,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
             if !dropped.is_empty() {
                 discard_files(app, dropped);
                 save(app);
-                refresh_ui(app, w, true);
+                refresh_ui(app, w);
             }
         }
         if count < 0 {
@@ -250,7 +251,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         set_rule(app, w, &key, &title, |r| r.quality = u32::try_from(quality).ok());
         // Waiting ones may fit now (or not any more).
         pump(app);
-        refresh_ui(app, w, false);
+        refresh_ui(app, w);
         let title = if title.is_empty() { "this series".to_string() } else { title.to_string() };
         let ids = no_space();
         let waiting = with_entries(|es| {
@@ -311,7 +312,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     crate::prefs::set_default_download_dir(w, &default_dir(app));
     undo_unanswered(app, w);
     apply_cleanup(app, false);
-    refresh_ui(app, w, true);
+    refresh_ui(app, w);
     // Already waiting for space when Kuragari closed: no news.
     announce_no_space(app, false);
     fill_missing_art(app);

@@ -41,7 +41,7 @@ pub fn cellular_changed(app: &AppRef, w: &AppWindow) {
     } else {
         pump(app);
     }
-    refresh_ui(app, w, false);
+    refresh_ui(app, w);
 }
 
 /// What the computer is connected through, asked now. `None`: not known.
@@ -95,7 +95,7 @@ pub(super) async fn cellular_watcher(app: AppRef) {
             let app2 = app.clone();
             app.on_ui(move |w| {
                 w.global::<crate::Prefs>().set_cellular_unknown(now == Connection::Unknown);
-                refresh_ui(&app2, w, false);
+                refresh_ui(&app2, w);
             });
         }
         tokio::select! {

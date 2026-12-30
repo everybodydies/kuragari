@@ -1915,3 +1915,49 @@ fn nobody_sees_what_another_user_watched() {
     assert_eq!(seen(Some(&me)), [("mine".into(), 700, false, true), ("theirs".into(), 0, false, false)]);
     assert_eq!(seen(None)[1], ("theirs".into(), 700, true, true), "signed out");
 }
+
+#[test]
+fn an_episode_is_behind_only_those_before_it_that_are_unwatched() {
+    let of = |id: &str, season: Option<i32>, number: Option<i32>, played| Entry {
+        id: id.into(),
+        played,
+        item: Item { id: id.into(), kind: ItemKind::Episode, parent_index_number: season, index_number: number, ..Default::default() },
+        ..Default::default()
+    };
+    let list = [
+        of("special 1", Some(0), Some(1), true),
+        of("special 2", Some(0), Some(2), false),
+        of("special 3", Some(0), Some(3), false),
+        of("1x1", Some(1), Some(1), true),
+        of("1x2", Some(1), Some(2), false),
+        of("1x3", Some(1), Some(3), true),
+        of("2x1", Some(2), Some(1), false),
+        of("without a number", None, None, false),
+    ];
+    let unwatched = Unwatched::of(&list);
+    let behind: Vec<_> = list.iter().filter(|e| unwatched.is_before(e)).map(|e| e.id.as_str()).collect();
+    assert_eq!(behind, ["special 3", "1x3", "2x1"]);
+    assert!(!Unwatched::of(&[]).is_before(&list[6]));
+}
+
+#[test]
+fn a_show_by_itself_is_in_the_order_it_has_among_all() {
+    let of = |id: &str, show: Option<&str>, number: i32| Entry {
+        id: id.into(),
+        removed: id == "gone",
+        item: Item {
+            id: id.into(),
+            name: id.into(),
+            kind: if show.is_some() { ItemKind::Episode } else { ItemKind::Movie },
+            series_id: show.map(Into::into),
+            series_name: show.map(Into::into),
+            index_number: Some(number),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let list = [of("a film", None, 0), of("b2", Some("b"), 2), of("a1", Some("a"), 1), of("b1", Some("b"), 1), of("gone", Some("b"), 0)];
+    let ids = |list: Vec<Entry>| list.into_iter().map(|e| e.id).collect::<Vec<_>>();
+    assert_eq!(ids(in_order(&list, None)), ["a1", "b1", "b2", "a film"]);
+    assert_eq!(ids(in_order_where(&list, None, |e| group_key_ref(&e.item) == "b")), ["b1", "b2"]);
+}

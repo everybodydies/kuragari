@@ -76,7 +76,7 @@ impl Host for Desk {
     fn changed(&self) {
         save(&self.app);
         let app = self.app.clone();
-        self.app.on_ui(move |w| refresh_ui(&app, w, true));
+        self.app.on_ui(move |w| refresh_ui(&app, w));
     }
 
     fn progressed(&self, id: &str) {
@@ -133,7 +133,7 @@ fn finish_run(app: &AppRef, list: &Downloads, id: &str, flag: &Arc<RunFlag>, res
     }
     app.on_ui({
         let app = app.clone();
-        move |w| refresh_ui(&app, w, false)
+        move |w| refresh_ui(&app, w)
     });
     pump(app);
 }
@@ -147,7 +147,7 @@ pub(super) async fn run_audio(app: AppRef, client: jellyfin::Client, job: AudioJ
         save(&app);
         app.on_ui({
             let app = app.clone();
-            move |w| refresh_ui(&app, w, false)
+            move |w| refresh_ui(&app, w)
         });
     }
     pump(&app);

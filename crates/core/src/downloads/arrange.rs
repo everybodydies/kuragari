@@ -42,15 +42,7 @@ struct Facts {
 }
 
 fn facts_of(list: &[Entry], auto: impl Fn(&str) -> bool) -> Vec<Facts> {
-    let mut groups: Vec<(String, Vec<&Entry>)> = Vec::new();
-    for e in list {
-        let key = group_key(&e.item);
-        match groups.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, of)) => of.push(e),
-            None => groups.push((key, vec![e])),
-        }
-    }
-    groups
+    screen::grouped(list)
         .into_iter()
         .map(|(key, of)| {
             let film = of[0].item.kind != ItemKind::Episode;
@@ -65,8 +57,8 @@ fn facts_of(list: &[Entry], auto: impl Fn(&str) -> bool) -> Vec<Facts> {
                 } else {
                     Seen::Unwatched
                 },
-                auto: auto(&key),
-                key,
+                auto: auto(key),
+                key: key.to_owned(),
                 film,
             }
         })
@@ -88,4 +80,12 @@ pub fn arranged(list: &[Entry], how: Arrange, auto: impl Fn(&str) -> bool) -> Ve
         a.film.cmp(&b.film).then(by).then_with(|| a.title.cmp(&b.title))
     });
     kept.into_iter().map(|f| f.key).collect()
+}
+
+/// Brings `cards` into the order of `keys` (see [`arranged`]), without those that
+/// aren't in it.
+pub fn keep_arranged<T>(cards: &mut Vec<T>, keys: &[String], key: impl Fn(&T) -> &str) {
+    let at: HashMap<&str, usize> = keys.iter().enumerate().map(|(at, key)| (key.as_str(), at)).collect();
+    cards.retain(|c| at.contains_key(key(c)));
+    cards.sort_by_key(|c| at[key(c)]);
 }

@@ -60,7 +60,7 @@ pub(super) fn trash_ids(app: &AppRef, w: &AppWindow, ids: &[String], stopped: Ve
     let n = taken.len();
     let title = (n == 1).then(|| name_shown(&taken[0])).filter(|t| !t.is_empty());
     save(app);
-    refresh_ui(app, w, true);
+    refresh_ui(app, w);
     pump(app);
     let mut message = match title {
         Some(t) => format!("Deleted {t}"),
@@ -96,7 +96,7 @@ fn restore_trash(app: &AppRef, w: &AppWindow, batch: u64) {
         commit_trash(app, move |b, e| b == batch && clash.contains(&e.id), false);
     }
     save(app);
-    refresh_ui(app, w, true);
+    refresh_ui(app, w);
     pump(app);
     if n == 0 {
         app.toast("Those downloads were already deleted", true);
@@ -118,7 +118,7 @@ pub(super) fn commit_trash(app: &AppRef, pick: impl Fn(u64, &Entry) -> bool, inl
             app2.on_ui(move |w| {
                 pump(&app3);
                 // The space it gave back.
-                refresh_ui(&app3, w, false);
+                refresh_ui(&app3, w);
             });
         };
         if inline {
@@ -167,7 +167,7 @@ pub(super) fn delete_files(app: &AppRef, going: Going) {
         let app2 = app.clone();
         app.on_ui(move |w| {
             pump(&app2);
-            refresh_ui(&app2, w, false);
+            refresh_ui(&app2, w);
         });
     });
 }

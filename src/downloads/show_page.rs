@@ -43,7 +43,7 @@ pub(super) fn open_show(app: &AppRef, w: &AppWindow, key: String) {
 
 /// The downloads of a show, as its page and card show them.
 pub(crate) fn marked_show(key: &str) -> Vec<Entry> {
-    with_marks(show_entries(key))
+    with_marks(show_entries(key)).into_owned()
 }
 
 /// Brings what the page of a series has of its downloads up to date.
@@ -136,7 +136,7 @@ pub fn show_gone(key: &str) -> bool {
 
 /// The downloads on one card, in order: a show's episodes, or a movie.
 pub(crate) fn show_entries(key: &str) -> Vec<Entry> {
-    visible_entries().into_iter().filter(|e| group_key(&e.item) == key).collect()
+    visible_entries_where(|e| group_key_ref(&e.item) == key)
 }
 
 /// Quality of the saved file; nothing for a transcoded one, whose streams

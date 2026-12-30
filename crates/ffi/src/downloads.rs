@@ -28,7 +28,7 @@ use jellyfin::{Client, ImageType, Item, ItemKind, MediaSource};
 use kuragari_core::cards::{episode_name, format_duration};
 use kuragari_core::downloads as core;
 use kuragari_core::downloads::{
-    Connection, Entry, Going, HELD_TOAST, Host as _, LocalPlayback, State, arranged, art_dir, by_season, group, group_key, has_picture, in_order, is_of,
+    Connection, Entry, Going, HELD_TOAST, Host as _, LocalPlayback, State, arranged, art_dir, by_season, group, group_key, group_key_ref, has_picture, in_order, in_order_where, is_of, keep_arranged,
     Server, next_downloaded, no_space_status, plural, previous_downloaded, season_name, season_of, season_rows, seasons_of, show_meta, shown_item_name, shown_name,
     shown_state, size_text, space_summary, status_text, waits_for, is_audio,
 };
@@ -958,7 +958,7 @@ impl Desk {
         self.shelf.link() != Connection::None && !matches!(self.shelf.server(), Server::Away | Server::SignedOut)
     }
 
-    fn mark(&self, e: &Entry, no_room: &HashSet<String>) -> DownloadMark {
+    fn mark(&self, e: &Entry, no_room: &HashSet<String>, account: Option<&core::Account>) -> DownloadMark {
         let short = no_room.contains(&e.id);
         // iOS holds this one back until there is Wi-Fi.
         let held = self.waiting().filter(|_| e.state == State::Downloading);
@@ -971,7 +971,7 @@ impl Desk {
                 None => status_text(e, self.waiting()),
             },
             newer: if self.offers_newer() { core::newer_text(e) } else { String::new() },
-            foreign: !belongs(e, self.account().as_ref()),
+            foreign: !belongs(e, account),
             bytes: e.bytes,
             unsynced: e.is_unsynced(),
         }
@@ -980,9 +980,20 @@ impl Desk {
     /// The downloads in order, as they are shown: also those whose watched mark
     /// they hear of later count as watched.
     fn to_show(&self) -> Option<Vec<Entry>> {
-        let mut list = self.shelf.list.with_entries(|es| in_order(es, self.account().as_ref()))?;
+        self.to_show_where(|_| true)
+    }
+
+    /// [`Self::to_show`] of the episodes of the show `key`, without copying the
+    /// rest: its page asks for them at every step of a download.
+    fn episodes_to_show(&self, key: &str) -> Option<Vec<Entry>> {
+        self.to_show_where(|e| e.item.kind == ItemKind::Episode && group_key_ref(&e.item) == key)
+    }
+
+    fn to_show_where(&self, wanted: impl Fn(&Entry) -> bool) -> Option<Vec<Entry>> {
+        let account = self.account();
+        let mut list = self.shelf.list.with_entries(|es| in_order_where(es, account.as_ref(), wanted))?;
         let marked = self.inner.watched_with_undo();
-        for e in list.iter_mut().filter(|e| marked.iter().any(|id| e.has_version(id)) && belongs(e, self.account().as_ref())) {
+        for e in list.iter_mut().filter(|e| marked.iter().any(|id| e.has_version(id)) && belongs(e, account.as_ref())) {
             (e.played, e.position_ticks) = (true, 0);
         }
         Some(list)
@@ -990,7 +1001,8 @@ impl Desk {
 
     fn page(&self, free: Option<u64>) -> DownloadsPage {
         let list = self.to_show().unwrap_or_default();
-        let no_room = self.shelf.no_room(self.account().as_ref());
+        let account = self.account();
+        let no_room = self.shelf.no_room(account.as_ref());
         let limits = self.limits();
         let coming = list.iter().any(|e| matches!(e.state, State::Queued | State::Downloading));
         let mut page = DownloadsPage {
@@ -1001,16 +1013,14 @@ impl Desk {
             summary: space_summary(&list, limits.space, free),
             waiting: self.waiting().filter(|_| coming).unwrap_or_default().into(),
             unreadable: self.shelf.read_only,
-            auto: self.which().any() || self.shelf.list.rules().values().any(|r| syncs(r, self.account().as_ref())),
-            marks: list.iter().map(|e| (e.id.clone(), self.mark(e, &no_room))).collect(),
+            auto: self.which().any() || self.shelf.list.rules().values().any(|r| syncs(r, account.as_ref())),
+            marks: list.iter().map(|e| (e.id.clone(), self.mark(e, &no_room, account.as_ref()))).collect(),
         };
         let mut cards = self.cards(&list, &no_room);
-        let auto = |key: &str| cards.iter().any(|c| c.key == key && c.next > 0);
-        let order = arranged(&list, page.filters.arrange(), auto);
-        let rank = |key: &str| order.iter().position(|k| k == key);
+        let auto: HashSet<&str> = cards.iter().filter(|c| c.next > 0).map(|c| c.key.as_str()).collect();
+        let order = arranged(&list, page.filters.arrange(), |key| auto.contains(key));
         page.hiding = order.len() < cards.len();
-        cards.retain(|c| rank(&c.key).is_some());
-        cards.sort_by_key(|c| rank(&c.key));
+        keep_arranged(&mut cards, &order, |c| &c.key);
         for card in cards {
             if card.series { &mut page.shows } else { &mut page.films }.push(card);
         }
@@ -1030,15 +1040,15 @@ impl Desk {
         group(list, no_room, waiting, |_| false)
             .into_iter()
             .map(|g| {
-                let own: Vec<Entry> = g.entries.iter().map(|e| (*e).clone()).collect();
-                let next = core::next_of(&own);
+                let own = &g.entries;
+                let next = core::next_of(own.iter().copied());
                 let any = |states: &[State]| own.iter().any(|e| states.contains(&e.state));
                 let held = waiting.is_some() && g.state == "downloading";
-                let film = &own[0];
+                let film = own[0];
                 // Saved without the show's id, the server can only be told of
                 // each by itself.
                 let title = if g.series { film.item.series_id.as_deref() } else { Some(film.item.id.as_str()) };
-                let markable: Vec<&Entry> = own.iter().filter(|e| (!g.series || e.item.series_id.is_some()) && belongs(e, account.as_ref())).collect();
+                let markable: Vec<&Entry> = own.iter().copied().filter(|e| (!g.series || e.item.series_id.is_some()) && belongs(e, account.as_ref())).collect();
                 DownloadCard {
                     newer: if self.offers_newer() { core::newer_on_card(&g) } else { String::new() },
                     series: g.series,
@@ -1067,7 +1077,7 @@ impl Desk {
                     can_resume: any(&[State::Paused, State::Failed]),
                     play_id: next.map(|e| e.id.clone()),
                     play_label: next.map(core::play_label).unwrap_or_default(),
-                    size: if g.series { core::delete_label(&own) } else { core::format_bytes(film.on_disk()) },
+                    size: if g.series { core::delete_label(own.iter().copied()) } else { core::format_bytes(film.on_disk()) },
                     key: g.key,
                 }
             })
@@ -1075,10 +1085,14 @@ impl Desk {
     }
 
     fn show(&self, key: &str) -> Option<DownloadedShow> {
-        let mut list = self.to_show()?;
-        list.retain(|e| e.item.kind == ItemKind::Episode && group_key(&e.item) == key);
-        let no_room = self.shelf.no_room(self.account().as_ref());
+        let list = self.episodes_to_show(key)?;
+        if list.is_empty() {
+            return None;
+        }
+        let account = self.account();
+        let no_room = self.shelf.no_room(account.as_ref());
         let card = self.cards(&list, &no_room).pop()?;
+        let unwatched = core::Unwatched::of(&list);
         let client = self.client();
         let seasons = seasons_of(&list);
         let next = core::next_of(&list).map(|e| season_of(&e.item));
@@ -1098,7 +1112,7 @@ impl Desk {
                         .map(|e| DownloadedEpisode {
                             overview: e.item.overview.clone().unwrap_or_default(),
                             started: e.position_ticks > 0,
-                            behind: core::is_behind(&list, e),
+                            behind: unwatched.is_before(e),
                             id: e.id.clone(),
                             number: e.item.index_number.map(|n| format!("E{n}")).unwrap_or_default(),
                             title: e.item.name.clone(),
@@ -1111,7 +1125,7 @@ impl Desk {
                                 .or_else(|| served_still(e, client.as_ref())),
                             played: e.played,
                             watched: if e.played { 0.0 } else { e.watched_fraction() },
-                            mark: self.mark(e, &no_room),
+                            mark: self.mark(e, &no_room, account.as_ref()),
                         })
                         .collect(),
                 })

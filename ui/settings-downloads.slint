@@ -95,7 +95,7 @@ export component DownloadsPage inherits SettingsPage {
     SettingsGroup {
         title: "Storage";
         SettingRow {
-            title: AppState.downloads.length == 0 ? "No downloads" : AppState.downloads-summary;
+            title: AppState.downloads-count == 0 ? "No downloads" : AppState.downloads-summary;
             description: "Manage single downloads on the Downloads page.";
             control-width: 120px;
             Button {

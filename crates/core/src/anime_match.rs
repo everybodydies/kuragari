@@ -26,6 +26,8 @@ const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
 const KINDS: [ItemKind; 2] = [ItemKind::Series, ItemKind::Movie];
 /// Items fetched per request.
 const PAGE: u32 = 1000;
+/// How many titles room is made for at once, whatever the server counts.
+const MOST: usize = 200_000;
 
 /// The library's series and movies, with provider ids. Each is found by its
 /// ids without a look at the others: a list can have thousands of entries, and
@@ -116,6 +118,8 @@ async fn load(client: &Client) -> jellyfin::Result<(LibraryIndex, Option<Library
         let q = q.types(KINDS).recursive(true).fields(["ProviderIds"]).page(items.len() as u32, PAGE);
         let page = client.items(&q).await?;
         let got = page.items.len();
+        // All at once: growing by the page leaves room for thousands more.
+        items.reserve_exact((page.total_record_count as usize).min(MOST).saturating_sub(items.len()));
         items.extend(page.items);
         if got < PAGE as usize || items.len() >= page.total_record_count as usize {
             break;

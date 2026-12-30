@@ -32,7 +32,7 @@ pub(super) fn set_rule(app: &AppRef, w: &AppWindow, key: &str, title: &str, f: i
     save_rules(app);
     m.shows_dirty.store(true, Ordering::SeqCst);
     wake_sync();
-    refresh_ui(app, w, false);
+    refresh_ui(app, w);
 }
 
 /// The cleanup that applies to a show's episodes.
@@ -182,7 +182,7 @@ fn undo_change(app: &AppRef, w: &AppWindow, revert: Revert) {
                 });
             }
             save_rules(app);
-            refresh_ui(app, w, false);
+            refresh_ui(app, w);
         }
     }
 }
@@ -209,7 +209,7 @@ pub fn apply_cleanup(app: &AppRef, announce: bool) {
     }
     app.on_ui({
         let app = app.clone();
-        move |w| refresh_ui(&app, w, true)
+        move |w| refresh_ui(&app, w)
     });
     wake_sync();
 }

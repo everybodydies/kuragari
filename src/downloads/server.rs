@@ -145,5 +145,5 @@ fn server_changed(app: &AppRef, w: &AppWindow, now: Server, was_away: bool) {
         }
         _ => {}
     }
-    refresh_ui(app, w, false);
+    refresh_ui(app, w);
 }

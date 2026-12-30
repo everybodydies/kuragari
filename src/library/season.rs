@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use kuragari_core::downloads::{Entry, is_behind, next_of, season_name, season_of, seasons_of};
+use kuragari_core::downloads::{Entry, Unwatched, next_of, season_name, season_of, seasons_of};
 
 use super::*;
 use crate::app::edit_model;
@@ -116,7 +116,8 @@ fn by_id<'a>(list: impl Iterator<Item = &'a Entry> + Clone) -> HashMap<&'a str, 
 /// it doesn't have. `show`: all downloads of the show.
 fn merged(server: Option<&[Listed]>, here: &[&Entry], show: &[Entry]) -> Vec<Episode> {
     let Some(server) = server else {
-        return here.iter().map(|e| crate::downloads::episode_row(e, is_behind(show, e) && e.item.series_id.is_some())).collect();
+        let unwatched = Unwatched::of(show);
+        return here.iter().map(|e| crate::downloads::episode_row(e, unwatched.is_before(e) && e.item.series_id.is_some())).collect();
     };
     let downloads = by_id(show.iter());
     let mut all: Vec<(Option<i32>, Episode)> = server

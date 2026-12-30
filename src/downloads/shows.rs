@@ -13,7 +13,7 @@ pub(super) fn remove_entries(app: &AppRef, ids: &[String]) {
     cleanup_removed(app);
     app.on_ui({
         let app = app.clone();
-        move |w| refresh_ui(&app, w, true)
+        move |w| refresh_ui(&app, w)
     });
     wake_sync();
 }
@@ -222,7 +222,7 @@ pub(super) async fn sync_shows(app: &AppRef) {
         // Which shows are on the Watching list may have changed.
         app.on_ui({
             let app = app.clone();
-            move |w| refresh_ui(&app, w, false)
+            move |w| refresh_ui(&app, w)
         });
         return;
     }
@@ -245,6 +245,6 @@ pub(super) async fn sync_shows(app: &AppRef) {
     }
     app.on_ui({
         let app = app.clone();
-        move |w| refresh_ui(&app, w, true)
+        move |w| refresh_ui(&app, w)
     });
 }

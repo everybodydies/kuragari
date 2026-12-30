@@ -116,7 +116,7 @@ pub fn finished_items(app: &AppRef) -> Vec<Item> {
 #[cfg(not(windows))]
 pub fn poster_file(id: &str) -> Option<PathBuf> {
     let e = with_entry(id, |e| e.clone()).filter(|e| !e.removed)?;
-    let poster = art_dir(&e.item, Path::new(&e.file))?.join("poster.jpg");
+    let poster = poster_path(&e)?;
     has_picture(&poster).then_some(poster)
 }
 
@@ -166,7 +166,7 @@ pub fn playback_stopped(app: &AppRef, id: &str) {
     let refresh = |app: &AppRef| {
         app.on_ui({
             let app = app.clone();
-            move |w| refresh_ui(&app, w, false)
+            move |w| refresh_ui(&app, w)
         });
     };
     refresh(app);
@@ -269,7 +269,7 @@ pub fn stop_reported(app: &AppRef, id: &str, account: Option<&Account>, position
         }
         app.on_ui({
             let app = app.clone();
-            move |w| refresh_ui(&app, w, false)
+            move |w| refresh_ui(&app, w)
         });
     }
 }
@@ -289,7 +289,7 @@ pub fn server_user_data(app: &AppRef, item: &Item) {
         save(app);
         app.on_ui({
             let app = app.clone();
-            move |w| refresh_ui(&app, w, false)
+            move |w| refresh_ui(&app, w)
         });
     }
     let Some(ud) = &item.user_data else { return };
@@ -306,7 +306,7 @@ pub fn server_user_data(app: &AppRef, item: &Item) {
             let app = app.clone();
             move |w| {
                 crate::favourites::mark_home_behind();
-                refresh_ui(&app, w, false);
+                refresh_ui(&app, w);
             }
         });
         if newly {

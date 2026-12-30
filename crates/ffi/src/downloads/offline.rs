@@ -238,7 +238,7 @@ impl Desk {
         let opened = asked.filter(|_| series);
         // By the marks that can be undone too, as the show's card has it: Play
         // starts what the line over it names.
-        let marked = || self.to_show().unwrap_or_default().into_iter().filter(|e| group_key(&e.item) == key).collect::<Vec<_>>();
+        let marked = || self.episodes_to_show(&key).unwrap_or_default();
         let next = match opened {
             Some(e) => Some(e.item_now()),
             None if series => next_of(&marked()).map(Entry::item_now),

@@ -502,6 +502,8 @@ export component LibraryScreen inherits Rectangle {
                     alignment: center;
                     spacing: 10px;
                     opacity: AppState.library-loading && !AppState.library-refreshing ? 1 : 0;
+                    // Unseen, the spinner would redraw the page all the time.
+                    visible: self.opacity > 0.01;
                     animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
                     VerticalLayout {
                         alignment: center;

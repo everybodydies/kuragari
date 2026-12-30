@@ -21,7 +21,7 @@ pub fn check_finished_soon() {
 /// the list again.
 pub fn watching_changed(app: &AppRef, w: &AppWindow) {
     watching::follow(app);
-    refresh_ui(app, w, true);
+    refresh_ui(app, w);
     check_finished_soon();
 }
 
@@ -40,7 +40,7 @@ fn count_left(app: &AppRef, left: &mut Left) {
         if left.count(&app.store, list, &account).is_some() {
             save(app);
             let app = app.clone();
-            app.clone().on_ui(move |w| refresh_ui(&app, w, false));
+            app.clone().on_ui(move |w| refresh_ui(&app, w));
         }
         if let Some(title) = left.tell(&app.store, &account) {
             // Whether the show is asked about depends on the services too.
@@ -68,7 +68,7 @@ pub(super) async fn sync_worker(app: AppRef) {
         if let Some(host) = Desk::new(&app) {
             if look_at_disk(&host).await {
                 let app2 = app.clone();
-                app.on_ui(move |w| refresh_ui(&app2, w, true));
+                app.on_ui(move |w| refresh_ui(&app2, w));
             }
         }
         // Queued downloads waiting for the server, e.g. after sign-in, or for room.
@@ -114,7 +114,7 @@ async fn look_for_newer(app: &AppRef) {
         save_rules(app);
         save(app);
         let app2 = app.clone();
-        app.on_ui(move |w| refresh_ui(&app2, w, true));
+        app.on_ui(move |w| refresh_ui(&app2, w));
     }
 }
 
@@ -138,7 +138,7 @@ async fn ask_watched(app: &AppRef) {
         // that go anyway.
         apply_cleanup(app, true);
         let app2 = app.clone();
-        app.on_ui(move |w| refresh_ui(&app2, w, false));
+        app.on_ui(move |w| refresh_ui(&app2, w));
         crate::library::server_moved(app);
     }
 }
@@ -151,7 +151,7 @@ fn offer_places(app: &AppRef, kept: Vec<Kept>, acct: Account) {
         let Some(list) = downloads().filter(|_| account(app).as_ref() == Some(&acct)) else { return };
         list.use_places_from_here(&kept, &acct);
         save(app);
-        refresh_ui(app, w, false);
+        refresh_ui(app, w);
         wake_sync();
     });
     // The pages behind it still show the place from here.
@@ -159,7 +159,7 @@ fn offer_places(app: &AppRef, kept: Vec<Kept>, acct: Account) {
         let app = app.clone();
         move |w| {
             crate::library::leave_offline(&app, w);
-            refresh_ui(&app, w, false);
+            refresh_ui(&app, w);
             crate::library::refresh_current(&app, w);
         }
     });
@@ -190,7 +190,7 @@ async fn sync_pass(app: &AppRef) {
             move |w| {
                 w.global::<AppState>().set_offline(false);
                 crate::library::back_online(&app, w);
-                refresh_ui(&app, w, false);
+                refresh_ui(&app, w);
             }
         });
         crate::library::server_moved(app);

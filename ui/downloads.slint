@@ -362,7 +362,7 @@ export component DownloadsScreen inherits Rectangle {
     // Seerr's requests: nothing on it is a download.
     property <bool> on-requests: AppState.downloads-tab == 2;
     // There is more than one view to choose from.
-    property <bool> tabs: AppState.downloads.length > 0 || AppState.seerr-enabled;
+    property <bool> tabs: AppState.downloads-count > 0 || AppState.seerr-enabled;
     // A confirm left armed would delete on the next click after coming back.
     changed tab => {
         root.slide-tab();
@@ -446,7 +446,7 @@ export component DownloadsScreen inherits Rectangle {
             root.return-focus();
             return true;
         }
-        if (text == "f" || text == "F") && AppState.downloads.length > 0 {
+        if (text == "f" || text == "F") && AppState.downloads-count > 0 {
             root.filter-ask += 1;
             return true;
         }
@@ -604,7 +604,7 @@ export component DownloadsScreen inherits Rectangle {
                         return-focus => { root.return-focus(); }
                     }
 
-                    if AppState.downloads.length == 0 && root.drawn != 2: Arrive {
+                    if AppState.downloads-count == 0 && root.drawn != 2: Arrive {
                         full-height: 360px;
                         VerticalLayout {
                             alignment: center;
@@ -637,7 +637,7 @@ export component DownloadsScreen inherits Rectangle {
                         }
                     }
 
-                    if AppState.downloads.length > 0 && root.drawn == 0: VerticalLayout {
+                    if AppState.downloads-count > 0 && root.drawn == 0: VerticalLayout {
                         if AppState.download-shows.length > 0: GroupGrid {
                             items: AppState.download-shows;
                             min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
@@ -659,7 +659,7 @@ export component DownloadsScreen inherits Rectangle {
                             }
                         }
                     }
-                    if AppState.downloads.length > 0 && root.drawn == 1: VerticalLayout {
+                    if AppState.downloads-count > 0 && root.drawn == 1: VerticalLayout {
                         if AppState.download-movies.length > 0: GroupGrid {
                             items: AppState.download-movies;
                             min-card: root.narrow ? Math.min(132px, Theme.grid-card) : Theme.grid-card;
@@ -741,7 +741,7 @@ export component DownloadsScreen inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                 }
-                if AppState.downloads.length > 0 && !root.on-requests: VerticalLayout {
+                if AppState.downloads-count > 0 && !root.on-requests: VerticalLayout {
                     alignment: center;
                     HorizontalLayout {
                         spacing: 8px;
@@ -773,7 +773,7 @@ export component DownloadsScreen inherits Rectangle {
                 // them in a window too narrow for both.
                 tab-row := Rectangle {
                     // The filters that are on: between the two, or under them.
-                    property <bool> tagged: AppState.downloads-filter-tokens.length > 0 && AppState.downloads.length > 0 && !root.on-requests;
+                    property <bool> tagged: AppState.downloads-filter-tokens.length > 0 && AppState.downloads-count > 0 && !root.on-requests;
                     property <length> row-h: self.stacked ? views.preferred-height + 8px + tools.preferred-height : views.preferred-height;
                     property <bool> tags-beside: !self.stacked && self.width - views.preferred-width - tools.preferred-width - 32px >= TagRoom.least;
                     if self.tagged: FilterTags {
@@ -814,7 +814,7 @@ export component DownloadsScreen inherits Rectangle {
                     tools := HorizontalLayout {
                         x: parent.stacked ? 0 : parent.width - self.width;
                         y: parent.stacked ? views.height + 8px : 0;
-                        width: parent.stacked && AppState.downloads.length > 0 && !root.on-requests ? parent.width : self.preferred-width;
+                        width: parent.stacked && AppState.downloads-count > 0 && !root.on-requests ? parent.width : self.preferred-width;
                         height: self.preferred-height;
                         spacing: 8px;
                         if root.on-requests && (AppState.requests-others || AppState.requests-mine): Chip {
@@ -833,7 +833,7 @@ export component DownloadsScreen inherits Rectangle {
                             chip-focused <=> root.chip-focused;
                         }
                         // Takes what is left, so the menu ends at the far right.
-                        if AppState.downloads.length > 0 && !root.on-requests: Rectangle {
+                        if AppState.downloads-count > 0 && !root.on-requests: Rectangle {
                             horizontal-stretch: 1;
                             min-width: fm.preferred-width;
                             preferred-width: fm.preferred-width;

@@ -373,21 +373,6 @@ export struct Episode {
     foreign: bool,       // only here, and downloaded by another account: not marked
 }
 
-// One download, for Home without the server.
-export struct DownloadRow {
-    id: string,
-    title: string,
-    subtitle: string,    // "S1 · E3", year
-    group: string,       // show name or "Movies"
-    group-key: string,   // the show's card key (see DownloadGroup.id); the item id for a movie
-    state: string,       // "queued" | "no-space" | "downloading" | "paused" | "done" | "failed"
-    watched: float,      // how much has been watched 0..1
-    played: bool,
-    image: image,
-    image-blurred: image, // an episode's, for "Hide spoilers"
-    has-image: bool,
-}
-
 // A show whose next unwatched episodes stay downloaded (Settings list).
 export struct SyncedShow {
     key: string,         // series id
@@ -1196,7 +1181,7 @@ export global AppState {
     callback trickplay-at(float);               // seconds under the pointer
 
     // ----- Downloads screen -----
-    in property <[DownloadRow]> downloads: [];
+    in property <int> downloads-count: 0;
     in property <string> downloads-summary: "";  // "3 downloaded · 1 in progress · 12.4 GB on disk"
     in property <int> downloads-active: 0;       // queued + downloading, for the rail badge
     in property <bool> downloads-playable: false; // at least one is finished

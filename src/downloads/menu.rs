@@ -35,7 +35,7 @@ pub fn filter_changed(app: &AppRef, w: &AppWindow, change: impl FnOnce(&mut Menu
     if let Err(e) = app.store.set(FILTERS_KEY, &m.save()) {
         log::warn!("saving download filters: {e}");
     }
-    refresh_ui(app, w, false);
+    refresh_ui(app, w);
 }
 
 fn show_menu(w: &AppWindow, m: &Menu) {
@@ -78,7 +78,7 @@ fn arrange(m: &Menu) -> Arrange {
 pub(super) fn sort_as_picked(m: &Menu, list: &[Entry], groups: [&mut Vec<DownloadGroup>; 2]) {
     let keys = arranged(list, Arrange { watched: None, auto: None, ..arrange(m) }, |_| false);
     for groups in groups {
-        groups.sort_by_key(|g| keys.iter().position(|k| g.id == *k));
+        keep_arranged(groups, &keys, |g| &g.id);
     }
 }
 
@@ -86,10 +86,8 @@ pub(super) fn sort_as_picked(m: &Menu, list: &[Entry], groups: [&mut Vec<Downloa
 pub(super) fn apply_menu(w: &AppWindow, m: &Menu, list: &[Entry], shows: &mut Vec<DownloadGroup>, movies: &mut Vec<DownloadGroup>) {
     let (rules, on_list) = (rules(), watching::shows());
     let keys = arranged(list, arrange(m), |key| menu_value(rules.get(key), on_list.contains(key)) != 0);
-    let rank = |k: &str| keys.iter().position(|x| x == k);
     for groups in [&mut *shows, &mut *movies] {
-        groups.retain(|g| rank(&g.id).is_some());
-        groups.sort_by_key(|g| rank(&g.id));
+        keep_arranged(groups, &keys, |g| &g.id);
     }
 
     mark_selected(Place::Shows, shows, |g| &g.id, |g| &mut g.selected);

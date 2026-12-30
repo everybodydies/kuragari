@@ -38,7 +38,7 @@ pub(super) async fn measure_held_back(app: &AppRef) {
     pump(app);
     app.on_ui({
         let app = app.clone();
-        move |w| refresh_ui(&app, w, true)
+        move |w| refresh_ui(&app, w)
     });
 }
 
@@ -125,7 +125,7 @@ pub(super) fn toast_no_space(app: &AppRef, what: &str) {
 /// The space limit or the quality changed in Settings.
 pub fn space_changed(app: &AppRef, w: &AppWindow) {
     pump(app);
-    refresh_ui(app, w, false);
+    refresh_ui(app, w);
     // What is left of a show may be held back from now on.
     announce_finished(app);
 }

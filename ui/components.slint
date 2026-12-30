@@ -434,7 +434,9 @@ export component DownloadLine inherits Rectangle {
     }
 }
 
-// Small indeterminate spinner. With "Reduce motion" on nothing turns:
+// Small indeterminate spinner. It redraws the window for as long as it exists
+// and is visible, also with an opacity of 0 or outside the view: hide it with
+// `visible` or `if`. With "Reduce motion" on nothing turns:
 // three dots light one after another instead (an instant opacity step, no
 // movement), so a busy state never looks frozen.
 export component Spinner inherits Rectangle {
@@ -2779,6 +2781,7 @@ export component LoadingMore inherits Rectangle {
         alignment: center;
         spacing: Theme.sp-2;
         opacity: root.showing ? 1 : 0;
+        visible: self.opacity > 0.01;
         animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
         VerticalLayout {
             alignment: center;

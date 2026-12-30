@@ -227,6 +227,11 @@ Shows/<Series>/Specials/...
 A second show or film with the same name gets a short id after its folder's
 name, `Shows/<Series> [1a2b3c4d]`, as the folder holds its poster and backdrop.
 
+There can be hundreds of shows and films. The desktop app reads the posters of
+the first cards after the start and the others when the Downloads screen, or Home
+or Search without the server, can show them, all off the UI thread
+(`src/downloads/groups.rs`).
+
 The server's pictures for the timeline are in `<file>.trickplay` beside the
 video. The list doesn't mention that folder. While they are fetched it is called
 `<file>.trickplay.part`.

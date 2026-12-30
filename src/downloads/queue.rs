@@ -10,7 +10,7 @@ fn enqueue_many(app: &AppRef, w: &AppWindow, items: &[Item]) -> usize {
     let added = downloads().map_or(0, |d| d.add(items, &account(app).unwrap_or_default(), now_unix()));
     if added > 0 {
         save(app);
-        refresh_ui(app, w, true);
+        refresh_ui(app, w);
         pump(app);
     }
     added
@@ -355,7 +355,7 @@ pub(super) fn pause_ids(app: &AppRef, w: &AppWindow, ids: &[String]) {
         d.pause(ids);
     }
     save(app);
-    refresh_ui(app, w, false);
+    refresh_ui(app, w);
     pump(app);
 }
 
@@ -365,7 +365,7 @@ pub(super) fn resume_ids(app: &AppRef, w: &AppWindow, ids: &[String]) {
         d.resume(ids);
     }
     save(app);
-    refresh_ui(app, w, false);
+    refresh_ui(app, w);
     pump(app);
 }
 
@@ -396,7 +396,7 @@ fn start_again(app: &AppRef, w: &AppWindow, ids: &[String]) {
     if let Some(files) = again.files {
         delete_files(app, files);
         save(app);
-        refresh_ui(app, w, true);
+        refresh_ui(app, w);
         pump(app);
     }
     if plain {
@@ -422,7 +422,7 @@ pub(super) async fn replace_next(app: &AppRef) {
     }
     save(app);
     let app2 = app.clone();
-    app.on_ui(move |w| refresh_ui(&app2, w, true));
+    app.on_ui(move |w| refresh_ui(&app2, w));
 }
 
 /// Gets what the server had not made yet when something was downloaded: intro
@@ -447,7 +447,7 @@ pub fn hold_signed_out(app: &AppRef, w: &AppWindow) {
     if let Some(list) = downloads() {
         list.hold_running();
         save(app);
-        refresh_ui(app, w, false);
+        refresh_ui(app, w);
     }
 }
 

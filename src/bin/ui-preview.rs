@@ -1908,31 +1908,6 @@ fn set_download_actions(app: &AppWindow) {
     });
 }
 
-fn download_rows() -> Vec<DownloadRow> {
-    let row = |id: &str, title: &str, sub: &str, group: &str, state: &str, watched: f32, img: u32| DownloadRow {
-        id: s(id),
-        title: s(title),
-        subtitle: s(sub),
-        group: s(group),
-        group_key: s(if group == "Movies" { id } else { "s0" }),
-        state: s(state),
-        watched,
-        played: watched >= 1.0,
-        image: thumb(img),
-        image_blurred: images::blurred(&thumb(img)),
-        has_image: true,
-    };
-    vec![
-        row("e1-3", "The Night Ferry", "S2 · E4", "Meridian", "done", 1.0, 6),
-        row("e1-4", "Low Water", "S2 · E5", "Meridian", "done", 0.45, 7),
-        row("e1-5", "Slack Tide", "S2 · E6", "Meridian", "downloading", 0.0, 8),
-        row("e1-6", "Signal", "S2 · E7", "Meridian", "queued", 0.0, 9),
-        row("m5", "The Cartographer's Daughter", "2020", "Movies", "done", 0.42, 5),
-        row("m7", "Copper Sky", "2018", "Movies", "paused", 0.0, 2),
-        row("m9", "Midnight Tram", "2022", "Movies", "failed", 0.0, 4),
-    ]
-}
-
 fn tracks(labels: &[&str], selected: usize, with_off: bool) -> Vec<Track> {
     let mut v = Vec::new();
     if with_off {
@@ -4546,7 +4521,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "downloads" | "downloads-filtered" | "downloads-offline" | "downloads-movies" | "downloads-movies-offline" | "downloads-requests" => {
             screen_enum = Screen::Downloads;
             st.set_can_go_back(true);
-            st.set_downloads(model(download_rows()));
+            st.set_downloads_count(7);
             let (shows, movies) = download_groups();
             st.set_download_shows(model(shows));
             st.set_download_movies(model(movies));
@@ -4606,7 +4581,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             screen_enum = Screen::Home;
             st.set_offline(true);
             st.set_has_hero(false);
-            st.set_downloads(model(download_rows()));
+            st.set_downloads_count(7);
             if screen == "home-offline" {
                 // What downloads::offline_home_rows builds from the downloads.
                 let cont: Vec<Card> = continue_cards().into_iter().take(3).collect();

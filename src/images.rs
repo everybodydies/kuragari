@@ -1,7 +1,7 @@
 //! Loads poster / backdrop images off the UI thread.
 //!
 //! Bytes come from a disk cache or the network (tokio), are decoded on a
-//! blocking thread into a `SharedPixelBuffer` (which is `Send`), and become
+//! blocking thread into a [`Picture`] (which is `Send`), and become
 //! a `slint::Image` on the UI thread. Decoded images are also kept in an
 //! in-memory cache on the UI thread so revisiting a page is instant: it is
 //! capped by decoded size and forgets the least recently used images first.
@@ -19,12 +19,12 @@ use std::time::{Duration, SystemTime};
 
 use kuragari_core::address::without_login;
 use sha2::{Digest, Sha256};
-use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use tokio::sync::Semaphore;
 
 /// Decoded bytes kept in memory (UI thread only). A 1920 px backdrop is
-/// about 8 MB decoded, a poster about 0.6 MB.
-const MEMORY_CACHE_BYTES: usize = 256 * 1024 * 1024;
+/// about 6 MB decoded, a poster about 0.5 MB.
+const MEMORY_CACHE_BYTES: usize = 192 * 1024 * 1024;
 /// TMDB doesn't allow keeping its pictures for more than six months. Some room
 /// is left, as this is only checked at the start.
 const MAX_AGE: Duration = Duration::from_secs(150 * 24 * 60 * 60);
@@ -36,6 +36,29 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 type Waiter = Box<dyn FnOnce(Result<Image, NotLoaded>) + Send + 'static>;
 /// Whether the image is still needed, asked when its turn comes.
 type Wanted = Box<dyn Fn() -> bool + Send + 'static>;
+
+/// A decoded picture on its way to the UI thread. Hundreds are kept, and most
+/// have nothing to see through: those do without that part of each pixel.
+pub enum Picture {
+    Opaque(SharedPixelBuffer<Rgb8Pixel>),
+    Clear(SharedPixelBuffer<Rgba8Pixel>),
+}
+
+impl Picture {
+    fn bytes(&self) -> usize {
+        match self {
+            Picture::Opaque(p) => p.as_bytes().len(),
+            Picture::Clear(p) => p.as_bytes().len(),
+        }
+    }
+
+    pub fn into_image(self) -> Image {
+        match self {
+            Picture::Opaque(p) => Image::from_rgb8(p),
+            Picture::Clear(p) => Image::from_rgba8(p),
+        }
+    }
+}
 
 /// Why there is no image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,13 +215,13 @@ impl ImageLoader {
             }
             let _ = slint::invoke_from_event_loop(move || {
                 let waiters = IN_FLIGHT.with(|f| f.borrow_mut().remove(&url)).unwrap_or_default();
-                let Ok(buffer) = result else {
+                let Ok(picture) = result else {
                     for done in waiters {
                         done(Err(NotLoaded::Failed));
                     }
                     return;
                 };
-                let Some(buffer) = buffer else {
+                let Some(picture) = picture else {
                     // Called off by the one who asked first; anyone who joined
                     // since still wants it.
                     let mut waiters = waiters.into_iter();
@@ -210,8 +233,8 @@ impl ImageLoader {
                     }
                     return;
                 };
-                let size = buffer.width() as usize * buffer.height() as usize * 4;
-                let img = Image::from_rgba8(buffer);
+                let size = picture.bytes();
+                let img = picture.into_image();
                 MEMORY.with(|m| m.borrow_mut().insert(url, img.clone(), size));
                 for done in waiters {
                     done(Ok(img.clone()));
@@ -246,7 +269,7 @@ impl ImageLoader {
         });
     }
 
-    async fn fetch_decoded(&self, url: &str) -> anyhow::Result<SharedPixelBuffer<Rgba8Pixel>> {
+    async fn fetch_decoded(&self, url: &str) -> anyhow::Result<Picture> {
         let path = self.dir.join(hex_digest(url));
         if let Ok(bytes) = tokio::fs::read(&path).await {
             match decode_blocking(bytes).await {
@@ -318,28 +341,33 @@ fn prune(dir: &Path, max_bytes: u64, now: SystemTime) {
     }
 }
 
+/// Reads and decodes a picture saved with a download, on a thread that may wait.
+pub fn read_saved(path: &Path) -> Option<Picture> {
+    std::fs::read(path).map_err(Into::into).and_then(|b| decode(&b)).inspect_err(|e| log::debug!("saved picture: {e:#}")).ok()
+}
+
 /// Reads and decodes a picture saved with a download off the UI thread, and
 /// hands it over there. `done` isn't called when that fails.
 pub fn load_saved(rt: &tokio::runtime::Handle, path: PathBuf, done: impl FnOnce(Image) + Send + 'static) {
-    rt.spawn_blocking(move || match std::fs::read(&path).map_err(Into::into).and_then(|b| decode(&b)) {
-        Ok(buf) => {
-            let _ = slint::invoke_from_event_loop(move || done(Image::from_rgba8(buf)));
+    rt.spawn_blocking(move || {
+        if let Some(picture) = read_saved(&path) {
+            let _ = slint::invoke_from_event_loop(move || done(picture.into_image()));
         }
-        Err(e) => log::debug!("saved picture: {e:#}"),
     });
 }
 
-pub(crate) async fn decode_blocking(bytes: Vec<u8>) -> anyhow::Result<SharedPixelBuffer<Rgba8Pixel>> {
+pub(crate) async fn decode_blocking(bytes: Vec<u8>) -> anyhow::Result<Picture> {
     tokio::task::spawn_blocking(move || decode(&bytes)).await?
 }
 
-fn decode(bytes: &[u8]) -> anyhow::Result<SharedPixelBuffer<Rgba8Pixel>> {
-    let img = image::load_from_memory(bytes)?.into_rgba8();
-    Ok(SharedPixelBuffer::clone_from_slice(
-        img.as_raw(),
-        img.width(),
-        img.height(),
-    ))
+fn decode(bytes: &[u8]) -> anyhow::Result<Picture> {
+    let img = image::load_from_memory(bytes)?;
+    let (w, h) = (img.width(), img.height());
+    Ok(if img.color().has_alpha() {
+        Picture::Clear(SharedPixelBuffer::clone_from_slice(img.into_rgba8().as_raw(), w, h))
+    } else {
+        Picture::Opaque(SharedPixelBuffer::clone_from_slice(img.into_rgb8().as_raw(), w, h))
+    })
 }
 
 fn hex_digest(s: &str) -> String {
@@ -470,6 +498,22 @@ mod cache_tests {
 
     fn img() -> Image {
         Image::default()
+    }
+
+    #[test]
+    fn only_a_picture_to_see_through_keeps_that_part() {
+        let png = |img: image::DynamicImage| {
+            let mut out = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+            decode(&out.into_inner()).unwrap()
+        };
+        let opaque = png(image::DynamicImage::new_rgb8(4, 2));
+        assert!(matches!(opaque, Picture::Opaque(_)));
+        assert_eq!(opaque.bytes(), 4 * 2 * 3);
+        assert!(matches!(png(image::DynamicImage::new_luma8(4, 2)), Picture::Opaque(_)), "grey ones too");
+        let clear = png(image::DynamicImage::new_rgba8(4, 2));
+        assert!(matches!(clear, Picture::Clear(_)));
+        assert_eq!(clear.bytes(), 4 * 2 * 4);
     }
 
     #[test]

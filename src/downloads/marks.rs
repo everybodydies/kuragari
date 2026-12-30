@@ -1,6 +1,8 @@
 //! Watched marks made elsewhere in the app, while downloads must not react to
 //! them yet ([`Hold`]).
 
+use std::borrow::Cow;
+
 use super::*;
 
 thread_local! {
@@ -79,19 +81,21 @@ pub fn show_unmarked(w: &AppWindow, is: impl Fn(&Entry) -> bool) {
 fn show_marks(w: &AppWindow) {
     fill_show(w);
     if let Some(m) = mgr() {
-        fill_groups(&m.app, w);
+        fill_groups(&m.app, w, &visible_entries());
         show_selection(w);
     }
 }
 
-/// Puts the marks they haven't heard of on `list`, copies of the downloads.
-pub(super) fn with_marks(mut list: Vec<Entry>) -> Vec<Entry> {
+/// Puts the marks they haven't heard of on `list`, the downloads: on a copy, if there
+/// are any.
+pub(super) fn with_marks<'a>(list: impl Into<Cow<'a, [Entry]>>) -> Cow<'a, [Entry]> {
+    let mut list = list.into();
     if MARKED.with_borrow(HashMap::is_empty) {
         return list;
     }
     let viewer = viewer();
     MARKED.with_borrow(|marked| {
-        for e in &mut list {
+        for e in list.to_mut() {
             if let Some(mark) = marked.get(&e.id).filter(|mark| mark.by == viewer && mark.holds(e)) {
                 (e.played, e.position_ticks) = (mark.played, 0);
             }
@@ -126,7 +130,7 @@ pub fn unwatch(app: &AppRef, ids: &[String]) -> Vec<Before> {
 pub fn save_and_show(app: &AppRef) {
     save(app);
     let app2 = app.clone();
-    app.on_ui(move |w| refresh_ui(&app2, w, false));
+    app.on_ui(move |w| refresh_ui(&app2, w));
 }
 
 /// These titles, seasons or series were marked by hand (see
@@ -244,7 +248,7 @@ pub(super) async fn take_marks(app: &AppRef) {
             save(app);
             app.on_ui({
                 let app = app.clone();
-                move |w| refresh_ui(&app, w, false)
+                move |w| refresh_ui(&app, w)
             });
         }
         for ep in watched {
@@ -354,7 +358,7 @@ mod tests {
         let mark = |e: &Entry| (e.id.clone(), Mark::new(e, !e.played, None));
         MARKED.set(list.iter().map(mark).collect());
         MARKED.with_borrow_mut(|marked| marked.get_mut("c").unwrap().by = Some(("s".into(), "them".into())));
-        let shown = |list: &[Entry]| with_marks(list.to_vec()).iter().map(|e| (e.played, e.position_ticks)).collect::<Vec<_>>();
+        let shown = |list: &[Entry]| with_marks(list).iter().map(|e| (e.played, e.position_ticks)).collect::<Vec<_>>();
         assert_eq!(shown(&list), [(true, 0), (false, 0), (false, 50), (false, 0)]);
         // Heard of, and seen to its end again without the server.
         list[0].played = true;

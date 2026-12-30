@@ -67,13 +67,14 @@ pub fn group_of(item: &Item) -> String {
 /// What a download is filed under on the Downloads cards: the series for an
 /// episode, the item itself for a movie.
 pub fn group_key(item: &Item) -> String {
+    group_key_ref(item).to_owned()
+}
+
+/// [`group_key`] without a copy, to look through many downloads.
+pub fn group_key_ref(item: &Item) -> &str {
     match item.kind {
-        ItemKind::Episode => item
-            .series_id
-            .clone()
-            .or_else(|| item.series_name.clone())
-            .unwrap_or_else(|| "show".into()),
-        _ => item.id.clone(),
+        ItemKind::Episode => item.series_id.as_deref().or(item.series_name.as_deref()).unwrap_or("show"),
+        _ => &item.id,
     }
 }
 

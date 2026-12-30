@@ -85,7 +85,7 @@ fn home_without_the_server_has_all_that_can_play() {
     // Seen before, and begun again.
     (list[3].played, list[3].position_ticks) = (true, 50);
     let group = |id: &str| DownloadGroup { id: id.into(), ..Default::default() };
-    let rows = offline_rows(&list, &[], vec![group("a"), group("b")], vec![group("film"), group("other film")]);
+    let rows = offline_rows(&list, |_| None, vec![group("a"), group("b")], vec![group("film"), group("other film")]);
     let shown: Vec<_> = rows.iter().map(|r| (r.key.to_string(), r.cards.iter().map(|c| c.id.to_string()).collect::<Vec<_>>())).collect();
     let row = |key: &str, ids: &[&str]| (key.to_owned(), ids.iter().map(|id| id.to_string()).collect::<Vec<_>>());
     assert_eq!(shown, [row("continue", &["film", "a1"]), row("downloads:shows", &["a"]), row("downloads:movies", &["film"])]);

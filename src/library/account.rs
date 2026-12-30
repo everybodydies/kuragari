@@ -346,7 +346,7 @@ fn log_out(app: &AppRef, client: Client) {
 /// Someone signed in: what is kept here for each user is theirs now.
 fn show_own(app: &AppRef, w: &AppWindow) {
     update_recent_searches(app, w, |_| {});
-    crate::downloads::refresh_ui(app, w, false);
+    crate::downloads::refresh_ui(app, w);
 }
 
 /// Forgets the account signed in, and empties the screens of what is its

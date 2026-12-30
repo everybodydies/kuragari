@@ -205,7 +205,7 @@ async fn refresh(app: &AppRef, client: &jellyfin::Client, acct: &(String, String
         apply_cleanup(app, true);
         app.on_ui({
             let app = app.clone();
-            move |w| refresh_ui(&app, w, false)
+            move |w| refresh_ui(&app, w)
         });
         crate::library::server_moved(app);
     }
