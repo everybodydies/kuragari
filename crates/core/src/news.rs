@@ -128,10 +128,18 @@ pub async fn new_episodes(jf: &jellyfin::Client, last: &mut Option<Known>) -> je
         let mut start = 0;
         loop {
             // Oldest first: one added meanwhile doesn't move the pages.
-            let items = jf.items(&by_date(SortOrder::Ascending).page(start, PAGE)).await?.items;
-            all.learn(&items);
+            let mut query = by_date(SortOrder::Ascending).page(start, PAGE);
+            // Only their numbers count here, and there can be tens of thousands.
+            query.fields = Some(Vec::new());
+            query.enable_user_data = false;
+            query.enable_image_types.clear();
+            query.image_type_limit = Some(0);
+            query.enable_total_record_count = true;
+            let page = jf.items(&query).await?;
+            all.learn(&page.items);
             start += PAGE;
-            if items.len() < PAGE as usize {
+            // A page is shorter when the server can't read one of its episodes.
+            if start >= page.total_record_count {
                 break;
             }
         }
@@ -582,6 +590,29 @@ mod tests {
         assert!(new_episodes(&jf, &mut last).await.unwrap().is_empty());
         assert_eq!(numbers(&new_episodes(&jf, &mut last).await.unwrap()), [[2]]);
         assert!(new_episodes(&jf, &mut last).await.unwrap().is_empty());
+    }
+
+    /// What the first look misses would be news at the next one.
+    #[tokio::test]
+    async fn an_unreadable_episode_does_not_end_the_first_look() {
+        let server = MockServer::start().await;
+        let device = jellyfin::DeviceInfo { client: "t".into(), version: "1".into(), device: "d".into(), device_id: "i".into() };
+        let jf = jellyfin::Client::new(&server.uri(), device).unwrap();
+        jf.set_session(Some(jellyfin::Session { access_token: "t".into(), user_id: "u".into(), ..Default::default() }));
+        // The server counts it, but leaves it out of the first page.
+        let all: Vec<Item> = (2..=1001).map(|n| episode("a", 1, n, "2026-01-01")).collect();
+        for (start, items) in [("0", &all[..999]), ("1000", &all[999..])] {
+            Mock::given(path("/Items"))
+                .and(query_param("startIndex", start))
+                .and(query_param("enableUserData", "false"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "Items": items, "TotalRecordCount": 1001 })))
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+        let mut last = None;
+        assert!(new_episodes(&jf, &mut last).await.unwrap().is_empty());
+        assert!(all.iter().all(|e| last.as_ref().unwrap().has(e)));
     }
 
     /// Seerr with user 7's `requests`: (id, type, request status, media status, seasons).
