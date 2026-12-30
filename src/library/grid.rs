@@ -3,6 +3,7 @@
 use kuragari_core::again::{Passes, noting, said};
 use kuragari_core::browse::{self, Picks, Watched, sifts};
 
+use super::posters::Grid;
 use super::*;
 use crate::again::{self, Part};
 
@@ -122,7 +123,7 @@ fn leave_library(w: &AppWindow) {
     let bare = |c: Card| Card { image: Default::default(), image_blurred: Default::default(), has_image: false, kept: true, ..c };
     let left = Left {
         cards: model(items.iter().map(bare).collect()),
-        posters: posters::sources(),
+        posters: posters::sources(Grid::Library),
         y: st.get_library_y(),
         has_more: state.next_index < state.total,
         count: st.get_library_count(),
@@ -147,7 +148,7 @@ pub(super) fn resume_library(app: &AppRef, w: &AppWindow, id: &str, name: &str) 
     st.set_library_has_more(left.has_more);
     st.set_library_count(left.count);
     st.set_library_end_note(left.end_note);
-    posters::restore(app, w, left.posters);
+    posters::restore(app, w, Grid::Library, left.posters);
     if !folder {
         load_library_choices(app, id.to_owned(), kinds);
     }
@@ -797,7 +798,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                     fresh.push(card);
                                 }
                                 st.set_library_items(model(fresh));
-                                posters::start(&app, w, &cards);
+                                posters::start(&app, w, Grid::Library, &cards);
                             } else {
                                 if let Some(vec) = items.as_any().downcast_ref::<VecModel<Card>>() {
                                     // On the way to a letter they come with
@@ -805,7 +806,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                     let kept = lib.as_ref().is_some_and(|l| l.jump.is_some());
                                     vec.extend(cards.iter().map(|c| Card { kept, ..c.to_card() }));
                                 }
-                                posters::add(&app, w, &cards);
+                                posters::add(&app, w, Grid::Library, &cards);
                             }
                             if let Some(lib) = lib {
                                 lib.loading = false;

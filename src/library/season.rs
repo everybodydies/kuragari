@@ -8,6 +8,8 @@
 //! others ([`with_here`]).
 
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use kuragari_core::downloads::{Entry, is_behind, next_of, season_name, season_of, seasons_of};
 
@@ -29,6 +31,16 @@ pub(super) struct Listed {
     pub(super) home: Home,
     /// A special listed inside a regular season.
     pub(super) apart: bool,
+    /// Where its still is.
+    pub(super) still: Option<String>,
+}
+
+/// Where the still of an episode comes from: the one kept with its download
+/// shows until the server's is here.
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Still {
+    pub(super) url: Option<String>,
+    pub(super) saved: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -38,8 +50,11 @@ struct List {
     season: SharedString,
     /// `None`: only what is downloaded is known.
     server: Option<Vec<Listed>>,
-    /// All of it in order, whatever the filter hides.
+    /// All of it in order, whatever the filter hides. Those near the view have
+    /// their stills (`stills.rs`).
     all: Vec<Episode>,
+    /// Episode id -> its still.
+    stills: HashMap<String, Still>,
 }
 
 thread_local! {
@@ -84,28 +99,56 @@ fn with_here(mut seasons: Vec<Season>, list: &[Entry]) -> Vec<Season> {
     seasons
 }
 
+/// The downloads by each id that one has. Of two with the same one, the first,
+/// and one whose own it is before one that only has it as a version.
+fn by_id<'a>(list: impl Iterator<Item = &'a Entry> + Clone) -> HashMap<&'a str, &'a Entry> {
+    let mut found = HashMap::new();
+    for e in list.clone() {
+        found.entry(e.id.as_str()).or_insert(e);
+    }
+    for (id, e) in list.flat_map(|e| e.versions().map(move |id| (id, e))) {
+        found.entry(id).or_insert(e);
+    }
+    found
+}
+
 /// All of a season in order: what the server lists, and the downloads `here` that
 /// it doesn't have. `show`: all downloads of the show.
 fn merged(server: Option<&[Listed]>, here: &[&Entry], show: &[Entry]) -> Vec<Episode> {
     let Some(server) = server else {
         return here.iter().map(|e| crate::downloads::episode_row(e, is_behind(show, e) && e.item.series_id.is_some())).collect();
     };
+    let downloads = by_id(show.iter());
     let mut all: Vec<(Option<i32>, Episode)> = server
         .iter()
         .map(|l| {
             let mut row = l.row.clone();
             // In another season of the downloads too: the server may have moved it.
-            crate::downloads::put_download(&mut row, show.iter().find(|e| e.id == l.row.id.as_str()).or_else(|| show.iter().find(|e| e.has_version(&l.row.id))));
+            crate::downloads::put_download(&mut row, downloads.get(l.row.id.as_str()).copied());
             (l.number.filter(|_| !l.apart), row)
         })
         .collect();
-    for e in here.iter().filter(|e| !server.iter().any(|l| e.has_version(&l.row.id))) {
+    let listed: HashSet<&str> = server.iter().map(|l| l.row.id.as_str()).collect();
+    for e in here.iter().filter(|e| !e.versions().any(|id| listed.contains(id))) {
         let number = e.item.index_number;
         let at = number.and_then(|n| all.iter().position(|(other, _)| other.is_some_and(|o| o > n))).unwrap_or(all.len());
         // Nothing can be marked up to one that the server doesn't have.
         all.insert(at, (number, crate::downloads::episode_row(e, false)));
     }
     all.into_iter().map(|(_, row)| row).collect()
+}
+
+/// Where the stills of `all` come from.
+fn still_sources(all: &[Episode], server: Option<&[Listed]>, here: &[&Entry]) -> HashMap<String, Still> {
+    let saved = by_id(here.iter().copied());
+    let mut stills: HashMap<String, Still> = all
+        .iter()
+        .filter_map(|row| Some((row.id.to_string(), Still { url: None, saved: Some(saved.get(row.id.as_str())?.thumb.as_ref()?.into()) })))
+        .collect();
+    for l in server.unwrap_or_default().iter().filter(|l| l.still.is_some()) {
+        stills.entry(l.row.id.to_string()).or_default().url = l.still.clone();
+    }
+    stills
 }
 
 /// What the filter lets through, in its order.
@@ -226,12 +269,12 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
         }
         let here: Vec<&Entry> = of_season(show, &seasons, &list.season).collect();
         let mut all = merged(list.server.as_deref(), &here, show);
-        for row in all.iter_mut().filter(|r| !r.has_thumb) {
-            // Stills that have arrived stay, so they aren't loaded again.
-            if let Some(old) = list.all.iter().find(|o| o.id == row.id && o.has_thumb) {
+        list.stills = still_sources(&all, list.server.as_deref(), &here);
+        // Stills that have arrived stay, so they aren't loaded again.
+        let old: HashMap<&str, &Episode> = list.all.iter().filter(|o| o.has_thumb).map(|o| (o.id.as_str(), o)).collect();
+        for row in all.iter_mut() {
+            if let Some(old) = old.get(row.id.as_str()) {
                 (row.thumb, row.thumb_blurred, row.has_thumb) = (old.thumb.clone(), old.thumb_blurred.clone(), true);
-            } else if let Some(img) = here.iter().find(|e| e.has_version(&row.id)).and_then(|e| crate::downloads::saved_still(e)) {
-                (row.thumb_blurred, row.thumb, row.has_thumb) = (crate::images::blurred(&img), img, true);
             }
         }
         let rows = FILTER.with_borrow(|f| filtered(&all, f));
@@ -272,6 +315,7 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
         st.set_episodes(new);
         st.set_episodes_turn(st.get_episodes_turn().wrapping_add(1));
     }
+    stills::follow(w);
     st.set_episode_mark(mark.map_or(-1, |i| i as i32));
     st.set_episode_next(mark.or(next).map_or(-1, |i| i as i32));
     st.set_episodes_local(only_here);
@@ -318,13 +362,19 @@ pub(crate) fn update_episodes(w: &AppWindow, which: impl Fn(&Episode) -> bool, c
     }
 }
 
-/// A still arrived: only its card changes.
-pub(super) fn show_still(w: &AppWindow, id: &str, img: slint::Image) {
-    let blurred = crate::images::blurred(&img);
-    let put = |r: &mut Episode| (r.thumb, r.thumb_blurred, r.has_thumb) = (img.clone(), blurred.clone(), true);
-    LIST.with_borrow_mut(|l| {
-        l.server.iter_mut().flatten().map(|e| &mut e.row).chain(&mut l.all).filter(|r| r.id == id).for_each(put);
-    });
+/// Where the still of the episode `id` comes from.
+pub(super) fn still_of(id: &str) -> Still {
+    LIST.with_borrow(|l| l.stills.get(id).cloned()).unwrap_or_default()
+}
+
+/// Gives the episode `id` its still, or takes it away (`None`): only its card
+/// changes.
+pub(super) fn set_still(w: &AppWindow, id: &str, still: Option<slint::Image>) {
+    let has = still.is_some();
+    let still = still.unwrap_or_default();
+    let blurred = if has { crate::images::blurred(&still) } else { Default::default() };
+    let put = |r: &mut Episode| (r.thumb, r.thumb_blurred, r.has_thumb) = (still.clone(), blurred.clone(), has);
+    LIST.with_borrow_mut(|l| l.all.iter_mut().filter(|r| r.id == id).for_each(put));
     update_rows(&w.global::<AppState>().get_episodes(), |r| r.id == id, put);
 }
 
@@ -339,6 +389,9 @@ pub(super) fn is_of(season: &Season) -> bool {
 pub(super) fn set_season(w: &AppWindow, season: &Season, server: Option<Vec<Listed>>) {
     next_gen(&TURN);
     w.global::<AppState>().set_episodes_emptying(false);
+    if server.is_some() {
+        stills::try_again();
+    }
     LIST.with_borrow_mut(|l| {
         if l.season != season.id {
             l.season = season.id.clone();
@@ -388,6 +441,7 @@ pub(super) const LEAVE: Duration = Duration::from_millis(150);
 pub(super) fn clear(w: &AppWindow) {
     next_gen(&TURN);
     LIST.take();
+    stills::forget();
     let st = w.global::<AppState>();
     st.set_episodes(model(Vec::new()));
     st.set_episodes_emptying(false);
@@ -471,7 +525,7 @@ mod tests {
     }
 
     fn listed(id: &str, number: i32) -> Listed {
-        Listed { row: Episode { id: id.into(), ..Default::default() }, number: Some(number), home: Home::default(), apart: false }
+        Listed { row: Episode { id: id.into(), ..Default::default() }, number: Some(number), home: Home::default(), apart: false, still: None }
     }
 
     fn row(id: &str, played: bool, progress: f32, here: bool) -> Episode {
@@ -522,6 +576,21 @@ mod tests {
         assert_eq!(all.iter().map(|e| e.download_state.as_str()).collect::<Vec<_>>(), ["", "done", "done", "", "done"]);
         assert!(all.iter().all(|e| !e.behind));
         assert_eq!(ids(&merged(None, &here, &show)), ["e2", "old3", "bonus"]);
+    }
+
+    #[test]
+    fn stills_come_from_the_server_and_the_downloads() {
+        let server = [Listed { still: Some("1".into()), ..listed("e1", 1) }, Listed { still: Some("2".into()), ..listed("e2", 2) }, listed("e3", 3)];
+        let saved = |id: &str, n, old: &[&str]| Entry { thumb: Some(format!("{id}.jpg")), old_ids: old.iter().map(|o| o.to_string()).collect(), ..download(id, 1, Some(n)) };
+        // One that the server knows under a newer id, and one that it lost.
+        let show = [saved("before", 2, &["e2"]), saved("gone", 4, &[])];
+        let here: Vec<&Entry> = show.iter().collect();
+        let stills = still_sources(&merged(Some(&server), &here, &show), Some(&server), &here);
+        let of = |id: &str| stills.get(id).map(|s| (s.url.as_deref(), s.saved.as_deref().and_then(|p| p.to_str())));
+        assert_eq!(of("e1"), Some((Some("1"), None)));
+        assert_eq!(of("e2"), Some((Some("2"), Some("before.jpg"))));
+        assert_eq!(of("e3"), None);
+        assert_eq!(of("gone"), Some((None, Some("gone.jpg"))));
     }
 
     #[test]

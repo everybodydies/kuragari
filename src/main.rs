@@ -40,6 +40,7 @@ mod app;
 mod awake;
 mod bonus;
 mod calendar;
+mod card_blocks;
 mod card_menu;
 mod discover;
 mod discover_choices;
@@ -200,6 +201,7 @@ fn run() -> anyhow::Result<()> {
     app.images.prune_disk(500 * 1024 * 1024);
 
     ring::init(&window);
+    card_blocks::init(&window);
     prefs::init(&app, &window);
     let mpv = player::create_mpv(&prefs)?;
     player::init(&app, &window, mpv)?;

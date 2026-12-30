@@ -196,11 +196,6 @@ pub(crate) fn episode_row(e: &Entry, behind: bool) -> Episode {
     ep
 }
 
-/// The still kept with a download.
-pub(crate) fn saved_still(e: &Entry) -> Option<slint::Image> {
-    load_image(Path::new(e.thumb.as_deref()?))
-}
-
 /// What the Download button's menu does to all that is downloaded of the show.
 /// Each is one of the card's menu too, by the same action.
 const FOOT: [&str; 4] = ["again", "pause", "resume", "delete"];

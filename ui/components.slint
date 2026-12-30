@@ -4,7 +4,7 @@
 import { Theme } from "theme.slint";
 import { KeyLayout } from "key-cap.slint";
 import { HoverTip, TipSide } from "tooltip.slint";
-import { AppState, Card, ServiceNote } from "state.slint";
+import { AppState, Card, CardBlock, ServiceNote } from "state.slint";
 import { Prefs } from "prefs.slint";
 
 // Formats seconds as m:ss or h:mm:ss.
@@ -2498,6 +2498,11 @@ export component GridRing inherits Rectangle {
     border-color: Theme.accent;
 }
 
+// Cuts the cards of a grid into blocks of 48 at most (src/card_blocks.rs).
+export global CardBlocks {
+    pure callback of([Card]) -> [CardBlock];
+}
+
 // Poster grid that reflows with its width. Sets its own height.
 export component PosterGrid inherits Rectangle {
     in property <[Card]> items;
@@ -2577,71 +2582,85 @@ export component PosterGrid inherits Rectangle {
         }
     }
 
-    for c[i] in root.items: cell := Rectangle {
-        // With `enter` on, each card fades in and rises 12 px when it is
-        // added, in a short diagonal wave across the rows (at most 190 ms
-        // behind the first card).
-        // A card kept from before a sort or filter change (Card.kept) is
-        // already there: it doesn't fade in again with the new ones.
-        property <bool> settled: !root.enter || c.kept;
-        property <int> line: Math.floor(i / root.cols);
-        // Only cards on or near the screen are built, and the ringed one,
-        // which may hold the keyboard focus.
-        property <bool> built: self.line < root.rows && ((self.line >= view.first && self.line <= view.last) || i == ring.at || i == root.focus-index);
-        property <int> step: Math.min(Math.mod(i, root.cols) + Math.mod(self.line, 6) + root.wave-offset, root.short-wave ? 6 : 8);
-        property <duration> step-ms: root.short-wave ? 16ms : 24ms;
-        // Settles on the next tick, so the change animates (a value set
-        // while the card is being created would not).
-        Timer {
-            interval: 1ms;
-            running: !cell.settled;
-            triggered => { cell.settled = true; }
-        }
-        x: Math.mod(i, root.cols) * (root.card-w + root.gap);
-        y: self.line * (root.card-h + root.row-gap);
-        width: root.card-w;
-        height: root.card-h;
-        opacity: self.settled ? 1 : 0;
-        animate opacity { duration: Theme.fade(root.short-wave ? Theme.appear : Theme.arrive); delay: Theme.ms(self.step * self.step-ms); easing: ease-out; }
-        if !cell.built && cell.line < root.rows: OffscreenItem {
-            label: CardWords.label(c);
-            activated => { root.open(c); }
-        }
-        // Only this inner offset moves, so reflowing the grid doesn't glide.
-        if cell.built: Rectangle {
-            property <bool> has-focus: root.roving-focus && i == root.focus-index;
-            changed has-focus => { if self.has-focus { card.take-focus(); } }
-            init => { if self.has-focus { card.take-focus(); } }
-            y: cell.settled ? 0px : Theme.travel(root.short-wave ? 6px : 12px);
-            animate y { duration: Theme.ms(root.short-wave ? Theme.move : Theme.arrive); delay: Theme.ms(cell.step * cell.step-ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-            card := MediaCard {
-                width: parent.width;
-                card: c;
-                focused: i == root.focus-index;
-                ring: !root.glide-ring;
-                play-key: root.play-key;
-                quiet-absent: root.quiet-absent;
-                arrow-focus: root.roving-focus;
-                full-title: root.full-titles;
-                tab-stop: root.roving-focus && (i == ring.at || i == root.focus-index);
-                tab-focused => { if root.roving-focus { root.card-focused(i); } }
-                absent-opens: root.absent-opens;
-                dim-absent: root.dim-absent;
-                request-button: root.request-button;
-                menu: root.card-menu;
-                menu-pulse: root.menu-pulse;
-                menu-requested(x, y, key) => { root.menu-requested(c, x, y, key); }
-                activated => {
-                    if c.kind == "request" && root.absent-opens {
-                        Handoff.fly(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
-                    } else if c.kind != "request" {
-                        Handoff.launch(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
-                    }
-                    root.open(c);
+    // Slint goes over every element there is for each frame, so the cells are
+    // only made in the blocks of cards near the screen, and in the one with
+    // the ring. A small grid has them all, for screen readers.
+    for block in CardBlocks.of(root.items): Rectangle {
+        property <int> first: block.first;
+        property <int> end: self.first + block.cards.length;
+        property <bool> near: root.items.length <= 480
+            || (Math.floor((self.end - 1) / root.cols) >= view.first - 6 && Math.floor(self.first / root.cols) <= view.last + 6)
+            || (ring.at >= self.first && ring.at < self.end)
+            || (root.focus-index >= self.first && root.focus-index < self.end);
+        if self.near: Rectangle {
+            for c[at] in block.cards: cell := Rectangle {
+                property <int> i: block.first + at;
+                // With `enter` on, each card fades in and rises 12 px when it is
+                // added, in a short diagonal wave across the rows (at most 190 ms
+                // behind the first card).
+                // A card kept from before a sort or filter change (Card.kept) is
+                // already there: it doesn't fade in again with the new ones.
+                property <bool> settled: !root.enter || c.kept;
+                property <int> line: Math.floor(cell.i / root.cols);
+                // Only cards on or near the screen are built, and the ringed one,
+                // which may hold the keyboard focus.
+                property <bool> built: self.line < root.rows && ((self.line >= view.first && self.line <= view.last) || cell.i == ring.at || cell.i == root.focus-index);
+                property <int> step: Math.min(Math.mod(cell.i, root.cols) + Math.mod(self.line, 6) + root.wave-offset, root.short-wave ? 6 : 8);
+                property <duration> step-ms: root.short-wave ? 16ms : 24ms;
+                // Settles on the next tick, so the change animates (a value set
+                // while the card is being created would not).
+                Timer {
+                    interval: 1ms;
+                    running: !cell.settled;
+                    triggered => { cell.settled = true; }
                 }
-                request => { AppState.request-card(c.id); }
-                plan => { AppState.lists-plan(c.list-id); }
-                play => { AppState.play(c.id, true); }
+                x: Math.mod(cell.i, root.cols) * (root.card-w + root.gap);
+                y: self.line * (root.card-h + root.row-gap);
+                width: root.card-w;
+                height: root.card-h;
+                opacity: self.settled ? 1 : 0;
+                animate opacity { duration: Theme.fade(root.short-wave ? Theme.appear : Theme.arrive); delay: Theme.ms(self.step * self.step-ms); easing: ease-out; }
+                if !cell.built && cell.line < root.rows: OffscreenItem {
+                    label: CardWords.label(c);
+                    activated => { root.open(c); }
+                }
+                // Only this inner offset moves, so reflowing the grid doesn't glide.
+                if cell.built: Rectangle {
+                    property <bool> has-focus: root.roving-focus && cell.i == root.focus-index;
+                    changed has-focus => { if self.has-focus { card.take-focus(); } }
+                    init => { if self.has-focus { card.take-focus(); } }
+                    y: cell.settled ? 0px : Theme.travel(root.short-wave ? 6px : 12px);
+                    animate y { duration: Theme.ms(root.short-wave ? Theme.move : Theme.arrive); delay: Theme.ms(cell.step * cell.step-ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    card := MediaCard {
+                        width: parent.width;
+                        card: c;
+                        focused: cell.i == root.focus-index;
+                        ring: !root.glide-ring;
+                        play-key: root.play-key;
+                        quiet-absent: root.quiet-absent;
+                        arrow-focus: root.roving-focus;
+                        full-title: root.full-titles;
+                        tab-stop: root.roving-focus && (cell.i == ring.at || cell.i == root.focus-index);
+                        tab-focused => { if root.roving-focus { root.card-focused(cell.i); } }
+                        absent-opens: root.absent-opens;
+                        dim-absent: root.dim-absent;
+                        request-button: root.request-button;
+                        menu: root.card-menu;
+                        menu-pulse: root.menu-pulse;
+                        menu-requested(x, y, key) => { root.menu-requested(c, x, y, key); }
+                        activated => {
+                            if c.kind == "request" && root.absent-opens {
+                                Handoff.fly(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
+                            } else if c.kind != "request" {
+                                Handoff.launch(c, self.absolute-position.x, self.absolute-position.y, self.width, self.art-height, self.art-zoom);
+                            }
+                            root.open(c);
+                        }
+                        request => { AppState.request-card(c.id); }
+                        plan => { AppState.lists-plan(c.list-id); }
+                        play => { AppState.play(c.id, true); }
+                    }
+                }
             }
         }
     }

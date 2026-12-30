@@ -615,7 +615,7 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
                 // An episode before it is still to be watched.
                 let mut behind = crate::watched::left_before(&season.id);
                 let rows = eps
-                    .iter()
+                    .into_iter()
                     .map(|e| season::Listed {
                         row: Episode {
                             id: e.id.as_str().into(),
@@ -634,23 +634,15 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
                             ..Default::default()
                         },
                         number: e.number,
-                        home: e.home.clone(),
+                        home: e.home,
                         apart: e.apart,
+                        still: e.thumb_url,
                     })
                     .collect();
                 // The same episodes again keep their cards and stills, so
                 // ones that are still arriving aren't cut short.
                 season::set_season(w, &season, Some(rows));
                 crate::downloads::decorate_details(w);
-                for e in eps {
-                    let Some(url) = e.thumb_url else { continue };
-                    let ui = app.ui.clone();
-                    app.images.load(url, move |img| {
-                        if let Some(w) = ui.upgrade() {
-                            season::show_still(&w, &e.id, img);
-                        }
-                    });
-                }
             };
             move |w, result| {
                 if !is_current(&GEN.episodes, generation) {

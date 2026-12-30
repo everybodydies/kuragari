@@ -30,6 +30,7 @@ use trackers::simkl::Catalog;
 use crate::again::{self, Part};
 use crate::app::{AppRef, Route, model, update_rows};
 use crate::filters::{self, Menu};
+use crate::library::posters::{self, Grid};
 use crate::library::{CardData, THIS_DEVICE, ToCard, load_card_images};
 use crate::{AppState, AppWindow, ListTab};
 
@@ -351,21 +352,19 @@ fn render(app: &AppRef, w: &AppWindow) {
             .collect(),
         |c| st.set_lists_missing(c),
     );
-    let mut cards = have;
     // Not on the page yet: opening it comes by here again for the rest.
-    let hidden = st.get_screen() != crate::Screen::Lists;
-    // AniList's lists come with everyone's scores.
-    if !hidden {
+    if st.get_screen() != crate::Screen::Lists {
+        let first: Vec<CardData> = have.into_iter().chain(missing).take(POSTERS_AHEAD).collect();
+        load_card_images(app, &first, |w| {
+            let st = w.global::<AppState>();
+            vec![st.get_lists_have(), st.get_lists_missing()]
+        });
+    } else {
+        // AniList's lists come with everyone's scores.
         scores::want(app, have_ids.iter().map(String::as_str).chain(missing.iter().map(|c| c.id.as_str())));
+        posters::start(app, w, Grid::ListsHave, &have);
+        posters::start(app, w, Grid::ListsMissing, &missing);
     }
-    cards.extend(missing);
-    if hidden {
-        cards.truncate(POSTERS_AHEAD);
-    }
-    load_card_images(app, &cards, |w| {
-        let st = w.global::<AppState>();
-        vec![st.get_lists_have(), st.get_lists_missing()]
-    });
     if st.get_lists_discovering() {
         discover::show(app, w);
     }
@@ -842,6 +841,16 @@ pub fn init(app: &AppRef, w: &AppWindow) {
             }
         });
     }
+    let follow = |grid: Grid| {
+        let app = app.clone();
+        move |first, last| {
+            if let Some(w) = app.ui.upgrade() {
+                posters::view_changed(&app, &w, grid, first, last);
+            }
+        }
+    };
+    st.on_lists_have_view(follow(Grid::ListsHave));
+    st.on_lists_missing_view(follow(Grid::ListsMissing));
     {
         let app = app.clone();
         st.on_lists_refresh(move || {

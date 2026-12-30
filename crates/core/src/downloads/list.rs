@@ -230,7 +230,13 @@ pub enum Live {
 impl Entry {
     /// Whether `id` is a version of its title, or was its id before.
     pub fn has_version(&self, id: &str) -> bool {
-        self.id == id || self.old_ids.iter().any(|old| old == id) || self.item.media_sources.len() > 1 && self.item.media_sources.iter().any(|s| s.id == id)
+        self.versions().any(|v| v == id)
+    }
+
+    /// Its id, then those it had before and those of its versions.
+    pub fn versions(&self) -> impl Iterator<Item = &str> {
+        let sources = Some(&self.item.media_sources).filter(|s| s.len() > 1);
+        std::iter::once(self.id.as_str()).chain(self.old_ids.iter().map(String::as_str)).chain(sources.into_iter().flatten().map(|s| s.id.as_str()))
     }
 
     /// Whether a place in `source` (a media source id) is the same place in

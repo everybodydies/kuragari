@@ -46,7 +46,12 @@ per item and build the card in it only near the screen (`RowsInView` in
 `ui/components.slint`). Elsewhere the cell holds an `OffscreenItem`, a bare
 label and action, so screen readers still find every item. Cards the keyboard can reach from elsewhere stay
 built too. State that must outlast scrolling away belongs on the cell, not
-the card. To measure: `PREVIEW_ITEMS=2000 PREVIEW_BENCH=8000 ui-preview library`
+the card.
+
+Even empty cells take too long with thousands of them, as Slint goes over each for
+every frame and every move of the mouse. So in a `PosterGrid` of more than 480 titles
+only the blocks of 48 near the screen have cells (`src/card_blocks.rs`), and screen
+readers find the titles in those. To measure: `PREVIEW_ITEMS=2000 PREVIEW_BENCH=8000 ui-preview library`
 in a release build.
 
 `opacity` between 0 and 1 draws the whole element into one texture first, and
@@ -58,9 +63,11 @@ black. So anything that can grow long fades with `LongFade`
 `ui-preview` with `PREVIEW_ITEMS` and `MESA_DEBUG=context` on Linux and look
 for `glTexImage2D(invalid`.
 
-The library grid also lets go of posters far from the view and loads them
-again before it gets back there (`src/library/posters.rs`), so memory doesn't
-grow with the library.
+The pictures of the library, of My list and of a season are only held near the view and are
+loaded again before it gets back there (`src/library/near.rs`, with `posters.rs` and
+`stills.rs` beside it), so memory doesn't grow with them. Another grid that can get
+long should do the same: loading all of its pictures at once also stops the window
+while they arrive.
 
 There is one grid for all libraries. When another library opens, the one that
 was open is set aside with its cards and its place, without posters (`LEFT` in

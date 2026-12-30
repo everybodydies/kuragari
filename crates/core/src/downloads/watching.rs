@@ -872,7 +872,7 @@ mod tests {
     #[test]
     fn a_season_watched_to_the_end_is_remembered() {
         let series = |id: &str| Item { id: id.into(), kind: ItemKind::Series, ..Item::default() };
-        let library = LibraryIndex { items: vec![series("a"), series("b")] };
+        let library = LibraryIndex::new(vec![series("a"), series("b")]);
         let on = |id: &str, entries: &[u64]| {
             (id.to_string(), OnList { progress: entries.iter().map(|e| (*e, 1)).collect(), ..OnList::new(&series(id)) })
         };

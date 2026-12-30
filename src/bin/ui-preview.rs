@@ -213,6 +213,9 @@ mod reflow;
 #[path = "../ring.rs"]
 mod ring;
 
+#[path = "../card_blocks.rs"]
+mod card_blocks;
+
 /// The Calendar's scroll is the app's own; only its entries are made up.
 #[path = "../calendar"]
 #[allow(dead_code)]
@@ -3737,6 +3740,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.window().set_size(slint::LogicalSize::new(w, h));
     mouse::init(&app, || ());
     ring::init(&app);
+    card_blocks::init(&app);
     let st = app.global::<AppState>();
 
     // Common data

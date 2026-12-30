@@ -56,6 +56,12 @@ export struct Card {
     unsynced: bool,
 }
 
+// Some cards of a grid that follow each other (src/card_blocks.rs).
+export struct CardBlock {
+    first: int,          // where the first one is in the grid
+    cards: [Card],
+}
+
 export struct HomeRow {
     // Which row it is ("continue", "latest:<library id>", "seerr:popular";
     // src/home_rows.rs). Empty outside Home.
@@ -833,6 +839,8 @@ export global AppState {
     // again re-runs select-season.
     in property <string> episodes-error: "";
     callback select-season(int);
+    // The first and last episode on screen, whenever a row comes or goes.
+    callback episodes-view(int, int);
     // The episode the series was opened at ("" = none): the page scrolls to
     // it once and marks its card. `episode-mark` is its place in `episodes`,
     // -1 while they load or in another season.
@@ -1357,6 +1365,9 @@ export global AppState {
     in property <[Card]> lists-missing: [];      // kind "request": status "missing" | "requesting" | "requested" | "absent" (Seerr off)
     callback lists-changed();                    // tab, filter or sort changed
     callback lists-refresh();
+    // The first and last card of each grid on screen, whenever a row comes or goes.
+    callback lists-have-view(int, int);
+    callback lists-missing-view(int, int);
     // Discover: the last chip, after the status tabs.
     in-out property <bool> lists-discovering: false;
     in property <bool> lists-discover-loading: false;

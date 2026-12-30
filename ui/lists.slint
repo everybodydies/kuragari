@@ -405,6 +405,7 @@ export component ListsScreen inherits Rectangle {
                 }
                 have-grid := PosterGrid {
                     items: AppState.lists-have;
+                    view-changed(first, last) => { AppState.lists-have-view(first, last); }
                     enter: true;
                     card-menu: true;
                     menu-pulse: root.menu-pulse;
@@ -447,6 +448,7 @@ export component ListsScreen inherits Rectangle {
                 }
                 missing-grid := PosterGrid {
                     items: AppState.lists-missing;
+                    view-changed(first, last) => { AppState.lists-missing-view(first, last); }
                     enter: true;
                     glide-ring: true;
                     short-wave: root.menu-wave;

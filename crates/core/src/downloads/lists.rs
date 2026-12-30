@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn simkls_list_has_shows_in_one_piece_and_anime_by_season() {
-        let library = LibraryIndex { items: vec![series("tv", &[("Tvdb", "7")]), series("anime", &[("AniList", "10")])] };
+        let library = LibraryIndex::new(vec![series("tv", &[("Tvdb", "7")]), series("anime", &[("AniList", "10")])]);
         let tvdb = |n| Ids { tvdb: Some(n), ..Ids::default() };
         let anilist = Ids { anilist: Some(10), ..Ids::default() };
         let items = [
@@ -474,7 +474,7 @@ mod tests {
 
     #[test]
     fn of_several_entries_of_a_show_the_show_itself_counts() {
-        let library = LibraryIndex { items: vec![series("tv", &[("Tvdb", "7")])] };
+        let library = LibraryIndex::new(vec![series("tv", &[("Tvdb", "7")])]);
         let of = |id, catalog| item(id, catalog, ListName::Watching, 1, Ids { tvdb: Some(7), ..Ids::default() });
         for items in [[of(1, Catalog::Tv), of(2, Catalog::Anime)], [of(2, Catalog::Anime), of(1, Catalog::Tv)]] {
             let shows = by_simkl(&on_simkl(&items, &library, &mapper()), &Fixes::default(), &HashMap::new());

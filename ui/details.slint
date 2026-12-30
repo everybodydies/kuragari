@@ -1053,6 +1053,7 @@ export component DetailsScreen inherits Rectangle {
                         live: root.arrived;
                         lead: 200ms;
                         focus-next: root.focus-next;
+                        view-changed(first, last) => { AppState.episodes-view(first, last); }
                         menu-requested(ep, x, y, key) => {
                             download-menu.open("episode", ep.id, ep.number + (ep.number != "" ? " · " : "") + EpisodeWords.title(ep), x, y, key);
                         }

@@ -127,7 +127,7 @@ pub(super) fn go_on(app: &AppRef, w: &AppWindow, more: bool) {
         let more = more && lib.next_index < lib.total;
         let at = jump.place(&items, more);
         // A page of only HDR or 4K can take a while to fill: don't wait for one more.
-        let room = sifts(&library_listing(lib)) || at.is_some_and(|i| i + posters::in_view() <= items.row_count());
+        let room = sifts(&library_listing(lib)) || at.is_some_and(|i| i + posters::in_view(posters::Grid::Library) <= items.row_count());
         match at {
             Some(i) if room || !more => st.set_library_jump_to(i as i32),
             _ if more => {

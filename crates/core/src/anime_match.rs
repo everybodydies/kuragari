@@ -8,6 +8,7 @@
 //! (AniList metadata plugin), or through the anime id lists' reverse lookup:
 //! AniList -> TVDB (or TMDB) series and season.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -22,10 +23,26 @@ const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
 /// Items fetched per request.
 const PAGE: u32 = 1000;
 
-/// The library's series and movies, with provider ids.
+/// The library's series and movies, with provider ids. Each is found by its
+/// ids without a look at the others: a list can have thousands of entries, and
+/// so can the library.
 #[derive(Debug, Clone, Default)]
 pub struct LibraryIndex {
-    pub items: Vec<Item>,
+    items: Vec<Item>,
+    /// Where each is in `items`, by its own id.
+    by_id: HashMap<String, usize>,
+    series_by: Ids,
+    movies_by: Ids,
+}
+
+/// Places in [`LibraryIndex::items`]. Of titles that share an id, the first.
+#[derive(Debug, Clone, Default)]
+struct Ids {
+    anilist: HashMap<u32, usize>,
+    tvdb: HashMap<u32, usize>,
+    tmdb: HashMap<u32, usize>,
+    /// In lower case.
+    imdb: HashMap<String, usize>,
 }
 
 /// A library series for an AniList entry.
@@ -73,7 +90,7 @@ pub async fn library(client: &Client) -> jellyfin::Result<Arc<LibraryIndex>> {
             break;
         }
     }
-    let index = Arc::new(LibraryIndex { items });
+    let index = Arc::new(LibraryIndex::new(items));
     if let Ok(mut g) = CACHE.lock() {
         *g = Some(Cached { key, at: Instant::now(), index: index.clone() });
     }
@@ -106,23 +123,42 @@ pub fn favourite(client: &Client, id: &str) -> Option<bool> {
     c.index.get(id).map(crate::cards::is_favourite)
 }
 
-fn provider_is(item: &Item, name: &str, id: u32) -> bool {
-    item.provider_id(name)
-        .and_then(|v| v.trim().parse::<u32>().ok())
-        .is_some_and(|v| v == id)
-}
-
-/// Whether a library series has one of these ids.
-fn same_show(series: &Item, ids: &trackers::Ids) -> bool {
-    let has = |name, id: Option<u64>| id.and_then(|n| u32::try_from(n).ok()).is_some_and(|n| provider_is(series, name, n));
-    let imdb = |id: &String| series.provider_id("Imdb").is_some_and(|v| v.trim().eq_ignore_ascii_case(id));
-    has("Tvdb", ids.tvdb) || has("Tmdb", ids.tmdb) || ids.imdb.as_ref().is_some_and(imdb)
+impl Ids {
+    fn add(&mut self, item: &Item, at: usize) {
+        let number = |name| item.provider_id(name).and_then(|v| v.trim().parse().ok());
+        for (map, id) in [(&mut self.anilist, number("AniList")), (&mut self.tvdb, number("Tvdb")), (&mut self.tmdb, number("Tmdb"))] {
+            if let Some(id) = id {
+                map.entry(id).or_insert(at);
+            }
+        }
+        if let Some(id) = item.provider_id("Imdb") {
+            self.imdb.entry(id.trim().to_ascii_lowercase()).or_insert(at);
+        }
+    }
 }
 
 impl LibraryIndex {
+    pub fn new(items: Vec<Item>) -> Self {
+        let mut index = LibraryIndex::default();
+        for (at, item) in items.iter().enumerate() {
+            index.by_id.entry(item.id.clone()).or_insert(at);
+            match item.kind {
+                ItemKind::Series => index.series_by.add(item, at),
+                ItemKind::Movie => index.movies_by.add(item, at),
+                _ => {}
+            }
+        }
+        index.items = items;
+        index
+    }
+
+    fn at(&self, at: Option<&usize>) -> Option<&Item> {
+        self.items.get(*at?)
+    }
+
     /// The library item with this id.
     pub fn get(&self, id: &str) -> Option<&Item> {
-        self.items.iter().find(|i| i.id == id)
+        self.at(self.by_id.get(id))
     }
 
     fn set_favourite(&mut self, id: &str, on: bool) {
@@ -133,17 +169,30 @@ impl LibraryIndex {
 
     /// The library movie or series with TMDB id `tmdb`.
     pub fn by_tmdb(&self, kind: ItemKind, tmdb: u64) -> Option<&Item> {
-        let id = u32::try_from(tmdb).ok()?;
-        self.items.iter().find(|i| i.kind == kind && provider_is(i, "Tmdb", id))
+        let ids = match kind {
+            ItemKind::Movie => &self.movies_by,
+            ItemKind::Series => &self.series_by,
+            _ => return None,
+        };
+        self.at(ids.tmdb.get(&u32::try_from(tmdb).ok()?))
     }
 
-    fn series(&self) -> impl Iterator<Item = &Item> {
-        self.items.iter().filter(|i| i.kind == ItemKind::Series)
+    fn series(&self, id: &str) -> Option<&Item> {
+        self.get(id).filter(|i| i.kind == ItemKind::Series)
+    }
+
+    /// The first library series that has one of these ids.
+    fn same_show(&self, ids: &trackers::Ids) -> Option<&Item> {
+        let by = |map: &HashMap<u32, usize>, id: Option<u64>| map.get(&u32::try_from(id?).ok()?).copied();
+        let series = &self.series_by;
+        let imdb = ids.imdb.as_ref().and_then(|id| series.imdb.get(&id.to_ascii_lowercase())).copied();
+        let first = [by(&series.tvdb, ids.tvdb), by(&series.tmdb, ids.tmdb), imdb].into_iter().flatten().min();
+        self.at(first.as_ref())
     }
 
     /// The library series for AniList series `anilist_id`, if any.
     pub fn series_for_anilist(&self, mapper: Option<&animemap::Mapper>, anilist_id: u64) -> Option<SeriesMatch<'_>> {
-        self.series_for_anilist_with(mapper, anilist_id, &crate::match_fixes::with(Clone::clone))
+        crate::match_fixes::with(|fixes| self.series_for_anilist_with(mapper, anilist_id, fixes))
     }
 
     fn series_for_anilist_with(
@@ -154,7 +203,7 @@ impl LibraryIndex {
     ) -> Option<SeriesMatch<'_>> {
         // Matched by hand (Fix match), then unless ruled out by hand.
         for (item, season) in fixes.titles_for(anilist_id) {
-            if let Some(series) = self.series().find(|s| s.id == item) {
+            if let Some(series) = self.series(&item) {
                 return Some(SeriesMatch { series, season: Some(season) });
             }
         }
@@ -165,12 +214,12 @@ impl LibraryIndex {
     /// The library series for a show or anime on the user's Simkl lists, if
     /// any.
     pub fn series_for_simkl(&self, mapper: Option<&animemap::Mapper>, item: &ListItem) -> Option<&Item> {
-        self.series_for_simkl_with(mapper, item, &crate::match_fixes::with(Clone::clone))
+        crate::match_fixes::with(|fixes| self.series_for_simkl_with(mapper, item, fixes))
     }
 
     fn series_for_simkl_with(&self, mapper: Option<&animemap::Mapper>, item: &ListItem, fixes: &Fixes) -> Option<&Item> {
         // Matched by hand (Fix match), then unless matched to another by hand.
-        let by_hand = fixes.titles_for_simkl(item.id).into_iter().find_map(|(id, _)| self.series().find(|s| s.id == id));
+        let by_hand = fixes.titles_for_simkl(item.id).into_iter().find_map(|(id, _)| self.series(&id));
         if by_hand.is_some() {
             return by_hand;
         }
@@ -178,24 +227,24 @@ impl LibraryIndex {
         let by_anilist = || self.series_for_anilist_with(mapper, anilist?, fixes).map(|m| m.series);
         // The other ids of a special can be those of its show.
         let is_show = movie_or_show(item.catalog, item.anime_type.as_deref()) == Some(false);
-        let by_ids = || self.series().find(|s| is_show && same_show(s, &item.ids)).filter(|s| !anilist.is_some_and(|a| fixes.ruled_out(&s.id, None, a)));
+        let by_ids = || self.same_show(&item.ids).filter(|_| is_show).filter(|s| !anilist.is_some_and(|a| fixes.ruled_out(&s.id, None, a)));
         by_anilist().or_else(by_ids).filter(|s| !replaced_by_hand(fixes, &s.id, item.id))
     }
 
     fn automatic(&self, mapper: Option<&animemap::Mapper>, anilist_id: u64) -> Option<SeriesMatch<'_>> {
         let id = u32::try_from(anilist_id).ok()?;
         // Jellyfin's own AniList id names the series' first season.
-        if let Some(series) = self.series().find(|s| provider_is(s, "AniList", id)) {
+        if let Some(series) = self.at(self.series_by.anilist.get(&id)) {
             return Some(SeriesMatch { series, season: None });
         }
         let r = mapper?.series_for_anilist(id)?;
         if let Some(tvdb) = r.tvdb
-            && let Some(series) = self.series().find(|s| provider_is(s, "Tvdb", tvdb))
+            && let Some(series) = self.at(self.series_by.tvdb.get(&tvdb))
         {
             return Some(SeriesMatch { series, season: r.tvdb_season });
         }
         if let Some(tmdb) = r.tmdb
-            && let Some(series) = self.series().find(|s| provider_is(s, "Tmdb", tmdb))
+            && let Some(series) = self.at(self.series_by.tmdb.get(&tmdb))
         {
             return Some(SeriesMatch { series, season: r.tmdb_season });
         }
@@ -243,7 +292,7 @@ mod tests {
     fn matches_corrected_by_hand_win() {
         use crate::match_fixes::{Choice, Fixes, Pick};
         let mapper = animemap::Mapper::from_slices(JSON.as_bytes(), XML.as_bytes()).unwrap();
-        let lib = LibraryIndex { items: vec![series("a", &[]), series("b", &[("Tvdb", "1000")])] };
+        let lib = LibraryIndex::new(vec![series("a", &[]), series("b", &[("Tvdb", "1000")])]);
         let mut fixes = Fixes::default();
         let pick = |id| Some(Choice::Use(Pick { id, title: String::new(), note: String::new(), offset: 0, episodes: None }));
         fixes.set_anilist("a", 1, pick(110), None);
@@ -267,7 +316,7 @@ mod tests {
     fn simkls_titles_by_their_ids() {
         use serde_json::json;
         let mapper = animemap::Mapper::from_slices(JSON.as_bytes(), XML.as_bytes()).unwrap();
-        let lib = LibraryIndex { items: vec![series("a", &[("Tvdb", "1000")]), series("b", &[("Tmdb", "5")]), series("c", &[("Imdb", "tt09")])] };
+        let lib = LibraryIndex::new(vec![series("a", &[("Tvdb", "1000")]), series("b", &[("Tmdb", "5")]), series("c", &[("Imdb", "tt09")])]);
         let find = |catalog, kind, ids| {
             let item = on_simkl(catalog, kind, ids);
             lib.series_for_simkl_with(Some(&mapper), &item, &Fixes::default()).map(|s| s.id.clone())
@@ -282,7 +331,7 @@ mod tests {
     #[test]
     fn simkls_titles_corrected_by_hand() {
         use crate::match_fixes::{Choice, Pick, SimklChoice};
-        let lib = LibraryIndex { items: vec![series("a", &[]), series("b", &[("Tmdb", "5")])] };
+        let lib = LibraryIndex::new(vec![series("a", &[]), series("b", &[("Tmdb", "5")])]);
         let item = on_simkl(Catalog::Tv, None, serde_json::json!({ "tmdb": 5 }));
         let find = |fixes: &Fixes| lib.series_for_simkl_with(None, &item, fixes).map(|s| s.id.clone());
         let whole = |id| Some(SimklChoice { choice: Choice::Use(Pick { id, title: String::new(), note: String::new(), offset: 0, episodes: None }), seasonal: false });
@@ -297,14 +346,12 @@ mod tests {
     #[test]
     fn matches_by_anilist_id_then_lists() {
         let mapper = animemap::Mapper::from_slices(JSON.as_bytes(), XML.as_bytes()).unwrap();
-        let lib = LibraryIndex {
-            items: vec![
-                series("a", &[("AniList", "5")]),
-                series("b", &[("Tvdb", "1000")]),
-                series("c", &[("tmdb", " 7000 ")]),
-                Item { id: "m".into(), kind: ItemKind::Movie, provider_ids: [("AniList".into(), "9".into())].into(), ..Default::default() },
-            ],
-        };
+        let lib = LibraryIndex::new(vec![
+            series("a", &[("AniList", "5")]),
+            series("b", &[("Tvdb", "1000")]),
+            series("c", &[("tmdb", " 7000 ")]),
+            Item { id: "m".into(), kind: ItemKind::Movie, provider_ids: [("AniList".into(), "9".into())].into(), ..Default::default() },
+            ]);
         let m = lib.series_for_anilist(Some(&mapper), 5).unwrap();
         assert_eq!((m.series.id.as_str(), m.season), ("a", None));
         let m = lib.series_for_anilist(Some(&mapper), 110).unwrap();
@@ -317,9 +364,24 @@ mod tests {
         assert!(lib.series_for_anilist(Some(&mapper), 999).is_none());
     }
 
+    /// Two copies of a show in two libraries, and a movie with a show's number.
+    #[test]
+    fn of_titles_that_share_an_id_the_first_counts() {
+        let movie = Item { kind: ItemKind::Movie, ..series("m", &[("Tmdb", "5"), ("Tvdb", "6")]) };
+        let lib = LibraryIndex::new(vec![movie, series("a", &[("Tmdb", "5")]), series("b", &[("Tmdb", "5"), ("Tvdb", "6")]), series("c", &[("Imdb", "TT09")])]);
+        let id = |item: Option<&Item>| item.map(|i| i.id.clone());
+        assert_eq!(id(lib.by_tmdb(ItemKind::Movie, 5)).as_deref(), Some("m"));
+        assert_eq!(id(lib.by_tmdb(ItemKind::Series, 5)).as_deref(), Some("a"));
+        // The first that has any of the ids, not the first of the ids.
+        let ids = |v| serde_json::from_value::<trackers::Ids>(v).unwrap();
+        assert_eq!(id(lib.same_show(&ids(serde_json::json!({ "tvdb": 6, "tmdb": 5 })))).as_deref(), Some("a"));
+        assert_eq!(id(lib.same_show(&ids(serde_json::json!({ "imdb": "tt09" })))).as_deref(), Some("c"));
+        assert_eq!(id(lib.same_show(&ids(serde_json::json!({ "tvdb": 7 })))), None);
+    }
+
     #[test]
     fn a_changed_favourite_is_kept() {
-        let mut lib = LibraryIndex { items: vec![series("a", &[]), series("b", &[])] };
+        let mut lib = LibraryIndex::new(vec![series("a", &[]), series("b", &[])]);
         lib.set_favourite("a", true);
         let on = |l: &LibraryIndex, id: &str| l.get(id).and_then(|i| i.user_data.as_ref()).is_some_and(|u| u.is_favorite);
         assert!(on(&lib, "a") && !on(&lib, "b"));

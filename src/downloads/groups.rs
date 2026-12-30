@@ -19,7 +19,7 @@ pub fn show_poster(e: &Entry) -> Option<slint::Image> {
     load_image(&art_dir(&e.item, Path::new(&e.file))?.join("poster.jpg"))
 }
 
-pub(super) fn load_image(path: &Path) -> Option<slint::Image> {
+pub(crate) fn load_image(path: &Path) -> Option<slint::Image> {
     path.exists().then(|| slint::Image::load_from_path(path).ok()).flatten()
 }
 

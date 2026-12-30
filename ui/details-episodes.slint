@@ -498,6 +498,9 @@ export component EpisodeGrid inherits Rectangle {
     in property <bool> loading;
     in property <[Episode]> episodes: AppState.episodes;
     callback menu-requested(Episode, length, length, bool);
+    // The first and last card on or next to the screen (the last may lie past
+    // the end).
+    callback view-changed(int, int);
     // The card to mark (-1 = none), and where it is in the grid.
     in property <int> mark: -1;
     out property <length> mark-top: Math.floor(Math.max(0, root.mark) / root.cols) * (root.card-h + root.row-gap);
@@ -615,6 +618,12 @@ export component EpisodeGrid inherits Rectangle {
             easing: root.emptying ? ease-in : ease-out;
         }
         view := RowsInView { pitch: root.card-h + root.row-gap; }
+        // Stills load ahead of the view (src/library/stills.rs).
+        property <int> view-first: Math.max(0, view.first) * root.cols;
+        property <int> view-last: (Math.max(0, view.last) + 1) * root.cols - 1;
+        changed view-first => { root.view-changed(self.view-first, self.view-last); }
+        changed view-last => { root.view-changed(self.view-first, self.view-last); }
+        init => { root.view-changed(self.view-first, self.view-last); }
         for ep[i] in root.episodes: cell := Rectangle {
             property <int> line: Math.floor(i / root.cols);
             property <int> step: Math.min(6, Math.mod(i, root.cols) + self.line);

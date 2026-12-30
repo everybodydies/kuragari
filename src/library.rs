@@ -38,9 +38,11 @@ mod home;
 mod jump;
 mod last_home;
 mod navigation;
-mod posters;
+mod near;
+pub(crate) mod posters;
 mod search;
 pub(crate) mod season;
+mod stills;
 
 pub(crate) use account::*;
 pub(crate) use ahead::forget as forget_ahead;
@@ -222,7 +224,8 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     }
     on!(on_library_to_end, |app, w| jump::to_end(app, w));
     on!(on_library_letter_cancel, |_app, w| jump::cancel(w));
-    on!(on_library_view, |app, w, first, last| posters::view_changed(app, w, first, last));
+    on!(on_library_view, |app, w, first, last| posters::view_changed(app, w, posters::Grid::Library, first, last));
+    on!(on_episodes_view, |app, w, first, last| stills::view_changed(app, w, first, last));
     on!(on_search_retry, |app, w| {
         let text = w.global::<AppState>().get_search_text().to_string();
         search(app, w, text);
