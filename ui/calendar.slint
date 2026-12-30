@@ -861,9 +861,12 @@ export component CalendarScreen inherits Rectangle {
         root.menu-wave = false;
     }
 
-    // Far jumps (a view change, Today from months away) don't glide past
-    // everything between: the content fades in where it lands, sliding 12 px
-    // from the side it came from.
+    // Far jumps (Today from months away) don't glide past everything between:
+    // they glide only the last window (SmoothScroll's `far-jump`). What has no
+    // direction (the first weeks, Week / Month) fades in where it is, and so
+    // does a jump with "Reduce motion".
+    property <bool> jumps: AppState.calendar-cut && AppState.calendar-travel != 0 && !Prefs.reduce-motion;
+    property <bool> fades: AppState.calendar-cut && !root.jumps;
     property <length> landed-y;
     property <float> landed-opacity;
     Timer {
@@ -885,12 +888,11 @@ export component CalendarScreen inherits Rectangle {
         content-height: AppState.calendar-height;
         content-y <=> AppState.calendar-y;
         changed content-y => { AppState.calendar-scrolled(); }
+        far-jump: root.jumps ? AppState.calendar-travel : 0;
         glide-time: AppState.calendar-cut ? 0ms : Theme.scroll;
         visible: root.placed;
-        opacity: AppState.calendar-cut ? 0 : 1;
-        animate opacity { duration: AppState.calendar-cut ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
-        x: AppState.calendar-cut ? Theme.travel(AppState.calendar-travel * 12px) : 0px;
-        animate x { duration: AppState.calendar-cut ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        opacity: root.fades ? 0 : 1;
+        animate opacity { duration: root.fades ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
 
         // What is drawn now, on the weeks' line, and a little around it:
         // only those weeks are built.

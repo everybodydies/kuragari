@@ -202,7 +202,7 @@ pub fn place(w: &AppWindow, t: &Timeline, today: i32, end: impl Fn(Side) -> (Str
 }
 
 /// The bar's title and Today, and the scroll position when Rust moved it.
-/// A move of more than a few screens lands at once instead of gliding.
+/// A move of more than a few screens glides only the last one.
 pub fn show_view(w: &AppWindow, t: &Timeline, today: i32) {
     let st = w.global::<AppState>();
     if let Some(at) = t.current() {
@@ -212,7 +212,10 @@ pub fn show_view(w: &AppWindow, t: &Timeline, today: i32) {
     let from = -st.get_calendar_y();
     if (from - t.view).abs() > 0.01 {
         if (from - t.view).abs() > 2.5 * t.fit.view_h {
-            st.set_calendar_travel(if t.view > from { 1 } else { -1 });
+            // The first weeks and Week / Month have no direction: they fade in.
+            if !st.get_calendar_cut() {
+                st.set_calendar_travel(if t.view > from { 1 } else { -1 });
+            }
             st.set_calendar_cut(true);
         }
         st.set_calendar_y(-t.view);

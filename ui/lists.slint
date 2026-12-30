@@ -126,7 +126,7 @@ export component ListsScreen inherits Rectangle {
     public function search() { AppState.go-search(); }
 
     public function scroll-to-top() {
-        flick.content-y = 0;
+        flick.go-to(0px);
     }
     // PageUp / PageDown and Home / End: while the arrow-key ring shows it
     // moves with the page (as in Library), so it never stays off screen.

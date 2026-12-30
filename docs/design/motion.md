@@ -45,7 +45,7 @@ page keep times of their own: each is one moment, not a habit.
 | Card press | As Press, the artwork's version: 97 % in 90 ms, back in 260 ms |
 | Card rows | The arrow-key ring glides from card to card (180 ms, out quint) and fades in where it lands in a new row. Paging arrows fade (180 ms) as a row reaches an end |
 | Press | Shrinks to 0.96 in 90 ms, springs back in 300 ms. Every button, chip, choice, token and icon button, in every screen (`Pressable` in `ui/components.slint`). Artwork (posters, stills, Calendar cards) gives to 0.97 and settles in 260 ms without the spring (`frame: true`). A `PressArea` keeps the full click area while the control is shrunk. Rows in a list and switches don't shrink |
-| Scrolling | Wheel steps glide to their target in 260 ms, out quint. The scroll bar shows while scrolling and fades about 1.5 s after |
+| Scrolling | Wheel steps glide to their target in 260 ms, out quint. So do Home, End and choosing the open page again. From more than two and a half windows away (`go-to` in `SmoothScroll`) the page is one window short of the place at once and glides only that, in the direction it moves; with Reduce motion it is there at once. The scroll bar shows while scrolling and fades about 1.5 s after |
 | Spinner | Turns once every 900 ms; with Reduce motion three dots light in turn instead (an instant step, no movement) |
 
 Reduce motion (Settings > Appearance) keeps what says something changed

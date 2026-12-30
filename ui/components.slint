@@ -3100,13 +3100,40 @@ export component SmoothScroll inherits Rectangle {
     out property <length> shown-y: glide;
     callback flicked();
 
-    property <length> glide: root.clamped(root.content-y);
+    // Far away (past `far` windows) it doesn't glide by everything between:
+    // it is a window short of the place at once, and glides from there. What
+    // sets content-y itself says so with `far-jump` (1 down, -1 up) for a
+    // moment; `go-to` does it here.
+    in property <int> far-jump: 0;
+    out property <float> far: 2.5;
+    property <int> own-jump: 0;
+    property <int> jump: root.own-jump != 0 ? root.own-jump : root.far-jump;
+    property <length> landed-y;
+    Timer {
+        interval: 1ms;
+        running: root.own-jump != 0;
+        triggered => {
+            // Read while still short of it, or it would glide all the way.
+            root.landed-y = root.glide;
+            root.own-jump = 0;
+        }
+    }
+    public function go-to(y: length) {
+        let to = root.clamped(y);
+        // With "Reduce motion" nothing glides: it is there at once.
+        if Math.abs(to - root.content-y) > root.far * root.height && !Prefs.reduce-motion {
+            root.own-jump = to < root.content-y ? 1 : -1;
+        }
+        root.content-y = to;
+    }
+
+    property <length> glide: root.clamped(root.content-y + root.jump * root.height);
     pure function clamped(y: length) -> length {
         return Math.clamp(y, -root.content-top - root.range, -root.content-top);
     }
     // Longer for a move the page makes on its own (Details, to an episode).
     in property <duration> glide-time: Theme.scroll;
-    animate glide { duration: root.glide-time; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate glide { duration: root.jump != 0 ? 0ms : root.glide-time; easing: cubic-bezier(0.22, 1, 0.36, 1); }
     // False while the screen holding it is hidden.
     in property <bool> active: true;
 
@@ -3117,7 +3144,7 @@ export component SmoothScroll inherits Rectangle {
         root.flicked();
     }
     public function to-end(bottom: bool) {
-        root.content-y = bottom ? -root.content-top - root.range : -root.content-top;
+        root.go-to(bottom ? -root.content-top - root.range : -root.content-top);
         root.flicked();
     }
     // Keeps a part of the content (top and height in content coordinates)

@@ -77,7 +77,7 @@ export component LibraryScreen inherits Rectangle {
     }
 
     public function scroll-to-top() {
-        flick.content-y = 0;
+        flick.go-to(0px);
         root.focus-index = Math.min(root.focus-index, 0);
     }
 
@@ -201,15 +201,9 @@ export component LibraryScreen inherits Rectangle {
     function land(i: int) {
         let end = i >= AppState.library-items.length;
         let y = end ? -flick.range : Math.clamp(-root.row-top(i), -flick.range, 0px);
-        // As the Calendar's far jumps: past two and a half windows it doesn't
-        // glide by everything between, but fades in where it lands, sliding
-        // 12 px from the side it came from.
-        if Math.abs(y - flick.content-y) > 2.5 * root.height {
-            root.cut-side = y < flick.content-y ? 1 : -1;
-            root.landing = true;
-            root.cut = true;
-        }
-        flick.content-y = y;
+        // No wave for posters that weren't built when it lands far away.
+        if Math.abs(y - flick.content-y) > flick.far * root.height { root.landing = true; }
+        flick.go-to(y);
         if end {
             // The ring only goes along if it shows, as End does elsewhere.
             if root.kb { root.focus-index = i - 1; }
@@ -223,8 +217,7 @@ export component LibraryScreen inherits Rectangle {
         root.maybe-load-more();
     }
     property <bool> cut: false;
-    property <int> cut-side: 1;
-    // From the cut until the page has faded in.
+    // From a far jump until it is there.
     property <bool> landing: false;
     property <length> landed-y;
     property <float> landed-opacity;
@@ -337,7 +330,7 @@ export component LibraryScreen inherits Rectangle {
         content-y <=> AppState.library-y;
         top-inset: root.bar-y + root.bar-h;
         glide-time: root.cut ? 0ms : Theme.scroll;
-        y: root.switching ? Theme.travel(20px) : root.cut ? Theme.travel(root.cut-side * 12px) : 0px;
+        y: root.switching ? Theme.travel(20px) : 0px;
         // Dimmed here and not on the grid: fading takes a picture of the whole
         // element first, and a grid of hundreds of titles is too tall for one,
         // so it went black.

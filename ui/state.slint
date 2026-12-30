@@ -980,7 +980,7 @@ export global AppState {
     in property <length> calendar-top: 0px;         // where the scrolled content starts, on the weeks' line
     in property <length> calendar-height: 0px;      // and how tall it is
     in-out property <length> calendar-y: 0px;       // the scroll position, set from both sides
-    in-out property <bool> calendar-cut: false;     // the next calendar-y is a jump: fade in there instead of gliding
+    in-out property <bool> calendar-cut: false;     // the next calendar-y is far: glide only the last window, or fade in without a direction
     in property <int> calendar-travel: 0;           // which way a jump went (-1 back, 1 forward)
     in property <bool> calendar-empty: false;       // nothing at all, now or in any other week
     in property <bool> calendar-hiding: false;      // the filters hide something
