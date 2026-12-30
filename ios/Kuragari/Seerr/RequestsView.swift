@@ -131,13 +131,13 @@ struct RequestsView: View {
             ContentUnavailableView("Seerr Isn't Connected", systemImage: "tray", description: Text("Connect it in Settings to see your requests."))
                 .background(Theme.background)
         } else if !loaded, let problem = loading.problem {
-            LoadFailure(title: "Couldn't Load the Requests", message: problem) {
+            LoadFailure(title: "Couldn't Load the Requests", message: problem, offersDownloads: app.isCutOff) {
                 loading.clear()
                 await load()
             }
         } else if let requests, loaded, requests.rows.isEmpty, loading.problem == nil {
             ContentUnavailableView {
-                Label(requests.onlyMine ? "You haven't requested anything" : "No requests yet", systemImage: "tray")
+                Label(requests.onlyMine ? "You Haven't Requested Anything" : "No Requests Yet", systemImage: "tray")
             } description: {
                 Text("Find a movie or series in Search and request it. It shows up here.")
             } actions: {
@@ -294,7 +294,7 @@ private struct RequestRow: View {
         switch request.status {
         case "waiting": "clock"
         case "downloading": "arrow.down.circle"
-        case "partial": "square.stack"
+        case "partial": Stand.partial.symbol
         case "available": "books.vertical"
         case "declined": "xmark"
         case "failed": "exclamationmark.triangle.fill"
@@ -307,7 +307,7 @@ private struct RequestRow: View {
         switch request.status {
         case "failed": Theme.danger
         case "approved", "downloading": Theme.accent
-        case "waiting": .orange
+        case "waiting": Theme.warning
         case "available": Theme.success
         default: Theme.text
         }

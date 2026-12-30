@@ -148,7 +148,7 @@ struct CalendarView: View {
                         .transition(.opacity.animation(Theme.appear))
                     Divider()
                     if let message = loading.problem ?? (page.failed.isEmpty ? nil : page.failed) {
-                        StaleStrip(title: loading.problem == nil ? "Not everything is here" : "Couldn't refresh", message: message) { await load(again: true) }
+                        StaleStrip(title: loading.problem == nil ? "Part of this is missing" : "Couldn't refresh", message: message) { await load(again: true) }
                             // It stays above the list, which needs room too.
                             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                             .fixedSize(horizontal: false, vertical: true)
@@ -435,12 +435,12 @@ struct CalendarView: View {
             Text(page.endTitle).font(.headline).foregroundStyle(Theme.text)
             Text(page.endText).font(.subheadline).foregroundStyle(Theme.secondary)
             Group {
-                if page.hiding { Button { clear(page) } label: { Text("Clear Filters").frame(minHeight: 44).contentShape(.rect) } }
-                if let connect = connect(page) {
-                    Button { showsSettings = true } label: { Text(connect).frame(minHeight: 44).contentShape(.rect) }
-                }
+                // 44 points high with what the style adds.
+                if page.hiding { Button { clear(page) } label: { Text("Clear Filters").frame(minHeight: 30) } }
+                if let connect = connect(page) { Button { showsSettings = true } label: { Text(connect).frame(minHeight: 30) } }
             }
-            
+            .buttonStyle(SecondaryButtonStyle(fills: false, size: .regular))
+            .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.margin)
@@ -481,7 +481,7 @@ struct CalendarView: View {
 
     @ViewBuilder private var placeholder: some View {
         if page == nil, let problem = loading.problem {
-            LoadFailure(title: "Couldn't Load Your Calendar", message: problem) {
+            LoadFailure(title: "Couldn't Load Your Calendar", message: problem, offersDownloads: app.isCutOff) {
                 loading.clear()
                 await load()
             }

@@ -163,7 +163,7 @@ struct DiscoverView: View {
         if let page = model.page {
             if !page.none.isEmpty, page.links.isEmpty { nothing(page) }
         } else if let problem = model.problem {
-            LoadFailure(title: "Couldn't Load Discover", message: problem) { await model.load(app, again: true) }
+            LoadFailure(title: "Couldn't Load Discover", message: problem, offersDownloads: app.isCutOff) { await model.load(app, again: true) }
         } else if model.isDone {
             ContentUnavailableView("Nothing to Discover", systemImage: "sparkles", description: Text("Connect AniList, MyAnimeList or Simkl in Settings to find something new here."))
         }
@@ -180,7 +180,7 @@ private struct RowsSkeleton: View {
     var body: some View {
         ForEach(0 ..< 3, id: \.self) { _ in
             VStack(alignment: .leading, spacing: 12) {
-                Text(" ").font(.title3.bold()).frame(width: 160).overlay { Skeleton() }
+                Text(" ").font(.title2.bold()).frame(width: 160).overlay { Skeleton() }
                 HStack(spacing: 12) {
                     ForEach(0 ..< 4, id: \.self) { _ in PosterSkeleton(size: poster) }
                 }

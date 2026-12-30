@@ -309,6 +309,7 @@ part instead of building another.
 | Watched | Mark watched / Mark unwatched. At once, with Undo when a place to resume is lost | `check-circle` for both, in the accent once watched |
 | Take a score back | Remove rating | |
 | Watch a trailer | Trailer | `film`; on the iPhone a clapperboard |
+| Download | Download | `download`; on the iPhone an arrow in a circle everywhere, filled once it is here |
 | Keep episodes downloaded | Auto-download | `auto-download` |
 | Pick everything / nothing in a list | Select all / Select none | `check-box` / `minus`; `check-box` also for Select |
 | Fill the screen | Fullscreen, Exit fullscreen: one word | `fullscreen` / `fullscreen-exit` |
@@ -335,7 +336,8 @@ your server".
 
 On the iPhone, "In library" is a small row of books, white on a card's picture
 and green in the Calendar, with the words for VoiceOver. The other three keep
-their words, and so do the page to request a title and Requests.
+their words, and so do the page to request a title and Requests. "Open in Library" has the
+books too, and "Partly in library" a half-filled circle.
 
 | Part | For |
 |---|---|

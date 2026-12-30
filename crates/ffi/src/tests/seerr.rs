@@ -654,7 +654,7 @@ async fn searching_needs_two_letters_and_a_connection() {
     assert_eq!(app.search_seerr(" f ".into()).await, Ok(SeerrFound { cards: vec![], note: String::new() }));
     let found = app.search_seerr("fight".into()).await.expect("search");
     let seen: Vec<_> = found.cards.iter().map(|c| (c.card.id.as_str(), c.card.subtitle.as_str(), c.stand)).collect();
-    assert_eq!(seen, [("movie:550", "1999 · Movie", Stand::Missing), ("tv:9", "Series", Stand::InLibrary)]);
+    assert_eq!(seen, [("movie:550", "Movie · 1999", Stand::Missing), ("tv:9", "Series", Stand::InLibrary)]);
 }
 
 #[tokio::test]

@@ -206,10 +206,9 @@ private struct DownloadLabel: View {
         Group {
             if isAuto, state.isEmpty || state == "done" {
                 Image(systemName: "arrow.triangle.2.circlepath").fontWeight(.semibold).foregroundStyle(Theme.accent)
-            } else if state.isEmpty {
-                Image(systemName: "arrow.down.to.line").fontWeight(.semibold).foregroundStyle(Theme.text)
             } else {
-                DownloadGlyph(state: state, progress: progress, size: 22)
+                // As strong as the icons beside it while nothing is downloaded.
+                DownloadGlyph(state: state, progress: progress, size: 22).fontWeight(state.isEmpty ? .semibold : nil)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 30)

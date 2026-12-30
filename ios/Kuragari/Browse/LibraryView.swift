@@ -243,17 +243,17 @@ struct LibraryView: View {
             // Its place, or the title would go down and up again.
             if isStale { return " " }
             guard let total, total > 0 else { return "" }
-            return Self.count(Int(total), filtered: filters.isOn)
+            return Self.count(Int(total))
         case .lists:
             guard let page = lists.page else { return "" }
             let shown = page.filters.isOn ? page.inLibrary.count + page.missing.count : Int(page.total)
-            return Self.count(shown, filtered: page.filters.isOn)
+            return Self.count(shown)
         case .discover: return ""
         }
     }
 
-    private static func count(_ titles: Int, filtered: Bool) -> String {
-        (titles == 1 ? "1 title" : "\(titles.formatted(.number.locale(.words))) titles") + (filtered ? " · Filtered" : "")
+    private static func count(_ titles: Int) -> String {
+        titles == 1 ? "1 title" : "\(titles.formatted(.number.locale(.words))) titles"
     }
 
     @ViewBuilder private var libraryChoice: some View {
@@ -695,8 +695,7 @@ struct PosterGrid<Item, Poster: View>: View {
                             .opacity(limit.isLoading ? 0 : 1)
                             .overlay { if limit.isLoading { ProgressView() } }
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+                    .buttonStyle(SecondaryButtonStyle(fills: false, size: .regular))
                     .disabled(limit.isLoading)
                     .accessibilityLabel("Show more: \(limit.name)")
                     .padding(.horizontal, Theme.margin)
@@ -816,8 +815,7 @@ struct GridSkeleton: View {
             }
             if hasMore {
                 Button("Show More") {}
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+                    .buttonStyle(SecondaryButtonStyle(fills: false, size: .regular))
                     .padding(.horizontal, Theme.margin)
                     .hidden()
             }

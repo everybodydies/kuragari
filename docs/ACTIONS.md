@@ -106,7 +106,7 @@ What is needed now and then. The buttons on the page do the rest.
 
 | Action | Hold a row or poster | Swipe a row | Select |
 |---|---|---|---|
-| Play or Resume | Yes | No: a tap does it, or opens the series | No: one at a time |
+| Play or Resume | Yes | No: a tap does it, or opens the series; on a poster it opens the page of a movie too | No: one at a time |
 | Play from Start | Yes | No: rarely used | No: one at a time |
 | Mark Watched or Unwatched | Yes; of a series the downloaded episodes | No: Delete is the one swipe here | No: it is for the files |
 | Add to or Remove from Favourites | Yes, with the server | No: rarely used | No: it is for the files |

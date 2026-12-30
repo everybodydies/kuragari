@@ -301,16 +301,16 @@ struct AutoDownloadsView: View {
                     NavigationLink("Connect Simkl") { ServiceView(service: .simkl) }
                 }
                 ChoiceRow(
-                    name: "Episodes of each series", value: DownloadChoice.episodes(settings.watchingPerShow),
+                    name: "Episodes of Each Series", value: DownloadChoice.episodes(settings.watchingPerShow),
                     picked: Binding { settings.watchingPerShow } set: { new in app.downloads.set { $0.watchingPerShow = new } },
                     custom: [CustomNumber(range: 1 ... 99, unit: "episodes") { $0 }]
                 ) {
                     ForEach(DownloadChoice.perShow.with(settings.watchingPerShow), id: \.self) { Text(DownloadChoice.episodes($0)).tag($0) }
                 }
-                .id("Episodes of each series")
+                .id("Episodes of Each Series")
                 if settings.watchesList {
                     ChoiceRow(
-                        name: "Episodes in total", value: DownloadChoice.episodes(settings.watchingTotal),
+                        name: "Episodes in Total", value: DownloadChoice.episodes(settings.watchingTotal),
                         picked: Binding { settings.watchingTotal } set: { new in app.downloads.set { $0.watchingTotal = new } },
                         custom: [CustomNumber(range: 1 ... 999, unit: "episodes") { $0 }]
                     ) {

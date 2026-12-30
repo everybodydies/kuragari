@@ -250,7 +250,7 @@ struct SearchView: View {
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Recent Searches").font(.title3.bold()).foregroundStyle(Theme.text)
+                    Text("Recent Searches").font(.title2.bold()).foregroundStyle(Theme.text)
                     Spacer(minLength: 8)
                     Button { forget(nil) } label: { Text("Clear").frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
                         .font(.body)
@@ -287,7 +287,7 @@ struct SearchView: View {
     }
 
     @ViewBuilder private var library: some View {
-        if let problem = loading.problem, !isEmpty { StaleStrip(title: found == nil ? "Couldn't Search" : isOffline ? "Only your downloads were searched" : "Couldn't refresh", message: problem, retry: search) }
+        if let problem = loading.problem, !isEmpty { StaleStrip(title: found == nil ? "Couldn't search" : isOffline ? "Only your downloads were searched" : "Couldn't refresh", message: problem, retry: search) }
         if let found, !found.cards.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 // Not only once they have found something, or the posters would move.
@@ -342,7 +342,7 @@ struct SearchView: View {
             .dims(found.words != words)
             .transition(.opacity)
         } else if let why = trouble(titles) {
-            StaleStrip(title: titles.found?.titles.note.isEmpty == false ? "Part of this is missing" : "Couldn't Search \(services)", message: why) { await titles.again(wanted(titles), app) { requestable } }
+            StaleStrip(title: titles.found?.titles.note.isEmpty == false ? "Part of this is missing" : "Couldn't search \(services)", message: why) { await titles.again(wanted(titles), app) { requestable } }
         } else if waits(titles) {
             waiting(name, hasMore: sections.last?.key != key)
         }
@@ -364,7 +364,7 @@ struct SearchView: View {
             .dims(others?.words != words)
             .transition(.opacity)
         } else if let othersProblem = loadingOthers.problem {
-            StaleStrip(title: "Couldn't Search Seerr", message: othersProblem) { await searchSeerr() }
+            StaleStrip(title: "Couldn't search Seerr", message: othersProblem) { await searchSeerr() }
         } else if seerrWaits {
             waiting("Request")
         }

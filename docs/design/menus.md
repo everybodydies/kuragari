@@ -130,8 +130,8 @@ list that needs narrowing.
   opens by holding goes through `holdMenu`, and deletes with `DeleteButton`
   (`ios/Kuragari/Shared/HoldMenu.swift`), as the accent would win otherwise.
 - **Sorting and filtering** a page is one button at the top right, the same three
-  lines everywhere, filled once something is left out; the line under the page's
-  name says "Filtered". Its menu stays open
+  lines everywhere, in a filled circle in the accent once something is left out. Only the button
+  says so, not a word on the page. Its menu stays open
   while picking. Each group (Sort By, Watched, Genre) is a menu of its own with the
   picks under its name ("All" without any, so no row moves), and Clear Filters is always last. So the menu always fits:
   in one that scrolls, iOS moves the list with every pick. For the same reason

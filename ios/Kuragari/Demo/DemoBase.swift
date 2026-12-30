@@ -45,7 +45,7 @@ nonisolated class DemoBase: Kuragari, @unchecked Sendable {
         var card = card(n)
         card.id = n % 2 == 0 ? "tv:\(n)" : "movie:\(n)"
         card.kind = "request"
-        card.subtitle = n % 2 == 0 ? "2024 · Series" : "2025 · Movie"
+        card.subtitle = n % 2 == 0 ? "Series · 2024" : "Movie · 2025"
         card.played = false
         card.unplayed = 0
         return SeerrCard(card: card, stand: stand)

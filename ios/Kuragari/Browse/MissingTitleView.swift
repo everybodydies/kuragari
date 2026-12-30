@@ -275,7 +275,7 @@ struct MissingTitleView: View {
         }
         .overlay {
             if top == nil, let problem = loading.problem {
-                LoadFailure(title: "Couldn't Load This Title", message: problem) {
+                LoadFailure(title: "Couldn't Load This Title", message: problem, offersDownloads: app.isCutOff) {
                     loading.clear()
                     if isFromSeerr { await loadSeerr() } else { await loadFound() }
                 }
@@ -442,7 +442,7 @@ struct MissingTitleView: View {
         Menu("More", systemImage: "ellipsis") {
             Section {
                 if let id = seerr?.libraryId, action != .open(id), !isHere {
-                    Button("Open in Library", systemImage: "square.stack") { open(id) }
+                    Button("Open in Library", systemImage: "books.vertical") { open(id) }
                 }
             }
             Section {

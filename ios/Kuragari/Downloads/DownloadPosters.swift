@@ -81,7 +81,7 @@ private struct DownloadPosterFace: View {
 
     var body: some View {
         Button {
-            if isPicked != nil { pick() } else if card.series { open(card.route) } else if let id = card.playId { app.play(id) }
+            if isPicked != nil { pick() } else { open(card.route) }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 picture
@@ -93,7 +93,7 @@ private struct DownloadPosterFace: View {
         .buttonStyle(CardButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken)
-        .accessibilityHint(isPicked != nil ? "" : card.series ? "Opens the episodes" : card.playId == nil ? "" : "Plays it")
+        .accessibilityHint(isPicked == nil && card.series ? "Opens the episodes" : "")
         .accessibilityAddTraits(isPicked == true ? [.isButton, .isSelected] : .isButton)
         // Over the button, not in it: it has a tap of its own.
         .overlay(alignment: .topLeading) {

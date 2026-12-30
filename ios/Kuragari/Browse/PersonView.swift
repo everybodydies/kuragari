@@ -204,7 +204,7 @@ struct PersonView: View {
                     owned
                     if app.seerr.connected { requests }
                 } else if let problem = loading.problem {
-                    LoadFailure(title: "Couldn't Load Their Titles", message: problem) {
+                    LoadFailure(title: "Couldn't Load Their Titles", message: problem, offersDownloads: app.isCutOff || loading.isOffline) {
                         loading.clear()
                         await load()
                     }
@@ -311,12 +311,11 @@ struct PersonView: View {
                     .transition(.opacity)
             }
         } else if app.seerr.state?.settings.inLibrary == true {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Looking for more on Seerr").foregroundStyle(Theme.secondary)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeading(title: "Not in Your Library", note: "Request them from Seerr.")
+                GridSkeleton()
             }
-            .font(.subheadline)
-            .padding(.horizontal, Theme.margin)
+            .transition(.opacity)
         }
     }
 

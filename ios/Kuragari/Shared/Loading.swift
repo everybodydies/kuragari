@@ -74,7 +74,8 @@ final class Loading {
     /// page doesn't want it now, or is about to ask anew.
     func clear() {
         settled = tries
-        if problem != nil { problem = nil }
+        // What went wrong fades, as it came.
+        if problem != nil { withAnimation(Theme.appear) { problem = nil } }
         if isOffline { isOffline = false }
         if missed != nil { missed = nil }
     }

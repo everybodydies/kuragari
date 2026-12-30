@@ -333,7 +333,7 @@ struct ShowEpisodes: View {
             if let shown {
                 // Unless the page says the same already.
                 if let problem = model.problem, !(pageFailed && (shown.isWhole || show == nil)) {
-                    StaleStrip(title: shown.isWhole ? "Couldn't refresh" : "Only what's downloaded shows", message: problem) { await load() }
+                    StaleStrip(title: shown.isWhole ? "Couldn't refresh" : "Only your downloads show", message: problem) { await load() }
                 }
                 EpisodeStrip(episodes: shown.episodes, id: \.id, at: next(in: shown.episodes)) { episode, frame in
                     EpisodeLine(shown: episode, show: key, marked: frame.isOn, frame: frame)
@@ -511,7 +511,7 @@ struct SeasonView: View {
         }
         .overlay {
             if shown == nil, let problem = model.problem ?? showLoading.problem {
-                LoadFailure(title: "Couldn't Load the Episodes", message: problem) { await load() }
+                LoadFailure(title: "Couldn't Load the Episodes", message: problem, offersDownloads: app.isCutOff) { await load() }
             } else if list.isEmpty, shown?.episodes.isEmpty == false {
                 NothingMatches(hides: "every episode of this season") { set(filters.cleared) }
             }
@@ -563,7 +563,7 @@ struct SeasonView: View {
         List(selection: $picked) {
             if let shown {
                 if let problem = model.problem ?? (known.isEmpty ? showLoading.problem : nil) {
-                    StaleStrip(title: shown.isWhole ? "Couldn't refresh" : "Only what's downloaded shows", message: problem) { await load() }
+                    StaleStrip(title: shown.isWhole ? "Couldn't refresh" : "Only your downloads show", message: problem) { await load() }
                         .padding(.horizontal, -Theme.margin).plainRow().selectionDisabled()
                 }
                 ForEach(list, id: \.id) { episode in

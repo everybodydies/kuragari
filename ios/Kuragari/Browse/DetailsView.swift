@@ -154,7 +154,7 @@ struct DetailsView: View {
         }
         .overlay {
             if details == nil, local == nil, kept == nil, let problem {
-                LoadFailure(title: isDeleted ? "No Longer Downloaded" : "Couldn't Load This Title", message: problem) {
+                LoadFailure(title: isDeleted ? "No Longer Downloaded" : "Couldn't Load This Title", message: problem, offersDownloads: app.isCutOff || loading[.title]?.isOffline == true) {
                     loading[.title]?.clear()
                     await load()
                 }
@@ -446,7 +446,7 @@ struct DetailsView: View {
                         StaleStrip(message: problem, retry: retry).padding(.horizontal, -Theme.margin)
                     } else if let problem, !isLoading {
                         // Without the server, what is on the iPhone still plays.
-                        StaleStrip(title: "Only what's downloaded shows", message: problem, retry: retry).padding(.horizontal, -Theme.margin)
+                        StaleStrip(title: "Only your downloads show", message: problem, retry: retry).padding(.horizontal, -Theme.margin)
                     }
                     // All a collection has is in the "…".
                     if details.map(holdsTitles) != true { actions(details) }

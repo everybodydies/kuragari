@@ -297,7 +297,7 @@ mod tests {
 
     #[test]
     fn a_title_in_two_sections_is_told_by_name_year_and_id() {
-        let request = vec![SeerrCard { card: card("tv:7", "request", "Dawn", "2024 · Series"), stand: Stand::Missing, library_ids: Vec::new() }];
+        let request = vec![SeerrCard { card: card("tv:7", "request", "Dawn", "Series · 2024"), stand: Stand::Missing, library_ids: Vec::new() }];
         let dawn = Known { title: "dawn".into(), year: Some(2024), movie: false, tmdb: Some(7) };
 
         let (beside, requests) = split(&request, true);

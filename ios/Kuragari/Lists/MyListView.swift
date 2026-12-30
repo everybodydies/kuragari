@@ -59,7 +59,7 @@ struct MyListView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let page = model.page {
                     if !page.note.isEmpty {
-                        StaleStrip(title: "Your lists may be incomplete", message: page.note) { await model.load(app, again: true) }
+                        StaleStrip(title: "Part of this is missing", message: page.note) { await model.load(app, again: true) }
                     }
                     list(page)
                 } else if model.problem == nil, !model.isDone {
@@ -98,8 +98,7 @@ struct MyListView: View {
                     SectionHeading(title: "Not in Your Library")
                     if !app.seerr.connected {
                         Button("Connect Seerr to Request These") { connectsSeerr = true }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
+                            .buttonStyle(SecondaryButtonStyle(fills: false, size: .regular))
                             .padding(.horizontal, Theme.margin)
                     }
                     PosterGrid(items: page.missing, id: \.entry, filters: model.shown, places: places.below) { one, size in
@@ -126,7 +125,7 @@ struct MyListView: View {
     @ViewBuilder private var placeholder: some View {
         if model.page == nil {
             if let problem = model.problem {
-                LoadFailure(title: "Couldn't Load Your Lists", message: problem, offersDownloads: app.reach.away.contains(.jellyfin)) { await model.load(app, again: true) }
+                LoadFailure(title: "Couldn't Load Your Lists", message: problem, offersDownloads: app.isCutOff) { await model.load(app, again: true) }
             } else if model.isDone {
                 ContentUnavailableView("No Lists to Show", systemImage: "list.star", description: Text("Connect AniList, MyAnimeList or Simkl in Settings to see your lists here."))
             }

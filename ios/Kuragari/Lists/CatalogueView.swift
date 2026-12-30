@@ -86,6 +86,12 @@ final class CatalogueModel {
         }
     }
 
+    /// Try Again where nothing is there: the page shows that it loads.
+    func startAgain(_ app: AppModel) async {
+        loading.clear()
+        await load(app, rests: false)
+    }
+
     private func canGlide(to new: CatalogueFilters) -> Bool {
         guard let shown, shown != new, !UIAccessibility.isReduceMotionEnabled else { return false }
         return place.isAtTop
@@ -264,7 +270,7 @@ struct CatalogueView: View {
             // here, or it would light up again as it goes.
             if titles.isEmpty, let filters = model.shown { nothing(filters).dims(isOld) }
         } else if let problem = model.problem {
-            LoadFailure(title: "Couldn't Load These Titles", message: problem) { await model.load(app, rests: false) }
+            LoadFailure(title: "Couldn't Load These Titles", message: problem, offersDownloads: app.isCutOff) { await model.startAgain(app) }
         }
     }
 }

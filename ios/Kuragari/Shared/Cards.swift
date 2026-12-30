@@ -704,7 +704,8 @@ struct LoadFailure: View {
         } actions: {
             Button("Try Again") { Task { await retry() } }
                 .buttonStyle(PrimaryButtonStyle(fills: false))
-            if offersDownloads, app.hasDownloads {
+            // Some of these pages also open from there.
+            if offersDownloads, app.hasDownloads, app.tab != .downloads {
                 Button("Open Downloads") { app.tab = .downloads }
                     .buttonStyle(SecondaryButtonStyle(fills: false))
             }
@@ -712,8 +713,11 @@ struct LoadFailure: View {
     }
 }
 
-private extension AppModel {
-    var hasDownloads: Bool { downloads.page?.marks.values.contains { $0.state == "done" } == true }
+extension AppModel {
+    /// Nothing comes from the server for now, whatever else a page asks.
+    var isCutOff: Bool { !reach.online || reach.away.contains(.jellyfin) }
+
+    fileprivate var hasDownloads: Bool { downloads.page?.marks.values.contains { $0.state == "done" } == true }
 }
 
 /// The filters leave nothing of a list.

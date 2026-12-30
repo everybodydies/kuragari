@@ -120,8 +120,8 @@ the trackers' pills need a connection; Rate doesn't. When the last download goes
 
 - **Downloads** is a tab, with posters like Library or as a list, picked in the filter
   menu. A poster has how many episodes there are under it, and while it downloads a
-  ring on the picture that pauses it. A film plays. A show opens its usual page, at the
-  next downloaded episode. Without the server, only what is
+  ring on the picture that pauses it. A poster opens its title's usual page, that of a series at the
+  next downloaded episode. In the list a film plays, as the sign on its row says. Without the server, only what is
   downloaded shows, and a line says why.
   "See All" opens the season's list. Its "…" has Select, Download Season, Auto-download and
   Download Settings.

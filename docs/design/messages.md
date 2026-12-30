@@ -148,6 +148,8 @@ which has the focus. Enter or Esc closes it.
   smaller line that says why, and at the right its buttons as symbols, Open
   Downloads (the tab's symbol) and Try Again, always last. At the accessibility text
   sizes the buttons go under the text and have their names.
+  A page that couldn't load at all offers Open Downloads under Try Again while the server
+  can't be reached, if something is downloaded (`LoadFailure`).
   A show's page says it once for itself and its episodes, and Try Again is for both.
 - **Messages** show over the tab bar, over the keyboard
   while it is open, and in a sheet or the player at the top, for 3 seconds,

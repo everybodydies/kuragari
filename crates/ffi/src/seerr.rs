@@ -670,12 +670,12 @@ impl Kuragari {
             let cards: Vec<SeerrCard> = rows
                 .into_iter()
                 .map(|r| {
-                    let kind = if r.media_type == "movie" { "Movie" } else { "Series" };
+                    let kind = if r.media_type == "movie" { "movie" } else { "series" };
                     let card = CardData {
                         id: format!("{}:{}", r.media_type, r.tmdb_id),
                         kind: "request",
                         title: r.title,
-                        subtitle: cards::join(&[r.year, kind.into()]),
+                        subtitle: cards::search_subtitle(kind, &r.year),
                         image_url: r.poster_url,
                         ..Default::default()
                     };

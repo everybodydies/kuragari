@@ -50,7 +50,7 @@ enum MainAction: Hashable {
         case .request, .plan: "plus"
         case let .requested(stand): stand.symbol
         case .refused: Stand.missing.symbol
-        case .open: "square.stack"
+        case .open: "books.vertical"
         case .edit: "pencil"
         }
     }
