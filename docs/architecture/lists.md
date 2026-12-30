@@ -32,6 +32,10 @@ and what a card says. Simkl's lists come without average scores: `scores` keeps 
 30 days and says which to ask for next. Each app keeps what it loaded and draws from that,
 so either service can fail or refresh alone.
 
+A title the library lacks has the cover of the service its card is from, also when that
+service has none: Simkl's titles don't borrow AniList's. The page it opens can therefore
+show another one, as an anime of Simkl's opens AniList's page.
+
 The library is kept in two forms, here and in `anime_match` (the airing row, the
 Calendar, downloads). After ten minutes, or once something is known to have come or gone
 (`library_mark::moved`), the next one who needs it asks the server
