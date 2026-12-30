@@ -2860,7 +2860,7 @@ fn library_languages() -> Vec<LibraryLanguages> {
     let same = |name: &str| LibraryLanguages {
         id: s(name),
         name: s(name),
-        summary: s("Same as everywhere"),
+        summary: s("Use general setting"),
         sub_mode: -1,
         ..LibraryLanguages::default()
     };

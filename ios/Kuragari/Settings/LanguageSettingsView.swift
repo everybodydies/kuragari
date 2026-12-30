@@ -140,7 +140,7 @@ struct LanguagePicker: View {
         List {
             if search.isEmpty, let usual {
                 Section {
-                    choice("Same as Everywhere", usual.words, on: usual.follows) { usual.follows = true }
+                    choice("Use General Setting", usual.words, on: usual.follows) { usual.follows = true }
                     choice(none, nil, on: !usual.follows && picked.isEmpty) { picked = [] }
                 } footer: {
                     if picked.isEmpty { Text("Or pick languages for this library below.") }

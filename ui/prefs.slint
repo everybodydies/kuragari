@@ -18,8 +18,8 @@ export struct TrackedLibrary {
     mal: bool,
 }
 
-// One Jellyfin library and the languages it plays in. A source is 0 same as
-// everywhere, 1 the file's default, 2 the languages in codes / label.
+// One Jellyfin library and the languages it plays in. A source is 0 the general
+// setting, 1 the file's default, 2 the languages in codes / label.
 export struct LibraryLanguages {
     id: string,
     name: string,
@@ -30,7 +30,7 @@ export struct LibraryLanguages {
     sub-source: int,
     sub-codes: string,
     sub-label: string,
-    sub-mode: int,         // like Prefs.sub-mode, -1 same as everywhere
+    sub-mode: int,         // like Prefs.sub-mode, -1 the general setting
 }
 
 // One row of a ReorderList: Home's rows (src/home_rows.rs) and
@@ -213,9 +213,9 @@ export global Prefs {
     // Languages per library (library id, then 0 subtitles or 1 audio).
     in property <[LibraryLanguages]> library-languages: [];
     callback library-lang-toggle(string, int, string);   // a chip's code
-    callback library-lang-source(string, int, int);      // 0 same as everywhere, 1 the file's default
+    callback library-lang-source(string, int, int);      // 0 the general setting, 1 the file's default
     callback library-lang-codes(string, int, string);    // "Edit as codes"
-    callback library-sub-mode(string, int);              // -1 same as everywhere
+    callback library-sub-mode(string, int);              // -1 the general setting
     in-out property <bool> debug-logging: false;
     in property <string> version: "";
     in property <string> new-version: "";              // a newer one that is out, "" for none

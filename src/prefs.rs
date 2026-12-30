@@ -1263,7 +1263,7 @@ fn library_languages(p: &Prefs, id: &str, name: &str) -> LibraryLanguages {
         id: id.into(),
         name: name.into(),
         summary: if own == LibraryLangs::default() {
-            "Same as everywhere".into()
+            "Use general setting".into()
         } else {
             languages_summary(&p.for_library(Some(id))).into()
         },
@@ -1989,7 +1989,7 @@ mod tests {
         assert!(library_options(&p, None).is_empty());
         assert!(library_options(&p, Some("movies")).is_empty());
         assert_eq!(p.for_library(Some("movies")).audio_lang, "eng");
-        // Empty is the file's default, not "same as everywhere".
+        // Empty is the file's default, not "use general setting".
         let p = with_library(LibraryLangs { audio: Some(String::new()), sub_mode: Some(1), ..Default::default() });
         assert_eq!(
             library_options(&p, Some("anime")),
@@ -2008,7 +2008,7 @@ mod tests {
         let row = library_languages(&p, "anime", "Anime");
         assert_eq!(row.summary, "Japanese audio · English subtitles for other languages");
         assert_eq!((row.audio_source, row.sub_source, row.sub_mode), (LANGS_PICKED, LANGS_SHARED, 1));
-        assert_eq!(library_languages(&p, "movies", "Movies").summary, "Same as everywhere");
+        assert_eq!(library_languages(&p, "movies", "Movies").summary, "Use general setting");
         let p = with_library(LibraryLangs { audio: Some(" ".into()), sub_mode: Some(2), ..Default::default() });
         let row = library_languages(&p, "anime", "Anime");
         assert_eq!(row.summary, "Default audio · no subtitles");

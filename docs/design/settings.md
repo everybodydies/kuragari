@@ -60,10 +60,10 @@ ways. A setting that isn't on screen now lights the row or card that brings it.
 
 Languages per library (Settings > Languages and subtitles):
 one row per library with what it plays in ("Japanese audio · English
-subtitles", or "Same as everywhere"). A click opens the row in place:
+subtitles", or "Use general setting"). A click opens the row in place:
 Audio and Subtitles each say where their languages come from in a choice
 list, with the language chips under it, then when subtitles show. The
-first chip picked starts the library's own list; "Same as everywhere"
+first chip picked starts the library's own list; "Use general setting"
 drops it.
 
 ### What gets updated

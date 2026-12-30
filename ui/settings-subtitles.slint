@@ -98,21 +98,21 @@ component LibraryLangRow inherits VerticalLayout {
     in property <string> title;
     in property <string> library;      // its id
     in property <int> target;          // 0 subtitles, 1 audio
-    in-out property <int> source;      // 0 same as everywhere, 1 the file's default, 2 picked here
+    in-out property <int> source;      // 0 the general setting, 1 the file's default, 2 picked here
     in-out property <string> list;     // the codes
     in property <string> label;        // the codes in words
-    in property <string> shared;       // the order everywhere else, in words
+    in property <string> shared;       // the general order, in words
     in property <string> file-default; // "The file's default track."
     in property <bool> codes;          // show the codes as a field
     ChoiceRow {
         title: root.title;
-        description: root.source == 0 ? (root.shared != "" ? "Everywhere: " + root.shared + "." : "Everywhere: the file's default.")
+        description: root.source == 0 ? (root.shared != "" ? "General setting: " + root.shared + "." : "General setting: the file's default.")
             : root.source == 1 ? root.file-default
             : "In this order: " + root.label + ".";
         // "Picked below" is what the chips make of it, not a choice to make.
         options: root.source == 2
-            ? [{ label: "Same as everywhere", value: 0 }, { label: "File's default", value: 1 }, { label: "Picked below", value: 2 }]
-            : [{ label: "Same as everywhere", value: 0 }, { label: "File's default", value: 1 }];
+            ? [{ label: "Use general setting", value: 0 }, { label: "File's default", value: 1 }, { label: "Picked below", value: 2 }]
+            : [{ label: "Use general setting", value: 0 }, { label: "File's default", value: 1 }];
         value <=> root.source;
         picked(v) => { Prefs.library-lang-source(root.library, root.target, v); }
     }
@@ -180,7 +180,7 @@ component LibraryLangs inherits VerticalLayout {
         }
         ChoiceRow {
             title: "When to show them";
-            options: [{ label: "Same as everywhere", value: -1 }, { label: "Always", value: 0 }, { label: "Only for other languages", value: 1 }, { label: "Off", value: 2 }];
+            options: [{ label: "Use general setting", value: -1 }, { label: "Always", value: 0 }, { label: "Only for other languages", value: 1 }, { label: "Off", value: 2 }];
             value <=> root.lib.sub-mode;
             picked(v) => { Prefs.library-sub-mode(root.lib.id, v); }
         }
@@ -274,7 +274,7 @@ component SubtitlePreview inherits Rectangle {
 
 export component LanguagesPage inherits SettingsPage {
     SettingsGroup {
-        title: "Everywhere";
+        title: "General languages";
         LangRow {
             title: "Preferred audio languages";
             target: 1;
