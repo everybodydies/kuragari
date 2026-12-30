@@ -98,6 +98,11 @@ struct CalendarView: View {
         var scrolls = false
         /// When the list was last put back at `aim`.
         var held = ContinuousClock.now
+        /// When the list came.
+        var came = ContinuousClock.now
+        /// It is still being put at its day. Anything animated now would take
+        /// the way there along, with the rows flying over each other.
+        var comes: Bool { came.duration(to: .now) < .milliseconds(150) }
 
         /// Where each day starts and the last row ends, from the first row on.
         var starts: [Int32: CGFloat] = [:]
@@ -117,6 +122,8 @@ struct CalendarView: View {
     }
 
     private nonisolated static let days = "days"
+    /// Room between the week and what the list starts with.
+    private static let top: CGFloat = 16
 
     /// Another of these, and the page may have to be loaded again.
     private struct Wanted: Equatable {
@@ -173,17 +180,20 @@ struct CalendarView: View {
         guard let today = page?.today else { return }
         let new = saysWrong && wrong?.isLike(closed) != true ? wrong : nil
         guard new != notice, !hasToday || (place ?? today) <= today && (sight.tops[lists]?[today] ?? 0) > -40 else { return }
-        withAnimation(Theme.appear) { notice = new }
+        withAnimation(hasToday && sight.comes ? nil : Theme.appear) { notice = new }
     }
 
     /// The list has a row for today, where it says what is wrong. Without one,
     /// that is above the list.
-    private var hasToday: Bool { !isEmpty && agenda.contains { $0.id == page?.today } }
+    private var hasToday: Bool { page.map { hasToday($0, agenda) } ?? false }
+
+    private func hasToday(_ page: CalendarPage, _ agenda: [AgendaItem]) -> Bool { !isEmpty(page) && agenda.contains { $0.id == page.today } }
 
     /// There is nothing in it, and won't be by scrolling either.
-    private var isEmpty: Bool {
-        guard let page else { return false }
-        return !page.hasEarlier && !page.hasLater && page.weeks.allSatisfy { $0.days.allSatisfy(\.entries.isEmpty) }
+    private var isEmpty: Bool { page.map(isEmpty) ?? false }
+
+    private func isEmpty(_ page: CalendarPage) -> Bool {
+        !page.hasEarlier && !page.hasLater && page.weeks.allSatisfy { $0.days.allSatisfy(\.entries.isEmpty) }
     }
 
     var body: some View {
@@ -193,7 +203,7 @@ struct CalendarView: View {
                     WeekStrip(weeks: page.weeks, week: week?.id, selected: place ?? page.today) { go(to: $0) }
                         .transition(.opacity.animation(Theme.appear))
                     Divider()
-                    if !hasToday, let notice { strip(notice).padding(.vertical, 8) }
+                    if !hasToday, let notice { strip(notice).padding(.top, Self.top) }
                     ZStack {
                         // Known by its number, so the one that leaves stays as it is.
                         ForEach([leaving?.number, lists].compactMap(\.self), id: \.self) { number in
@@ -318,8 +328,7 @@ struct CalendarView: View {
         // Each keeps to its side of where they meet.
         .clipShape(Side(by: by, room: height))
         .clearsFinishedCard()
-        // Room between the week and the day the list is at.
-        .contentMargins(.top, 16, for: .scrollContent)
+        .contentMargins(.top, Self.top, for: .scrollContent)
         .scrollPosition(position, anchor: .top)
         .onScrollTargetVisibilityChange(idType: Int32.self, threshold: 0.01) { if number == lists { sight.rows = $0 } }
         // Still running on, it would come apart from the one that pushes it.
@@ -391,14 +400,17 @@ struct CalendarView: View {
     /// Not a state: a list keeps the transition it came with, and only looks
     /// here as it leaves.
     @MainActor private final class Fading {
-        var isOn = true
+        /// The new one fades in.
+        var comes = true
+        /// The old one fades out.
+        var leaves = true
     }
 
     private struct Fade: Transition {
         let fading: Fading
 
         func body(content: Content, phase: TransitionPhase) -> some View {
-            content.animation(Theme.appear) { $0.opacity(fading.isOn && !phase.isIdentity ? 0 : 1) }
+            content.animation(Theme.appear) { $0.opacity((phase == .willAppear ? fading.comes : fading.leaves) && !phase.isIdentity ? 0 : 1) }
         }
     }
 
@@ -540,6 +552,7 @@ struct CalendarView: View {
                 loading.clear()
                 await load()
             }
+            .transition(.opacity.animation(Theme.appear))
         }
     }
 
@@ -553,7 +566,9 @@ struct CalendarView: View {
         // Loaded before the page was opened.
         if page == nil, loading.problem == nil { show() }
         var there: Int32?
-        await loading.load(app, pictures: again) {
+        // `show()` knows what may move. An animation around it would take a new
+        // list's way to its day along.
+        await loading.load(app, animation: nil, pictures: again) {
             try await $0.openCalendar(day: goal ?? (sight.isAtToday ? nil : place), again: again)
             // One that asked nobody may have been quicker, with what was there before.
             if again { show() }
@@ -617,22 +632,32 @@ struct CalendarView: View {
         if let day { sight.isAtToday = day == new.today }
         // Its week may not be loaded yet.
         let follows = page != nil && sight.isAtToday && sight.aim != new.today && sight.bound != new.today && new.weeks.contains { $0.has(new.today) }
-        let isNew = page == nil || day != nil || !above && rows.titles(before: place) != agenda.titles(before: place)
+        // What is wrong goes from the list to above it, or back. Fading with a
+        // list, it would show twice.
+        let hasTodayNow = hasToday(new, rows)
+        let switches = notice != nil && page != nil && hasTodayNow != hasToday && (loading.problem != nil || !new.failed.isEmpty)
+        // Weeks that come in by scrolling can bring today too: that list stays.
+        let isNew = page == nil || day != nil || switches && isEmpty(new) != isEmpty || !above && rows.titles(before: place) != agenda.titles(before: place)
+        let moves = switches && isNew
         // A reload in the middle of a jump ends that, and fades in.
         if isNew, day == nil, leaving != nil {
             jumps += 1
             (leaving, shift) = (nil, 0)
         }
-        fading.isOn = leaving == nil
+        // The same again right after a new one doesn't change how that comes.
+        if isNew || !sight.comes {
+            fading.leaves = leaving == nil && !moves
+            fading.comes = leaving == nil && !(moves && hasTodayNow)
+        }
         // A new list fades in as a whole, without its rows moving into place.
-        withAnimation(isNew || above ? nil : Theme.appear) {
+        withAnimation(isNew || above || sight.comes ? nil : Theme.appear) {
             if new != page {
                 page = new
                 agenda = rows
             }
             if isNew {
                 lists += 1
-                (sight.scrolls, sight.starts, sight.end, sight.held) = (false, [:], nil, .now)
+                (sight.scrolls, sight.starts, sight.end, sight.held, sight.came) = (false, [:], nil, .now, .now)
             }
             // The one at the top may be gone, with a filter or an empty week.
             if isNew || !rows.contains(where: { $0.id == place }) {
