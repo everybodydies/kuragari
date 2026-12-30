@@ -16,12 +16,13 @@ thiserror = "2"
 url = "2"
 jiff = "1.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
-reqwest-websocket = "0.6"
+# Only the websocket itself: reqwest connects, with its TLS and proxies.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 # Only to tell certificate errors from other connect failures (same version
 # reqwest uses, so no second copy is built).
 rustls = { version = "0.23", default-features = false }
 tokio = { version = "1", features = ["time", "macros"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 wiremock = "0.6"

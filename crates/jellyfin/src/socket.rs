@@ -16,8 +16,11 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use futures_util::{SinkExt, StreamExt};
-use reqwest_websocket::{Message, Upgrade, WebSocket};
+use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::handshake::{client::generate_key, derive_accept_key};
+use tokio_tungstenite::tungstenite::{self, Message, protocol::Role};
 
 use crate::client::Client;
 use crate::error::{Error, Result};
@@ -70,7 +73,7 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// An open websocket to the server.
 pub struct Socket {
-    ws: WebSocket,
+    ws: WebSocketStream<reqwest::Upgraded>,
     keepalive: Option<tokio::time::Interval>,
     /// When the last frame of any kind arrived.
     last_rx: Instant,
@@ -85,22 +88,13 @@ impl std::fmt::Debug for Socket {
     }
 }
 
-/// Websocket URL for a base URL: `http(s)://host/path` -> `ws(s)://host/path/socket`.
-pub fn socket_url(base: &str) -> String {
-    let rest = base
-        .strip_prefix("https://")
-        .map(|r| format!("wss://{r}"))
-        .or_else(|| base.strip_prefix("http://").map(|r| format!("ws://{r}")))
-        .unwrap_or_else(|| base.to_owned());
-    format!("{rest}/socket")
-}
-
 impl Client {
     /// Open the server websocket for the signed-in session. Messages for
     /// this device (SyncPlay included) arrive on it.
     ///
-    /// Uses the client given to [`Client::with_socket_http`] (set up by
-    /// [`Client::new`]), so custom TLS roots and proxies apply here too.
+    /// The handshake is made with reqwest and the client given to
+    /// [`Client::with_socket_http`] (set up by [`Client::new`]), so custom
+    /// TLS roots and proxies apply here too; tungstenite takes over after it.
     /// The token goes only in the `Authorization` header, which the server
     /// reads first, not in the URL. The handshake fails after 20 s.
     pub async fn connect_socket(&self) -> Result<Socket> {
@@ -115,19 +109,20 @@ impl Client {
                 .build()?,
         };
         let handshake = async {
+            let key = generate_key();
             let resp = http
-                .get(socket_url(&self.base))
+                .get(format!("{}/socket", self.base))
                 .query(&[("deviceId", self.device.device_id.as_str())])
-                .header(reqwest::header::AUTHORIZATION, self.auth_header())
-                .upgrade()
+                .header(header::AUTHORIZATION, self.auth_header())
+                .header(header::CONNECTION, "Upgrade")
+                .header(header::UPGRADE, "websocket")
+                .header(header::SEC_WEBSOCKET_VERSION, "13")
+                .header(header::SEC_WEBSOCKET_KEY, &key)
                 .send()
-                .await
-                .map_err(socket_error)?;
-            let status = resp.status();
-            if status == reqwest::StatusCode::UNAUTHORIZED {
-                return Err(Error::Unauthorized);
-            }
-            resp.into_websocket().await.map_err(socket_error)
+                .await?;
+            check_handshake(&resp, &key)?;
+            let stream = resp.upgrade().await?;
+            Ok::<_, Error>(WebSocketStream::from_raw_socket(stream, Role::Client, None).await)
         };
         let ws = tokio::time::timeout(HANDSHAKE_TIMEOUT, handshake)
             .await
@@ -136,11 +131,25 @@ impl Client {
     }
 }
 
-fn socket_error(e: reqwest_websocket::Error) -> Error {
-    match e {
-        reqwest_websocket::Error::Reqwest(e) => Error::from(e),
-        other => Error::Socket(other.to_string()),
+/// Whether the server switched to a websocket, and did so for this `key`: a
+/// proxy could answer with an old response or ignore the upgrade.
+fn check_handshake(resp: &reqwest::Response, key: &str) -> Result<()> {
+    match resp.status() {
+        StatusCode::SWITCHING_PROTOCOLS => {}
+        StatusCode::UNAUTHORIZED => return Err(Error::Unauthorized),
+        status => return Err(Error::Socket(format!("the server answered HTTP {status}"))),
     }
+    let header = |name| resp.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    if !header(header::UPGRADE).eq_ignore_ascii_case("websocket")
+        || header(header::SEC_WEBSOCKET_ACCEPT) != derive_accept_key(key.as_bytes())
+    {
+        return Err(Error::Socket("the server's answer to the handshake is wrong".into()));
+    }
+    Ok(())
+}
+
+fn socket_error(e: tungstenite::Error) -> Error {
+    Error::Socket(e.to_string())
 }
 
 impl Socket {
@@ -172,7 +181,7 @@ impl Socket {
             self.last_rx = Instant::now();
             let text = match frame? {
                 Ok(Message::Text(t)) => t,
-                Ok(Message::Close { .. }) => return None,
+                Ok(Message::Close(_)) => return None,
                 Ok(_) => continue,
                 Err(e) => return Some(Err(socket_error(e))),
             };
@@ -201,7 +210,7 @@ impl Socket {
 
     async fn send_keepalive(&mut self) -> Result<()> {
         let msg = json!({ "MessageType": "KeepAlive" }).to_string();
-        self.ws.send(Message::Text(msg)).await.map_err(socket_error)
+        self.ws.send(Message::text(msg)).await.map_err(socket_error)
     }
 
     /// Close the connection.
@@ -213,12 +222,6 @@ impl Socket {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn urls() {
-        assert_eq!(socket_url("https://x.org/jf"), "wss://x.org/jf/socket");
-        assert_eq!(socket_url("http://h:8096"), "ws://h:8096/socket");
-    }
 
     #[test]
     fn parse_messages() {
