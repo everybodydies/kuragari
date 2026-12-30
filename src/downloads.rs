@@ -244,7 +244,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         if count < 0 {
             app.toast_about(MessageGroup::Downloads, format!("{title} auto-downloads with your Watching list, as in Settings"));
         } else if count == 0 && was != 0 {
-            app.toast_about(MessageGroup::Downloads, format!("Stopped syncing {title}. Its downloaded episodes stay."));
+            app.toast_about(MessageGroup::Downloads, format!("Turned off auto-download for {title}. Its downloaded episodes stay."));
         }
     });
     on!(on_set_show_quality, |app, w, key, title, quality| {
