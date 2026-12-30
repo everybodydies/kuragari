@@ -8,7 +8,8 @@ const BROWSER_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Says that a sign-in was cancelled, or why it didn't work.
 fn sign_in_failed(app: &Arc<impl Host>, s: Service, e: &trackers::Error) {
     if matches!(e, trackers::Error::Cancelled) {
-        set_status(app, s, false, false, LABEL_NOT_CONNECTED);
+        let label = TRACKER.get().map_or(LABEL_NOT_CONNECTED, |t| t.label_without(s));
+        set_status(app, s, false, false, label);
         return;
     }
     log::warn!("{} sign-in failed: {e}", s.name());
@@ -104,7 +105,13 @@ async fn simkl_flow(
     let secret = grant.to_secret();
     let client = saving_simkl_client(app, t, generation, cid, grant);
     let label = match client.user().await {
-        Ok(u) => format!("Signed in as {}", u.name),
+        Ok(u) => {
+            let label = format!("Signed in as {}", u.name);
+            if t.generation(Service::Simkl) == generation {
+                note_account(app.store(), t, Service::Simkl, &u.into());
+            }
+            label
+        }
         Err(e) if e.is_unauthorized() => return Err(e),
         Err(e) => {
             log::info!("Simkl user lookup failed after sign-in: {e}");
@@ -241,7 +248,13 @@ async fn mal_flow(app: &Arc<impl Host>, t: &Arc<Tracker>, cid: &str, cancel: &Ca
     let secret = grant.to_secret();
     let client = saving_mal_client(app, t, generation, cid, grant);
     let label = match client.viewer().await {
-        Ok(v) => format!("Signed in as {}", v.name),
+        Ok(v) => {
+            let label = format!("Signed in as {}", v.name);
+            if t.generation(ME) == generation {
+                note_account(app.store(), t, ME, &v.into());
+            }
+            label
+        }
         Err(e) if e.is_unauthorized() => return Err(e),
         Err(e) => {
             log::info!("MyAnimeList user lookup failed after sign-in: {e}");
@@ -285,7 +298,13 @@ pub fn anilist_paste(app: &Arc<impl Host>, text: String) {
 async fn anilist_finish(app: &Arc<impl Host>, t: &Arc<Tracker>, generation: u64, token: String) {
     let client = t.anilist_client(&token);
     let label = match client.viewer().await {
-        Ok(v) => format!("Signed in as {}", v.name),
+        Ok(v) => {
+            let label = format!("Signed in as {}", v.name);
+            if t.generation(Service::AniList) == generation {
+                note_account(app.store(), t, Service::AniList, &v.into());
+            }
+            label
+        }
         Err(e) if e.is_unauthorized() => {
             set_status_if(
                 app,

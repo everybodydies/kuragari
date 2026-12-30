@@ -2579,3 +2579,146 @@ async fn an_episode_watched_again_after_an_edit_is_sent_again() {
     let a = app();
     assert_eq!(sent_and_queued_again(&a, || forget_updates(a.store(), Service::AniList).unwrap()), [true, false]);
 }
+
+fn who(id: u64, name: &str) -> Who {
+    anilist::Viewer { id, name: name.into() }.into()
+}
+
+/// AniList signed in to again, as `id`.
+async fn returns(t: &Tracker, srv: &MockServer, id: u64) {
+    let viewer = serde_json::json!({ "data": { "Viewer": { "id": id, "name": "mika" } } });
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(200).set_body_json(viewer)).mount(srv).await;
+    t.set_anilist(Some(t.anilist_client("a.b.c")));
+}
+
+/// AniList ends the sign-in while an episode waits for both services.
+async fn anilist_expired(app: &Arc<TestApp>, server: &str) -> Arc<Tracker> {
+    let t = both_signed_in_at(server);
+    note_account(app.store(), &t, Service::AniList, &who(3, "mika"));
+    assert!(t.sign_out_if(Service::AniList, t.generation(Service::AniList)));
+    save_signed_out(app.store(), &t, Service::AniList);
+    finished_offline(app);
+    resolve_later(app, &t).await;
+    t
+}
+
+#[tokio::test]
+async fn what_is_watched_waits_for_an_expired_sign_in() {
+    let srv = jellyfin_answers(200).await;
+    let app = app_with_jellyfin(&srv.uri(), "server1");
+    let t = anilist_expired(&app, &srv.uri()).await;
+    assert_eq!(waiting_services(app.store()), ["later", "simkl"]);
+    assert_eq!(Services::updating(&t, &Rules::default()), BOTH);
+    assert_eq!(t.label_without(Service::AniList), LABEL_SIGNED_OUT);
+    // Also after a restart, but not once the user has disconnected it.
+    let next = Tracker::new("http://127.0.0.1:9".into(), "http://127.0.0.1:9".into(), nowhere());
+    load_signed_out(app.store(), &next);
+    assert_eq!(next.expired(), Services { anilist: true, ..Services::NONE });
+    forget_signed_out_state(app.store(), &t, Service::AniList);
+    assert_eq!(Services::updating(&t, &Rules::default()), Services { simkl: true, ..Services::NONE });
+    load_signed_out(app.store(), &next);
+    assert!(!next.expired().any());
+}
+
+#[tokio::test]
+async fn what_waited_is_offered_once_all_of_it_is_matched() {
+    let (away, srv) = (jellyfin_answers(503).await, MockServer::start().await);
+    let app = app_with_jellyfin(&away.uri(), "server1");
+    let t = anilist_expired(&app, &srv.uri()).await;
+    returns(&t, &srv, 3).await;
+    assert!(t.paused_for(Service::AniList).is_some(), "nothing goes there before it is known what waits");
+    assert!(offer_undo(&app, &t, false).await, "what waits is due first");
+    resolve_later(&app, &t).await;
+    assert!(!offer_undo(&app, &t, false).await);
+    assert!(!app.has_heard("SendsWatched"), "Jellyfin is away, so nobody knows what it is");
+    assert_eq!(t.paused_for(Service::AniList), None);
+
+    let back = jellyfin_answers(200).await;
+    app.set_jf(app_with_jellyfin(&back.uri(), "server1").jf());
+    app.store().retry_now(None, store::unix_now()).unwrap();
+    resolve_later(&app, &t).await;
+    assert!(offer_undo(&app, &t, true).await, "there is more to match");
+    assert!(!offer_undo(&app, &t, false).await);
+    assert!(app.has_heard("Sending Frieren S1E5 to AniList"));
+    assert!(t.paused_for(Service::AniList).is_some());
+    assert_eq!(t.paused_for(Service::Simkl), None);
+    assert!(!offer_undo(&app, &t, false).await);
+    assert_eq!(app.told.lock().unwrap().iter().filter(|n| n.contains("SendsWatched")).count(), 1, "once");
+}
+
+#[tokio::test]
+async fn another_account_doesnt_get_what_waited() {
+    let srv = jellyfin_answers(200).await;
+    // The name may have changed since, the id doesn't.
+    for (id, name, same) in [(3, "mika", true), (3, "mika2", true), (4, "mika", false)] {
+        let app = app_with_jellyfin(&srv.uri(), "server1");
+        let t = anilist_expired(&app, &srv.uri()).await;
+        let said = signed_in_by(app.store(), &t, Service::AniList, &who(id, name));
+        assert_eq!(said.is_none(), same, "{said:?}");
+        assert_eq!(waiting_services(app.store()), if same { &["later", "simkl"][..] } else { &["simkl"] }, "{id} {name}");
+    }
+}
+
+/// While AniList doesn't say who that is, it could be anybody.
+#[tokio::test]
+async fn nothing_is_sent_to_an_unknown_account() {
+    let srv = jellyfin_answers(200).await;
+    let app = app_with_jellyfin(&srv.uri(), "server1");
+    let t = anilist_expired(&app, &srv.uri()).await;
+    t.set_anilist(Some(t.anilist_client("a.b.c")));
+    assert!(!offer_undo(&app, &t, false).await);
+    assert!(!app.has_heard("SendsWatched"));
+    assert!(t.paused_for(Service::AniList).is_some_and(|d| d > Duration::from_secs(50)), "asked again later");
+}
+
+#[tokio::test]
+async fn a_cancelled_sign_in_is_offered_again_at_the_next() {
+    let srv = jellyfin_answers(200).await;
+    let app = app_with_jellyfin(&srv.uri(), "server1");
+    let t = anilist_expired(&app, &srv.uri()).await;
+    for _ in 0..2 {
+        returns(&t, &srv, 3).await;
+        offer_undo(&app, &t, false).await;
+        resolve_later(&app, &t).await;
+        offer_undo(&app, &t, false).await;
+        t.clear_client(Service::AniList);
+        end_offer(&t, SendOffer::latest(&t, Service::AniList));
+        t.sign_in_cancelled(Service::AniList);
+    }
+    assert_eq!(app.told.lock().unwrap().iter().filter(|n| n.contains("SendsWatched")).count(), 2);
+}
+
+/// Anime goes to Simkl meanwhile, as the lists show it, and to AniList later.
+#[tokio::test]
+async fn another_service_stands_in_for_an_expired_one() {
+    use crate::my_list::AnimeOn;
+    let srv = jellyfin_answers(200).await;
+    let app = app_with_jellyfin(&srv.uri(), "server1");
+    let t = anilist_expired(&app, &srv.uri()).await;
+    let rules = Rules { anime: AnimeOn { mal: false, ..AnimeOn::NOT_SIMKL }, ..Default::default() };
+    assert_eq!(Services::updating(&t, &rules), BOTH);
+    let off = Rules { anime: AnimeOn { mal: false, ..AnimeOn::NOT_ANILIST }, ..Default::default() };
+    assert_eq!(Services::updating(&t, &off), Services { simkl: true, ..Services::NONE });
+}
+
+/// Undo is about the offer: a rating and what is watched later still go.
+#[tokio::test]
+async fn undo_takes_back_only_what_was_offered() {
+    let srv = jellyfin_answers(200).await;
+    let app = app_with_jellyfin(&srv.uri(), "server1");
+    let t = anilist_expired(&app, &srv.uri()).await;
+    let rate = RateJob { item_id: "e5".into(), label: "Frieren".into(), rate: AniListRate { media_id: 101, score: 80, status_if_new: ListStatus::Current, watched_to: None, unsure: None } };
+    app.store().enqueue(store::SERVICE_ANILIST, "rate", &rate).unwrap();
+    returns(&t, &srv, 3).await;
+    offer_undo(&app, &t, false).await;
+    resolve_later(&app, &t).await;
+    let later = AniListJob { item_id: "e6".into(), label: "Frieren S1E6".into(), media_id: 101, movie: false, episode: 6, first: false, watched_at: Some(store::unix_now() + 60), rewatch: None };
+    app.store().enqueue(store::SERVICE_ANILIST, "e6", &later).unwrap();
+    offer_undo(&app, &t, false).await;
+    let offer = SendOffer::latest(&t, Service::AniList);
+    assert!(undo_offer(&app, &t, offer));
+    let left: Vec<String> = app.store().pending(10).unwrap().into_iter().filter(|p| p.service == store::SERVICE_ANILIST).map(|p| p.dedupe_key).collect();
+    assert_eq!(left, ["rate", "e6"]);
+    assert_eq!(t.paused_for(Service::AniList), None);
+    assert!(!undo_offer(&app, &t, offer));
+}

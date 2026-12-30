@@ -48,7 +48,14 @@ starts with `mal:`.
    the entry until the user signs in again, 429 pauses that service, other
    retryable errors back off. An update still to be matched also waits: for a
    new Jellyfin sign-in, for the account it was watched with (30 days), and for
-   a tracker that was signed out, while the other one gets its part.
+   a tracker whose sign-in has expired, while the other ones get their part.
+4. Once that tracker is signed in to again, what waited is matched, and nothing
+   goes there while a message offers Undo (`signed_out.rs`). Undo drops it
+   before it is sent, because the services can't put an entry back exactly as it
+   was. Ratings and list changes that waited aren't part of the offer. Signed in
+   to as somebody else, none of it is sent, and nothing goes there until the
+   service has said who it is. Disconnecting drops it, which the card also
+   offers while the sign-in has expired.
 
 The list editor sends directly. If that fails because the service is down
 (`Error::is_retryable`), the change waits in the same queue
@@ -113,8 +120,8 @@ unresolved entries, like an episode finished offline.
   until a look has found them and AniList can count it.
 - Marking by hand keeps the date of an earlier play. A date from before the
   last look is replaced by the time it was noticed.
-- As with the player, a service whose sign-in has expired isn't sent what
-  is watched meanwhile while the other one is connected.
+- As with the player, what is watched while a service's sign-in has expired
+  waits for it.
 - The first look only takes note. So does the one after the setting or
   the last service was turned off, or after a change of account.
 - Items that vanish from the server are remembered, so a disk that was

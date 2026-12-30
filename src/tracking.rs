@@ -122,6 +122,22 @@ impl Host for App {
             News::RatingsForgotten => self.on_ui(|w| crate::ratings::clear(w, crate::ratings::Page::Finished)),
             News::Sent => trackers_changed(self),
             News::Synced { message, group, about } => self.toast_joined(group, about, message),
+            News::SendsWatched { message, offer } => {
+                self.toast_undo_beside(
+                    message,
+                    crate::app::UNDO_DELETE,
+                    move |app, _| {
+                        let undone = core::undo_watched(app, offer);
+                        app.toast(if undone { offer.undone() } else { "Too late to undo that".into() }, !undone);
+                    },
+                    // Else it would go out while the app closes. The next start asks again.
+                    move |app| {
+                        if !app.quitting() {
+                            core::send_watched_now(offer);
+                        }
+                    },
+                );
+            }
             News::Tracked { item_id, title, told, note, message, group, about } => {
                 let app = self.clone();
                 self.on_ui(move |w| {
@@ -216,6 +232,12 @@ fn set_status(app: &AppRef, w: &AppWindow, service: Service, connected: bool, bu
     }
     .connected;
     let v = ServiceStatus { connected, busy, label: label.into() };
+    let expired = !connected && !busy && core::has_expired(service);
+    match service {
+        Service::Simkl => st.set_simkl_expired(expired),
+        Service::AniList => st.set_anilist_expired(expired),
+        Service::MyAnimeList => st.set_mal_expired(expired),
+    }
     // First: which sections Search has, among others, goes by it.
     match service {
         Service::Simkl => st.set_simkl(v),

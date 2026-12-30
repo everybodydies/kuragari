@@ -142,6 +142,11 @@ pub enum News {
     Tracked { item_id: String, title: String, told: Vec<Told>, note: String, message: String, group: Option<MessageGroup>, about: Option<About> },
     /// Updates of several titles arrived, or are on their way.
     Synced { message: String, group: Option<MessageGroup>, about: Option<About> },
+    /// A service was signed in to again, and what was watched while its
+    /// sign-in had expired is about to go there. `message` shows with Undo,
+    /// which is [`undo_watched`]. Nothing is sent before [`send_watched_now`]
+    /// says that the offer ended.
+    SendsWatched { message: String, offer: SendOffer },
     /// A note on Simkl changed, which the lists don't tell by themselves.
     SimklNote { catalog: simkl::Catalog, id: u64, note: String },
     /// Simkl keeps no rewatches for this account, so that is to be off.

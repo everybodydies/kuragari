@@ -16,8 +16,6 @@ struct RateSheet: View {
     @State private var picked: Set<Int>
     /// 1 to 100, 0 while there is none.
     @State private var score: Int
-    /// The user chose `score` here, rather than some time before.
-    @State private var chosen = false
     @State private var problem: String?
     @State private var asksToClear = false
 
@@ -34,11 +32,9 @@ struct RateSheet: View {
         _score = State(initialValue: offered ? 0 : rating.start(fine: fine))
     }
 
-    /// The score that shows may be one service's, for another that has none.
-    private var canSave: Bool { score > 0 && !receiving.isEmpty }
-    /// Where Save sends it. One that wasn't changed here is rounded, so it
-    /// doesn't replace what a service already has.
-    private var receiving: [Int] { picked.sorted().filter { chosen || places[$0].score == nil } }
+    /// Also when the score wasn't changed: the one that shows goes to every
+    /// service that is on.
+    private var canSave: Bool { score > 0 && !picked.isEmpty }
     /// The places that are on and have a score to remove.
     private var clearable: [Int] { picked.sorted().filter { places[$0].score != nil } }
     /// "Simkl, AniList and MyAnimeList"
@@ -48,7 +44,7 @@ struct RateSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    ScoreRows(score: Binding { score } set: { score = $0; chosen = true }, fine: fine)
+                    ScoreRows(score: $score, fine: fine)
                 } header: {
                     Text(title)
                 } footer: {
@@ -76,7 +72,7 @@ struct RateSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    SaveButton(title: "Save") { send(UInt8(clamping: score), to: receiving) }.disabled(!canSave)
+                    SaveButton(title: "Save") { send(UInt8(clamping: score), to: picked.sorted()) }.disabled(!canSave)
                 }
             }
         }

@@ -119,6 +119,12 @@ back: the next one ends the offer before it. If Seerr then refuses
 a request, the cards go back and an error toast says why, with Try again.
 Quitting while the Undo is offered sends the request first.
 
+After signing in again to a service whose sign-in had expired, one names what was
+watched meanwhile and where it goes: "Sending 5 episodes of Frieren and 1 movie to
+AniList, watched while you were signed out" (8 s, on the iPhone as long as the other
+offers). It is sent when that ends, and no further message says that it arrived.
+After Undo: "Nothing was sent to AniList". Quitting first asks again at the next start.
+
 ### Start-up error
 
 A 440 px window on `paper` when the app can't start: "Kuragari couldn't

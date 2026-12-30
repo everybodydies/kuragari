@@ -55,6 +55,10 @@ pub struct Tracker {
     flows: Mutex<[Option<CancelHandle>; 3]>,
     /// Services paused after a 429 until this instant.
     paused_until: Mutex<[Option<Instant>; 3]>,
+    /// What was watched while a sign-in had expired, by service.
+    pub(super) returning: [Mutex<Returning>; 3],
+    /// Counts the offers to undo sending that.
+    pub(super) offers: AtomicU64,
     last_error: Mutex<Option<String>>,
     mapper: Mutex<Option<AnimeLists>>,
     /// Held while the anime lists are read.
@@ -249,6 +253,8 @@ impl Tracker {
             generation: Default::default(),
             flows: Mutex::default(),
             paused_until: Mutex::default(),
+            returning: Default::default(),
+            offers: AtomicU64::new(0),
             last_error: Mutex::new(None),
             mapper: Mutex::default(),
             reading_lists: tokio::sync::Mutex::default(),
@@ -427,6 +433,7 @@ impl Tracker {
             .is_ok()
         {
             self.clear_client(s);
+            self.has_expired(s);
             true
         } else {
             false
@@ -462,8 +469,17 @@ impl Tracker {
         }
     }
 
-    /// Remaining pause for `s`, if any.
+    /// How long nothing goes to `s`, if at all: it asked for a pause, or an
+    /// offer to undo is up.
     pub(super) fn paused_for(&self, s: Service) -> Option<Duration> {
+        self.asked_to_pause(s).max(self.held_for(s))
+    }
+
+    pub(super) fn paused_by_service(&self, s: Service) -> bool {
+        self.asked_to_pause(s).is_some()
+    }
+
+    fn asked_to_pause(&self, s: Service) -> Option<Duration> {
         let mut p = self.paused_until.lock().ok()?;
         let slot = &mut p[s.index()];
         let until = (*slot)?;

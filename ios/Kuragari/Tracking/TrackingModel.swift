@@ -84,6 +84,11 @@ final class TrackingModel {
             // Signed in, or given up.
             for service in TrackingService.all where !isSigningIn(service) { signInPages[service] = nil }
         case let .said(message, error, group, about, told): toasts.say(message, error: error, group: group, about: about, told: told)
+        case let .sendsWatched(message, offer):
+            toasts.say(message, error: false, offer: Toasts.Offer(id: .random(in: 0 ... .max), label: "Undo") { [toasts] in
+                let undone = offer.undo()
+                toasts.say(undone.message, error: undone.error)
+            })
         case let .open(address):
             guard let page = WebPage(address) else { return }
             signInPages[TrackingService.all.first { page.url.host()?.hasSuffix($0.host) == true } ?? .simkl] = page
@@ -199,6 +204,7 @@ final class TrackingModel {
 private nonisolated enum Heard: Sendable {
     case changed(Tracking)
     case said(String, error: Bool, group: MessageGroup?, about: MessageAbout?, told: ToldOf?)
+    case sendsWatched(String, WatchedOffer)
     case open(String)
     case standings
     case lists
@@ -215,6 +221,7 @@ private nonisolated final class Listener: TrackingListener {
     func said(message: String, error: Bool, group: MessageGroup?, about: MessageAbout?, told: ToldOf?) {
         heard.yield(.said(message, error: error, group: group, about: about, told: told))
     }
+    func sendsWatched(message: String, offer: WatchedOffer) { heard.yield(.sendsWatched(message, offer)) }
     func showPage(url: String) { heard.yield(.open(url)) }
     func standingsChanged() { heard.yield(.standings) }
     func listsChanged() { heard.yield(.lists) }

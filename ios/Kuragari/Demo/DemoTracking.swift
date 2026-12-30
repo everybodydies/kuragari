@@ -11,6 +11,12 @@ nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
 
     override func startTracking(listener: TrackingListener) throws {
         trackingListener = listener
+        if ProcessInfo.processInfo.arguments.contains("-demo-sending") {
+            listener.sendsWatched(
+                message: "Sending 5 episodes of \(names[kind == .worst ? 3 : 0]) and 1 movie to AniList, watched while you were signed out",
+                offer: DemoWatchedOffer(noHandle: .init())
+            )
+        }
         guard ProcessInfo.processInfo.arguments.contains("-demo-offer") else { return }
         listener.ratingOffered(offer: RatingOffer(
             itemId: "s1", title: names[kind == .worst ? 3 : 0], what: "You finished season 2", posterUrl: nil,
@@ -44,9 +50,9 @@ nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
             anime.myAnimeList = anime.myAnimeList || mal
         }
         return Tracking(
-            simkl: ServiceState(connected: simkl, busy: false, label: simkl ? isAway("Simkl") ?? "Signed in as \(name)" : "Not connected", updates: true, hasApp: !ownApps, clientId: "", untracked: untracked[.simkl] ?? []),
-            anilist: ServiceState(connected: anilist, busy: false, label: anilist ? isAway("AniList") ?? "Signed in as \(name)" : "Not connected", updates: true, hasApp: !ownApps, clientId: "", untracked: untracked[.aniList] ?? []),
-            mal: ServiceState(connected: mal, busy: false, label: mal ? isAway("MyAnimeList") ?? "Signed in as \(name)" : "Not connected", updates: true, hasApp: false, clientId: "", untracked: untracked[.myAnimeList] ?? []),
+            simkl: ServiceState(connected: simkl, busy: false, expired: false, label: simkl ? isAway("Simkl") ?? "Signed in as \(name)" : "Not connected", updates: true, hasApp: !ownApps, clientId: "", untracked: untracked[.simkl] ?? []),
+            anilist: ServiceState(connected: anilist, busy: false, expired: false, label: anilist ? isAway("AniList") ?? "Signed in as \(name)" : "Not connected", updates: true, hasApp: !ownApps, clientId: "", untracked: untracked[.aniList] ?? []),
+            mal: ServiceState(connected: mal, busy: false, expired: false, label: mal ? isAway("MyAnimeList") ?? "Signed in as \(name)" : "Not connected", updates: true, hasApp: false, clientId: "", untracked: untracked[.myAnimeList] ?? []),
             code: signingIn ? SignInCode(code: "A1B2C", url: "https://simkl.com/pin", link: "https://simkl.com/pin/A1B2C") : nil,
             waiting: kind == .worst ? "1234 updates waiting to sync · Couldn't reach AniList. Check your connection." : "",
             anime: anime, elsewhere: elsewhere, askRating: asksRating, ratesOutOfHundred: inHundred,
@@ -154,6 +160,10 @@ private nonisolated final class DemoMatch: FixMatch, @unchecked Sendable {
     }
     override func skip() throws -> String { "Not tracked on \(aniList ? "AniList" : "Simkl") any more" }
     override func reset() throws -> String { "Back to the automatic \(aniList ? "AniList" : "Simkl") match" }
+}
+
+private nonisolated final class DemoWatchedOffer: WatchedOffer, @unchecked Sendable {
+    override func undo() -> Undone { Undone(message: "Nothing was sent to AniList", error: false) }
 }
 
 private nonisolated final class DemoRating: Rating, @unchecked Sendable {

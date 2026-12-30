@@ -100,6 +100,8 @@ pub struct ServiceState {
     pub connected: bool,
     /// Signing in, or checking the sign-in.
     pub busy: bool,
+    /// The sign-in has ended, and what is watched waits for the next one.
+    pub expired: bool,
     /// "Signed in as mika", or why it isn't.
     pub label: String,
     /// What is watched here is sent there.
@@ -163,6 +165,8 @@ pub trait TrackingListener: Send + Sync {
     /// `about`: it takes the place of one about the same.
     /// `told`: `message` in parts, where it is about one title on the services.
     fn said(&self, message: String, error: bool, group: Option<MessageGroup>, about: Option<MessageAbout>, told: Option<ToldOf>);
+    /// As `said`, with an Undo.
+    fn sends_watched(&self, message: String, offer: Arc<WatchedOffer>);
     /// Show this page, to sign in on.
     fn show_page(&self, url: String);
     /// Titles may stand elsewhere on the services than a page shows.
@@ -172,6 +176,36 @@ pub trait TrackingListener: Send + Sync {
     /// Something was finished that isn't rated yet. `None` takes back what
     /// was offered.
     fn rating_offered(&self, offer: Option<RatingOffer>);
+}
+
+/// Longer than a message with a button shows, for everyone.
+const WATCHED_OFFER: Duration = Duration::from_secs(21);
+
+/// What was watched while a service's sign-in had expired is about to be sent
+/// there. It is, unless this is taken back within [`WATCHED_OFFER`].
+#[derive(uniffi::Object)]
+pub struct WatchedOffer {
+    inner: Arc<Inner>,
+    offer: core::SendOffer,
+}
+
+/// How an Undo went.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Undone {
+    pub message: String,
+    pub error: bool,
+}
+
+#[uniffi::export]
+impl WatchedOffer {
+    /// Sends none of it.
+    pub fn undo(&self) -> Undone {
+        if core::undo_watched(&self.inner, self.offer) {
+            Undone { message: self.offer.undone(), error: false }
+        } else {
+            Undone { message: "Too late to undo that".into(), error: true }
+        }
+    }
 }
 
 /// Where a title stands on a service.
@@ -619,6 +653,7 @@ impl Desk {
         let state = |s: core::Service| ServiceState {
             connected: false,
             busy: false,
+            expired: false,
             label: core::LABEL_NOT_CONNECTED.into(),
             updates: true,
             has_app: core::app_client_id(s).is_some(),
@@ -810,6 +845,7 @@ impl Host for Inner {
                 self.tracking(|t| {
                     let s = service_mut(t, service);
                     (s.connected, s.busy, s.label) = (connected, busy, label);
+                    s.expired = !connected && core::has_expired(service);
                 });
                 if !connected {
                     self.lists_signed_out(service, false);
@@ -837,6 +873,18 @@ impl Host for Inner {
             News::Synced { message, group, about } => {
                 if let Some(l) = self.listener() {
                     l.said(message, false, group.map(Into::into), about.map(Into::into), None);
+                }
+            }
+            News::SendsWatched { message, offer } => {
+                // With nobody to ask, it is sent.
+                if let Some(l) = self.listener() {
+                    l.sends_watched(message, Arc::new(WatchedOffer { inner: self.clone(), offer }));
+                    self.rt.spawn(async move {
+                        tokio::time::sleep(WATCHED_OFFER).await;
+                        core::send_watched_now(offer);
+                    });
+                } else {
+                    core::send_watched_now(offer);
                 }
             }
             News::Sent => self.standings_changed(),

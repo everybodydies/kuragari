@@ -162,6 +162,9 @@ pub(super) enum SendError {
 pub(super) async fn worker(app: Arc<impl Host>, t: Arc<Tracker>) {
     loop {
         let more_later = resolve_later(&app, &t).await;
+        if offer_undo(&app, &t, more_later).await {
+            continue;
+        }
         let report = run_pass(&t, app.store()).await;
         apply_report(&app, &t, &report).await;
         if report.more || more_later {
@@ -663,11 +666,14 @@ async fn apply_report(app: &Arc<impl Host>, t: &Arc<Tracker>, report: &PassRepor
         } else {
             // One message says them all, so what is turned off is left out first.
             let shown: Vec<&Success> = report.successes.iter().filter(|s| s.group.is_none_or(|g| app.shows(g))).collect();
+            // An offer to undo has told of these already.
+            let shown: Vec<&Success> = shown.into_iter().filter(|s| !(s.group == Some(MessageGroup::Sync) && t.was_said(s.message.service, &s.item_id))).collect();
             if let Some(news) = news_of(&shown) {
                 app.tell(news);
             }
         }
     }
+    t.forget_said(app.store());
     if report.needs_pro {
         // Last: another toast would take the place of what it says.
         app.tell(News::SimklRewatchesNeedPro);

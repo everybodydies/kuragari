@@ -15,7 +15,7 @@ use kuragari_core::lists::editor::session::{self, Session as Editor};
 use kuragari_core::lists::{self, Bucket, EntryId};
 use kuragari_core::messages::MessageGroup;
 use kuragari_core::my_list::AnimeOn;
-use kuragari_core::tracking::{self, Change, Host, ListTitle, News, Rules, Seen, Service};
+use kuragari_core::tracking::{self, Change, Host, ListTitle, News, Rules, Seen, SendOffer, Service};
 use serde_json::{Value, json};
 use wiremock::matchers::{any, method, path, path_regex};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -30,6 +30,8 @@ struct App {
     /// What each service's card says.
     cards: Mutex<BTreeMap<&'static str, (bool, String)>>,
     toasts: Mutex<Vec<String>>,
+    /// What is about to be sent after signing in again.
+    offers: Mutex<Vec<(String, SendOffer)>>,
 }
 
 impl Host for App {
@@ -57,8 +59,12 @@ impl Host for App {
         self.toasts.lock().unwrap().push(message.into());
     }
     fn tell(self: &Arc<Self>, news: News) {
-        if let News::Status { service, connected, label, .. } = news {
-            self.cards.lock().unwrap().insert(service.name(), (connected, label));
+        match news {
+            News::Status { service, connected, label, .. } => {
+                self.cards.lock().unwrap().insert(service.name(), (connected, label));
+            }
+            News::SendsWatched { message, offer } => self.offers.lock().unwrap().push((message, offer)),
+            _ => {}
         }
     }
     fn changed(_: Change<'_>) {}
@@ -259,6 +265,7 @@ async fn run(jellyfin: MockServer, mal: MockServer, anilist: MockServer) {
         opened: Mutex::default(),
         cards: Mutex::default(),
         toasts: Mutex::default(),
+        offers: Mutex::default(),
     });
     let t = Test { app: app.clone(), mal, on_mal, on_anilist };
     tracking::start(&app, "1.0.0");
@@ -301,8 +308,8 @@ async fn run(jellyfin: MockServer, mal: MockServer, anilist: MockServer) {
     assert_eq!(seen, [(EntryId::AniList(1_000_000_009), Bucket::Planning, 0, None), (EntryId::AniList(101), Bucket::Watching, 3, Some(80))]);
 
     // The page of one that AniList lacks has MyAnimeList's scale.
-    let page = tracking::anilist_client().unwrap().anime_page(1_000_000_009).await.unwrap();
-    let about = lists::about::of_anilist(&page);
+    let its_page = tracking::anilist_client().unwrap().anime_page(1_000_000_009).await.unwrap();
+    let about = lists::about::of_anilist(&its_page);
     assert_eq!((about.service, about.meta.as_str()), ("MyAnimeList", "TV · Airing · 12 episodes · ★ 8.4"));
     assert!(about.facts.contains(&("Score on MyAnimeList".into(), "★ 8.4/10".into())), "{:?}", about.facts);
 
@@ -377,10 +384,49 @@ async fn run(jellyfin: MockServer, mal: MockServer, anilist: MockServer) {
     assert_eq!(t.mal(1)["num_episodes_watched"], 7);
     assert!(!t.edit(EntryId::AniList(101), Service::AniList).await.is_for_both());
 
+    // Its sign-in expires. What is watched until the next one waits, and goes
+    // there only after an offer to undo that.
+    app.rules.lock().unwrap().anime = AnimeOn::TOGETHER;
+    tracking::set_anime_on(AnimeOn::TOGETHER);
+    let expires_and_returns = async |episodes: [u32; 2]| {
+        t.mal.reset().await;
+        Mock::given(any()).respond_with(ResponseTemplate::new(401).set_body_json(json!({ "error": "invalid_token" }))).mount(&t.mal).await;
+        for n in episodes {
+            t.finish(n);
+            until("the episode on AniList", || t.anilist()["progress"] == n).await;
+            t.card_says("MyAnimeList", false, "Signed out, connect again").await;
+        }
+        until("both wait", || app.store.pending(10).unwrap().len() == 2).await;
+        t.mal.reset().await;
+        mal_answers(&t.mal, &t.on_mal).await;
+        let asked = page("my-own-id").await;
+        let back = format!("{}?code=the-code&state={}", asked["redirect_uri"].replace("localhost", "127.0.0.1"), asked["state"]);
+        browser.get(back).send().await.unwrap();
+        until("the offer", || !app.offers.lock().unwrap().is_empty()).await;
+        let (message, offer) = app.offers.lock().unwrap().pop().unwrap();
+        assert_eq!(message, "Sending 2 episodes of Show to MyAnimeList, watched while you were signed out");
+        // Longer than sending takes.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!((&t.mal(1)["num_episodes_watched"], app.store.pending(10).unwrap().len()), (&json!(7), 2), "not while Undo shows");
+        offer
+    };
+    let offer = expires_and_returns([9, 10]).await;
+    assert!(tracking::undo_watched(&app, offer));
+    assert!(app.store.pending(10).unwrap().is_empty());
+    assert!(!tracking::undo_watched(&app, offer), "only once");
+    // Times are whole seconds: what follows is watched after that sign-in.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let offer = expires_and_returns([11, 12]).await;
+    tracking::send_watched_now(offer);
+    until("episode 12 on MyAnimeList", || t.mal(1)["num_episodes_watched"] == 12).await;
+    assert!(!tracking::undo_watched(&app, offer), "too late");
+
     // Without AniList it has the anime again, also while switched off.
+    app.rules.lock().unwrap().anime = AnimeOn { mal: false, ..AnimeOn::TOGETHER };
+    tracking::set_anime_on(app.rules().anime);
     tracking::disconnect(&app, Service::AniList);
     assert_eq!(tracking::anime_service(), Service::MyAnimeList);
-    assert_eq!(t.rows().await.last().map(|r| (r.entry, r.progress)), Some((EntryId::AniList(101), 7)));
+    assert_eq!(t.rows().await.last().map(|r| (r.entry, r.progress)), Some((EntryId::AniList(101), 12)));
     tracking::disconnect(&app, Service::MyAnimeList);
     until("the sign-in is gone", || store::secrets::get(tracking::MAL_TOKEN).unwrap().is_none()).await;
     assert!(!t.card("MyAnimeList").0);

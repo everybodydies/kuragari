@@ -1464,6 +1464,7 @@ export global AppState {
     in property <bool> anilist-has-app: false;
     in property <ServiceStatus> simkl;
     in property <bool> simkl-away: false;       // connected, but it can't be reached
+    in property <bool> simkl-expired: false;    // the sign-in has ended, and what is watched waits for the next
     in property <string> simkl-pin: "";         // non-empty while waiting for the user
     in property <string> simkl-pin-url: "";     // e.g. https://simkl.com/pin
     in property <string> simkl-pin-link: "";    // the same page with the code filled in
@@ -1479,6 +1480,7 @@ export global AppState {
     in property <string> anilist-redirect-url: "http://localhost:47621/anilist-callback";
     in property <ServiceStatus> anilist;
     in property <bool> anilist-away: false;
+    in property <bool> anilist-expired: false;
     callback anilist-connect(string);           // client id: opens the system browser
     callback anilist-cancel();                  // stop waiting for the browser
     callback anilist-paste-token(string);       // fallback: token pasted by the user
@@ -1489,6 +1491,7 @@ export global AppState {
     in property <string> mal-redirect-url: "http://localhost:47621/mal-callback";
     in property <ServiceStatus> mal;
     in property <bool> mal-away: false;
+    in property <bool> mal-expired: false;
     callback mal-connect(string);               // client id: opens the system browser
     callback mal-cancel();                      // stop waiting for the browser
     callback mal-disconnect();

@@ -304,7 +304,7 @@ component SimklCard inherits ServiceCard {
     mark-color: #1d2a33;
     status: AppState.simkl;
     away: AppState.simkl-away;
-    action-text: AppState.simkl.connected ? "Disconnect" : "";
+    action-text: AppState.simkl.connected || (AppState.simkl-expired && AppState.simkl-pin == "") ? "Disconnect" : "";
     action-warning: AppState.sync-status != "" ? "Some updates haven't been sent yet. Disconnecting drops the ones waiting for Simkl." : "What you watch no longer reaches Simkl until you sign in there again.";
     action => { AppState.simkl-disconnect(); }
     description: AppState.simkl.connected && AppState.simkl-v1
@@ -447,7 +447,7 @@ component AniListCard inherits ServiceCard {
     mark-color: #13405c;
     status: AppState.anilist;
     away: AppState.anilist-away;
-    action-text: AppState.anilist.connected ? "Disconnect" : "";
+    action-text: AppState.anilist.connected || AppState.anilist-expired ? "Disconnect" : "";
     action-warning: AppState.sync-status != "" ? "Some updates haven't been sent yet. Disconnecting drops the ones waiting for AniList." : "What you watch no longer reaches AniList until you sign in there again.";
     action => { AppState.anilist-disconnect(); root.show-token = false; }
     description: AppState.anilist.connected ? ""
@@ -552,7 +552,7 @@ component MyAnimeListCard inherits ServiceCard {
     mark-color: #2e51a2; // own value: MyAnimeList's blue
     status: AppState.mal;
     away: AppState.mal-away;
-    action-text: AppState.mal.connected ? "Disconnect" : "";
+    action-text: AppState.mal.connected || AppState.mal-expired ? "Disconnect" : "";
     action-warning: AppState.sync-status != "" ? "Some updates haven't been sent yet. Disconnecting drops the ones waiting for MyAnimeList." : "What you watch no longer reaches MyAnimeList until you sign in there again.";
     action => { AppState.mal-disconnect(); }
     description: AppState.mal.connected ? "" : "Updates your anime list when you finish an episode. It needs a free app on your MyAnimeList account, which you create once.";

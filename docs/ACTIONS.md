@@ -267,6 +267,7 @@ group) only the last card asks.
 | Changed a favourite | Yes | No: the same button puts it back |
 | Deleted downloads | Yes | Yes |
 | Sent a request | Yes, until it goes out | Yes, until it goes out |
+| Signed in again to a tracker, so what was watched meanwhile is sent | Yes, until it goes out | Yes, until it goes out |
 | Kuragari requested the next season by itself | Yes, until it goes out | Yes, until it goes out |
 
 ## Between the apps

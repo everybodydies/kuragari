@@ -123,7 +123,8 @@ in its tab: `MyListModel` loads it and reads the page to show, and `EntryModel` 
 title in the list editor. A debug build started with `-demo` (or `-demo worst`, `empty`,
 `offline`, `slow`) shows made-up titles and downloads without a server; `-demo-code` and
 `-demo-own` with it show the steps of signing in to the services, the second also Seerr's.
-`-demo-offer` asks for a rating, `-demo-season` for the next season, and with
+`-demo-offer` asks for a rating, `-demo-sending` is about to send what was watched while signed
+out, `-demo-season` for the next season, and with
 `-demo-downloads` the downloads move on (`Demo/`, a file for each area). Xcode's previews
 (`PagePreviews`) show single screens with it. Swift only overrides in a class, so each
 area is a subclass of the one before it, and what several of them need is in `DemoBase`.

@@ -64,6 +64,8 @@ struct ServiceView: View {
                 } else {
                     status(state)
                     if usesOwn { ownApp(state) } else { connect(state) }
+                    // Else what is watched would wait for ever.
+                    if state.expired, !state.busy { disconnects }
                 }
             }
         }
@@ -90,6 +92,10 @@ struct ServiceView: View {
                 Text("What you start again with Rewatch gets its own dates and progress there. Needs Simkl PRO or VIP.")
             }
         }
+        disconnects
+    }
+
+    private var disconnects: some View {
         Section {
             Button("Disconnect", role: .destructive) { asksToDisconnect = true }
                 .foregroundStyle(Theme.danger)

@@ -80,11 +80,18 @@ impl Services {
         names_of(&[Service::AniList, Service::MyAnimeList, Service::Simkl].into_iter().filter(|s| self.has(*s)).map(Service::name).collect::<Vec<_>>())
     }
 
-    /// Those connected with "Update ... automatically" on in Settings,
-    /// which turns a service off without signing out.
+    /// Those connected, or whose sign-in has expired, with "Update ...
+    /// automatically" on in Settings, which turns a service off without
+    /// signing out.
     pub(super) fn updating(t: &Tracker, prefs: &Rules) -> Self {
-        let connected = Self::connected(t);
-        connected.and(prefs.updating(connected))
+        Self::connected(t).or(t.expired()).and(Self::switched_on(t, prefs))
+    }
+
+    /// Those that Settings lets have it. One whose sign-in has expired gets it
+    /// later, and doesn't keep the others from standing in for it until then.
+    fn switched_on(t: &Tracker, prefs: &Rules) -> Self {
+        let (connected, expired) = (Self::connected(t), t.expired());
+        prefs.updating(connected).or(prefs.updating(connected.or(expired)).and(expired))
     }
 
     pub(super) fn connected(t: &Tracker) -> Self {
@@ -150,9 +157,12 @@ pub fn finished_at(app: &Arc<impl Host>, item: Item, at: i64) {
         }
         let mut looked = Looked::default();
         let wanted = || !saved || still_waits(app.store(), &key);
-        let queued = match enqueue_finished(&app, &t, &mut looked, &item, to, job.finished_at, rewatch, wanted).await {
+        let now = to.and(Services::connected(&t));
+        let queued = match enqueue_finished(&app, &t, &mut looked, &item, now, job.finished_at, rewatch, wanted).await {
             Enqueued::Queued { new, problems } => {
-                crate::errors::log_failure("updating the sync queue", done_with_later(app.store(), &key));
+                let waits = to.without(now);
+                let kept = if waits.any() { keep_for(app.store(), &key, job.with(waits)) } else { done_with_later(app.store(), &key) };
+                crate::errors::log_failure("updating the sync queue", kept);
                 if !problems.is_empty() {
                     app.toast(problems.join(" · "), true);
                 }
@@ -175,6 +185,21 @@ pub fn finished_at(app: &Arc<impl Host>, item: Item, at: i64) {
         refresh_sync_status(&app, &t);
     });
     keeper.keep_until_exit(task);
+}
+
+/// The [`LaterJob`] with this key went to those that are connected. `left` is
+/// for the others, once they are signed in to again.
+fn keep_for(store: &store::Store, key: &str, left: LaterJob) -> store::Result<()> {
+    // `None`: marked unwatched meanwhile, or it was finished before today.
+    let Some(entry) = store.pending_by_key(key)? else { return Ok(()) };
+    // One may have been disconnected meanwhile.
+    let still = entry.payload_as::<LaterJob>()?.services().and(left.services());
+    if still.any() {
+        let left = left.with(still);
+        store.enqueue_replacing(SERVICE_LATER, &left.key(), &left)?;
+    }
+    store.mark_done(entry.id)?;
+    Ok(())
 }
 
 /// Puts items in the order they were watched, as a rewatch counts them; a
@@ -704,7 +729,7 @@ pub(super) async fn resolve_later_with(app: &Arc<impl Host>, t: &Arc<Tracker>, p
                 Ok(job) => {
                     // Switched off in Settings since: not sent. Signed out: it waits.
                     let connected = Services::connected(t);
-                    let ask = job.follows_settings().and(prefs.updating(connected));
+                    let ask = job.follows_settings().and(Services::switched_on(t, prefs));
                     let wanted = ask.or(job.goes_anyway());
                     if waits_for_some(&job, prefs, ask, wanted) {
                         match split_by_service(app.store(), &it, job, wanted) {

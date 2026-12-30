@@ -49,6 +49,7 @@ mod messages;
 mod ratings;
 mod scrobble;
 mod shelf;
+mod signed_out;
 mod signin;
 mod state;
 mod status;
@@ -64,6 +65,7 @@ pub use matching::*;
 pub use messages::Told;
 pub use ratings::*;
 pub use scrobble::*;
+pub use signed_out::{SendOffer, has_expired, send_watched_now, undo_watched};
 pub use signin::*;
 pub use state::*;
 pub use status::*;
@@ -72,6 +74,7 @@ use jobs::*;
 use keychain::*;
 use messages::*;
 use shelf::StoreShelf;
+use signed_out::*;
 use worker::*;
 
 const SIMKL_CLIENT_ID_KEY: &str = "simkl.client_id";
@@ -182,6 +185,7 @@ pub fn start(app: &Arc<impl Host>, version: &str) {
     listen(app);
     let t = TRACKER.get_or_init(|| Arc::new(Tracker::from_env(version))).clone();
     t.save_in(app.store());
+    load_signed_out(app.store(), &t);
     set_anime_on(app.rules().anime);
     let simkl_cid = client_id(app.store(), Service::Simkl);
     let mal_cid = client_id(app.store(), Service::MyAnimeList);
@@ -231,7 +235,7 @@ async fn restore(app: &Arc<impl Host>, t: &Arc<Tracker>, simkl_cid: String, mal_
                 set_status_if(app, t, generation, Service::Simkl, true, true, "Checking sign-in…");
                 let (app, t) = (app.clone(), t.clone());
                 checks.push(tokio::spawn(async move {
-                    let r = client.user().await.map(|u| u.name);
+                    let r = client.user().await.map(Who::from);
                     apply_validation(&app, &t, Service::Simkl, generation, r).await;
                     follow(&app, &t, Service::Simkl);
                 }));
@@ -245,6 +249,9 @@ async fn restore(app: &Arc<impl Host>, t: &Arc<Tracker>, simkl_cid: String, mal_
     }
     if let Some(grant) = mal_token.as_deref().and_then(mal::Grant::from_secret) {
         checks.extend(restore_anime(app, t, Service::MyAnimeList, mal_gen, saving_mal_client(app, t, mal_gen, mal_cid.trim(), grant)));
+    }
+    for s in t.expired().iter() {
+        set_status_if(app, t, t.generation(s), s, false, false, LABEL_SIGNED_OUT);
     }
     // The clients are in place; checking them can take a while.
     RESTORED.store(true, Ordering::SeqCst);
@@ -266,7 +273,7 @@ fn restore_anime(app: &Arc<impl Host>, t: &Arc<Tracker>, s: Service, generation:
     warm_lists(app, t);
     let (app, t) = (app.clone(), t.clone());
     Some(tokio::spawn(async move {
-        let r = client.viewer().await.map(|v| v.name);
+        let r = client.viewer().await.map(Who::from);
         apply_validation(&app, &t, s, generation, r).await;
         follow(&app, &t, s);
     }))
@@ -289,18 +296,18 @@ fn follow(app: &Arc<impl Host>, t: &Arc<Tracker>, s: Service) {
     app.tell(News::Away { service: s, away: false });
     let task = match s {
         Service::Simkl => t.simkl().map(|c| app.rt().clone().spawn(async move {
-            let name = || async { c.user().await.map(|u| u.name) };
+            let name = || async { c.user().await.map(Who::from) };
             follow_client(&app, &t2, s, generation, &c, name).await;
         })),
         Service::AniList | Service::MyAnimeList => t.anime_client(s).map(|c| app.rt().clone().spawn(async move {
-            let name = || async { c.viewer().await.map(|v| v.name) };
+            let name = || async { c.viewer().await.map(Who::from) };
             follow_client(&app, &t2, s, generation, &c, name).await;
         })),
     };
     t.follows(s, task.map(|t| t.abort_handle()));
 }
 
-async fn follow_client<F: Future<Output = trackers::Result<String>> + Send>(
+async fn follow_client<F: Future<Output = trackers::Result<Who>> + Send>(
     app: &Arc<impl Host>,
     t: &Arc<Tracker>,
     s: Service,
@@ -377,18 +384,15 @@ async fn apply_validation(
     t: &Arc<Tracker>,
     s: Service,
     generation: u64,
-    r: trackers::Result<String>,
+    r: trackers::Result<Who>,
 ) {
     match r {
-        Ok(name) => set_status_if(
-            app,
-            t,
-            generation,
-            s,
-            true,
-            false,
-            format!("Signed in as {name}"),
-        ),
+        Ok(who) => {
+            if t.generation(s) == generation {
+                note_account(app.store(), t, s, &who);
+            }
+            set_status_if(app, t, generation, s, true, false, format!("Signed in as {}", who.name));
+        }
         Err(e) if e.is_unauthorized() => {
             if t.sign_out_if(s, generation) {
                 forget_signed_out(app, t, s, generation + 1).await;
@@ -405,6 +409,7 @@ async fn apply_validation(
 /// deletes the saved token and shows "Signed out", unless the user connected
 /// again (or disconnected) meanwhile. Returns whether it did.
 async fn forget_signed_out(app: &Arc<impl Host>, t: &Arc<Tracker>, s: Service, generation: u64) -> bool {
+    save_signed_out(app.store(), t, s);
     if t.generation(s) != generation {
         return false;
     }
@@ -443,7 +448,9 @@ pub fn cancel_sign_in(app: &Arc<impl Host>, s: Service) {
     if s == Service::Simkl {
         set_pin(app, "", "", "", 0);
     }
-    set_status(app, s, false, false, LABEL_NOT_CONNECTED);
+    t.sign_in_cancelled(s);
+    save_signed_out(app.store(), t, s);
+    set_status(app, s, false, false, t.label_without(s));
     let t = t.clone();
     app.rt().spawn(async move { forget_token(s.token_key(), || t.generation(s) == generation).await });
 }
@@ -466,15 +473,11 @@ pub fn disconnect(app: &Arc<impl Host>, s: Service) {
         }
         set_pin(app, "", "", "", 0);
     }
-    set_status(app, s, false, false, LABEL_NOT_CONNECTED);
     // The user chose to stop syncing: drop what's waiting for this service.
-    crate::errors::log_failure("clearing the updates of a disconnected service", forget_updates(app.store(), s));
-    if let Err(e) = drop_later(app.store(), s) {
-        log::warn!("couldn't clear {} updates waiting for Jellyfin: {e}", s.name());
-    }
-    if s != Service::Simkl {
-        drop_season_checks(app.store(), s);
-    }
+    drop_all_waiting(app.store(), s);
+    // Before the status, which says whether the sign-in has expired.
+    forget_signed_out_state(app.store(), t, s);
+    set_status(app, s, false, false, LABEL_NOT_CONNECTED);
     forget_scores(app, s);
     app.tell(News::Disconnected(s));
     let (app2, t2) = (app.clone(), t.clone());
