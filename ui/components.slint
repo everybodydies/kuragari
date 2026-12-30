@@ -2173,8 +2173,10 @@ export component RowsInView inherits Rectangle {
     // From the top of one row to the next.
     in property <length> pitch;
     out property <int> first: 0;
-    // Until the grid has its place on the page: as if it were at the top.
-    out property <int> last: Math.floor(Viewport.height / root.step) + 1;
+    // Until the grid has its place on the page: as if it were at `start`.
+    out property <int> last: Math.floor(Math.max(0px, Viewport.height - root.start) / root.step) + 1;
+    // How far down it is at least, where that is known before.
+    in property <length> start: 0px;
 
     property <length> step: Math.max(1px, root.pitch);
     property <length> above: -root.absolute-position.y;
@@ -2209,10 +2211,11 @@ export component RowsInView inherits Rectangle {
 // animate `level` where you would use `opacity`. Fading takes a picture of the
 // whole element first, and graphics cards refuse one past 16,384 pixels (half
 // that many points at 2x): letters go missing, or the grid goes black. This
-// fades only what is on screen. `bleed` is room for focus rings at the sides.
+// fades only what is on screen, and draws nothing below it. `bleed` is room for
+// focus rings, or for rows that reach past the sides.
 export component LongFade inherits Rectangle {
     in property <float> level: 1;
-    property <length> bleed: 32px;
+    in property <length> bleed: 32px;
     property <length> above: -root.absolute-position.y;
     part := Rectangle {
         x: -root.bleed;

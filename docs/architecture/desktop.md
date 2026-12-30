@@ -63,6 +63,14 @@ black. So anything that can grow long fades with `LongFade`
 `ui-preview` with `PREVIEW_ITEMS` and `MESA_DEBUG=context` on Linux and look
 for `glTexImage2D(invalid`.
 
+`opacity: 0` costs that texture too, for an element with others in it: also off
+screen, and each new one makes the graphics card stop. What is hidden most of the
+time, such as a button that shows on hover, therefore also gets
+`visible: self.opacity > 0.01`. That hides it from screen readers and the mouse as
+well, so it goes on the drawn part only, with the label and the touch area outside
+(the download button of `EpisodeCard`). To measure: `PREVIEW_BENCH_OPEN` in
+`src/bin/ui-preview.rs`.
+
 The pictures of the library, of My list and of a season are only held near the view and are
 loaded again before it gets back there (`src/library/near.rs`, with `posters.rs` and
 `stills.rs` beside it), so memory doesn't grow with them. Another grid that can get

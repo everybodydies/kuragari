@@ -112,6 +112,9 @@
 //! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel", and
 //! PREVIEW_BENCH=<ms> scrolls the screen up and down for that long, prints how long
 //! frames took to draw, and quits (build with --release).
+//! PREVIEW_BENCH_OPEN=series|episode opens a show five times from home, prints how much
+//! work each frame of its arrival was, and quits (only on Linux). With episode it goes to
+//! PREVIEW_EPISODE.
 //!
 //! More screens: mylist (Lists with AniList and Simkl; -planned, -down, -loading, -error, -empty,
 //! -discover), calendar (today is Wed 23 Dec 2026, with weeks from 2024 to April 2027; -month,
@@ -1310,7 +1313,13 @@ fn set_versions(st: &AppState) {
 
 /// The episode of season 1 that "episode" cards open the series at.
 fn preview_episode() -> String {
-    format!("e1-{}", std::env::var("PREVIEW_EPISODE").unwrap_or_else(|_| "6".into()))
+    let season = if preview_items().is_some() { "many-e" } else { "e1-" };
+    format!("{season}{}", std::env::var("PREVIEW_EPISODE").unwrap_or_else(|_| "6".into()))
+}
+
+/// PREVIEW_ITEMS
+fn preview_items() -> Option<usize> {
+    std::env::var("PREVIEW_ITEMS").ok()?.parse().ok()
 }
 
 thread_local! {
@@ -3948,7 +3957,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     st.set_selected_season(seasons.len().min(2) as i32 - 1);
                     st.set_seasons(model(seasons));
                 }
-                set_season(&st, episodes(1));
+                set_season(&st, preview_items().map_or_else(|| episodes(1), many_episodes));
                 set_season_downloads(&st);
             } else {
                 set_details_tinted(&st, movie_details("m5", false));
@@ -7432,7 +7441,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    if let Some(n) = std::env::var("PREVIEW_ITEMS").ok().and_then(|v| v.parse::<usize>().ok()) {
+    if let Some(n) = preview_items() {
         app.global::<AppState>().set_library_items(model(many_cards(n)));
         set_season(&app.global(), many_episodes(n));
         let some = download_groups().0;
@@ -7443,6 +7452,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<AppState>().set_requests_list(model(requests));
     }
     let _bench = std::env::var("PREVIEW_BENCH").ok().and_then(|v| v.parse::<u64>().ok()).map(|ms| bench(&app, ms));
+    #[cfg(target_os = "linux")]
+    if let Ok(kind) = std::env::var("PREVIEW_BENCH_OPEN") {
+        bench_open(&app, kind);
+    }
 
     app.run()?;
     Ok(())
@@ -7535,6 +7548,65 @@ fn bench(app: &AppWindow, ms: u64) -> slint::Timer {
         });
     });
     timer
+}
+
+/// PREVIEW_BENCH_OPEN: opens a show from the page there is, five times, and reports
+/// what the UI thread computed for each frame until it has arrived. Processor
+/// time, so the graphics card (or its emulation) isn't in it. Other
+/// systems count it another way.
+#[cfg(target_os = "linux")]
+fn bench_open(app: &AppWindow, kind: String) {
+    use std::time::{Duration, Instant};
+    const ARRIVAL: Duration = Duration::from_millis(1800);
+    fn worked() -> f64 {
+        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: it only writes to `t`.
+        unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+        t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
+    }
+    let opened: Rc<std::cell::Cell<Option<Instant>>> = Rc::default();
+    // When, and what it took.
+    let frames: Rc<RefCell<Vec<(f64, f64)>>> = Rc::default();
+    let last = Rc::new(std::cell::Cell::new(0.0));
+    let (at, seen, before) = (opened.clone(), frames.clone(), last.clone());
+    app.window()
+        .set_rendering_notifier(move |state, _| {
+            if let (slint::RenderingState::AfterRendering, Some(at)) = (state, at.get()) {
+                let now = worked();
+                seen.borrow_mut().push((at.elapsed().as_secs_f64() * 1e3, now - before.replace(now)));
+            }
+        })
+        .expect("the renderer reports its frames");
+    let w = app.as_weak();
+    slint::spawn_local(async move {
+        let pause = |d: Duration| {
+            let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+            slint::Timer::single_shot(d, move || {
+                let _ = tx.send(());
+            });
+            rx
+        };
+        for run in 1..=5 {
+            let _ = pause(Duration::from_millis(1200)).await;
+            let Some(app) = w.upgrade() else { return };
+            frames.borrow_mut().clear();
+            last.set(worked());
+            opened.set(Some(Instant::now()));
+            app.global::<AppState>().invoke_open_item(s("m1"), s(&kind));
+            let _ = pause(ARRIVAL).await;
+            opened.set(None);
+            let all = frames.take();
+            let late = |ms: f64| all.iter().filter(|f| f.1 > ms).count();
+            let mut worst = all.clone();
+            worst.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let worst: Vec<_> = worst.iter().take(6).map(|(at, ms)| format!("{ms:.1} at {at:.0}")).collect();
+            println!("{run}: {} frames, {:.0} ms in all; over 7 ms: {}, over 16 ms: {}; worst: {}",
+                all.len(), all.iter().map(|f| f.1).sum::<f64>(), late(7.0), late(16.0), worst.join(", "));
+            app.global::<AppState>().invoke_back();
+        }
+        let _ = slint::quit_event_loop();
+    })
+    .expect("the event loop is there");
 }
 
 /// Changes the request sheet's row of request `id`.

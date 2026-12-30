@@ -384,45 +384,49 @@ export component EpisodeCard inherits Rectangle {
     // Downloaded (or downloading) mark, a rounded square so it never reads
     // as the round watched check; a download button on hover. Above the
     // card's touch area so it gets its own clicks.
-    Pressable {
-        pressed: dl-touch.pressed;
+    // Hidden, only its face is off (`visible`), or each card would cost the graphics
+    // card another picture. The rest stays for screen readers.
+    Rectangle {
         x: 8px;
         y: 8px;
         width: 28px;
         height: 28px;
         property <bool> live: !root.selecting && (root.ep.download-state != "" || !AppState.offline);
-        property <bool> shown: self.live && (root.ep.download-state != "" || root.hovered || dl-touch.has-hover);
-        opacity: shown ? 1 : 0;
-        animate opacity { duration: Theme.fast; easing: ease-out; }
-        border-radius: 8px;
-        background: dl-touch.pressed ? Theme.glass-pressed : dl-touch.has-hover ? Theme.glass-hover : Theme.glass;
-        border-width: 1px;
-        border-color: root.ep.download-state == "done" ? Theme.accent.with-alpha(0.5) : Theme.hairline;
-        Icon {
-            name: root.ep.download-state == "done" ? "downloaded" : root.ep.download-state == "failed" ? "alert"
-                : root.ep.download-state == "paused" ? "pause"
-                : root.ep.download-state == "queued" || root.ep.download-state == "no-space" ? "clock" : "download";
-            size: 15px;
-            color: root.ep.download-state == "done" ? Theme.accent
-                : root.ep.download-state == "failed" ? Theme.danger
-                : root.ep.download-state == "" ? #ffffff : Theme.text-secondary;
-        }
-        // Download progress round the bottom edge while it runs.
-        if root.ep.download-state == "downloading" || root.ep.download-state == "queued" || root.ep.download-state == "no-space" || root.ep.download-state == "paused": DownloadBar {
-            inset: 5px;
-            up: 5px;
-            value: root.ep.download-progress;
-        }
         accessible-role: button;
         accessible-enabled: self.live;
         accessible-label: EpisodeWords.download-label(root.ep);
         accessible-action-default => {
             if self.live { root.download(false); }
         }
+        dl-face := Pressable {
+            pressed: dl-touch.pressed;
+            opacity: parent.live && (root.ep.download-state != "" || root.hovered || dl-touch.has-hover) ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Theme.fast; easing: ease-out; }
+            border-radius: 8px;
+            background: dl-touch.pressed ? Theme.glass-pressed : dl-touch.has-hover ? Theme.glass-hover : Theme.glass;
+            border-width: 1px;
+            border-color: root.ep.download-state == "done" ? Theme.accent.with-alpha(0.5) : Theme.hairline;
+            Icon {
+                name: root.ep.download-state == "done" ? "downloaded" : root.ep.download-state == "failed" ? "alert"
+                    : root.ep.download-state == "paused" ? "pause"
+                    : root.ep.download-state == "queued" || root.ep.download-state == "no-space" ? "clock" : "download";
+                size: 15px;
+                color: root.ep.download-state == "done" ? Theme.accent
+                    : root.ep.download-state == "failed" ? Theme.danger
+                    : root.ep.download-state == "" ? #ffffff : Theme.text-secondary;
+            }
+            // Download progress round the bottom edge while it runs.
+            if root.ep.download-state == "downloading" || root.ep.download-state == "queued" || root.ep.download-state == "no-space" || root.ep.download-state == "paused": DownloadBar {
+                inset: 5px;
+                up: 5px;
+                value: root.ep.download-progress;
+            }
+        }
         dl-touch := PressArea {
             w: parent.width;
             h: parent.height;
-            scale: parent.transform-scale;
+            scale: dl-face.transform-scale;
             enabled: parent.live;
             clicked => { root.download(false); }
         }
@@ -454,23 +458,28 @@ export component EpisodeCard inherits Rectangle {
         accessible-checkable: true;
         accessible-checked: root.ep.played;
         accessible-action-default => { if root.can-mark { AppState.toggle-played(root.ep.id); } }
-        opacity: (on && !root.selecting) || (root.can-mark && (root.hovered || pl-touch.has-hover)) ? 1 : 0;
-        animate opacity { duration: Theme.fast; easing: ease-out; }
-        // The offer (a ring) gives way to the badge, which pops in from 60 %.
-        Pressable {
-            pressed: pl-touch.pressed;
-            opacity: played-mark.on ? 0 : 1;
+        // As with the download button.
+        Rectangle {
+            opacity: (played-mark.on && !root.selecting) || (root.can-mark && (root.hovered || pl-touch.has-hover)) ? 1 : 0;
+            visible: self.opacity > 0.01;
             animate opacity { duration: Theme.fast; easing: ease-out; }
-            border-radius: 13px;
-            background: pl-touch.pressed ? Theme.glass-pressed : pl-touch.has-hover ? Theme.glass-hover : Theme.glass;
-            border-width: 1.5px;
-            border-color: pl-touch.has-hover ? Theme.accent : #ffffff59;
-            Icon { name: "check"; size: 14px; weight: 2.4px; color: pl-touch.has-hover ? Theme.accent : #ffffffb0; }
-        }
-        PlayedBadge {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            on: played-mark.on && !root.selecting;
+            // The offer (a ring) gives way to the badge, which pops in from 60 %.
+            Pressable {
+                pressed: pl-touch.pressed;
+                opacity: played-mark.on ? 0 : 1;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: Theme.fast; easing: ease-out; }
+                border-radius: 13px;
+                background: pl-touch.pressed ? Theme.glass-pressed : pl-touch.has-hover ? Theme.glass-hover : Theme.glass;
+                border-width: 1.5px;
+                border-color: pl-touch.has-hover ? Theme.accent : #ffffff59;
+                Icon { name: "check"; size: 14px; weight: 2.4px; color: pl-touch.has-hover ? Theme.accent : #ffffffb0; }
+            }
+            PlayedBadge {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                on: played-mark.on && !root.selecting;
+            }
         }
         pl-touch := TouchArea {
             enabled: root.can-mark;
@@ -542,6 +551,8 @@ export component EpisodeGrid inherits Rectangle {
     // behind, with the section's fade.
     in property <bool> live: true;
     in property <duration> lead: 0ms;
+    // See RowsInView.
+    in property <length> start: 0px;
     property <bool> waved: false;
     property <duration> lead-now: root.waved ? 0ms : root.lead;
     // The page arrives again with its episodes already here.
@@ -647,7 +658,7 @@ export component EpisodeGrid inherits Rectangle {
             duration: root.emptying ? Theme.fade(Theme.leave) : root.loading ? Theme.fast : 0ms;
             easing: root.emptying ? ease-in : ease-out;
         }
-        view := RowsInView { pitch: root.card-h + root.row-gap; }
+        view := RowsInView { pitch: root.card-h + root.row-gap; start: root.start; }
         // Stills load ahead of the view (src/library/stills.rs).
         property <int> view-first: Math.max(0, view.first) * root.cols;
         property <int> view-last: (Math.max(0, view.last) + 1) * root.cols - 1;

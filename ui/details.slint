@@ -1047,6 +1047,7 @@ export component DetailsScreen inherits Rectangle {
                         episodes: AppState.episodes;
                         live: root.arrived;
                         lead: 200ms;
+                        start: root.head-top + (root.show-poster ? root.poster-h : 0px);
                         focus-next: root.focus-next;
                         return-focus => { root.refocus(); }
                         view-changed(first, last) => { AppState.episodes-view(first, last); }
@@ -1077,13 +1078,15 @@ export component DetailsScreen inherits Rectangle {
                 // fading in and rising 8 px), so the cast never shows before
                 // the title. Not under an error. Sections that load later fade
                 // in on their own.
-                if root.ready && root.has-extras: Rectangle {
+                if root.ready && root.has-extras: LongFade {
                     // The sections set their own y, so the page doesn't count
                     // their height by itself.
                     min-height: sections.min-height;
                     preferred-height: sections.preferred-height;
-                    opacity: root.arrived ? 1 : 0;
-                    animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(240ms) : 0ms; easing: ease-out; }
+                    // The rows reach to the page's edges.
+                    bleed: Math.max(root.edge, root.end-edge);
+                    level: root.arrived ? 1 : 0;
+                    animate level { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(240ms) : 0ms; easing: ease-out; }
                   sections := VerticalLayout {
                     y: root.arrived ? 0px : Theme.travel(8px);
                     animate y { duration: root.arrived ? Theme.ms(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(240ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
