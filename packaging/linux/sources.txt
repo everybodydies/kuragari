@@ -5,6 +5,7 @@
 # them together with it (git ls-tree <tag> 3rdparty/). The runtime-* entries are
 # in the prebuilt AppImage runtime: update them to what its
 # scripts/common/install-dependencies.sh downloads.
+# ffmpeg is a commit of its release/8.1 branch, until there is an 8.1.5.
 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 openssl https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
 86d15d1a7c0ac73a0eafdfc57bebfeba7da8264595bf531cf4d8db1c22940116 nv-codec-headers https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n13.0.19.0.tar.gz
 3bf55363f76c7250946441ab51d3a6cc0ae518055c0ff017324ab76cdefb327a libdrm http://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm_2.4.120.orig.tar.xz
@@ -23,7 +24,7 @@ da7c010c9c81a66ac73036558c1fcb6212b50482f43211cd1254035b94f82414 placebo-markups
 3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e libsndfile https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz
 ed36c8a0cdff7b57382a258d3e1a916f42500fbafd64dd3c2e258ed8f017ee90 pulseaudio https://github.com/pulseaudio/pulseaudio/archive/refs/tags/v17.0.tar.gz
 b50339154ec5351fe985cfa874cd3367e1e656b2688a1f23f3ed856fbb94d6f2 libxkbcommon https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-1.13.3.tar.gz
-accaca88bdcfa2ee534ab8fbd49c8d6ec204067f203e4113e02dc9c8cb8446b0 ffmpeg https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n8.1.4.tar.gz
+2e476b1b2322c98f0aed6b3115c57812e776719c53d2f8b590bb461a0f0747de ffmpeg https://github.com/FFmpeg/FFmpeg/archive/c9f829d6537c35a5754b54464cc884e3ad4b69ac.tar.gz
 bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd mpv https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz
 4c4f6df4647c9f01f871d7edd3716d8aeeffda9d22ffbebe3fccd95a6ab52c95 appimage-runtime https://github.com/AppImage/type2-runtime/archive/refs/tags/20251108.tar.gz
 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
