@@ -158,8 +158,8 @@ add to each other; none replaces Impeccable or `/code-review`.
 
 | Work | Use, in this order |
 |---|---|
-| New screen or redesign | `impeccable` to design and build, `break-ui` if it shows data, `interrupt-ui` if anything moves, then Impeccable's critique |
-| Small visible change | `docs/DESIGN.md` and a look at the screen, `break-ui` if text or data changed, `interrupt-ui` if anything moves |
+| New screen or redesign | `impeccable` to design and build, `break-ui` if it shows data, `interrupt-ui` if anything moves, then Impeccable's critique, last `consistency-check` for one change |
+| Small visible change | `docs/DESIGN.md` and a look at the screen, `break-ui` if text or data changed, `interrupt-ui` if anything moves, `consistency-check` for one change |
 | Animation only | `impeccable` (animate) for what should move, `interrupt-ui` for how it holds up |
 | Bug or slowness | `diagnosing-bugs` unless the cause is already proven, then the row for the code you change |
 | SwiftUI code in `ios/` | `swiftui-expert-skill` for the code, together with the row that fits the change |
@@ -176,7 +176,7 @@ Only when the owner asks:
 |---|---|
 | Restructuring code, or finding what to restructure | `improve-codebase-architecture`: read its `SKILL.md`, the Skill tool can't start it. Its helpers `codebase-design`, `domain-modeling` and `grilling` are only used through it |
 | Checking whether a version can go out | `release-check`. It starts no GitHub build and releases nothing |
-| Checking an app for consistency, or a list of suggestions to pick from | `consistency-check` |
+| Checking a whole app for consistency, or a list of suggestions to pick from | `consistency-check` |
 | Checking the iPhone app for one thing | the Axiom agent that fits: `liquid-glass-auditor`, `swiftui-performance-analyzer`, `concurrency-auditor`, `energy-auditor`, `accessibility-auditor` |
 
 - Skills from plugins that do the same work as one here (debugging, testing,

@@ -101,7 +101,7 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `N` | Go to the next episode to watch |
 | `[` / `]` | Previous / next season (on an episode's page: episode) |
 | `Ctrl`+`R` or `F5` | Reload the page |
-| `Ctrl`+`A` | Select every episode that series, or none once all are |
+| `Ctrl`+`A` | Select every episode that shows, or none once all are |
 | `Delete` or `Backspace` | While selecting: delete what's selected (asks first) |
 
 ## Search

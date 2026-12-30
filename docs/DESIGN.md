@@ -126,6 +126,7 @@ How a screen looks and moves, in both apps, is in its own file in `docs/design/`
 | [settings.md](design/settings.md) | Settings, signing in, connecting services |
 | [messages.md](design/messages.md) | Notifications, toasts, errors, offline |
 | [menus.md](design/menus.md) | Pop-up menus, Sort and filter, keyboard, a list's top bar |
+| [on-purpose.md](design/on-purpose.md) | What looks inconsistent and is meant to be so |
 | [motion.md](design/motion.md) | Speeds, and the animations every screen has |
 
 ## Layout

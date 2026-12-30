@@ -1,11 +1,13 @@
 ---
 name: consistency-check
-description: Find where Kuragari looks, reads or behaves differently from itself - between its screens, menus, windows and messages, or between the desktop and the iPhone app - and hand it over as a page with now and after pictures, a tick and a note on each point, and a button that copies the picks. Use when asked whether an app or a part of it is consistent, whether things are named, placed or behave the same everywhere, to repeat the consistency check, or to make any list of suggestions to pick from "like last time", and also when somebody pastes back the picks copied from such a page. For one screen's design use impeccable, for hard data break-ui, for motion interrupt-ui.
+description: Find where Kuragari looks, reads or behaves differently from itself - between its screens, menus, windows and messages, or between the desktop and the iPhone app - and hand it over as a page with now and after pictures, a tick and a note on each point, and a button that copies the picks. Use when asked whether an app or a part of it is consistent, whether things are named, placed or behave the same everywhere, to repeat the consistency check, or to make any list of suggestions to pick from "like last time", and also when somebody pastes back the picks copied from such a page. Has a short form for one change - use it before opening or merging any pull request that changes what people see, read, tap or press. For one screen's design use impeccable, for hard data break-ui, for motion interrupt-ui.
 ---
 
 # Consistency check
 
 The person gets one page: every difference as a numbered point, the most bothersome first, each with how it is now, a suggestion, and pictures of both. They untick what they don't want, write notes and paste the copied text back. Only then does anything in the app change.
+
+**For one change or pull request, none of that is needed: go to [Only one change](#only-one-change).**
 
 This skill has three tools beside it:
 
@@ -27,7 +29,7 @@ Go by what was asked. If a number was asked for, keep to it and say in a line un
 
 ## 2. Know the rules, then compare
 
-Read `docs/DESIGN.md` and the files in `docs/design/` for the part. `docs/ACTIONS.md` and `docs/BOTH-APPS.md` are long: list their headings and read only the ones about the part. A difference that they explain is meant to be there: leave it out, unless it bothers so much that the rule itself should change. Then say that in the point.
+Read `docs/DESIGN.md` and the files in `docs/design/` for the part. `docs/ACTIONS.md` and `docs/BOTH-APPS.md` are long: list their headings and read only the ones about the part. [on-purpose.md](../../../docs/design/on-purpose.md) lists the differences that look like mistakes and aren't. A difference that one of them explains is meant to be there: leave it out, unless it bothers so much that the rule itself should change. Then say that in the point.
 
 If there was a check before, look at its list and what was picked. Leave out what is being built or was turned down. A point that is still open can come again: say that it was on the last list. If you can't find out what was picked, leave the old points out and ask in the message.
 
@@ -96,10 +98,31 @@ Anything else: a note on none of them
 
 1. Answer the questions first, in the notes and under "Anything else". A question such as "what do you mean?" on a picked point means that the tick isn't a yes yet: explain what one taps and then sees, and wait for the answer with this point only. If the question is what was checked, go by `fine` and `left`. If they don't say it, say that you can't tell, and offer to look.
 2. A note goes before the suggestion. If the same thing exists in another view of that page, change it there too. If the other app does the same and the page didn't say that it changes too, make that a new point. If a pick or note goes against an earlier decision, ask which one counts.
-3. What isn't picked stays as it is. Write that this was decided, with the reason if they gave one, where the rule stands: the screen's file in `docs/design/`, or `docs/DESIGN.md` if it is about every screen. Otherwise the next check brings it again. It can go in with the other changes.
+3. What isn't picked stays as it is. Write that this was decided, with the reason if they gave one, into `docs/design/on-purpose.md`, whose top says what goes there and what elsewhere. Otherwise the next check brings it again. It can go in with the other changes.
 4. Order: what misleads first, then small before large, and what waits for an answer last. Points in the same files go into one pull request or after each other. Settle who builds what where two parts or both apps share a point, before anybody starts.
 5. Build it like any other change (`AGENTS.md`). Write the new rule into `docs/DESIGN.md`, `docs/ACTIONS.md` or the screen's file, or the difference comes back.
 6. The pick is the yes for what the page showed. Show a real picture before merging when the result differs from it, when a note changed it, or when the point had no picture.
 7. What you find on the way goes back to the person as a new point with the next number, and isn't built before they pick it. A few fit in a message, more go on the page.
 
 If they only want a plan first, give it in this order: the answers, what happens to each point, the order, the new points, and what you need from them.
+
+## Only one change
+
+Before a pull request is merged, find out whether it leaves the app different from itself. This is cheap now: whoever made the change still knows it, and nobody has got used to the result. It takes no page and no picks.
+
+1. **List what people will notice.** Go through `git diff origin/main...HEAD` and write down each text, name, icon, colour, menu entry, key, button, tap, message, state and place that is new, changed or gone. Shared code counts too: one line in `crates/core` can change words in both apps. If the list is empty, say so and stop.
+2. **Find its relatives.** For each entry, look for every other place in both apps that shows or does the same thing, by the thing and not by the changed file. For a changed word, search for the old one in all its forms: other capitals, the plural, put together from parts, in the shared code, the made-up data, the documents and the tests. Made-up data that already has the new word hides that the real app doesn't. After a replacement in many places, also read the changed sentences: a verb or a name may have been caught with it. For a new action, take each table in `docs/ACTIONS.md` that has the same kind of thing. For a layout or state, look at the pages that are built alike.
+3. **Compare in both directions.** Does the new thing follow what the others do? And do the others still fit now, or did the change leave some of them behind? The second is missed most, because those files aren't in the diff.
+4. **Take out what is settled**: what `on-purpose.md`, `docs/DESIGN.md` or the tables explain, and what a test already checks.
+5. **Look at the changed screen** beside one relative, in `ui-preview` or the simulator. If that can't be done here, say so.
+
+Then sort what is left, each with its places (`file:line`):
+
+| What | Do |
+|---|---|
+| The change breaks a rule that is written down, or forgot some relatives | Belongs to this change. Fix it there if the change is yours, otherwise report it |
+| The change is better than its relatives, or there is no rule | A choice for the owner: one question with your suggestion. Don't hold back the rest for it |
+| The change is different for a good reason | Add its line to `on-purpose.md` in the same pull request |
+| It was like that before and the change doesn't touch it | Mention it in a line. Don't widen the change |
+
+Say the result in the pull request in a few lines: what was compared, what was fixed, what is open. "Nothing found" also needs the places you compared, or nobody can tell it from not having looked.
