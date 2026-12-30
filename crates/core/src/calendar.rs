@@ -526,7 +526,7 @@ pub async fn read_marks(c: &jellyfin::Client, ids: Vec<String>, hearts: Hearts) 
     let mut marks = HashMap::new();
     // They go in the address, which has only so much room.
     for ids in ids.chunks(100) {
-        let page = c.items(&ItemsQuery::new().ids(ids).recursive(true)).await?;
+        let page = c.items(&ItemsQuery { no_collections: true, ..ItemsQuery::new().ids(ids).recursive(true) }).await?;
         marks.extend(page.items.iter().map(|i| {
             let mut m = Marks::of(i);
             m.favourite = hearts(&i.id, m.favourite, Instant::now());

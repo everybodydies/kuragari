@@ -143,6 +143,9 @@ pub struct ItemsQuery {
     /// (`excludeLocationTypes`). Unlike an item's own `location_type`, this
     /// keeps the seasons of a show without season folders.
     pub without_missing: bool,
+    /// Films and shows that are in a collection, where the server shows only
+    /// the collection (`collapseBoxSetItems`, a setting of the server).
+    pub no_collections: bool,
     /// Only items whose video is 4K (`is4K`).
     pub is_4k: Option<bool>,
     /// Only items rated at least this (`minCommunityRating`, 0 to 10).
@@ -150,6 +153,8 @@ pub struct ItemsQuery {
     /// ISO 8601 bounds on the premiere (air) date.
     pub min_premiere_date: Option<String>,
     pub max_premiere_date: Option<String>,
+    /// Only what the server saved since then (ISO 8601): see `unchanged.rs`.
+    pub min_date_last_saved: Option<String>,
     /// `None` uses [`DEFAULT_FIELDS`].
     pub fields: Option<Vec<String>>,
     pub enable_user_data: bool,
@@ -180,10 +185,12 @@ impl Default for ItemsQuery {
             is_played: None,
             is_favorite: None,
             without_missing: false,
+            no_collections: false,
             is_4k: None,
             min_community_rating: None,
             min_premiere_date: None,
             max_premiere_date: None,
+            min_date_last_saved: None,
             fields: None,
             enable_user_data: true,
             image_type_limit: Some(1),
@@ -378,6 +385,9 @@ impl ItemsQuery {
         if self.without_missing {
             q.push(("excludeLocationTypes", "Virtual".to_owned()));
         }
+        if self.no_collections {
+            q.push(("collapseBoxSetItems", "false".to_owned()));
+        }
         if let Some(k) = self.is_4k {
             q.push(("is4K", k.to_string()));
         }
@@ -389,6 +399,9 @@ impl ItemsQuery {
         }
         if let Some(d) = &self.max_premiere_date {
             q.push(("maxPremiereDate", d.clone()));
+        }
+        if let Some(d) = &self.min_date_last_saved {
+            q.push(("minDateLastSaved", d.clone()));
         }
         let fields = match &self.fields {
             Some(f) => f.join(","),

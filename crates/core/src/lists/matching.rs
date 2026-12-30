@@ -463,6 +463,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn newer_anime_lists_are_asked_about_the_same_episodes() {
+        let server = wiremock::MockServer::start().await;
+        let episodes = [json_of("Episode", "s", 2, 1)];
+        let answer = wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({ "TotalRecordCount": 1, "Items": episodes }));
+        wiremock::Mock::given(wiremock::matchers::path("/Items")).respond_with(answer).expect(2).mount(&server).await;
+        let mut lib = LibraryIndex::build(&[the_show()], |_| None);
+        for lists in [long_season(), long_season()] {
+            for _ in 0..2 {
+                crate::lists::tell_episodes(&client(&server), &mut lib, &lists).await;
+                assert_eq!(lib.held.len(), 1);
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn a_server_that_is_gone_is_not_asked_for_every_show() {
         use tokio::io::AsyncReadExt;
         let mapper = long_season();

@@ -21,7 +21,7 @@ pub mod discover;
 pub mod editor;
 mod errors;
 mod found;
-mod library;
+pub(crate) mod library;
 mod load;
 pub(crate) mod matching;
 mod merged;

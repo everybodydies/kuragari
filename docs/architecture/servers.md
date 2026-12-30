@@ -18,6 +18,10 @@ How both apps talk to Jellyfin, notice that a service is away and ask again.
   `seasons`, `episodes`, `search`, people, collections, similar items.
   `ItemsQuery::premiered_between` narrows to a premiere window and
   `upcoming` reads `/Shows/Upcoming` (the Calendar).
+- `mark_library` and `library_changed` (`unchanged.rs`) tell whether a kept library is
+  still right, with three small requests: the server's clock, how many titles there are
+  and how many were saved since. A scan saves every title, so the next look finds a
+  change.
 - Playback (`playback.rs`): `playback_info` picks direct play, direct
   stream or a transcode and returns `PlaybackStart` (stream URL with
   `ApiKey`, play session id, external subtitles, media segments for intro

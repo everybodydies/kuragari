@@ -4,16 +4,17 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use jellyfin::{ImageType, Item, ItemKind, ItemsQuery};
+use jellyfin::{ImageType, Item, ItemKind, ItemsQuery, LibraryMark};
 use tokio::sync::watch;
 
 use super::LibHit;
+use crate::library_mark;
 use crate::marking::{AT_ONCE, join_all};
 use crate::match_fixes::Fixes;
 use crate::title_search::fold;
 use crate::tracking::{Host, anime_mapper, episode_span};
 
-/// How long the library index is reused before it is read again.
+/// How long the library index is used without asking whether it changed.
 const LIBRARY_MAX_AGE: Duration = Duration::from_secs(10 * 60);
 /// How long a search waits for the library to be read.
 const SEARCH_WAIT: Duration = Duration::from_secs(2);
@@ -46,10 +47,24 @@ struct LibraryCache {
     pub key: String,
     /// When the read started.
     pub at: Instant,
+    /// The same, or when it was last found to be still right.
+    pub checked: Instant,
     pub index: LibraryIndex,
     /// False if the favourites or seasons couldn't be read: read again next
     /// time.
     pub complete: bool,
+    pub mark: Option<LibraryMark>,
+}
+
+impl LibraryCache {
+    /// The library hasn't changed, and these are the favourites now (`at`).
+    fn still_right(&mut self, at: Instant, favourites: &HashSet<String>) {
+        self.checked = at;
+        for hit in &mut self.index.hits {
+            hit.favourite = favourites.contains(&hit.id);
+            hit.read = at;
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -68,6 +83,8 @@ pub struct LibraryIndex {
     /// What the episodes of a series are on AniList, by its id, for those
     /// whose seasons don't tell ([`tell_episodes`]).
     pub held: HashMap<String, animemap::Held>,
+    /// The anime lists that said so.
+    pub(super) held_by: Option<animemap::Mapper>,
     /// The AniList id Jellyfin has a title under, by its own.
     pub named: HashMap<String, u64>,
     /// Name and year of the titles without a TMDB id.
@@ -249,6 +266,17 @@ impl LibraryIndex {
         self.seasons.retain(|series, _| !unclear.contains(series));
     }
 
+    /// All that a reader can tell, for comparing two.
+    #[cfg(test)]
+    pub(crate) fn told(&self) -> Vec<String> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let hits = self.hits.iter().map(|h| format!("{} {} {:?} {}", h.id, h.kind, h.poster, h.favourite));
+        let ids: Vec<BTreeMap<_, _>> = [&self.by_tvdb, &self.by_tmdb_tv, &self.by_tmdb_movie].map(|m| m.iter().collect()).into();
+        let seasons: BTreeMap<_, BTreeSet<_>> = self.seasons.iter().map(|(id, all)| (id, all.iter().collect())).collect();
+        let copies: BTreeMap<_, _> = self.copies.iter().collect();
+        hits.chain([format!("{ids:?} {seasons:?} {copies:?} {:?} {}", self.unnumbered, self.no_seasons)]).collect()
+    }
+
     /// The ids of what Seerr found: by its TMDB id, and the titles without one
     /// by name and year.
     pub fn copies_of(&self, r: &seerr::SearchResult) -> Vec<String> {
@@ -308,6 +336,7 @@ impl LibraryIndex {
 async fn read_library(client: &jellyfin::Client) -> Result<Vec<Item>, jellyfin::Error> {
     read_all(client, ItemsQuery {
         include_item_types: vec![ItemKind::Series, ItemKind::Movie],
+        no_collections: true,
         fields: Some(vec!["ProviderIds".into()]),
         enable_image_types: vec![ImageType::Primary],
         ..ItemsQuery::default()
@@ -353,11 +382,12 @@ async fn read_all(client: &jellyfin::Client, query: ItemsQuery) -> Result<Vec<It
 /// The ids of the favourites. Asked for on their own: user data for the whole
 /// library makes the server count every show's unwatched episodes. None if
 /// that failed.
-async fn read_favourites(client: &jellyfin::Client) -> Option<HashSet<String>> {
+pub(crate) async fn read_favourites(client: &jellyfin::Client) -> Option<HashSet<String>> {
     let q = ItemsQuery {
         include_item_types: vec![ItemKind::Series, ItemKind::Movie],
         recursive: Some(true),
         filters: vec![jellyfin::ItemFilter::IsFavorite],
+        no_collections: true,
         fields: Some(Vec::new()),
         enable_user_data: false,
         enable_image_types: Vec::new(),
@@ -403,6 +433,12 @@ pub async fn tell_episodes(client: &jellyfin::Client, index: &mut LibraryIndex, 
     let same = |c: &LibraryCache| c.key == key && c.index.hits.first().map(|h| h.read) == read;
     if let Some(c) = LIBRARY.lock().ok().as_ref().and_then(|c| c.as_ref()).filter(|c| same(c)) {
         index.held.clone_from(&c.index.held);
+        index.held_by.clone_from(&c.index.held_by);
+    }
+    // Newer lists may say something else of the same episodes.
+    if !index.held_by.as_ref().is_some_and(|by| by.is(mapper)) {
+        index.held.clear();
+        index.held_by = Some(mapper.clone());
     }
     let needed = |id: &String, tvdb, tmdb| {
         // Without its seasons the episodes also tell those.
@@ -437,6 +473,7 @@ pub async fn tell_episodes(client: &jellyfin::Client, index: &mut LibraryIndex, 
         && let Some(c) = cache.as_mut().filter(|c| same(c))
     {
         c.index.held.clone_from(&index.held);
+        c.index.held_by.clone_from(&index.held_by);
     }
 }
 
@@ -473,22 +510,36 @@ fn library_key(client: &jellyfin::Client) -> String {
     format!("{}|{user}", client.base_url())
 }
 
-/// The cached index, or a fresh one when it is old or for someone else.
+/// The cached index, or a fresh one when the library changed since or it is
+/// for someone else. `force`: reads it in any case.
 ///
 /// `favourite`: whether a title that was read before is one now, for when the
 /// favourites can't be read.
 pub async fn library_index(client: &jellyfin::Client, force: bool, favourite: impl Fn(&LibHit) -> bool) -> Result<LibraryIndex, jellyfin::Error> {
     let key = library_key(client);
+    let mut mark = None;
     if !force
         && let Ok(cache) = LIBRARY.lock()
         && let Some(c) = cache.as_ref()
         && c.key == key
         && c.complete
-        && c.at.elapsed() < LIBRARY_MAX_AGE
     {
-        return Ok(c.index.clone());
+        if c.checked.elapsed() < LIBRARY_MAX_AGE {
+            return Ok(c.index.clone());
+        }
+        mark = c.mark.clone();
     }
     let (_running, started) = (Running::start(), Instant::now());
+    if let Some(mark) = mark
+        && let Some(favourites) = library_mark::favourites_if_same(client, &mark).await
+        && let Ok(mut cache) = LIBRARY.lock()
+        // Not forgotten or read by another meanwhile.
+        && let Some(c) = cache.as_mut().filter(|c| c.key == key && c.mark.as_ref() == Some(&mark))
+    {
+        c.still_right(started, &favourites);
+        return Ok(c.index.clone());
+    }
+    let mark = library_mark::take(client).await;
     let (items, favourites, seasons) = tokio::join!(read_library(client), read_favourites(client), read_seasons(client));
     let items = items?;
     let mut index = LibraryIndex::build(&items, |i| {
@@ -516,7 +567,7 @@ pub async fn library_index(client: &jellyfin::Client, force: bool, favourite: im
         for hit in &mut index.hits {
             hit.favourite = favourites.contains(&hit.id);
         }
-        *cache = Some(LibraryCache { key, at: started, index: index.clone(), complete });
+        *cache = Some(LibraryCache { key, at: started, checked: started, index: index.clone(), complete, mark });
     }
     Ok(index)
 }
@@ -547,6 +598,14 @@ pub async fn library_for_search(client: jellyfin::Client, favourite: impl Fn(&Li
     });
     let new = tokio::time::timeout(SEARCH_WAIT, read).await.ok().and_then(Result::ok).flatten();
     new.or_else(|| LIBRARY.lock().ok()?.as_ref().filter(|c| c.key == key).map(|c| c.index.clone()))
+}
+
+/// As if the library was read some time ago.
+#[cfg(test)]
+pub(crate) fn grow_old() {
+    if let Some(c) = LIBRARY.lock().unwrap().as_mut() {
+        c.checked = c.checked.checked_sub(LIBRARY_MAX_AGE).unwrap();
+    }
 }
 
 /// Reads the library anew next time.

@@ -170,6 +170,11 @@ pub struct Mapper {
 }
 
 impl Mapper {
+    /// Both were loaded at once.
+    pub fn is(&self, other: &Mapper) -> bool {
+        Arc::ptr_eq(&self.index, &other.index)
+    }
+
     /// Loads both lists from `cache_dir`, downloading them first when they
     /// are missing or were last checked more than `max_age` ago. A failed
     /// download falls back to a stale cached copy; it is an error only when

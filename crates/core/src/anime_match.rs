@@ -1,25 +1,29 @@
 //! Finds AniList entries in the Jellyfin library.
 //!
 //! The library's series and movies are loaded once (with their provider ids)
-//! and kept for a few minutes, so features that match many AniList entries
-//! at a time (the airing row on Home, AniList lists) share one load.
+//! and kept, so features that match many AniList entries at a time (the
+//! airing row on Home, AniList lists) share one load. After a few minutes the
+//! server is asked whether they changed, and only then they are loaded again.
+//! What was watched may be older: ask for it where it is shown.
 //!
 //! A series matches an AniList id when Jellyfin already knows that AniList id
 //! (AniList metadata plugin), or through the anime id lists' reverse lookup:
 //! AniList -> TVDB (or TMDB) series and season.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use jellyfin::{Client, Item, ItemKind, ItemsQuery};
+use jellyfin::{Client, Item, ItemKind, ItemsQuery, LibraryMark};
 use trackers::simkl::{Catalog, ListItem};
 
+use crate::library_mark;
 use crate::lists::matching::{movie_or_show, replaced_by_hand};
 use crate::match_fixes::Fixes;
 
-/// How long a loaded library stays fresh.
+/// How long a loaded library is used without asking whether it changed.
 const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
+const KINDS: [ItemKind; 2] = [ItemKind::Series, ItemKind::Movie];
 /// Items fetched per request.
 const PAGE: u32 = 1000;
 
@@ -55,8 +59,14 @@ pub struct SeriesMatch<'a> {
 
 struct Cached {
     key: String,
+    /// When it was loaded, or last found to be unchanged.
     at: Instant,
     index: Arc<LibraryIndex>,
+    mark: Option<LibraryMark>,
+    /// When its favourites were asked for.
+    asked: Instant,
+    /// The titles whose favourite was changed here since, and when.
+    pressed: HashMap<String, Instant>,
 }
 
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
@@ -66,23 +76,44 @@ pub fn cache_key(client: &Client) -> String {
     format!("{}|{user}", client.base_url())
 }
 
-/// The library index, loading it when there is none or it is stale.
+/// The library index, loading it when there is none or it isn't right any more.
 pub async fn library(client: &Client) -> jellyfin::Result<Arc<LibraryIndex>> {
     let key = cache_key(client);
+    let mut mark = None;
     if let Ok(g) = CACHE.lock()
         && let Some(c) = g.as_ref()
         && c.key == key
-        && c.at.elapsed() < FRESH_FOR
     {
+        if c.at.elapsed() < FRESH_FOR {
+            return Ok(c.index.clone());
+        }
+        mark = c.mark.clone();
+    }
+    let asked = Instant::now();
+    if let Some(mark) = mark
+        && let Some(favourites) = library_mark::favourites_if_same(client, &mark).await
+        && let Ok(mut g) = CACHE.lock()
+        // Not forgotten or loaded by another meanwhile.
+        && let Some(c) = g.as_mut().filter(|c| c.key == key && c.mark.as_ref() == Some(&mark))
+    {
+        c.note_favourites(&favourites, asked);
+        c.at = Instant::now();
         return Ok(c.index.clone());
     }
+    let (index, mark) = load(client).await?;
+    let index = Arc::new(index);
+    if let Ok(mut g) = CACHE.lock() {
+        *g = Some(Cached { key, at: Instant::now(), index: index.clone(), mark, asked, pressed: HashMap::new() });
+    }
+    Ok(index)
+}
+
+async fn load(client: &Client) -> jellyfin::Result<(LibraryIndex, Option<LibraryMark>)> {
+    let mark = library_mark::take(client).await;
     let mut items = Vec::new();
     loop {
-        let q = ItemsQuery::new()
-            .types([ItemKind::Series, ItemKind::Movie])
-            .recursive(true)
-            .fields(["ProviderIds"])
-            .page(items.len() as u32, PAGE);
+        let q = ItemsQuery { no_collections: true, ..ItemsQuery::new() };
+        let q = q.types(KINDS).recursive(true).fields(["ProviderIds"]).page(items.len() as u32, PAGE);
         let page = client.items(&q).await?;
         let got = page.items.len();
         items.extend(page.items);
@@ -90,11 +121,34 @@ pub async fn library(client: &Client) -> jellyfin::Result<Arc<LibraryIndex>> {
             break;
         }
     }
-    let index = Arc::new(LibraryIndex::new(items));
-    if let Ok(mut g) = CACHE.lock() {
-        *g = Some(Cached { key, at: Instant::now(), index: index.clone() });
+    Ok((LibraryIndex::new(items), mark))
+}
+
+impl Cached {
+    /// Makes these the favourites, which were `asked` for then: one changed
+    /// here since is newer, and so is what was asked for later. A copy that is
+    /// in use is only made when there is a difference: the library can be big.
+    fn note_favourites(&mut self, now: &HashSet<String>, asked: Instant) {
+        if asked < self.asked {
+            return;
+        }
+        self.asked = asked;
+        self.pressed.retain(|_, at| *at >= asked);
+        let wrong = |i: &&Item| crate::cards::is_favourite(i) != now.contains(&i.id) && !self.pressed.contains_key(&i.id);
+        let changed: Vec<String> = self.index.items.iter().filter(wrong).map(|i| i.id.clone()).collect();
+        if !changed.is_empty() {
+            let index = Arc::make_mut(&mut self.index);
+            changed.iter().for_each(|id| index.set_favourite(id, now.contains(id)));
+        }
     }
-    Ok(index)
+}
+
+/// As if the library was loaded some time ago.
+#[cfg(test)]
+pub(crate) fn grow_old() {
+    if let Some(c) = CACHE.lock().unwrap().as_mut() {
+        c.at = c.at.checked_sub(FRESH_FOR).unwrap();
+    }
 }
 
 /// Loads the library anew next time.
@@ -111,6 +165,7 @@ pub fn set_favourite(id: &str, on: bool) {
         && let Some(c) = g.as_mut()
         && c.index.get(id).is_some()
     {
+        c.pressed.insert(id.to_string(), Instant::now());
         Arc::make_mut(&mut c.index).set_favourite(id, on);
     }
 }
@@ -150,6 +205,18 @@ impl LibraryIndex {
         }
         index.items = items;
         index
+    }
+
+    /// All that a reader can tell, for comparing two.
+    #[cfg(test)]
+    pub(crate) fn told(&self) -> Vec<String> {
+        let sorted = |ids: &Ids| {
+            let mut all: Vec<_> = ids.tmdb.iter().chain(&ids.tvdb).chain(&ids.anilist).collect();
+            all.sort();
+            format!("{all:?}")
+        };
+        let title = |i: &Item| format!("{} {} {:?} {}", i.id, i.name, i.provider_ids.get("Tmdb"), crate::cards::is_favourite(i));
+        self.items.iter().map(title).chain([sorted(&self.series_by), sorted(&self.movies_by)]).collect()
     }
 
     fn at(&self, at: Option<&usize>) -> Option<&Item> {

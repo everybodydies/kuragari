@@ -33,6 +33,7 @@ mod playback;
 mod query;
 pub mod socket;
 pub mod syncplay;
+mod unchanged;
 mod written;
 
 pub use chapters::fill_segments;
@@ -50,3 +51,4 @@ pub use playback::{
 };
 pub use query::{DEFAULT_FIELDS, ItemFilter, ItemsQuery, SortBy, SortOrder};
 pub use socket::{Socket, SocketMessage};
+pub use unchanged::LibraryMark;

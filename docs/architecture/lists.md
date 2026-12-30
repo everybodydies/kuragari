@@ -32,6 +32,13 @@ and what a card says. Simkl's lists come without average scores: `scores` keeps 
 30 days and says which to ask for next. Each app keeps what it loaded and draws from that,
 so either service can fail or refresh alone.
 
+The library is kept in two forms, here and in `anime_match` (the airing row, the
+Calendar, downloads). After ten minutes the next one who needs it asks the server
+whether anything changed (`library_mark`, `Client::library_changed`), and it is only read
+again if so, if the server can't tell (Jellyfin 10.10) or takes long, and once a day.
+Favourites are read each time. Watched marks aren't noticed, so a screen that shows them
+asks for them itself, as the airing row does.
+
 ## Discover's rows
 
 `discover_rows` names the rows of Discover, says which there are with

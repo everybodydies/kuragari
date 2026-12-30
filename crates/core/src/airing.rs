@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use crate::dates::{self, DateTime};
-use jellyfin::{Client, Item, ItemKind};
+use jellyfin::{Client, Item, ItemKind, ItemsQuery};
 pub use trackers::anilist::NextAiring;
 use trackers::{anilist, simkl};
 use trackers::anilist::{AiringEntry, Followed, airing_entries};
@@ -27,7 +27,7 @@ pub const ROW_TITLE: &str = "Airing this week";
 const WEEK_SECS: i64 = 7 * 24 * 3600;
 /// Shows in the Home row at most.
 const ROW_MAX: usize = 20;
-/// How long AniList's shows wait for Simkl's.
+/// How long AniList's shows wait for Simkl's, and all for what was watched.
 const BRIEF: Duration = Duration::from_secs(4);
 /// Within this, the countdown is in the accent colour.
 const SOON_SECS: i64 = 24 * 3600;
@@ -185,7 +185,33 @@ pub async fn this_week(app: &Arc<impl Host>, jf: &Client) -> Option<Vec<(Item, U
             None => log::debug!("airing: {:?} isn't in the library", item.title),
         }
     }
-    Some(one_row(from_anilist, from_simkl))
+    Some(watched_now(jf, one_row(from_anilist, from_simkl)).await)
+}
+
+/// The same series with what was watched of them, which the kept library may
+/// not know yet. As they are when the server doesn't say.
+async fn watched_now(jf: &Client, mut row: Vec<(Item, Upcoming)>) -> Vec<(Item, Upcoming)> {
+    if row.is_empty() {
+        return row;
+    }
+    let q = ItemsQuery { no_collections: true, ..ItemsQuery::new() };
+    let q = q.ids(row.iter().map(|(series, _)| &series.id)).recursive(true).fields(["ProviderIds"]);
+    match tokio::time::timeout(BRIEF, jf.items(&q)).await {
+        Ok(Ok(page)) => {
+            let mut now: HashMap<_, _> = page.items.into_iter().map(|i| (i.id.clone(), i)).collect();
+            for (series, _) in &mut row {
+                if let Some(i) = now.remove(&series.id) {
+                    *series = i;
+                }
+            }
+        }
+        Ok(Err(e)) => {
+            log::info!("what was watched of the airing row: {e}");
+            note(&e);
+        }
+        Err(_) => log::info!("what was watched of the airing row: it takes too long"),
+    }
+    row
 }
 
 /// What is followed on AniList, or was when it last answered.
@@ -427,6 +453,30 @@ mod tests {
     fn t(d: u32, h: i8, m: i8) -> DateTime {
         // 2026-12-14 is a Monday.
         dates::date(2026, 12, d).unwrap().at(h, m, 0, 0)
+    }
+
+    #[tokio::test]
+    async fn the_row_has_what_was_watched_since_the_library_was_kept() {
+        use serde_json::json;
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::query_param};
+        let server = MockServer::start().await;
+        let now = json!({ "Items": [{ "Id": "b", "Type": "Series", "UserData": { "UnplayedItemCount": 1 } }], "TotalRecordCount": 1 });
+        Mock::given(query_param("ids", "a,b")).respond_with(ResponseTemplate::new(200).set_body_json(now)).mount(&server).await;
+        let device = jellyfin::DeviceInfo { client: "test".into(), device: "test".into(), device_id: "test".into(), version: "1".into() };
+        let session = jellyfin::Session { access_token: "t".into(), user_id: "u".into(), user_name: "u".into(), server_id: "s".into() };
+        let client = Client::new(&server.uri(), device).unwrap().with_session(session);
+        let next = Upcoming { season: None, episode: 1, airing_at: 0, whole_day: false, last: false };
+        let show = |id: &str| {
+            let user_data = Some(jellyfin::UserData { unplayed_item_count: Some(7), ..Default::default() });
+            (Item { id: id.into(), kind: ItemKind::Series, user_data, ..Default::default() }, next)
+        };
+        let left = |row: Vec<(Item, Upcoming)>| row.iter().map(|(i, _)| (i.id.clone(), crate::cards::unplayed_count(i))).collect::<Vec<_>>();
+        let row = vec![show("a"), show("b")];
+        assert_eq!(left(watched_now(&client, row.clone()).await), [("a".into(), 7), ("b".into(), 1)]);
+        server.reset().await;
+        let (kept, missed) = crate::again::noting(watched_now(&client, row)).await;
+        assert_eq!(left(kept), [("a".into(), 7), ("b".into(), 7)]);
+        assert!(missed.is_none(), "it answered, only not with this");
     }
 
     #[test]

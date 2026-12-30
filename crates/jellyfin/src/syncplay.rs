@@ -532,6 +532,13 @@ impl Client {
             .await
     }
 
+    /// `GET /GetUtcTime`: what the server's clock says.
+    pub async fn server_time(&self) -> Result<ServerTime> {
+        let t: UtcTime = self.send_json(self.request(Method::GET, "/GetUtcTime")).await?;
+        parse_time(&t.response_transmission_time)
+            .ok_or_else(|| crate::Error::Playback(format!("bad server time: {}", t.response_transmission_time)))
+    }
+
     /// `GET /GetUtcTime`: one clock sample against the server.
     pub async fn time_sample(&self) -> Result<TimeSample> {
         let sent = epoch_ms(SystemTime::now());
