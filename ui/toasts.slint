@@ -5,6 +5,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, ToastRow } from "state.slint";
+import { Prefs } from "prefs.slint";
 import { Button, Icon, IconButton, ServiceNotes } from "components.slint";
 
 // One toast. Three kinds: success (check), a neutral notice (info, grey),
@@ -264,8 +265,43 @@ export component ToastStack inherits Rectangle {
     property <length> reach: root.count == 0 ? 0px
         : !root.spread ? root.heights[0] + (root.count - 1) * 8px
         : root.heights[0] + root.gap + root.heights[1] + (root.count > 2 ? root.gap + root.heights[2] : 0px);
+    // The same whether they are spread out or not, for what makes room.
+    out property <length> widest: root.count == 0 ? 0px
+        : Math.max(root.widths[0], root.count > 1 ? root.widths[1] : 0px, root.count > 2 ? root.widths[2] : 0px);
+    // How far up they are. They stay there under the pointer or the keyboard,
+    // and as the last one leaves.
+    out property <length> place;
+    property <bool> down: false;
+    function settle() {
+        if root.count > 0 && !root.held && root.place != root.bottom {
+            root.down = root.bottom < root.place;
+            root.place = root.bottom;
+        }
+    }
+    changed bottom => { root.settle(); }
+    // Up already: they move to another height, else they come up there.
+    property <bool> here: false;
+    Timer {
+        interval: Theme.fast;
+        running: root.count > 0 && !root.here;
+        triggered => { root.here = true; }
+    }
+    changed count => {
+        if root.count == 0 { root.here = false; }
+        root.settle();
+    }
+    property <length> lift: root.place;
+    // Out of the way of the player's cards at once, and down again with them.
+    animate lift {
+        delay: !root.here || !root.down ? 0ms : Prefs.reduce-motion ? Theme.fade(Theme.appear) : 60ms; // own value: as the player's cards
+        duration: !root.here ? 0ms : Theme.ms(root.down ? 320ms : Theme.move); // own value: as the player's cards
+        easing: root.down ? ease-in-out : ease-out-quint;
+    }
     changed reach => { AppState.toasts-height = root.reach; }
-    changed held => { AppState.toasts-held = root.held; }
+    changed held => {
+        AppState.toasts-held = root.held;
+        root.settle();
+    }
 
     // F8. False when there are none.
     public function take-focus() -> bool {
@@ -291,7 +327,7 @@ export component ToastStack inherits Rectangle {
         width: !root.spread ? root.widths[0] : Math.max(root.widths[0], root.widths[1], root.count > 2 ? root.widths[2] : 0px);
         height: root.reach;
         x: (root.width - self.width) / 2;
-        y: root.height - root.bottom - self.height;
+        y: root.height - root.lift - self.height;
 
         for toast in AppState.toasts: card := ToastCard {
             toast: toast;

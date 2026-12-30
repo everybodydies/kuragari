@@ -92,7 +92,8 @@ in [motion.md](motion.md).
   need no words; while it plays the pill says "Pause to step by frame".
   The jump pill keeps that height with the
   controls hidden, and moves up over the seek bar's hover preview, a toast,
-  and any menu, Skip or Up next card or centre status it would touch.
+  and any menu, Skip or Up next card or centre status it would touch. In a
+  window too low for that it stays away, and U still works.
   Toasts are for things outside the player.
 - Holding Space or the left mouse button for 400 ms plays at 2× until it's
   let go, then returns to the chosen speed (the speed chip keeps showing

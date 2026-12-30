@@ -62,6 +62,9 @@ check), a neutral notice (grey info icon: "You left the group"), error (red
 alert, red border). Each has a close button, and one action may sit before it as
 a compact ghost button ("Try again"). Text wraps to four lines, at most 560 px
 wide. Screen readers read a toast as text, announced politely when it appears.
+In the player they stand over the controls, and move up over the Skip button, a
+card or the marking panel they would touch, and down again with it as the controls
+go. Under the pointer or the keyboard they stay where they are.
 
 What Simkl, AniList and MyAnimeList were told about a title has the title in the
 first line. Under it the services' logos stand in place of their names

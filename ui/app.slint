@@ -387,8 +387,10 @@ export component AppWindow inherits Window {
                 if root.takes-undo(event) {
                     return accept;
                 }
-                // A held Enter or Space picks a menu's row once.
-                if event.repeat && player.menu != 0 && (event.text == Key.Return || event.text == " ") {
+                // Held down, Enter is still one press: what comes up next, such
+                // as the next episode after the credits, is for another. Space
+                // held in a menu picks its row once.
+                if event.repeat && (event.text == Key.Return || (event.text == " " && player.menu != 0)) {
                     return accept;
                 }
                 // An open menu takes the arrows, Enter and Tab.
@@ -1011,6 +1013,8 @@ export component AppWindow inherits Window {
             opacity: root.in-player ? 1 : 0;
             animate opacity { duration: root.in-player ? Theme.fade(360ms) : Theme.fade(160ms); delay: root.in-player ? 260ms : 0ms; easing: root.in-player ? ease-out-quint : ease-in; }
             release-focus => { if root.in-player { keys.focus(); } }
+            toasts-width: toasts.widest;
+            toasts-place: toasts.place;
             media-title: root.media-title;
             status-text: root.status-text;
             paused: root.paused;
@@ -1051,7 +1055,7 @@ export component AppWindow inherits Window {
         toasts := ToastStack {
             return-focus => { if !root.sheet-showing() { root.focus-for-screen(); } }
             // Above the player's controls and the selection bar of the downloads.
-            bottom: root.in-player ? 112px
+            bottom: root.in-player ? player.toasts-lift
                 : (AppState.screen == Screen.downloads || AppState.screen == Screen.details) && AppState.downloads-selecting ? 100px : 32px;
         }
 

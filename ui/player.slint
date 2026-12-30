@@ -949,6 +949,26 @@ export component PlayerOverlay inherits Rectangle {
             root.corner-asked = false;
         }
     }
+
+    // How far up from the bottom the card goes that reaches further left than
+    // `right`, 0 without one. Where it comes to rest, not where it is on the
+    // way there, so what makes room for it moves with it.
+    pure function card-top(right: length) -> length {
+        let lift = root.controls-visible ? 124px : 40px;
+        return mark-box.open && right > mark-box.x ? lift + mark-box.height
+            : where-box.open && right > where-box.x ? lift + where-box.height
+            : up.open && right > up.x ? lift + up.height
+            : skip.open && right > (back.open ? back.x : cancel.open ? cancel.x : skip.x) ? lift + skip.height : 0px;
+    }
+    // The toasts, in the middle of the window: how wide they are, how far up
+    // from the bottom they are, and how far up they should be to clear the
+    // controls and those cards.
+    in property <length> toasts-width;
+    in property <length> toasts-place;
+    out property <length> toasts-lift: Math.max(112px,
+        Math.min(root.card-top((root.width + root.toasts-width) / 2 + Theme.sp-3) + Theme.sp-3,
+            root.height - AppState.toasts-height - Theme.sp-4));
+
     // Keyboard cursor in the open menu: column 0 audio / 1 subtitles (or
     // the speed list), row within it.
     property <int> menu-col: 0;
@@ -1697,30 +1717,27 @@ export component PlayerOverlay inherits Rectangle {
         property <bool> hits-preview: seek-bar.active && root.preview-left < self.x + self.width + Theme.sp-2
             && root.preview-right + Theme.sp-2 > self.x;
         property <length> over-preview: self.hits-preview ? 104px + seek-bar.preview-height : 0px;
-        // Where the Skip and Up next cards come to rest, not where they are
-        // on the way there, so the pill moves with them.
-        property <length> card-lift: root.controls-visible ? 124px : 40px;
-        property <length> over-card: mark-box.open ? self.card-lift + mark-box.height
-            : where-box.open && self.right > where-box.x ? self.card-lift + where-box.height
-            : up.open && self.right > up.x ? self.card-lift + up.height
-            : skip.open && self.right > (back.open ? back.x : cancel.open ? cancel.x : skip.x) ? self.card-lift + skip.height : 0px;
+        property <length> over-card: root.card-top(self.right);
         // The menus open 4 px above the 104 px panel.
         property <length> over-menu: root.menu == 1 && self.right > tracks-box.x ? 108px + tracks-box.height
             : root.menu == 3 && self.right > speed-box.x ? 108px + speed-box.height
             : root.menu == 4 && self.right > settings-box.x ? 108px + settings-box.height
             : root.menu == 5 && self.right > queue-box.x ? 108px + queue-box.height : 0px;
-        // The toasts' place in app.slint: 112 px up.
-        property <length> over-toast: AppState.toasts-height > 0px ? 112px + AppState.toasts-height : 0px;
-        property <length> clear: Math.max(112px, self.over-preview, self.over-card, self.over-menu, self.over-toast) + self.gap;
+        property <length> over-toast: AppState.toasts-height > 0px ? root.toasts-place + AppState.toasts-height : 0px;
+        property <length> over-all: Math.max(112px, self.over-preview, self.over-card, self.over-menu, self.over-toast);
+        property <length> clear: self.over-all + self.gap;
         // Over the centred status ("Buffering…") too, when it would touch it.
         property <length> status-top: (root.height + status.height) / 2 + self.gap;
         property <bool> hits-status: status.open && self.clear < self.status-top
             && self.clear + self.height > (root.height - status.height) / 2 - self.gap;
         // Never higher than the top HUD's place.
-        property <length> lift: Math.min(self.hits-status ? self.status-top : self.clear, root.height - self.height - 96px);
+        property <length> highest: root.height - self.height - 96px;
+        property <length> lift: Math.min(self.hits-status ? self.status-top : self.clear, self.highest);
         animate lift { duration: Theme.ms(240ms); easing: ease-out-quint; }
         text: root.jump-text;
-        open: root.jump-visible;
+        // Not behind what reaches that high in a low window. U works all the
+        // same.
+        open: root.jump-visible && self.over-all <= self.highest;
         offers: root.undo-to >= 0;
         clicked => {
             root.undo-seek();
