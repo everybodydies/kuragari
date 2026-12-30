@@ -143,6 +143,7 @@ component RailItem inherits Rectangle {
         clicked => { root.clicked(); }
     }
     fs := KeyFocus {
+        fixed: true;
         target-height: root.height;
         activated => { root.clicked(); }
         got-focus => { root.focus-in(); }

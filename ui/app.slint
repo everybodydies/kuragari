@@ -9,7 +9,8 @@ import "fonts/Inter-600.ttf";
 import "fonts/Inter-700.ttf";
 import "fonts/InterDisplay-700.ttf";
 import { AppState, Screen, QuickConnectStage, Card, HomeRow, DiscoverRow, DiscoverLink, Anime, AnimeLink, Library, Hero, Details, Season, Episode, FindSection, SeerrResult, Track, Chapter, ServiceStatus, SeerrSeason, FilterChoice, FilterToken, FilterGroup, CalendarDay, CalendarEntry, ToastRow, ServiceNote } from "state.slint";
-import { Format, Page, Handoff, Viewport, ZoomClip } from "components.slint";
+import { FocusTrack, Format, Page, Handoff, Viewport, ZoomClip } from "components.slint";
+import { RingMoves } from "ring.slint";
 import { LibraryLanguages, Prefs, TrackedLibrary, ReorderRow, UpdateStep } from "prefs.slint";
 import { Rail, BackButton } from "shell.slint";
 import { ToastStack } from "toasts.slint";
@@ -209,6 +210,10 @@ export component AppWindow inherits Window {
             || AppState.seerr-sheet-open || AppState.rate-sheet-open || AppState.entry-open || AppState.match-sheet-open
             || AppState.server-delete-open;
     }
+
+    // The page behind a sheet doesn't scroll to the sheet's controls.
+    property <bool> sheet-up: root.sheet-showing();
+    changed sheet-up => { FocusTrack.sheet = root.sheet-up; }
 
     function focus-sheet() {
         if KeysSheet.open { shortcuts-sheet.take-focus(); }
@@ -681,13 +686,18 @@ export component AppWindow inherits Window {
             // T today, W / M the view, F the menu (see CalendarScreen).
             if AppState.screen == Screen.calendar && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt {
                 // Tab and Shift+Tab walk the entries in reading order.
-                if event.text == Key.Tab && !event.modifiers.shift {
+                // From a button of the page Tab goes on as anywhere else.
+                if keys.has-focus && event.text == Key.Tab && !event.modifiers.shift {
                     if AppState.calendar-key("next") { return accept; }
                 }
-                if event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift) {
+                if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) {
                     if AppState.calendar-key("previous") { return accept; }
                 }
-                if calendar.handle-key(key) { return accept; }
+                if calendar.handle-key(key) {
+                    // The ring takes over from a button Tab had reached.
+                    if RingMoves.is-arrow(key) { keys.focus(); }
+                    return accept;
+                }
             }
             if AppState.screen == Screen.lists && (event.text == Key.F5 || ((event.modifiers.control || event.modifiers.meta) && (event.text == "r" || event.text == "R"))) {
                 AppState.lists-refresh();
@@ -717,6 +727,7 @@ export component AppWindow inherits Window {
             }
             // AniList lists: arrow keys over both grids, [ and ] switch lists.
             if AppState.screen == Screen.lists && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && lists.handle-key(key) {
+                if RingMoves.is-arrow(key) { keys.focus(); }
                 return accept;
             }
             // Someone's page: arrow keys over both grids.
@@ -726,6 +737,7 @@ export component AppWindow inherits Window {
             }
             // Browse: arrow keys over its grid, [ and ] step the season.
             if AppState.screen == Screen.browse && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && browse.handle-key(key) {
+                if RingMoves.is-arrow(key) && !browse.field-focused { keys.focus(); }
                 return accept;
             }
             // Home's arrow-key navigation over the banner and cards.
@@ -756,11 +768,12 @@ export component AppWindow inherits Window {
             }
             // Downloads: arrow keys over the show and movie cards.
             if AppState.screen == Screen.downloads && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && downloads.handle-key(event.text) {
+                if RingMoves.is-arrow(event.text) { keys.focus(); }
                 return accept;
             }
             if AppState.screen == Screen.search && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && search.handle-key(event.text) {
                 // Down from the field: the results take the keys now.
-                if event.text == Key.DownArrow { keys.focus(); }
+                if RingMoves.is-arrow(event.text) && !search.field-focused { keys.focus(); }
                 return accept;
             }
             if event.text == Key.Escape {

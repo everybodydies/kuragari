@@ -316,9 +316,10 @@ export component EpisodeCard inherits Rectangle {
         width: 0px;
         height: 0px;
         focus-gained(reason) => {
-            FocusTrack.y = root.absolute-position.y;
-            FocusTrack.height = root.height;
-            FocusTrack.moves += 1;
+            // See KeyFocus.
+            if reason != FocusReason.window-activation {
+                FocusTrack.stop(root.absolute-position.y, root.height, false);
+            }
             root.got-focus();
         }
         key-pressed(event) => {

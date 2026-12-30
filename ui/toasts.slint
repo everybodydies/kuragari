@@ -203,6 +203,7 @@ component ToastCard inherits Rectangle {
             if root.toast.action != "": VerticalLayout {
                 alignment: center;
                 Button {
+                    fixed: true;
                     compact: true;
                     kind: "ghost";
                     text: root.toast.action;
@@ -216,6 +217,7 @@ component ToastCard inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 close := IconButton {
+                    fixed: true;
                     icon: "close";
                     label: "Dismiss";
                     tooltip: false;

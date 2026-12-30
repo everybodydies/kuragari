@@ -57,6 +57,7 @@ component Token inherits Pressable {
         clicked => { root.removed(); }
     }
     kf := KeyFocus {
+        fixed: true;
         target-height: root.height;
         activated => { root.removed(); }
     }

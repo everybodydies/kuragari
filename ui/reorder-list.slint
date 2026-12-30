@@ -46,9 +46,7 @@ export component ReorderList inherits Rectangle {
     property <int> cursor: 0;
     property <string> cursor-label;
     function track() {
-        FocusTrack.y = root.absolute-position.y + root.cursor * root.row-h;
-        FocusTrack.height = root.row-h;
-        FocusTrack.moves += 1;
+        FocusTrack.stop(root.absolute-position.y + root.cursor * root.row-h, root.row-h, false);
     }
     function go(pos: int) {
         root.cursor = Math.clamp(pos, 0, root.count - 1);

@@ -2,7 +2,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, Screen } from "state.slint";
-import { ScrollIndicator, Button, Icon } from "components.slint";
+import { FocusTrack, ScrollIndicator, Button, Icon } from "components.slint";
 import { Prefs, UpdateStep } from "prefs.slint";
 import { ConfirmButtons, GroupTitle, RowDivider, SettingRow, SettingsGroup, SettingsPage, SettingsSearch, SettingsSections, Switch, TextLink, ToggleRow } from "settings-widgets.slint";
 import { AccountCard } from "settings-accounts.slint";
@@ -338,6 +338,11 @@ export component AdvancedPage inherits SettingsPage {
                         font-size: Theme.size-caption;
                         selection-background-color: Theme.accent.with-alpha(0.4);
                         selection-foreground-color: Theme.text;
+                        changed has-focus => {
+                            if self.has-focus {
+                                FocusTrack.stop-field(text-flick.absolute-position.y - 10px, text-flick.height + 20px, false);
+                            }
+                        }
                         // The line with the cursor stays in view.
                         cursor-position-changed(at) => {
                             let line = 20px;

@@ -3,7 +3,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, Screen } from "state.slint";
-import { Button, EmptyState, ErrorState, Icon, LongFade, OfflineStripState, PosterGrid, ScrollIndicator, SmoothScroll, SkeletonGrid, Spinner } from "components.slint";
+import { FocusTrack, Button, EmptyState, ErrorState, Icon, LongFade, OfflineStripState, PosterGrid, ScrollIndicator, SmoothScroll, SkeletonGrid, Spinner } from "components.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { KeyHint } from "key-hint.slint";
 import { RingMoves } from "ring.slint";
@@ -91,6 +91,13 @@ export component LibraryScreen inherits Rectangle {
     property <bool> kb: false;
     // The keys the hint names go with the ring.
     changed kb => { if !root.kb { hint.hide(); } }
+    // One ring at a time: a control that Tab reaches hides this one, which is
+    // on a poster that has the keyboard itself.
+    property <int> stops: FocusTrack.stops;
+    property <int> ring-stop: 0;
+    changed stops => {
+        if AppState.screen == Screen.library && !FocusTrack.sheet && root.stops != root.ring-stop { root.kb = false; }
+    }
     property <int> focus-index: 0;
     public function handle-key(text: string, shift: bool, held: bool) -> bool {
         let menu-key = (text == "f" || text == "F") && !(shift && AppState.library-by-title);
@@ -468,6 +475,7 @@ export component LibraryScreen inherits Rectangle {
                     // reader follows the arrows, and Tab reaches the grid.
                     roving-focus: true;
                     card-focused(i) => {
+                        root.ring-stop = FocusTrack.stops;
                         root.kb = true;
                         root.focus-index = i;
                         root.reveal-focus();

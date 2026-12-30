@@ -923,6 +923,7 @@ export component DetailsScreen inherits Rectangle {
                             spacing: Theme.sp-2;
                             SelectChip { roomy: !root.narrow; }
                             FilterMenu {
+                                fixed: false;
                                 tip-keys: [];
                                 active: AppState.episode-filter-active;
                                 groups: AppState.episode-filters;

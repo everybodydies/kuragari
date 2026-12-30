@@ -12,7 +12,9 @@ in [motion.md](motion.md).
 Every button, chip, switch and choice menu is a Tab stop with the same
 accent ring (2 px, 3 px outside the control); a click never shows it.
 Enter or Space presses. A Tab stop that is scrolled away scrolls into
-view; PageUp, PageDown, Home and End scroll the screen. Library,
+view; one in the rail, a bar or a sheet (`fixed` on the control) leaves the
+page where it is. Only one ring shows: Tab hides the arrow keys' one, and an
+arrow key brings it back. PageUp, PageDown, Home and End scroll the screen. Library,
 Search and the Downloads cards take the arrow keys like Home (Down or
 Enter in the search field moves onto the results; typing goes back to
 the field). Settings' section list is one Tab stop, like a tab bar: Up,

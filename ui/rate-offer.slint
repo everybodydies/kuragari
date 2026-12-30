@@ -93,6 +93,7 @@ export component RateOffer inherits Rectangle {
                         }
                     }
                     not-now := IconButton {
+                        fixed: true;
                         icon: "close";
                         label: "Not now";
                         size: 32px;
@@ -105,6 +106,7 @@ export component RateOffer inherits Rectangle {
                     // One Tab stop: 1 to 9 and 0 pick a score, Enter opens
                     // the sheet without one.
                     fs := KeyFocus {
+                        fixed: true;
                         enabled: root.showing;
                         target-height: steps.height;
                         activated => { AppState.rate-offer-pick(0); }

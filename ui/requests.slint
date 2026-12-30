@@ -169,9 +169,7 @@ component RequestItem inherits Rectangle {
     property <int> moves: RequestKeys.moves;
     changed moves => {
         if root.focused {
-            FocusTrack.y = root.absolute-position.y;
-            FocusTrack.height = root.height;
-            FocusTrack.moves += 1;
+            FocusTrack.show(root.absolute-position.y, root.height);
         }
     }
 

@@ -15,7 +15,7 @@ import { FilterMenu } from "filter-menu.slint";
 import { CardMenu } from "card-menu.slint";
 import { KeyHint } from "key-hint.slint";
 import { NoticeSlot } from "calendar.slint";
-import { Button, CardRow, EmptyState, ErrorState, FocusRing, GridRing, Handoff, Icon, IconButton, KeyFocus, LoadingMore, LongFade, MediaCard, PosterGrid, OfflineStrip, ScrollIndicator, SmoothScroll, SectionTitle, SkeletonGrid, Spinner, TextField, Format, SectionHead } from "components.slint";
+import { FocusTrack, Button, CardRow, EmptyState, ErrorState, FocusRing, GridRing, Handoff, Icon, IconButton, KeyFocus, LoadingMore, LongFade, MediaCard, PosterGrid, OfflineStrip, ScrollIndicator, SmoothScroll, SectionTitle, SkeletonGrid, Spinner, TextField, Format, SectionHead } from "components.slint";
 
 // Fades in once when it appears (a state block swapping in as the query
 // settles). Fade only, no rise: this happens on every search.
@@ -365,6 +365,11 @@ export component SearchScreen inherits Rectangle {
     // the field, Esc in the field clears it, and typing goes to the field.
     property <bool> kb: false;
     changed kb => { if !root.kb { hint.hide(); } }
+    // One ring at a time: a control that Tab reaches hides this one.
+    property <int> stops: FocusTrack.stops;
+    changed stops => {
+        if AppState.screen == Screen.search && !FocusTrack.sheet { root.kb = false; }
+    }
     // Bumped by the Menu key: the ringed card opens its actions menu.
     property <int> menu-pulse: 0;
     property <RingSpot> at;      // grid: a place in `sections`
@@ -1039,6 +1044,7 @@ export component SearchScreen inherits Rectangle {
         background: @linear-gradient(180deg, Theme.bg 0%, Theme.bg 75%, Theme.bg.with-alpha(0.0) 100%);
         TouchArea { }
         field := TextField {
+            fixed: true;
             x: root.edge;
             y: 20px;
             width: Math.min(760px, root.width - root.edge - root.end-edge - menu.width - 12px);
@@ -1070,6 +1076,7 @@ export component SearchScreen inherits Rectangle {
             Spinner { size: 18px; tint: Theme.text-secondary; }
         }
         IconButton {
+            fixed: true;
             property <bool> shown: AppState.search-text != "";
             enabled: self.shown;
             opacity: self.shown ? 1 : 0;

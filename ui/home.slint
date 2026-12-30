@@ -510,9 +510,9 @@ export component HomeScreen inherits Rectangle {
     changed view-changes => { root.kb = false; }
     // One focus at a time: Tab reaching a control (a card, a button) hides
     // the arrow-key ring; the window takes focus back when an arrow shows it.
-    property <int> tab-moves: FocusTrack.moves;
+    property <int> tab-moves: FocusTrack.stops;
     changed tab-moves => {
-        if AppState.screen == Screen.home {
+        if AppState.screen == Screen.home && !FocusTrack.sheet {
             root.kb = false;
         }
     }

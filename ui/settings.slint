@@ -478,6 +478,7 @@ export component SettingsScreen inherits Rectangle {
             reject
         }
         field := TextField {
+            fixed: root.side;
             width: parent.width;
             text <=> SettingsSearch.query;
             icon: "search";

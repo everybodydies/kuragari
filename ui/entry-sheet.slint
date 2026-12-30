@@ -389,9 +389,7 @@ component NotesField inherits Rectangle {
             text-cursor-width: 2px;
             changed has-focus => {
                 if self.has-focus {
-                    FocusTrack.y = root.absolute-position.y;
-                    FocusTrack.height = root.height;
-                    FocusTrack.moves += 1;
+                    FocusTrack.stop-field(root.absolute-position.y, root.height, false);
                 }
             }
             cursor-position-changed(pos) => {
@@ -673,6 +671,7 @@ export component EntrySheet inherits Rectangle {
                         width: parent.width;
                         height: parent.height;
                         active: root.open;
+                        in-sheet: true;
                         content-height: form.preferred-height;
                         form := VerticalLayout {
                             y: 0;

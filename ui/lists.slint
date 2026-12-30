@@ -14,7 +14,7 @@ import { Theme } from "theme.slint";
 import { KeyLayout } from "key-cap.slint";
 import { AppState, Screen } from "state.slint";
 import { SettingsSearch, SettingsSections, TextLink } from "settings-widgets.slint";
-import { Button, CardRow, CardSkeleton, Chip, ControlText, EmptyState, ErrorState, FocusRing, Icon, IconButton, KeyFocus, PosterGrid, PressArea, Pressable, ScrollIndicator, Skeleton, SkeletonGrid, SmoothScroll, Format, SectionHead } from "components.slint";
+import { FocusTrack, Button, CardRow, CardSkeleton, Chip, ControlText, EmptyState, ErrorState, FocusRing, Icon, IconButton, KeyFocus, PosterGrid, PressArea, Pressable, ScrollIndicator, Skeleton, SkeletonGrid, SmoothScroll, Format, SectionHead } from "components.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { FilterTags, TagRoom } from "filter-tags.slint";
 import { NoticeSlot } from "calendar.slint";
@@ -205,6 +205,11 @@ export component ListsScreen inherits Rectangle {
     property <bool> kb: false;
     // The keys the hint names go with the ring.
     changed kb => { if !root.kb { hint.hide(); } }
+    // One ring at a time: a control that Tab reaches hides this one.
+    property <int> stops: FocusTrack.stops;
+    changed stops => {
+        if AppState.screen == Screen.lists && !FocusTrack.sheet { root.kb = false; }
+    }
     // Bumped by the Menu key: the ringed card opens its actions menu.
     property <int> menu-pulse: 0;
     property <RingSpot> at;      // grid 0 is the library half
@@ -667,6 +672,7 @@ export component ListsScreen inherits Rectangle {
                 if !root.failed: VerticalLayout {
                     alignment: center;
                     Button {
+                        fixed: true;
                         compact: true;
                         icon: "search";
                         text: "Search";
@@ -676,6 +682,7 @@ export component ListsScreen inherits Rectangle {
                 if !root.failed && !root.first-load: VerticalLayout {
                     alignment: center;
                     Button {
+                        fixed: true;
                         compact: true;
                         icon: "reload";
                         text: "Refresh";
@@ -712,15 +719,18 @@ export component ListsScreen inherits Rectangle {
                     spacing: 8px;
                     alignment: start;
                     for t[i] in AppState.list-tabs: Chip {
+                        fixed: true;
                         text: root.counted ? t.name + " · " + Format.count(t.count) : t.name;
                         selected: root.chip-pos == i;
                         clicked => { root.pick-tab(i); }
                     }
                 }
                 if !root.first-load && !chip-box.fits: chips := Flickable {
-                    x: 0;
-                    width: chip-box.chips-w;
-                    height: 32px;
+                    // 4 px wider all round, for the keyboard ring.
+                    x: -Theme.sp-1;
+                    y: -Theme.sp-1;
+                    width: chip-box.chips-w + 2 * Theme.sp-1;
+                    height: 32px + 2 * Theme.sp-1;
                     content-width: scroll-row.preferred-width;
                     // Brings a chip clear of the fades at both ends.
                     function show(x: length, w: length) {
@@ -730,9 +740,11 @@ export component ListsScreen inherits Rectangle {
                             Prefs.reduce-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
                     }
                     scroll-row := HorizontalLayout {
+                        padding: Theme.sp-1;
                         spacing: 8px;
                         alignment: start;
                         for t[i] in AppState.list-tabs: Chip {
+                            fixed: true;
                             text: t.name;
                             selected: root.chip-pos == i;
                             property <bool> picked: root.chip-pos == i;
@@ -762,6 +774,7 @@ export component ListsScreen inherits Rectangle {
                     Rectangle { y: 6px; height: parent.height - 12px; background: Theme.hairline; }
                 }
                 disc := Chip {
+                    fixed: true;
                     x: chip-box.chips-w + 25px;
                     width: self.preferred-width;
                     visible: !root.first-load;
@@ -773,6 +786,7 @@ export component ListsScreen inherits Rectangle {
                 // Which rows Discover has, and in what order: where the lists
                 // have their menu.
                 IconButton {
+                    fixed: true;
                     x: chip-box.width - self.width;
                     visible: root.discovering && !root.first-load;
                     size: 32px;
@@ -814,6 +828,7 @@ export component ListsScreen inherits Rectangle {
             VerticalLayout {
                 spacing: 0px;
                 NoticeSlot {
+                    fixed: true;
                     on: root.show-note;
                     // A refresh that failed (the old lists stay up), a
                     // matching problem, or on Discover a row that couldn't load.

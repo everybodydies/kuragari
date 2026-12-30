@@ -26,8 +26,12 @@ export component SearchField inherits Rectangle {
         root.edited("");
     }
 
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
+
     height: field.height;
     field := TextField {
+        fixed: root.fixed;
         width: root.width;
         icon: "search";
         placeholder: root.placeholder;
@@ -46,6 +50,7 @@ export component SearchField inherits Rectangle {
         Spinner { size: 16px; tint: Theme.text-secondary; }
     }
     if !root.busy && (root.closable || field.text != ""): IconButton {
+        fixed: root.fixed;
         x: root.width - self.width - 5px;
         y: (root.height - self.height) / 2;
         size: 28px;

@@ -499,6 +499,36 @@ export global FocusTrack {
     in-out property <length> y;
     in-out property <length> height;
     in-out property <int> moves;
+    // It stays put while the page scrolls (the rail, a bar at the top): no
+    // scroll area follows it.
+    in-out property <bool> fixed;
+    // A text field, which a click focuses too: the page stays where it is
+    // while all of the field shows, or it would move under the pointer.
+    in-out property <bool> field;
+    // Counts only controls that Tab or a click gave the keyboard, not the
+    // ring of the arrow keys. A screen hides that ring then: one at a time.
+    in-out property <int> stops;
+    // A sheet is open: the page behind it stays where it is.
+    in-out property <bool> sheet;
+
+    // Something with a ring is at `y` in the window: scroll it into view.
+    public function show(y: length, height: length) {
+        self.y = y;
+        self.height = height;
+        self.fixed = false;
+        self.field = false;
+        self.moves += 1;
+    }
+    // A control got the keyboard.
+    public function stop(y: length, height: length, fixed: bool) {
+        self.show(y, height);
+        self.fixed = fixed;
+        self.stops += 1;
+    }
+    public function stop-field(y: length, height: length, fixed: bool) {
+        self.stop(y, height, fixed);
+        self.field = true;
+    }
 }
 
 export component KeyFocus inherits FocusScope {
@@ -510,6 +540,8 @@ export component KeyFocus inherits FocusScope {
     // Height of the control, for scrolling it into view (the scope itself
     // has no size).
     in property <length> target-height: 40px;
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
     // Space acts like Enter. Off where the screen gives Space its own job
     // (the library grid plays with it): it goes on to the screen's keys.
     in property <bool> space-activates: true;
@@ -519,9 +551,10 @@ export component KeyFocus inherits FocusScope {
     focus-gained(reason) => {
         // The control's top: with no size the scope sits in its middle, and a
         // tall one would scroll half out of view in a short window.
-        FocusTrack.y = self.absolute-position.y - self.y;
-        FocusTrack.height = root.target-height;
-        FocusTrack.moves += 1;
+        // Coming back to the window, the page may have been scrolled on.
+        if reason != FocusReason.window-activation {
+            FocusTrack.stop(self.absolute-position.y - self.y, root.target-height, root.fixed);
+        }
         root.got-focus();
     }
     // The Menu key, Shift+F10 or Shift+Enter (the card actions menu): true
@@ -661,8 +694,11 @@ export component IconButton inherits Pressable {
         enabled: root.enabled && root.takes-mouse;
         clicked => { root.clicked(); }
     }
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
     // Tab reaches it; Enter or Space presses it.
     fs := KeyFocus {
+        fixed: root.fixed;
         target-height: root.height;
         enabled: root.enabled && root.tab-stop;
         activated => { root.clicked(); }
@@ -703,6 +739,7 @@ export component FloatingBack inherits Rectangle {
         icon: "chevron-left";
         label: "Back";
         tip-keys: ["Esc"];
+        fixed: true;
         enabled: root.enabled;
         takes-mouse: root.takes-mouse;
         clicked => { root.clicked(); }
@@ -801,7 +838,10 @@ export component Button inherits Pressable {
         enabled: root.live;
         clicked => { root.clicked(); }
     }
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
     fs := KeyFocus {
+        fixed: root.fixed;
         target-height: root.height;
         enabled: root.live;
         activated => { root.clicked(); }
@@ -866,7 +906,10 @@ export component Chip inherits Pressable {
         scale: root.transform-scale;
         clicked => { root.clicked(); }
     }
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
     fs := KeyFocus {
+        fixed: root.fixed;
         target-height: root.height;
         activated => { root.clicked(); }
     }
@@ -905,6 +948,13 @@ export component TextField inherits Rectangle {
     // Read after the label by screen readers (the error, a hint).
     in property <string> description;
     out property <bool> has-focus: input.has-focus;
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
+    changed has-focus => {
+        if root.has-focus {
+            FocusTrack.stop-field(root.absolute-position.y, root.height, root.fixed);
+        }
+    }
     callback accepted();
     callback edited(string);
     // With this set, Down and Up in the field call `arrow-pressed` (true
@@ -3068,10 +3118,9 @@ export component SmoothScroll inherits Rectangle {
         root.flicked();
     }
     // Keeps a part of the content (top and height in content coordinates)
-    // in view, with a margin, under a bar of `top-inset` at the top.
+    // in view, with a margin (`reveal-margin`), under a bar of `top-inset` at
+    // the top.
     in property <length> top-inset: 0px;
-    // The margin. Tab passes over what is out of sight, so a screen whose
-    // controls sit far apart needs one that shows the next control too.
     in property <length> reveal-margin: 24px;
     public function reveal(top: length, height: length) {
         let margin = Math.max(24px, Math.min(root.reveal-margin, (root.height - root.top-inset - height) / 2));
@@ -3082,18 +3131,20 @@ export component SmoothScroll inherits Rectangle {
         root.content-y = root.clamped(-target);
         root.flicked();
     }
+    // It is in a sheet itself, not on the page behind one.
+    in property <bool> in-sheet: false;
     // A control inside got focus from Tab: bring it into view.
     property <int> focus-moves: FocusTrack.moves;
     changed focus-moves => {
-        if root.active {
+        if root.active && !FocusTrack.fixed && root.in-sheet == FocusTrack.sheet {
             let top = FocusTrack.y - self.absolute-position.y - root.glide;
-            if top >= root.content-top && top <= root.content-top + root.content-height {
+            let shown = -root.content-y;
+            let all-shown = top >= shown + root.top-inset && top + FocusTrack.height <= shown + root.height;
+            if top >= root.content-top && top <= root.content-top + root.content-height && !(FocusTrack.field && all-shown) {
                 root.reveal(top, FocusTrack.height);
             }
         }
     }
-
-    clip: true;
 
     touch := TouchArea {
         scroll-event(e) => {
@@ -3106,12 +3157,22 @@ export component SmoothScroll inherits Rectangle {
             return accept;
         }
 
-        Rectangle {
-            x: 0;
-            y: root.glide + root.content-top;
+        // Cuts the content off at the edges and never scrolls by itself. A
+        // Flickable, because Tab only goes on to a control that is out of
+        // sight when one of those hides it.
+        Flickable {
             width: root.width;
-            height: root.content-height;
-            @children
+            height: root.height;
+            content-width: self.width;
+            content-height: self.height;
+            interactive: false;
+            Rectangle {
+                x: 0;
+                y: root.glide + root.content-top;
+                width: root.width;
+                height: root.content-height;
+                @children
+            }
         }
     }
 }

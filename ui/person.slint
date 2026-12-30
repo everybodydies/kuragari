@@ -5,7 +5,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, Screen } from "state.slint";
-import { Button, EmptyState, ErrorState, LateImage, PosterGrid, ScrollIndicator, SectionTitle, Skeleton, SkeletonGrid, SmoothScroll, Spinner, Format, SectionHead } from "components.slint";
+import { FocusTrack, Button, EmptyState, ErrorState, LateImage, PosterGrid, ScrollIndicator, SectionTitle, Skeleton, SkeletonGrid, SmoothScroll, Spinner, Format, SectionHead } from "components.slint";
 import { Overview } from "details-facts.slint";
 import { FadeIn } from "settings-widgets.slint";
 import { KeyHint } from "key-hint.slint";
@@ -44,6 +44,11 @@ export component PersonScreen inherits Rectangle {
     property <bool> kb: false;
     // The keys the hint names go with the ring.
     changed kb => { if !root.kb { hint.hide(); } }
+    // One ring at a time: a control that Tab reaches hides this one.
+    property <int> stops: FocusTrack.stops;
+    changed stops => {
+        if AppState.screen == Screen.person && !FocusTrack.sheet { root.kb = false; }
+    }
     property <RingSpot> at;      // grid 0 is the library's
     property <[RingGrid]> grids: [{ count: root.nh, cols: root.hc }, { count: root.nm, cols: root.mc }];
     property <int> menu-pulse: 0;

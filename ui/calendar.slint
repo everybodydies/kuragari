@@ -15,7 +15,7 @@ import { KeyLayout } from "key-cap.slint";
 import { AppState, CalendarDay, CalendarEdge, CalendarEntry, CalendarFit, CalendarWeek, Card, Screen } from "state.slint";
 import { SettingsSearch, SettingsSections } from "settings-widgets.slint";
 import { Prefs } from "prefs.slint";
-import { Button, Chip, EmptyState, ErrorState, Handoff, Icon, IconButton, MediaCard, Pressable, ScrollIndicator, Skeleton, SmoothScroll, Spinner, OffscreenItem } from "components.slint";
+import { FocusTrack, Button, Chip, EmptyState, ErrorState, Handoff, Icon, IconButton, MediaCard, Pressable, ScrollIndicator, Skeleton, SmoothScroll, Spinner, OffscreenItem } from "components.slint";
 import { CardMenu } from "card-menu.slint";
 import { HoverTip } from "tooltip.slint";
 import { FilterMenu } from "filter-menu.slint";
@@ -508,6 +508,7 @@ component ViewSwitch inherits Rectangle {
     row := HorizontalLayout {
         spacing: 4px;
         Chip {
+            fixed: true;
             text: "Week";
             tip: "Week";
             tip-keys: ["W"];
@@ -515,6 +516,7 @@ component ViewSwitch inherits Rectangle {
             clicked => { AppState.calendar-set-month(false); }
         }
         Chip {
+            fixed: true;
             text: "Month";
             tip: "Month";
             tip-keys: ["M"];
@@ -533,6 +535,8 @@ export component NoticeLine inherits Rectangle {
     in property <string> action;
     // A second, quieter way out ("Not now"); "" for none.
     in property <string> dismiss: "";
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
     callback act();
     callback dismissed();
     height: 28px;
@@ -561,6 +565,7 @@ export component NoticeLine inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Button {
+                fixed: root.fixed;
                 text: root.action;
                 kind: "ghost";
                 compact: true;
@@ -570,6 +575,7 @@ export component NoticeLine inherits Rectangle {
         if root.dismiss != "": VerticalLayout {
             alignment: center;
             Button {
+                fixed: root.fixed;
                 text: root.dismiss;
                 kind: "ghost";
                 compact: true;
@@ -590,6 +596,8 @@ export component NoticeSlot inherits Rectangle {
     in property <string> text;
     in property <string> action;
     in property <string> dismiss: "";
+    // See FocusTrack.fixed.
+    in property <bool> fixed: false;
     callback act();
     callback dismissed();
     // The line stays mounted while it fades and its room closes; its text
@@ -622,6 +630,7 @@ export component NoticeSlot inherits Rectangle {
         text: root.held;
         action: root.action;
         dismiss: root.dismiss;
+        fixed: root.fixed;
         opacity: root.on ? 1 : 0;
         animate opacity { duration: Theme.fade(Theme.leave); easing: ease-in; }
         act => { root.act(); }
@@ -785,6 +794,14 @@ export component CalendarScreen inherits Rectangle {
         root.menu-card = c;
         if AppState.seerr-enabled && c.kind == "request" && c.list-id != "" && c.status == "" { root.menu-card.status = "missing"; }
         card-menu.open(root.menu-card, false, true, x, y, key);
+    }
+    // One ring at a time: a control that Tab reaches hides the entries' ring.
+    property <int> stops: FocusTrack.stops;
+    changed stops => {
+        if AppState.screen == Screen.calendar && !FocusTrack.sheet && AppState.calendar-focus-entry >= 0 {
+            hint.hide();
+            AppState.calendar-key("clear");
+        }
     }
     public function handle-key(text: string) -> bool {
         if text == Key.UpArrow || text == Key.DownArrow || text == Key.LeftArrow || text == Key.RightArrow {
@@ -1122,6 +1139,7 @@ export component CalendarScreen inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     Button {
+                        fixed: true;
                         text: "Today";
                         tip: "Today";
                         tip-keys: ["T"];
@@ -1133,6 +1151,7 @@ export component CalendarScreen inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     IconButton {
+                        fixed: true;
                         icon: "chevron-left";
                         size: 32px;
                         label: AppState.calendar-month ? "Previous month" : "Previous week";
@@ -1143,6 +1162,7 @@ export component CalendarScreen inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     IconButton {
+                        fixed: true;
                         icon: "chevron-right";
                         size: 32px;
                         label: AppState.calendar-month ? "Next month" : "Next week";
@@ -1211,6 +1231,7 @@ export component CalendarScreen inherits Rectangle {
             VerticalLayout {
                 spacing: 0px;
                 NoticeSlot {
+                    fixed: true;
                     on: root.show-note;
                     icon: "info";
                     text: AppState.calendar-note;
@@ -1225,6 +1246,7 @@ export component CalendarScreen inherits Rectangle {
                 }
                 // A source that didn't answer: its titles are missing for now.
                 NoticeSlot {
+                    fixed: true;
                     on: root.show-failed;
                     icon: "alert";
                     icon-color: Theme.danger;

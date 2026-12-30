@@ -10,7 +10,7 @@ import { Theme } from "theme.slint";
 import { KeyLayout } from "key-cap.slint";
 import { AppState, Screen } from "state.slint";
 import { SettingsSearch, SettingsSections } from "settings-widgets.slint";
-import { Button, Chip, EmptyState, ErrorState, IconButton, LoadingMore, LongFade, PosterGrid, ScrollIndicator, SkeletonGrid, SmoothScroll } from "components.slint";
+import { FocusTrack, Button, Chip, EmptyState, ErrorState, IconButton, LoadingMore, LongFade, PosterGrid, ScrollIndicator, SkeletonGrid, SmoothScroll } from "components.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { FilterTags, TagRoom } from "filter-tags.slint";
 import { KeyHint } from "key-hint.slint";
@@ -177,6 +177,11 @@ export component BrowseScreen inherits Rectangle {
     property <bool> kb: false;
     // The keys the hint names go with the ring.
     changed kb => { if !root.kb { hint.hide(); } }
+    // One ring at a time: a control that Tab reaches hides this one.
+    property <int> stops: FocusTrack.stops;
+    changed stops => {
+        if AppState.screen == Screen.browse && !FocusTrack.sheet { root.kb = false; }
+    }
     property <int> cursor: 0;
     property <int> menu-pulse: 0;
     property <int> cols: 1;
@@ -460,6 +465,7 @@ export component BrowseScreen inherits Rectangle {
                 Rectangle {
                     width: root.field-folds ? 32px : 280px;
                     if root.field-folds: IconButton {
+                        fixed: true;
                         y: (parent.height - self.height) / 2;
                         icon: "search";
                         size: 32px;
@@ -479,6 +485,7 @@ export component BrowseScreen inherits Rectangle {
                     VerticalLayout {
                         alignment: center;
                         Button {
+                            fixed: true;
                             // Whole, also in the smallest window.
                             text: root.width - Theme.rail-width < 460px ? "Now" : "This season";
                             tip: AppState.browse-now ? "" : "This season";
@@ -495,6 +502,7 @@ export component BrowseScreen inherits Rectangle {
                         horizontal-stretch: 0;
                         alignment: center;
                         IconButton {
+                            fixed: true;
                             icon: "chevron-left";
                             size: 32px;
                             label: AppState.browse-season > 0 ? "Previous season" : "Previous year";
@@ -506,6 +514,7 @@ export component BrowseScreen inherits Rectangle {
                     VerticalLayout {
                         alignment: center;
                         IconButton {
+                            fixed: true;
                             icon: "chevron-right";
                             size: 32px;
                             label: AppState.browse-season > 0 ? "Next season" : "Next year";
@@ -522,17 +531,20 @@ export component BrowseScreen inherits Rectangle {
             chip-box := Rectangle {
                 height: 32px;
                 property <length> room: self.width - fm.width - 12px;
-                property <length> chips-w: Math.min(chip-row.preferred-width, self.room);
+                property <length> chips-w: Math.min(chip-row.preferred-width - 2 * Theme.sp-1, self.room);
                 function show(x: length) {
                     chips.content-x = -Math.clamp(x - 56px, 0px, Math.max(0px, chip-row.preferred-width - chips.width));
                 }
+                // 4 px wider all round, for the keyboard ring.
                 chips := Flickable {
-                    x: 0;
-                    width: chip-box.chips-w;
-                    height: 32px;
+                    x: -Theme.sp-1;
+                    y: -Theme.sp-1;
+                    width: chip-box.chips-w + 2 * Theme.sp-1;
+                    height: 32px + 2 * Theme.sp-1;
                     content-width: chip-row.preferred-width;
-                    interactive: chip-row.preferred-width > chip-box.room;
+                    interactive: chip-row.preferred-width > self.width;
                     chip-row := HorizontalLayout {
+                        padding: Theme.sp-1;
                         spacing: 8px;
                         alignment: start;
                         // The same chips when a pick goes to the other service:
@@ -540,6 +552,7 @@ export component BrowseScreen inherits Rectangle {
                         if root.kinds-show: HorizontalLayout {
                             spacing: Theme.sp-2;
                             for name[i] in ["Movies", "Series", "Anime"]: StripChip {
+                                fixed: true;
                                 text: name;
                                 selected: AppState.browse-kind == i;
                                 // The season is the one to keep in view.
@@ -554,6 +567,7 @@ export component BrowseScreen inherits Rectangle {
                             Rectangle { width: 1px; height: 20px; background: Theme.hairline; }
                         }
                         for name[i] in root.season-names: StripChip {
+                            fixed: true;
                             text: name;
                             selected: AppState.browse-season == i;
                             follow: true;
@@ -564,13 +578,13 @@ export component BrowseScreen inherits Rectangle {
                     }
                 }
                 if chips.content-x < -1px: Rectangle {
-                    x: 0;
+                    x: chips.x;
                     width: 48px;
                     background: @linear-gradient(270deg, Theme.bg.with-alpha(0) 0%, Theme.bg 100%);
                 }
                 // More chips off to the right.
                 if chip-row.preferred-width + chips.content-x > chips.width + 1px: Rectangle {
-                    x: chips.width - self.width;
+                    x: chips.x + chips.width - self.width;
                     width: 48px;
                     background: @linear-gradient(90deg, Theme.bg.with-alpha(0) 0%, Theme.bg 100%);
                 }
@@ -607,6 +621,7 @@ export component BrowseScreen inherits Rectangle {
     // Beside the bar's layout, so it keeps its text and focus when the
     // window gets narrow while you type.
     field := SearchField {
+        fixed: true;
         property <length> start: root.edge + (AppState.can-go-back ? 56px : 0px);
         x: root.field-folds ? self.start : root.width - root.end-edge - (root.seasonal ? stepper.width + 12px : 0px) - self.width;
         y: (72px - self.height) / 2;

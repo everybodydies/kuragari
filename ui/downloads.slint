@@ -263,9 +263,7 @@ component GroupGrid inherits Rectangle {
     changed reveal-pulse => { root.reveal(); }
     function reveal() {
         if root.focus-index >= 0 {
-            FocusTrack.y = root.absolute-position.y + Math.floor(root.focus-index / root.cols) * (root.card-h + root.row-gap);
-            FocusTrack.height = root.card-h;
-            FocusTrack.moves += 1;
+            FocusTrack.show(root.absolute-position.y + Math.floor(root.focus-index / root.cols) * (root.card-h + root.row-gap), root.card-h);
         }
     }
 
@@ -352,6 +350,11 @@ export component DownloadsScreen inherits Rectangle {
     // Esc hides the ring. As on the library grid.
     property <bool> kb: false;
     changed kb => { if !root.kb { hint.hide(); } }
+    // One ring at a time: a control that Tab reaches hides this one.
+    property <int> stops: FocusTrack.stops;
+    changed stops => {
+        if AppState.screen == Screen.downloads && !FocusTrack.sheet { root.kb = false; }
+    }
     property <int> focus-index: 0;
     property <int> reveal-pulse: 0;
     property <bool> ring-shown: root.kb && !root.on-requests && root.grid-items.length > 0;
@@ -747,18 +750,21 @@ export component DownloadsScreen inherits Rectangle {
                         spacing: 8px;
                         // Offline nothing is moving, so there's nothing to pause.
                         if AppState.downloads-pausable > 0 && !AppState.offline: Button {
+                            fixed: true;
                             text: "Pause all";
                             icon: "pause";
                             compact: true;
                             clicked => { AppState.downloads-pause-all(); }
                         }
                         if AppState.downloads-resumable > 0 && !AppState.offline: Button {
+                            fixed: true;
                             text: "Resume all";
                             icon: "download";
                             compact: true;
                             clicked => { AppState.downloads-resume-all(); }
                         }
                         Button {
+                            fixed: true;
                             text: root.narrow ? "Folder" : "Open folder";
                             icon: "folder";
                             compact: true;
@@ -796,16 +802,19 @@ export component DownloadsScreen inherits Rectangle {
                         height: self.preferred-height;
                         spacing: 8px;
                         Chip {
+                            fixed: true;
                             text: "Series · " + Format.count(AppState.download-shows.length);
                             selected: AppState.downloads-tab == 0;
                             clicked => { AppState.downloads-tab = 0; }
                         }
                         Chip {
+                            fixed: true;
                             text: "Movies · " + Format.count(AppState.download-movies.length);
                             selected: AppState.downloads-tab == 1;
                             clicked => { AppState.downloads-tab = 1; }
                         }
                         if AppState.seerr-enabled: Chip {
+                            fixed: true;
                             text: "Requests" + (root.width < 600px ? "" : AppState.requests-waiting > 0 ? " · " + Format.count(AppState.requests-waiting) + " waiting" : AppState.requests-total > 0 ? " · " + Format.count(AppState.requests-total) : "");
                             selected: root.on-requests;
                             clicked => { AppState.downloads-tab = 2; }
@@ -818,6 +827,7 @@ export component DownloadsScreen inherits Rectangle {
                         height: self.preferred-height;
                         spacing: 8px;
                         if root.on-requests && (AppState.requests-others || AppState.requests-mine): Chip {
+                            fixed: true;
                             text: root.roomy ? "Only mine" : "Mine";
                             icon: root.roomy ? "user" : "";
                             selected: AppState.requests-mine;
@@ -829,6 +839,7 @@ export component DownloadsScreen inherits Rectangle {
                         // The smallest windows have no room for it; the menu starts it too, and the bar
                         // ends it.
                         if root.grid-items.length > 0 && !root.on-requests && root.width >= 600px: SelectChip {
+                            fixed: true;
                             roomy: root.roomy;
                             chip-focused <=> root.chip-focused;
                         }

@@ -309,6 +309,7 @@ export component SelectionBar inherits Rectangle {
                     alignment: end;
                     spacing: 4px;
                     if !root.brief: Button {
+                        fixed: true;
                         text: AppState.downloads-selected-all ? "Select none" : "Select all";
                         kind: "ghost";
                         compact: true;
@@ -316,6 +317,7 @@ export component SelectionBar inherits Rectangle {
                         clicked => { AppState.downloads-select-all(); }
                     }
                     if root.brief: IconButton {
+                        fixed: true;
                         icon: AppState.downloads-selected-all ? "minus" : "check-box";
                         icon-size: 18px;
                         size: 32px;
@@ -325,6 +327,7 @@ export component SelectionBar inherits Rectangle {
                         clicked => { AppState.downloads-select-all(); }
                     }
                     if AppState.screen == Screen.details && AppState.downloads-selected-missing && !AppState.offline && !root.brief: Button {
+                        fixed: true;
                         text: "Download";
                         icon: "download";
                         kind: "ghost";
@@ -337,6 +340,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if AppState.screen == Screen.details && AppState.downloads-selected-missing && !AppState.offline && root.brief: IconButton {
+                        fixed: true;
                         icon: "download";
                         icon-size: 18px;
                         size: 32px;
@@ -348,6 +352,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if AppState.downloads-selected-pausable && !AppState.offline && !root.brief: Button {
+                        fixed: true;
                         text: "Pause";
                         icon: "pause";
                         kind: "ghost";
@@ -360,6 +365,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if AppState.downloads-selected-pausable && !AppState.offline && root.brief: IconButton {
+                        fixed: true;
                         icon: "pause";
                         icon-size: 16px;
                         size: 32px;
@@ -372,6 +378,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if AppState.downloads-selected-resumable && !AppState.offline && !root.brief: Button {
+                        fixed: true;
                         text: "Resume";
                         icon: "download";
                         kind: "ghost";
@@ -384,6 +391,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if AppState.downloads-selected-resumable && !AppState.offline && root.brief: IconButton {
+                        fixed: true;
                         icon: "download";
                         icon-size: 18px;
                         size: 32px;
@@ -396,6 +404,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if AppState.downloads-selected-mark != "" && !root.brief: Button {
+                        fixed: true;
                         text: "Mark " + AppState.downloads-selected-mark;
                         icon: "check";
                         kind: "ghost";
@@ -408,6 +417,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if AppState.downloads-selected-mark != "" && root.brief: IconButton {
+                        fixed: true;
                         icon: "check";
                         icon-size: 18px;
                         size: 32px;
@@ -419,6 +429,7 @@ export component SelectionBar inherits Rectangle {
                         }
                     }
                     if !root.brief: delete := Button {
+                        fixed: true;
                         text: "Delete";
                         icon: "trash";
                         kind: "ghost";
@@ -428,6 +439,7 @@ export component SelectionBar inherits Rectangle {
                         clicked => { root.ask(self.key-focused); }
                     }
                     if root.brief: IconButton {
+                        fixed: true;
                         icon: "trash";
                         icon-color: root.deletes ? Theme.danger : Theme.text;
                         icon-size: 18px;
@@ -438,6 +450,7 @@ export component SelectionBar inherits Rectangle {
                         clicked => { root.ask(self.has-focus); }
                     }
                     IconButton {
+                        fixed: true;
                         icon: "close";
                         icon-size: 16px;
                         size: 32px;

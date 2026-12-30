@@ -149,6 +149,8 @@ component DirectionSwitch inherits Rectangle {
 }
 
 export component FilterMenu inherits Rectangle {
+    // See FocusTrack.fixed: it sits in a bar at the top of most pages.
+    in property <bool> fixed: true;
     // On the button: the current order ("Date added"), or "Filter" where
     // nothing is sorted.
     in property <string> label: "Filter";
@@ -353,6 +355,7 @@ export component FilterMenu inherits Rectangle {
         }
         // Tab reaches it; Enter or Space opens the panel.
         kf := KeyFocus {
+            fixed: root.fixed;
             target-height: root.height;
             enabled: root.enabled;
             activated => { root.show(); }
