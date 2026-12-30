@@ -129,14 +129,14 @@ struct Generations {
     episodes: AtomicU64,
     search: AtomicU64,
     libraries: AtomicU64,
-    /// Sign-in attempts; Cancel makes the one in flight stale.
+    /// Sign-in attempts; Cancel and signing out make the one in flight stale.
     signin: AtomicU64,
 }
 
 impl Generations {
     /// Makes every request in flight stale, e.g. on sign-out.
     fn bump_all(&self) {
-        for counter in [&self.home, &self.library, &self.jump, &self.details, &self.episodes, &self.search, &self.libraries] {
+        for counter in [&self.home, &self.library, &self.jump, &self.details, &self.episodes, &self.search, &self.libraries, &self.signin] {
             next_gen(counter);
         }
     }

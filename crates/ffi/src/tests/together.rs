@@ -11,7 +11,7 @@ use jellyfin::SocketMessage;
 use kuragari_core::together::line::Host as _;
 use serde_json::{Value, json};
 
-use super::{answer, fresh, launch, signed_in};
+use super::{answer, fresh, launch, server, signed_in};
 use crate::{GroupAct, Kuragari, Together, TogetherListener, WatchState};
 
 /// A player that only keeps the time, and what the app was told.
@@ -158,6 +158,20 @@ async fn the_app_hears_of_its_group_and_what_to_play() {
     hears(&app, joined("g", "Idle", &["demo"]));
     app.sign_out().await.expect("sign out");
     assert_eq!(player.seat().group, None);
+}
+
+#[tokio::test]
+async fn a_late_answer_about_the_last_sign_in_leaves_the_group_alone() {
+    let server = server().await;
+    let (app, player) = seated(&server.uri()).await;
+    let session = app.inner.client().expect("signed in").session().expect("a session");
+    let late = jellyfin::Client::new(&server.uri(), app.inner.device.clone()).expect("client");
+    late.set_session(Some(jellyfin::Session { access_token: "of the last one".into(), ..session }));
+    hears(&app, joined("g", "Idle", &["demo"]));
+    assert!(player.seat().group.is_some());
+    app.inner.expired(&late).await;
+    assert!(player.seat().group.is_some(), "that one is over already");
+    assert!(app.inner.client().is_ok());
 }
 
 /// One app with its player running.

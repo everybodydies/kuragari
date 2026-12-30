@@ -1287,6 +1287,19 @@ async fn a_waiting_download_says_that_it_is_another_accounts() {
 }
 
 #[tokio::test]
+async fn an_expired_sign_in_puts_what_runs_back_in_the_queue() {
+    let t = Test::new().await;
+    t.app.download("m1".into()).await.expect("download");
+    t.transfer("m1", 0).await;
+    t.state("m1", "downloading").await;
+    Mock::given(path_regex("(?i)views")).respond_with(ResponseTemplate::new(401)).with_priority(1).mount(&t.server).await;
+    assert_eq!(t.app.libraries().await, Err(Error::SignedOut));
+    // Or it would take the place of the next account's downloads.
+    t.state("m1", "queued").await;
+    until("its transfer stops", || t.phone.stopped.lock().expect("lock").contains(&"m1".to_owned()).then_some(())).await;
+}
+
+#[tokio::test]
 async fn another_account_watches_a_download_without_changing_whose_it_is() {
     let t = Test::new().await;
     t.have("m1").await;

@@ -345,14 +345,16 @@ impl Inner {
         let forgotten = blocking(move || {
             let mut session = inner.session();
             if session.client.as_ref().is_none_or(|current| token(current) != token(&client)) {
-                return Ok(());
+                return Ok(None);
             }
             session.client = None;
             inner.client_changed.notify_waiters();
-            inner.forget_account(&mut session)
+            Ok(Some(inner.forget_account(&mut session)))
         })
         .await;
+        let Ok(Some(forgotten)) = forgotten else { return };
         self.end_group();
+        self.hold_downloads();
         kuragari_core::next_season::forget(self);
         if let Err(e) = forgotten {
             log::warn!("forgetting an expired session: {e}");

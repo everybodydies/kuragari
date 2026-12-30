@@ -48,6 +48,9 @@ pub fn restore_session(app: &AppRef, w: &AppWindow) {
     st.set_home_loading(true);
     let device = app.device_info();
     let acct = account.clone();
+    // Reading the token can wait for the keychain to be unlocked. Signed out
+    // meanwhile, nobody is to be signed in any more.
+    let generation = next_gen(&GEN.signin);
     app.spawn(
         async move {
             let token = tokio::task::spawn_blocking(|| store::secrets::get(TOKEN_SECRET))
@@ -65,6 +68,8 @@ pub fn restore_session(app: &AppRef, w: &AppWindow) {
         {
             let app = app.clone();
             move |w, result| match result {
+                // The token may be the one of a newer sign-in: don't end it.
+                _ if !is_current(&GEN.signin, generation) => {}
                 Ok(client) => {
                     app.set_jf(Some(client));
                     show_own(&app, w);
@@ -136,6 +141,10 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
                     client.base_url()
                 )));
             }
+            // Cancelled meanwhile: don't send the password any more.
+            if !is_current(&GEN.signin, generation) {
+                return Ok(Err(String::new()));
+            }
             let session = match way {
                 Way::Password { user, pass } => client.authenticate_by_name(&user, &pass).await?,
                 Way::QuickConnect => match quick_connect(&app2, &client, generation).await? {
@@ -145,6 +154,7 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
             };
             // Cancelled meanwhile: don't save a sign-in nobody is waiting for.
             if !is_current(&GEN.signin, generation) {
+                log_out(&app2, client);
                 return Ok(Err(String::new()));
             }
             let account = Account {
@@ -184,6 +194,7 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
             .await
             .unwrap_or_else(|e| Some(Err(e.into())));
             let Some(saved) = saved else {
+                log_out(&app2, client);
                 return Ok(Err(String::new()));
             };
             log_failure("saving the server address", store.set(LAST_SERVER_KEY, &account.server_url));
@@ -195,17 +206,18 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
                 if !is_current(&GEN.signin, generation) {
                     // Cancelled after the sign-in was saved: take it back,
                     // unless a newer attempt has saved its own since.
-                    if let Ok(Ok((client, _, None))) = &result
-                        && let Some(token) = client.session().map(|s| s.access_token)
-                    {
-                        let store = app.store.clone();
-                        std::thread::spawn(move || {
-                            let _one = SIGNIN_SAVING.lock().unwrap_or_else(|e| e.into_inner());
-                            if store::secrets::get(TOKEN_SECRET).ok().flatten() == Some(token) {
-                                log_failure("forgetting the account", store.delete(ACCOUNT_KEY));
-                                log_failure("forgetting the sign-in", store::secrets::delete(TOKEN_SECRET));
-                            }
-                        });
+                    if let Ok(Ok((client, _, save_error))) = result {
+                        if let Some(token) = client.session().map(|s| s.access_token).filter(|_| save_error.is_none()) {
+                            let store = app.store.clone();
+                            std::thread::spawn(move || {
+                                let _one = SIGNIN_SAVING.lock().unwrap_or_else(|e| e.into_inner());
+                                if store::secrets::get(TOKEN_SECRET).ok().flatten() == Some(token) {
+                                    log_failure("forgetting the account", store.delete(ACCOUNT_KEY));
+                                    log_failure("forgetting the sign-in", store::secrets::delete(TOKEN_SECRET));
+                                }
+                            });
+                        }
+                        log_out(&app, client);
                     }
                     return;
                 }
@@ -314,16 +326,21 @@ fn signin_failed(w: &AppWindow, msg: String, field: &str) {
 pub(super) fn sign_out(app: &AppRef, w: &AppWindow) {
     crate::player::stop(app, w);
     if let Some(client) = app.jf() {
-        app.rt.spawn(async move {
-            if let Err(e) = client.logout().await {
-                log::debug!("logout: {e}");
-            }
-        });
+        log_out(app, client);
     }
     leave_account(app, w);
     let st = w.global::<AppState>();
     st.set_signin_error("".into());
     app.reset(w, Route::SignIn);
+}
+
+/// Ends the session on the server.
+fn log_out(app: &AppRef, client: Client) {
+    app.rt.spawn(async move {
+        if let Err(e) = client.logout().await {
+            log::debug!("logout: {e}");
+        }
+    });
 }
 
 /// Someone signed in: what is kept here for each user is theirs now.
@@ -378,12 +395,19 @@ pub(super) fn forget_libraries(w: &AppWindow) {
 /// Deletes the saved account and its token from the keychain, and says so
 /// when that fails: a token left behind would still be valid.
 pub(super) fn forget_account(app: &AppRef) {
-    if let Err(e) = app.store.delete(ACCOUNT_KEY) {
-        log::warn!("couldn't delete the saved account: {e}");
-    }
+    let deleted = app.store.delete(ACCOUNT_KEY).inspect_err(|e| log::warn!("couldn't delete the saved account: {e}")).is_ok();
+    let store = app.store.clone();
     app.spawn(
         async move {
-            tokio::task::spawn_blocking(|| store::secrets::delete(TOKEN_SECRET)).await??;
+            tokio::task::spawn_blocking(move || {
+                let _one = SIGNIN_SAVING.lock().unwrap_or_else(|e| e.into_inner());
+                // Someone has signed in since: the token there is theirs.
+                if deleted && matches!(store.get::<Account>(ACCOUNT_KEY), Ok(Some(_))) {
+                    return Ok(false);
+                }
+                store::secrets::delete(TOKEN_SECRET)
+            })
+            .await??;
             anyhow::Ok(())
         },
         {
