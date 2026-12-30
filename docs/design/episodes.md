@@ -118,6 +118,9 @@ shows an episode on a page of its own, from the series page.
   Unwatched, In Progress, Watched) and Only Downloaded, which has those on their way
   too. It stays on in another season and is off again once the list is left. The page of the
   show doesn't follow it. Select All only takes what shows.
+- **Mark Watched** of a show opens a menu with "All Seasons" (Specials aside), each season,
+  then Specials. The button says "Watched" once every season is, Specials aside. With
+  everything watched, "Mark Unwatched" stands over the menu instead of a note on each.
 - **Rewatch** is in the "…" once a title
   is finished: one season starts at a tap, more open a
   menu with "All seasons" and each season with its episode count. The

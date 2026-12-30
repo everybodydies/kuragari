@@ -77,6 +77,13 @@ impl Kuragari {
         .await
     }
 
+    /// Marks every season of a show, Specials aside, with Undo like
+    /// [`Self::mark_episodes`].
+    pub async fn mark_seasons(&self, series: String, played: bool, undo_seconds: u32) -> Result<MarkDone> {
+        let inner = self.inner.clone();
+        self.ask(move |client| async move { inner.mark(client, series, Scope::All, played, undo_seconds).await }).await
+    }
+
     /// Marks one season of a show, with Undo like [`Self::mark_episodes`].
     pub async fn mark_season(&self, series: String, season: String, played: bool, undo_seconds: u32) -> Result<MarkDone> {
         let inner = self.inner.clone();

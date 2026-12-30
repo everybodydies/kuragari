@@ -225,7 +225,7 @@ struct DetailsView: View {
         .sheet(isPresented: $setsSkips) { SkipSheet(series: details?.id ?? route.id, title: details?.title ?? route.title) }
         .sheet(isPresented: $setsDownloads) { ShowDownloadsSheet(key: details?.id ?? route.id, title: details?.title ?? route.title) }
         .onChange(of: matched?.id) { if matched != nil { rematched = true } }
-        .onChange(of: details?.played) {
+        .onChange(of: details?.isWatched) {
             if let tickedAt, tickedAt.duration(to: .now) < .seconds(5) { movedAt = .now }
             tickedAt = nil
         }
@@ -595,35 +595,43 @@ struct DetailsView: View {
     }
 
     @ViewBuilder private func tools(_ details: Details) -> some View {
-        if details.kind == "series", details.seasons.count > 1 {
+        if details.kind == "series", details.toMark.count > 1 {
+            let watched = details.isWatched
+            // Specials can be left when everything else is watched.
+            let all = details.toMark.allSatisfy(\.played)
             Menu {
                 Section {
-                    Button("All Seasons") {
-                        tickedAt = .now
-                        Task { await app.markEpisodes(of: details.id, !details.played) }
+                    if details.toMark.count(where: { $0.number != 0 }) > 1 {
+                        Button {
+                            tickedAt = .now
+                            Task { await app.markSeasons(of: details.id, !watched) }
+                        } label: {
+                            Text("All Seasons")
+                            if watched, !all { Text("Watched") }
+                        }
                     }
-                    ForEach(details.seasons, id: \.id) { one in
+                    ForEach(details.toMark, id: \.id) { one in
                         Button {
                             tickedAt = .now
                             Task { await app.markSeason(one.id, of: details.id, !one.played) }
                         } label: {
                             Text(one.name)
                             // Said once over them when it is all of them.
-                            if !details.played {
+                            if !all {
                                 Text(one.played ? "Watched" : one.unplayed > 0 ? "\(one.unplayed) left" : "")
                             }
                         }
                     }
                 } header: {
-                    if details.played { Text("Mark Unwatched") }
+                    if all { Text("Mark Unwatched") }
                 }
             } label: {
-                ToolSymbol(name: details.played ? "Watched" : "Mark Watched", symbol: "checkmark", on: details.played)
+                ToolSymbol(name: watched ? "Watched" : "Mark Watched", symbol: "checkmark", on: watched)
             }
             // As the seasons run, also when it opens upwards.
             .menuOrder(.fixed)
-            .sensoryFeedback(.selection, trigger: details.played)
-            .accessibilityAddTraits(details.played ? .isSelected : [])
+            .sensoryFeedback(.selection, trigger: watched)
+            .accessibilityAddTraits(watched ? .isSelected : [])
         } else {
             tool(details.played ? "Watched" : "Mark Watched", "checkmark", on: details.played) {
                 let played = !details.played
@@ -1110,6 +1118,18 @@ struct TitleLogo: View {
             let new = await ArtworkLoader.shared.image(address, pixels: pixels)
             if !Task.isCancelled { withAnimation(Theme.appear) { picture = new } }
         }
+    }
+}
+
+private extension Details {
+    /// The seasons that can be marked.
+    var toMark: [Season] { seasons.filter { !$0.empty } }
+
+    /// What the tick says. With more seasons, Specials aside.
+    var isWatched: Bool {
+        guard kind == "series", toMark.count > 1 else { return played }
+        let regular = toMark.filter { $0.number != 0 }
+        return (regular.isEmpty ? toMark : regular).allSatisfy(\.played)
     }
 }
 

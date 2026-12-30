@@ -309,6 +309,9 @@ pub struct Season {
     /// A season before this one still has something to watch. Specials come
     /// before nothing and after nothing.
     pub behind: bool,
+    /// The server only knows that there is one: no episode of it is there.
+    #[uniffi(default = false)]
+    pub empty: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -880,7 +883,15 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
         rewatch: rewatch::choices(&seasons).into_iter().map(Into::into).collect(),
         rewatch_label,
         seasons: with_behind(seasons)
-            .map(|(behind, s)| Season { played: s.played(), unplayed: cards::unplayed_count(&s), behind, number: s.index_number, id: s.id, name: s.name })
+            .map(|(behind, s)| Season {
+                played: s.played(),
+                unplayed: cards::unplayed_count(&s),
+                behind,
+                empty: is_empty(&s),
+                number: s.index_number,
+                id: s.id,
+                name: s.name,
+            })
             .collect(),
         opened: opened.map(|o| Opened {
             image_url: o.image_tag(ImageType::Primary).map(|tag| client.image_url(&o.id, ImageType::Primary, Some(BACKDROP_W), Some(tag))),
@@ -899,11 +910,15 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
     })
 }
 
+fn is_empty(season: &Item) -> bool {
+    season.location_type.as_deref() == Some("Virtual")
+}
+
 /// Each season with whether one before it isn't watched.
 fn with_behind(seasons: Vec<Item>) -> impl Iterator<Item = (bool, Item)> {
     let left: Vec<i32> = seasons
         .iter()
-        .filter(|s| !s.played() && s.location_type.as_deref() != Some("Virtual"))
+        .filter(|s| !s.played() && !is_empty(s))
         .filter_map(|s| s.index_number.filter(|n| *n > 0))
         .collect();
     seasons.into_iter().map(move |s| (s.index_number.is_some_and(|n| left.iter().any(|l| *l < n)), s))

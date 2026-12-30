@@ -284,6 +284,21 @@ async fn one_title_goes_back_to_where_it_was_left() {
     assert!(app.undo_mark(undo, 6).await.expect("late").error, "only once");
 }
 
+/// `mark_episodes`, which a show's card uses, takes the Specials along.
+#[tokio::test]
+async fn all_seasons_leave_the_specials_out() {
+    let (server, app) = signed_in().await;
+    show(&server).await;
+    Mock::given(method("POST"))
+        .and(path_regex("^/UserPlayedItems/"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "Played": true })))
+        .mount(&server)
+        .await;
+    let done = app.mark_seasons("show".into(), true, 6).await.expect("marked");
+    assert_eq!((done.message.as_str(), done.undo.is_some()), ("Marked Meridian as watched", true));
+    assert_eq!(marked(&server).await, ["e1-2", "e2-1", "e2-2"]);
+}
+
 /// The app doesn't ask first, so there has to be a way back.
 #[tokio::test]
 async fn without_its_place_a_title_is_not_marked() {

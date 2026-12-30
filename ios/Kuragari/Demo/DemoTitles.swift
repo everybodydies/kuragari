@@ -319,6 +319,11 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
         return MarkDone(message: "Marked \(ids.count) episodes as \(played ? "watched" : "unwatched")", error: false, undo: 1 << 32)
     }
 
+    override func markSeasons(series: String, played: Bool, undoSeconds: UInt32) async throws -> MarkDone {
+        try await answer()
+        return MarkDone(message: "Marked \(names[0]) as \(played ? "watched" : "unwatched")", error: false, undo: 1 << 32)
+    }
+
     override func markSeason(series: String, season: String, played: Bool, undoSeconds: UInt32) async throws -> MarkDone {
         try await answer()
         return MarkDone(message: "Marked Season \(season) as \(played ? "watched" : "unwatched")", error: false, undo: 1 << 32)

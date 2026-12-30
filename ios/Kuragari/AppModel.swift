@@ -641,6 +641,14 @@ final class AppModel {
         }
     }
 
+    /// Marks every season, Specials aside, and offers to undo that.
+    func markSeasons(of series: String, _ played: Bool) async {
+        let asked = session
+        await change { [self] in
+            say(try await $0.markSeasons(series: series, played: played, undoSeconds: Toasts.offerSeconds), asked: asked)
+        }
+    }
+
     /// Marks one season, and offers to undo that.
     func markSeason(_ season: String, of series: String, _ played: Bool) async {
         let asked = session

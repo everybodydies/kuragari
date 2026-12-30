@@ -63,7 +63,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Delete a movie, series, season or episode from the server, if your Jellyfin account may. It asks first, a whole series for its name too, and Undo stops it for 10 seconds. With Seerr connected as someone who manages requests, a whole title leaves Sonarr or Radarr as well | Yes, in the menu behind the sliders button of the title's page, and in an episode's menu there | Yes, in the "…" of the title's page, and in an episode's menu there |
 | Favourites | Yes, a heart on the title's page | Yes, in the "…" of the title's page |
 | Mark an episode, season or series watched, or unwatched again, which keeps when and how often it was played | Yes | Yes, episodes also in the season's list |
-| Mark one season watched or unwatched from the series' page, also once all of them are watched | Yes | Yes |
+| Mark one season, or all of them without the Specials, watched or unwatched from the series' page, also once all of them are watched | Yes | Yes |
 | Mark everything up to an episode watched, with Undo | Yes | Yes |
 | Undo after marking one movie or episode watched, back to where it was left, also when it was watched before | Yes; on its own page only if it had been started | Yes |
 | Rewatch | Yes | Yes. Each app goes on only with what was started in it |
