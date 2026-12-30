@@ -704,6 +704,41 @@ private struct EpisodeFacts: View {
     }
 }
 
+/// Lets what is under it glide when its own height changes, such as when words
+/// that count by themselves need another line. Only the height moves: the words
+/// are there at once. It shrinks a little later, as a download that goes on has
+/// few words for a moment: what is under it would go up and down again.
+private struct GrowsCalmly: ViewModifier {
+    /// `nil` until it is laid out, so that it doesn't move at first.
+    @State private var height: CGFloat?
+    /// How high the words are by themselves.
+    @State private var needed: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            // Or it would stay within the height it has.
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
+                needed = new
+                if height == nil {
+                    height = new
+                } else if new > height ?? 0 {
+                    withAnimation(Theme.move) { height = new }
+                }
+            }
+            .task(id: needed) {
+                guard let needed, let height, needed < height else { return }
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { withAnimation(Theme.move) { self.height = needed } }
+            }
+            .frame(height: height, alignment: .top)
+            // The ring's line goes a little beyond it.
+            .padding(2)
+            .clipped()
+            .padding(-2)
+    }
+}
+
 /// How far the download in a row of the list is, in place of its description.
 private struct EpisodeProgress: View {
     let id: String
@@ -716,7 +751,9 @@ private struct EpisodeProgress: View {
             Text(mark.status.brokenBetweenParts(at: textSize))
                 .foregroundStyle(mark.state == "failed" ? Theme.danger : Theme.secondary)
                 .monospacedDigit()
-                .lineLimit(textSize.isAccessibilitySize ? 5 : 2)
+                // Always as high as most words need: a list moves the rows under
+                // it at once, not smoothly, when one grows.
+                .lineLimit(textSize.isAccessibilitySize ? 3...5 : 2...2)
         }
     }
 }
@@ -868,7 +905,7 @@ struct EpisodeLine: View {
             still.frame(width: width, height: width * 9 / 16).framed(marked && !isOff)
             VStack(alignment: .leading, spacing: 2) {
                 Text(heading).font(.subheadline).foregroundStyle(Theme.text).lineLimit(textSize.isAccessibilitySize ? 3 : 2)
-                facts.font(.footnote)
+                facts.font(.footnote).modifier(GrowsCalmly())
                 NewerLine(text: mark?.newer ?? "")
             }
             .multilineTextAlignment(.leading)

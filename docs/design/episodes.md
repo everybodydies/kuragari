@@ -107,11 +107,14 @@ shows an episode on a page of its own, from the series page.
 - **An episode looks the same everywhere**, downloaded or not (`EpisodeLine`). After the
   time come the size and a filled arrow once it is here. While it downloads, how far it
   is stands under the picture of a card with a small ring, and in a list in place
-  of the description, with a button that pauses it. A picture only fades while the episode
+  of the description, with a button that pauses it. In the list
+  they always have room for two lines, so the rows under them stay where they are. When a
+  card's need a second line, what is under it glides down (400 ms), and back once they
+  have needed one less for 2 seconds. A picture only fades while the episode
   can't play: without the server, all that isn't here. A download that the server no longer has stays where
   its number puts it, and a season that only downloads are left of is among the others.
-- **The filter of a season's list** stands left of the "…" and has the order, Show (All,
-  Unwatched, Watched, In Progress) and Only Downloaded, which has those on their way
+- **The filter of a season's list** stands left of the "…" and has the order, Watched (All,
+  Unwatched, In Progress, Watched) and Only Downloaded, which has those on their way
   too. It stays on in another season and is off again once the list is left. The page of the
   show doesn't follow it. Select All only takes what shows.
 - **Rewatch** is in the "…" once a title
