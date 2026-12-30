@@ -56,25 +56,14 @@ struct SeerrView: View {
             Text("What was requested is under the tray at the top of Home.")
         }
         Section {
-            Picker("Seasons Ticked at First", selection: Binding(get: { state.settings.seasons }, set: { new in app.seerr.set { $0.seasons = new } })) {
-                Text("All").tag(UInt8(0))
-                Text("First missing").tag(UInt8(1))
-                Text("Newest").tag(UInt8(2))
-                Text("None").tag(UInt8(3))
-            }
-            .id("Seasons Ticked at First")
+            ListedChoice(name: "Seasons Ticked at First", all: Self.ticked, picked: Binding(get: { state.settings.seasons }, set: { new in app.seerr.set { $0.seasons = new } }))
         } header: {
             Text("When You Request a Series")
         } footer: {
             Text("You can change them before each request.")
         }
         Section {
-            Picker("Request the Next Season", selection: Binding(get: { state.settings.nextSeason }, set: { new in app.seerr.set { $0.nextSeason = new } })) {
-                Text("Off").tag(UInt8(0))
-                Text("Ask").tag(UInt8(1))
-                Text("Automatic").tag(UInt8(2))
-            }
-            .id("Request the Next Season")
+            ListedChoice(name: "Request the Next Season", all: Self.nextSeason, picked: Binding(get: { state.settings.nextSeason }, set: { new in app.seerr.set { $0.nextSeason = new } }))
             if state.settings.nextSeason != 0 {
                 ChoiceRow(
                     name: "When to Ask", value: Self.before(state.settings.nextSeasonBefore),
@@ -95,6 +84,9 @@ struct SeerrView: View {
             Text("Posters and details of titles from Seerr come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
         }
     }
+
+    private static let ticked: [(value: UInt8, name: String)] = [(0, "All"), (1, "First missing"), (2, "Newest"), (3, "None")]
+    private static let nextSeason: [(value: UInt8, name: String)] = [(0, "Off"), (1, "Ask"), (2, "Automatic")]
 
     private static func before(_ count: UInt32) -> String { count == 0 ? "The Last Episode" : "\(count) Before the Last" }
 
