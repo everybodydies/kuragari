@@ -4,28 +4,40 @@ import SwiftUI
 /// A page on the web to show inside the app.
 struct WebPage: Identifiable, Equatable {
     let url: URL
+    /// It plays a video, so it may be watched on the side.
+    let isTrailer: Bool
     var id: URL { url }
 
     /// `nil` for anything the page view can't show.
-    init?(_ address: String) {
+    init?(_ address: String, isTrailer: Bool = false) {
         guard let url = URL(string: address), url.scheme == "https" || url.scheme == "http" else { return nil }
-        self.url = url
+        (self.url, self.isTrailer) = (url, isTrailer)
     }
 }
 
-/// Safari in a sheet. The app keeps running under it, which signing in to
+/// Safari inside the app. The app keeps running under it, which signing in to
 /// AniList needs: its page answers to the app.
 struct WebView: UIViewControllerRepresentable {
     let page: WebPage
 
     func makeUIViewController(context: Context) -> SFSafariViewController {
-        let safari = SFSafariViewController(url: page.url)
+        let safari = page.isTrailer ? TrailerView(url: page.url) : SFSafariViewController(url: page.url)
         safari.preferredControlTintColor = UIColor(Theme.accent)
         safari.dismissButtonStyle = .close
         return safari
     }
 
     func updateUIViewController(_: SFSafariViewController, context: Context) {}
+}
+
+/// SwiftUI only hears of its button once the page is gone, too late to turn the
+/// screen with it.
+private final class TrailerView: SFSafariViewController {
+    override func dismiss(animated: Bool, completion: (() -> Void)? = nil) {
+        // Asked to close only what it shows itself, it stays.
+        if presentedViewController == nil, AppModel.shared.playing == nil { Orientation.trailerCloses() }
+        super.dismiss(animated: animated, completion: completion)
+    }
 }
 
 extension View {
@@ -39,6 +51,27 @@ private struct ShowsPage: ViewModifier {
 
     func body(content: Content) -> some View {
         // Closed, it may have changed where titles stand.
-        content.sheet(item: $page) { app.tracking.resume() } content: { WebView(page: $0).ignoresSafeArea() }
+        content
+            .sheet(item: only(trailer: false)) { app.tracking.resume() } content: { shown in
+                WebView(page: shown).ignoresSafeArea()
+            }
+            // Under a sheet the page would lie on its side until the sheet is gone.
+            .fullScreenCover(item: only(trailer: true)) { app.tracking.resume() } content: { shown in
+                WebView(page: shown).ignoresSafeArea()
+                    // A video may have been started over it.
+                    .onAppear { Orientation.trailer { page == shown && app.playing == nil } }
+                    // Also when the page under it went with it.
+                    .onDisappear { if app.playing == nil { Orientation.pages() } }
+            }
+            .onChange(of: page) { old, new in
+                if old?.isTrailer == true, new?.isTrailer != true, app.playing == nil { Orientation.trailerCloses() }
+            }
+    }
+
+    private func only(trailer: Bool) -> Binding<WebPage?> {
+        Binding { page?.isTrailer == trailer ? page : nil } set: {
+            // One that closes mustn't take the other along.
+            if $0 != nil || page?.isTrailer == trailer { page = $0 }
+        }
     }
 }

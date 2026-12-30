@@ -758,7 +758,7 @@ struct DetailsView: View {
 
     private func watch(_ trailer: Trailer, of title: Details) {
         switch trailer {
-        case let .link(url): page = WebPage(url)
+        case let .link(url): page = WebPage(url, isTrailer: true)
         case .file:
             guard let rust = app.rust else { return }
             findsTrailer = true

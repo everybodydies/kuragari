@@ -86,5 +86,8 @@ struct RootView: View {
             }
         }
         .animation(Theme.appear, value: app.stage)
+        // Signed out during a video, nothing else says that it's over. Not once
+        // the pages are gone: the next one would come up on its side.
+        .onChange(of: app.stage) { if app.playing == nil { Orientation.pages() } }
     }
 }

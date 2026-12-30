@@ -20,7 +20,8 @@ SwiftUI, on the Rust code both apps share (`crates/`). Video by mpv.
 - Touch, one hand, short visits: going on with something is the main job.
 - iPhone only for now. iPad comes later.
 - Dark only, like the desktop app: the pictures carry the colour.
-- Videos play in landscape only.
+- Pages stay upright, however the iPhone is held. Videos play in
+  landscape only, a trailer on the web both ways.
 - Rendered checks use the Simulator. `-demo` as a launch argument shows
   made-up titles, `-demo worst` the hardest ones (`Demo/Demo.swift`).
 - `impeccable detect`, `live` and the browser overlay read web pages only.

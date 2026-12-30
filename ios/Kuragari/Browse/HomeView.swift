@@ -32,6 +32,7 @@ struct HomeView: View {
     @State private var scrolled = false
     @State private var spinner = SpinnerRoom()
     @State private var motion = PageMotion()
+    @State private var upright = UprightRoom()
 
     private static let hasBadges = if #available(iOS 26, *) { true } else { false }
 
@@ -201,7 +202,9 @@ struct HomeView: View {
     private var hasBanner: Bool { app.homeSettings.banner && home?.heroes.isEmpty == false }
 
     private func heroHeight(_ room: GeometryProxy) -> CGFloat {
-        let full = room.size.height + room.safeAreaInsets.top
+        // Just after a video, the page can be measured on its side once more:
+        // the banner would jump up and back.
+        let full = upright.height(room.size.height + room.safeAreaInsets.top, isUpright: room.size.height > room.size.width, plays: app.playing != nil)
         // Large text needs the room above it, or it ends up behind the bar.
         if textSize.isAccessibilitySize { return max(full * 0.75, 560) }
         // On its side, an iPhone has no more than what's over the tab bar.
@@ -442,6 +445,24 @@ private struct HomeRowsSheet: View {
         }
         .tint(Theme.accent)
         .showsToasts()
+    }
+}
+
+/// How much room Home had when it was last upright. Nothing is drawn anew for it.
+private final class UprightRoom {
+    private var last: CGFloat?
+    private var played = false
+    private var closed: ContinuousClock.Instant?
+
+    /// The room to go by: just after a video the last upright one. Later, a page
+    /// that is wider than high is meant to be, as on an iPhone that unfolds.
+    func height(_ now: CGFloat, isUpright: Bool, plays: Bool) -> CGFloat {
+        if played, !plays { closed = .now }
+        played = plays
+        if plays { return now }
+        if isUpright { last = now }
+        guard !isUpright, let last, let closed, ContinuousClock.now - closed < .seconds(1.5) else { return now }
+        return last
     }
 }
 

@@ -416,7 +416,7 @@ struct MissingTitleView: View {
     /// A service that is connected has it, or may: the place of its buttons is
     /// kept until that is known.
     private var isListed: Bool { isFromSeerr ? !entries.isEmpty : standings != nil ? !marks.isEmpty : true }
-    private var trailer: WebPage? { top?.trailer.flatMap { WebPage($0) } }
+    private var trailer: WebPage? { top?.trailer.flatMap { WebPage($0, isTrailer: true) } }
     private var hasTools: Bool { isListed || trailer != nil }
     private var ratesOutOfHundred: Bool { app.tracking.state?.ratesOutOfHundred == true }
 

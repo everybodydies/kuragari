@@ -33,12 +33,11 @@ struct MainView: View {
             // The one that was closed stays while the cover slides away.
             if let model = app.playing ?? app.played {
                 PlayerView(model: model).id(model.id)
+                    .onAppear { Orientation.opened() }
             }
         }
         // Not in the player, which is a new one for each episode.
         .onChange(of: app.playing != nil) { _, plays in Orientation.video(plays) }
-        // Signed out during a video, nothing else says that it's over.
-        .onDisappear { Orientation.pages() }
         .confirmationDialog(
             app.question?.title ?? "",
             isPresented: Binding(get: { app.question != nil }, set: { if !$0 { app.question = nil } }),

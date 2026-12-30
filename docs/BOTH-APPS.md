@@ -44,7 +44,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Cast, and pages for people | Yes | Yes |
 | Titles to request on a person's page | Yes | Yes |
 | A film's collection, More like this | Yes | Yes |
-| Trailer of a title in the library: a file on the server plays, a link opens its page | Yes, a link opens in the browser | Yes, in the "…" of its page; a link opens in a sheet |
+| Trailer of a title in the library: a file on the server plays, a link opens its page | Yes, a link opens in the browser | Yes, in the "…" of its page; a link opens inside the app, filling the screen |
 | Extras of a movie, series or season (deleted scenes, interviews, creditless openings) in a row on its page, to play and mark watched | Yes; they can't be downloaded | Yes; they can't be downloaded |
 | File quality, when it ends, and the Details panel on title pages | Yes | Yes |
 | Search | Yes, narrowed to movies or series, and to what is in the library or can be requested | Yes; only what the library has can be narrowed, to movies, series or episodes |
@@ -316,6 +316,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Keyboard shortcuts, and a list of them with `?` | Yes, for every layout and for small keyboards | Doesn't fit: no keyboard |
 | Works with a screen reader | Yes | Yes, with VoiceOver, and with larger text |
 | Mouse buttons for back and forward | Yes | Doesn't fit: made for a mouse |
+| Pages stay upright when the device is turned; only videos play on the side, and a trailer on the web both ways | Doesn't fit: a window has the shape you give it | Yes |
 | Runs on | Linux; Windows and macOS are planned | iPhones with iOS 18 or later; iPad comes later |
 
 ## In neither app
