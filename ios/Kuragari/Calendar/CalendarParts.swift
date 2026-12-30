@@ -125,7 +125,7 @@ private struct EntryRow: View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
         let marked = app.marked(entry.card)
         return layout {
-            Artwork(address: entry.card.imageUrl, side: CalendarEntry.poster.height, symbol: entry.card.symbol)
+            Artwork(address: entry.card.imageUrl, side: CalendarEntry.poster.height, symbol: entry.isFilm ? "film" : "tv")
                 .frame(width: CalendarEntry.poster.width, height: CalendarEntry.poster.height)
                 .overlay(alignment: .bottom) {
                     if marked.progress > 0 { ProgressLine(value: marked.progress) }

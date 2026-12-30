@@ -1486,6 +1486,9 @@ export component MediaCard inherits Rectangle {
         root.shift-click = false;
         root.activated();
     }
+    // What stands in for a missing cover, where the card's kind doesn't say
+    // whether it's a film.
+    in property <string> art-kind: root.card.kind;
     // Bumped by a screen whose arrow ring is the window's (Home, Search,
     // AniList): the ringed card asks for its menu.
     in property <int> menu-pulse: 0;
@@ -1548,7 +1551,7 @@ export component MediaCard inherits Rectangle {
         ArtPlaceholder {
             width: parent.width;
             height: parent.height;
-            kind: root.card.kind;
+            kind: root.art-kind;
             icon-size: root.wide ? 36px : 40px;
             opacity: root.card.has-image ? 0 : 1;
             animate opacity { duration: 1ms; delay: root.card.has-image ? Theme.fade(Theme.move) : 0ms; }

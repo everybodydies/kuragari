@@ -83,6 +83,8 @@ component EntryCard inherits MediaCard {
     in property <bool> dim;
     callback opened();
     card: EntryCards.of(root.entry);
+    // Many titles aren't in the library, and are only "request" there.
+    art-kind: root.entry.kind == "movie" ? "movie" : "tv";
     // Small cards (narrow windows) shorten the one long word.
     note: root.width < 130px && root.entry.air-label == "New episode" ? "New ep" : root.entry.air-label;
     note-strong: root.entry.soon;
