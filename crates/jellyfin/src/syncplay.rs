@@ -349,12 +349,17 @@ impl TimeSync {
 
     pub fn to_server(&self, local: SystemTime) -> ServerTime {
         let t = ServerTime::try_from(local).unwrap_or(ServerTime::MIN);
-        t + SignedDuration::from_micros((self.offset_ms() * 1000.0) as i64)
+        t.saturating_add(self.offset()).unwrap_or(t)
     }
 
     pub fn to_local(&self, server: ServerTime) -> SystemTime {
-        let t = server - SignedDuration::from_micros((self.offset_ms() * 1000.0) as i64);
-        system_time(t)
+        system_time(server.saturating_sub(self.offset()).unwrap_or(server))
+    }
+
+    /// From times the server names, so it can be anything: adding it with `+`
+    /// would panic past the last date there is.
+    fn offset(&self) -> SignedDuration {
+        SignedDuration::from_micros((self.offset_ms() * 1000.0) as i64)
     }
 }
 
@@ -617,6 +622,18 @@ mod tests {
         assert_eq!(c.command, CommandKind::Unpause);
         assert_eq!(c.position_ticks, Some(600_000_000));
         assert!(c.when.is_some());
+    }
+
+    #[test]
+    fn a_server_with_an_impossible_clock_is_survived() {
+        for offset_ms in [1e300, -1e300, f64::NAN, 3e14, -3e14] {
+            let mut sync = TimeSync::default();
+            sync.add(TimeSample { offset_ms, rtt_ms: 1.0 });
+            for t in [ServerTime::MIN, ServerTime::MAX, ServerTime::UNIX_EPOCH] {
+                sync.to_local(t);
+            }
+            sync.to_server(SystemTime::now());
+        }
     }
 
     #[test]
