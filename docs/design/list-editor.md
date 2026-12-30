@@ -152,8 +152,8 @@ when you finish" turns it off.
   where the title stands there ("Watching", and under it "14 of 36 · ★ 8"), and then
   the editor. For a title Simkl doesn't know, or one set to "Don't track", it opens Fix Match, which is
   otherwise in the "…". It keeps its place while it loads. A title the library
-  lacks, from Seerr or from Lists, has the same bookmark, first among its capsules. The pencil
-  is there only for a service that doesn't answer. Rate is one of the capsules and
+  lacks has the same bookmark and the same star. For a service that doesn't answer the
+  bookmark's menu says "Edit List Entry". Rate is one of the capsules and
   opens a sheet with a slider of ten steps; nothing is sent before Save.
 - **List editor**: a form as in Calendar and Reminders, with what the desktop's has:
   the list as a menu, the episodes, a slider for the score

@@ -58,6 +58,8 @@ nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
     private var disconnected: Set<TrackingService> = []
     private var elsewhere = true
     private var asksRating = true
+    /// Scores given to titles that aren't in the library, by their entry.
+    private var given: [String: UInt8] = [:]
     private var inHundred = false
 
     override func setLibraryTracked(service: TrackingService, library: String, on: Bool) throws {
@@ -88,6 +90,13 @@ nonisolated class DemoTracking: DemoCalendar, @unchecked Sendable {
         let (what, score) = kind == .worst ? ("Light novel", "100") : ("Manga", "87")
         let name = kind == .worst ? names[0] : "The Long Winter's Road"
         return BasedOn(icon: kind == .worst ? "light-novel" : "comic", kind: what, score: score, said: "Based on the \(what.lowercased()) \(name)", line: "\(what) · ★ \(score)/100 on AniList · \(name)", url: "https://anilist.co/manga/118586")
+    }
+
+    override func entryRating(title _: String, film _: Bool, standings: [Standing]) -> Rating? {
+        standings.isEmpty ? nil : DemoRating(standings.map { one in
+            let score = given[one.entry] ?? Double(one.score).map { UInt8(one.service == "AniList" ? $0 : $0 * 10) }
+            return RatingPlace(service: one.service, scope: one.scope, score: score, waiting: false, unrated: score == nil)
+        }) { [weak self] at, score in self?.given[standings[at].entry] = score }
     }
 
     override func titleTracking(id: String, season: String?, shown _: [Standing]) async throws -> TitleTracking {
@@ -149,8 +158,15 @@ private nonisolated final class DemoMatch: FixMatch, @unchecked Sendable {
 
 private nonisolated final class DemoRating: Rating, @unchecked Sendable {
     private var given: [RatingPlace]
+    private let rated: (Int, UInt8?) -> Void
+
+    init(_ places: [RatingPlace], rated: @escaping (Int, UInt8?) -> Void) {
+        (given, self.rated) = (places, rated)
+        super.init(noHandle: NoHandle())
+    }
 
     init(film: Bool, name: String) {
+        rated = { _, _ in }
         given = [RatingPlace(service: "Simkl", scope: film ? "" : "Whole show", score: 80, waiting: false, unrated: false)]
         if !film { given.append(RatingPlace(service: "AniList", scope: "Season 2 · \(name) 2nd Season", score: nil, waiting: false, unrated: true)) }
         if !film { given.append(RatingPlace(service: "MyAnimeList", scope: "Season 2 · \(name) 2nd Season", score: 80, waiting: false, unrated: false)) }
@@ -163,6 +179,7 @@ private nonisolated final class DemoRating: Rating, @unchecked Sendable {
     override func rate(picked: [UInt32], score: UInt8?) throws {
         for index in picked {
             given[Int(index)].score = score
+            rated(Int(index), score)
             given[Int(index)].waiting = true
             given[Int(index)].unrated = score == nil
         }

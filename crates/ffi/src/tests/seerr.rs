@@ -508,6 +508,21 @@ async fn a_request_is_answered_from_its_titles_window() {
 }
 
 #[tokio::test]
+async fn a_season_whose_request_failed_says_so() {
+    let server = seerr_server().await;
+    let mut show = show("Thrones");
+    show["mediaInfo"]["requests"] = json!([{ "id": 3, "status": 4, "seasons": [{ "seasonNumber": 2 }], "requestedBy": { "id": 8, "displayName": "Sam" } }]);
+    answer(&server, "GET", "/api/v1/tv/1399", show).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    connect(&app, &server).await;
+    let title = app.seerr_title("tv:1399".into(), String::new(), None).await.expect("title");
+    let told: Vec<_> = title.seasons.iter().map(|s| (s.status.as_str(), s.stand, s.can_request)).collect();
+    assert_eq!(told, [("In library", Stand::InLibrary, false), ("Failed", Stand::Requested, false)]);
+    assert_eq!(title.year, "2011");
+}
+
+#[tokio::test]
 async fn a_request_someone_else_answered_says_so() {
     let server = seerr_server().await;
     let film = json!({ "id": 3, "type": "movie", "status": 1, "media": { "tmdbId": 550, "mediaType": "movie", "status": 2 } });
@@ -797,4 +812,40 @@ async fn a_movies_failed_request_is_in_the_way_of_another() {
     assert!(!failed.can_request && failed.rows[0].request.is_some());
     assert_eq!(failed.note, "It was requested before, and that failed. It can be sent again.");
     assert!(app.seerr_title("movie:2".into(), String::new(), None).await.expect("title").can_request);
+}
+
+#[test]
+fn an_entry_stands_as_its_own_season_does() {
+    let season = |number, stand| SeerrSeason { number, name: String::new(), detail: String::new(), status: String::new(), poster_url: None, stand, can_request: stand == Stand::Missing, ticked: false };
+    let seasons = [season(1, Stand::InLibrary), season(2, Stand::Requested), season(3, Stand::Missing)];
+    let of = |number, there| Wish::Season { number, part: None, there };
+    for (wish, stand) in [
+        (Wish::First, Stand::InLibrary),
+        (of(1, Some(false)), Stand::Partial),
+        (of(2, None), Stand::Requested),
+        // Another season of the show being requested says nothing of it.
+        (of(3, None), Stand::Missing),
+        (of(4, None), Stand::Missing),
+        (Wish::NotYet("Season 4".into()), Stand::Missing),
+        (Wish::Unclear, Stand::Missing),
+    ] {
+        assert_eq!(own_stand(&wish, &seasons), Some(stand), "{wish:?}");
+    }
+    assert_eq!(own_stand(&Wish::Unclear, &seasons[..2]), None, "whichever it is, it's there or requested");
+}
+
+#[tokio::test]
+async fn an_account_that_may_not_request_is_told_apart_from_nothing_left() {
+    // 2 is an admin's, 0 may only look.
+    for (permissions, may, status, can) in [(0, false, 1, false), (2, true, 3, false), (2, true, 1, true)] {
+        let server = MockServer::builder().listener(std::net::TcpListener::bind("127.0.0.1:0").unwrap()).start().await;
+        answer(&server, "GET", "/api/v1/status", json!({ "version": "2.7.3" })).await;
+        answer(&server, "GET", "/api/v1/auth/me", json!({ "id": 1, "displayName": "mika", "permissions": permissions })).await;
+        answer(&server, "GET", "/api/v1/movie/1", json!({ "id": 1, "title": "Big", "mediaInfo": { "status": status, "requests": [] } })).await;
+        let (store, secrets) = fresh();
+        let app = launch(&store, &secrets);
+        connect(&app, &server).await;
+        let film = app.seerr_title("movie:1".into(), String::new(), None).await.expect("title");
+        assert_eq!((film.may_request, film.can_request, film.own_stand), (may, can, None), "{permissions} {status}");
+    }
 }

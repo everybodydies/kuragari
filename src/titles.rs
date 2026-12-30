@@ -202,7 +202,7 @@ struct Kept {
     info: Info,
     /// Its entry on AniList, for an anime of Simkl's.
     hop: Option<ToAniList>,
-    /// Being put on Plan to watch.
+    /// Being put on Planning.
     planning: bool,
     /// Its year and whether it is a film, to find it on Seerr by name.
     year: Option<i32>,
@@ -684,7 +684,7 @@ fn build(
 
 // ----- Showing -------------------------------------------------------------------------
 
-/// Add to Plan to watch, for a title of Simkl's on no list.
+/// Add to Planning, for a title of Simkl's on no list.
 fn plan_of(k: &Kept) -> &'static str {
     match &k.info.standing {
         _ if k.planning => "adding",
@@ -800,7 +800,7 @@ pub(crate) fn show_link(w: &AppWindow) {
     }
 }
 
-/// Add to Plan to watch on the page on screen. False when it isn't one of
+/// Add to Planning on the page on screen. False when it isn't one of
 /// these, or doesn't offer it.
 pub(crate) fn plan(app: &AppRef, w: &AppWindow, id: &str) -> bool {
     // The page left last is still in the details.

@@ -195,7 +195,7 @@ struct RequestsView: View {
             if let item {
                 page = Route(id: item, source: "request \(request.id)", title: request.title)
             } else {
-                pick = SeerrPick(id: request.titleId, title: request.title, picture: request.posterUrl.map { Route.Picture(address: $0, side: 90) }, isAsked: true)
+                pick = SeerrPick(id: request.titleId, title: request.title, picture: request.posterUrl.map { Route.Picture(address: $0, side: 90) })
             }
         }
     }

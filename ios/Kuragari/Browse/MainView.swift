@@ -88,11 +88,11 @@ extension View {
                 .navigationTransition(.zoom(sourceID: route.source, in: zoom))
         }
         .navigationDestination(for: SeerrPick.self) { pick in
-            SeerrTitleView(pick: pick, zoom: zoom)
+            MissingTitleView(pick: .seerr(pick), zoom: zoom)
                 .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
         }
         .navigationDestination(for: FoundPick.self) { pick in
-            FoundTitleView(pick: pick, zoom: zoom)
+            MissingTitleView(pick: .found(pick), zoom: zoom)
                 .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
         }
         .opensCatalogues(zoom: zoom)

@@ -388,6 +388,8 @@ pub struct SeasonInfo {
     /// Seerr takes no other one for it then, also after the season was deleted.
     /// Never for an available season.
     pub requested: bool,
+    /// `requested`, and all there is of it is a request that failed.
+    pub failed: bool,
 }
 
 impl SeasonInfo {
@@ -910,18 +912,25 @@ impl WireMediaInfo {
         // One that failed is sent again instead. A season that was deleted and
         // asked for again keeps its status until it is back, and the approved
         // request says that it is on its way.
-        let in_the_way = |r: &WireRequest| {
-            matches!(
-                id_of(r.status).map(RequestStatus::from_code),
-                Some(RequestStatus::PendingApproval | RequestStatus::Approved | RequestStatus::Failed)
-            )
-        };
         self.season_status(n) != MediaStatus::Available
-            && self.requests.iter().flatten().any(|r| {
-                r.is4k != Some(true)
-                    && in_the_way(r)
-                    && r.seasons.iter().flatten().any(|s| id_of(s.season_number) == Some(n as u64))
-            })
+            && self
+                .requests_of(n)
+                .any(|s| matches!(s, RequestStatus::PendingApproval | RequestStatus::Approved | RequestStatus::Failed))
+    }
+
+    /// See [`SeasonInfo::failed`].
+    fn season_failed(&self, n: u32) -> bool {
+        let open = |s| matches!(s, RequestStatus::PendingApproval | RequestStatus::Approved);
+        matches!(self.season_status(n), MediaStatus::Unknown | MediaStatus::Pending | MediaStatus::Deleted)
+            && self.requests_of(n).any(|s| s == RequestStatus::Failed)
+            && !self.requests_of(n).any(open)
+    }
+
+    /// How the non-4K requests for season `n` stand.
+    fn requests_of(&self, n: u32) -> impl Iterator<Item = RequestStatus> {
+        let is_for = move |r: &&WireRequest| r.seasons.iter().flatten().any(|s| id_of(s.season_number) == Some(n as u64));
+        let requests = self.requests.iter().flatten().filter(|r| r.is4k != Some(true)).filter(is_for);
+        requests.filter_map(|r| id_of(r.status).map(RequestStatus::from_code))
     }
 }
 
@@ -1114,6 +1123,7 @@ impl WireTvDetails {
                     status: mi.map(|m| m.season_status(n)).unwrap_or_default(),
                     status_4k: mi.map(|m| m.season_status_4k(n)).unwrap_or_default(),
                     requested: mi.is_some_and(|m| m.season_requested(n)),
+                    failed: mi.is_some_and(|m| m.season_failed(n)),
                 })
             })
             .collect();

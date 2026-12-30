@@ -270,6 +270,7 @@ mod tests {
             status,
             status_4k: MediaStatus::Unknown,
             requested,
+            failed: false,
         }
     }
 

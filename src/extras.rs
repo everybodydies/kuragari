@@ -1069,13 +1069,13 @@ mod tests {
     fn one_pill_when_both_services_say_the_same() {
         let on = |service: &str, state: &str, label: &str, score: &str| TrackerLine { service: service.into(), state: state.into(), label: label.into(), score: score.into(), ..Default::default() };
         let line = |state: &str, label: &str, score: &str| on("Simkl", state, label, score);
-        assert!(pills_alike(&line("planned", "Planning", ""), &line("planned", "Plan to watch", "")));
+        assert!(pills_alike(&line("paused", "Paused", ""), &line("paused", "On hold", "")));
         assert!(pills_alike(&on("AniList", "watching", "Watching · 7 of 12", "83"), &line("watching", "Watching · 7 of 12", "8")));
         assert!(!pills_alike(&on("AniList", "watching", "Watching", "83"), &line("watching", "Watching", "9")));
         assert!(!pills_alike(&line("watching", "Watching · 7 of 12", ""), &line("watching", "Watching · 7 of 24", "")));
         assert!(!pills_alike(&line("planned", "Planning", "8"), &line("planned", "Planning", "")));
-        let season = TrackerLine { scope: "Season 2".into(), ..line("planned", "Season 2 · Plan to watch", "") };
-        assert!(!pills_alike(&season, &line("planned", "Plan to watch", "")), "one is about a season only");
+        let season = TrackerLine { scope: "Season 2".into(), ..line("planned", "Season 2 · Planning", "") };
+        assert!(!pills_alike(&season, &line("planned", "Planning", "")), "one is about a season only");
     }
 
     #[test]

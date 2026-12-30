@@ -2071,7 +2071,7 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
             TrackerLine { service: s("Simkl"), state: s("watching"), label: s("Whole show · Watching · 14 of 36"), id: s("sk:tv:17465"), url: s("https://simkl.com/tv/17465"), ..Default::default() },
         ]
     } else {
-        vec![TrackerLine { service: s("Simkl"), state: s("planned"), label: s("Plan to watch"), id: s("sk:movie:53536"), url: s("https://simkl.com/movies/53536"), ..Default::default() }]
+        vec![TrackerLine { service: s("Simkl"), state: s("planned"), label: s("Planning"), id: s("sk:movie:53536"), url: s("https://simkl.com/movies/53536"), ..Default::default() }]
     }));
     // AniList: the next episode of an airing show ("details-airing-soon"
     // shows the accent countdown within a day).
@@ -2576,7 +2576,7 @@ const SIMKL_WATCHING: &[(&str, &str, &str, f32, bool)] = &[
     ("Crimson Tide Academy", "anime", "Anime · Watched 4", 0.0, false),
     ("Embers of the Valley", "show", "Show · Watched 31 of 40", 0.0, false),
 ];
-/// Plan to watch, where the films are too.
+/// Planning, where the films are too.
 const SIMKL_PLANNED: &[(&str, &str, &str, f32, bool)] = &[
     ("Salt & Signal", "movie", "2026 · Movie", 0.0, true),
     ("Moss and Starlight", "anime", "2025 · Anime · Airing", 0.0, true),
@@ -2902,7 +2902,7 @@ fn set_simkl_discover(st: &AppState) {
         ("Coming soon", ""),
         ("Top rated", "movies:top"),
     ];
-    let days = ["24 Dec · Movie", "27 Dec · Season 2", "1 Jan · Show", "3 Jan · Anime", "8 Jan · Season 14", "9 Jan · Movie · Plan to watch", "15 Jan · Movie", "19 Jan · Show"];
+    let days = ["24 Dec · Movie", "27 Dec · Season 2", "1 Jan · Show", "3 Jan · Anime", "8 Jan · Season 14", "9 Jan · Movie · Planning", "15 Jan · Movie", "19 Jan · Show"];
     let kinds = ["Movie · 1994", "Show · 2008 · Completed", "Anime · 2009"];
     let mine = st.get_lists_discover();
     let from = [1, 0, 3, 2, 3, 4];
@@ -2917,13 +2917,13 @@ fn set_simkl_discover(st: &AppState) {
                 set_score(&mut c, r + i, true);
             }
             c.subtitle = match r {
-                0 => s(["2026", "2025 · Plan to watch"][i % 2]),
+                0 => s(["2026", "2025 · Planning"][i % 2]),
                 1 => s(["2024", "2026 · Watching"][i % 2]),
                 4 => s(days[i]),
                 5 => s(kinds[i % 3]),
-                _ => c.subtitle.replace("On Planning", "Plan to watch").into(),
+                _ => c.subtitle.replace("On Planning", "Planning").into(),
             };
-            c.list_add = s(if ["Watching", "Completed", "Plan to"].iter().any(|l| c.subtitle.contains(l)) { "" } else { "add" });
+            c.list_add = s(if ["Watching", "Completed", "Planning"].iter().any(|l| c.subtitle.contains(l)) { "" } else { "add" });
             c
         });
         DiscoverRow { title: s(title), more: s(more), service: s("Simkl"), cards: model(cards.collect()) }
@@ -3167,7 +3167,7 @@ fn set_simkl_browse(st: &AppState, kind: i32) {
     for i in 0..m.row_count() {
         let mut c = m.row_data(i).unwrap();
         c.list_id = s(&format!("sk:tv:{kind}{i}"));
-        c.subtitle = s(&format!("20{:02}{}", 26 - i % 20, if i % 7 == 1 { " · Plan to watch" } else { "" }));
+        c.subtitle = s(&format!("20{:02}{}", 26 - i % 20, if i % 7 == 1 { " · Planning" } else { "" }));
         set_score(&mut c, i, true);
         c.own_score = s(if i % 7 == 1 { "9" } else { "" });
         m.set_row_data(i, c);
@@ -3312,7 +3312,7 @@ fn set_title(st: &AppState, title: &str, request: &str, look: &str) {
     st.set_tracker_lines(model(if seerr {
         Vec::new()
     } else {
-        let (state, label) = if worst { ("watching", "Watching · 1187 of 1204") } else { ("planned", "Plan to watch") };
+        let (state, label) = if worst { ("watching", "Watching · 1187 of 1204") } else { ("planned", "Planning") };
         vec![TrackerLine { service: s("Simkl"), state: s(state), label: s(label), id: s("sk:anime:1"), ..Default::default() }]
     }));
     // Simkl only names the franchise of anime.
@@ -4675,7 +4675,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for (i, (title, _)) in WORST_ANIME.iter().enumerate() {
                     let mut c = m.row_data(i).unwrap();
                     c.title = s(title);
-                    c.subtitle = s(["2026 · Music video · Plan to watch", "", "1902"][i % 3]);
+                    c.subtitle = s(["2026 · Music video · Planning", "", "1902"][i % 3]);
                     c.has_image = i != 2;
                     m.set_row_data(i, c);
                 }
@@ -5353,8 +5353,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let lists = |on_simkl: bool, movie: bool| {
         let all: &[(i32, &str)] = match (on_simkl, movie) {
             (false, _) => &[(0, "Watching"), (1, "Planning"), (2, "Completed"), (3, "Rewatching"), (4, "Paused"), (5, "Dropped")],
-            (true, false) => &[(0, "Watching"), (1, "Plan to watch"), (2, "Completed"), (4, "On hold"), (5, "Dropped")],
-            (true, true) => &[(1, "Plan to watch"), (2, "Completed"), (5, "Dropped")],
+            (true, false) => &[(0, "Watching"), (1, "Planning"), (2, "Completed"), (4, "On hold"), (5, "Dropped")],
+            (true, true) => &[(1, "Planning"), (2, "Completed"), (5, "Dropped")],
         };
         model(all.iter().map(|&(status, name)| EntryChoice { status, name: s(name) }).collect::<Vec<_>>())
     };
@@ -5775,6 +5775,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 status,
                 status_4k: seerr::MediaStatus::Unknown,
                 requested,
+                failed: false,
             };
             let mut seasons = vec![season(1, "Season 1", seerr::MediaStatus::PartiallyAvailable, true)];
             if mode != "nothing" {
@@ -5808,6 +5809,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 status,
                 status_4k: M::Unknown,
                 requested,
+                failed: false,
             };
             let ask = |id: u64, by: &str, status, seasons: &[u32]| MediaRequest {
                 id,

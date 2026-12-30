@@ -185,6 +185,9 @@ pub struct SeerrTitle {
     pub title: String,
     /// "2024 · 1 h 52 min · ★ 7.9 · Drama"
     pub meta: String,
+    /// The first of `meta`: "2024"
+    #[uniffi(default = "")]
+    pub year: String,
     /// The last of `meta`: "Drama"
     #[uniffi(default = "")]
     pub genres: String,
@@ -205,9 +208,16 @@ pub struct SeerrTitle {
     #[uniffi(default = "")]
     pub streams: String,
     pub stand: Stand,
+    /// Where the season stands that it was opened for. `None`: all of the
+    /// title was, or it isn't known what.
+    #[uniffi(default = None)]
+    pub own_stand: Option<Stand>,
     /// Its page in the library.
     pub library_id: Option<String>,
     pub can_request: bool,
+    /// The account may request titles of this kind.
+    #[uniffi(default = true)]
+    pub may_request: bool,
     /// Why there is nothing to request, if that isn't clear from `stand`, or
     /// what there is to say of the season it was opened for.
     pub note: String,
@@ -1039,9 +1049,25 @@ async fn read(seerr: &Client, media_type: MediaType, id: u64) -> Result<Known, S
     })
 }
 
-/// "On Netflix, Disney Plus and 2 more"
+/// Where the season stands that `wish` says, of those Seerr has. `None`: it can
+/// only be one of those that are requested or there, so the show tells as much.
+fn own_stand(wish: &Wish, seasons: &[SeerrSeason]) -> Option<Stand> {
+    if *wish == Wish::Unclear && !seasons.iter().any(|s| s.can_request) {
+        return None;
+    }
+    let Of::Season(number) = wish.of() else { return Some(Stand::Missing) };
+    let stand = seasons.iter().find(|s| s.number == number).map_or(Stand::Missing, |s| s.stand);
+    // The season is there, but not the part of it that this is.
+    let lacks_part = matches!(wish, Wish::Season { there: Some(false), .. });
+    Some(if stand == Stand::InLibrary && lacks_part { Stand::Partial } else { stand })
+}
+
 fn streams_in(all: &[Streams], region: &str) -> String {
-    let names = all.iter().find(|s| s.country.eq_ignore_ascii_case(region)).map_or(&[][..], |s| &s.names);
+    streams_line(all.iter().find(|s| s.country.eq_ignore_ascii_case(region)).map_or(&[][..], |s| &s.names))
+}
+
+/// "On Netflix, Disney Plus and 2 more"
+pub(crate) fn streams_line(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => format!("On {one}"),
@@ -1091,6 +1117,7 @@ impl Known {
                 })
             })
             .collect();
+        let own_stand = wish.and_then(|w| own_stand(w, &seasons));
         // One that failed is sent again instead: Seerr takes no second one.
         let asked = self.requests.iter().any(|r| !r.is_4k && r.status == RequestStatus::Failed);
         let (open, allowed, what) = match media_type {
@@ -1112,6 +1139,7 @@ impl Known {
             id,
             title: seerr_name(&self.title, "Untitled".into()),
             meta: cards::join(&self.facts),
+            year: self.facts.first().cloned().unwrap_or_default(),
             genres: self.facts.last().cloned().unwrap_or_default(),
             based_on: kuragari_core::based_on::BasedOn::of_keywords(&self.keywords).map(Into::into),
             overview: self.overview,
@@ -1135,8 +1163,10 @@ impl Known {
             trailer_url: self.trailer,
             streams: streams_in(&self.streams, region),
             stand,
+            own_stand,
             library_id,
             can_request: open && allowed,
+            may_request: allowed,
             note,
             seasons,
             rows: listed.into_iter().map(Into::into).collect(),

@@ -227,7 +227,7 @@ struct DetailsView: View {
             tickedAt = nil
         }
         .sheet(item: $matched) { FixMatchSheet(pick: $0, services: app.tracking.matchedServices) }
-        .sheet(item: $asksSeasons) { RequestSheet(pick: $0) }
+        .sheet(item: $asksSeasons) { RequestSheet(pick: $0, isOnPage: true) }
         .sheet(item: $deleted) { ServerDeleteSheet(pick: $0) }
         .environment(\.deletedEpisode, details?.canDelete == true ? $deleted : nil)
         .onAppear {

@@ -1931,9 +1931,7 @@ export component MediaCard inherits Rectangle {
             border-width: plan-touch.has-hover ? 0px : 1px;
             border-color: Theme.hairline;
             accessible-role: button;
-            // Simkl calls the list Plan to watch.
-            property <string> list: AppState.entry-service-of(root.card.list-id) == "Simkl" ? "Plan to watch" : "Planning";
-            accessible-label: "Add " + root.card.title + " to " + self.list;
+            accessible-label: "Add " + root.card.title + " to Planning";
             accessible-action-default => { root.plan(); }
             if !plan-btn.busy: Icon { name: "bookmark"; size: 16px; weight: 2px; color: #ffffff; }
             if plan-btn.busy: Spinner { size: 14px; tint: #ffffff; }
@@ -1950,7 +1948,7 @@ export component MediaCard inherits Rectangle {
                 }
             }
             HoverTip {
-                text: "Add to " + plan-btn.list;
+                text: "Add to Planning";
                 shown: plan-touch.has-hover && !plan-btn.busy;
                 pressed: plan-touch.pressed;
             }

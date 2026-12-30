@@ -125,7 +125,7 @@ is Simkl's, and the other service fills in for one that lacks the title or
 doesn't answer. AniList opens the Anime page, a show at its first season.
 Otherwise the same page is filled from Simkl: meta
 "2026 · Series · Airing · TV-14 · 24 episodes · ★ 8.4", Simkl's pill (it
-opens the list editor), Request, Add to Plan to watch until it is on a list,
+opens the list editor), Request, Add to Planning until it is on a list,
 Trailer, Simkl, Seerr as on the Anime page, and AniList for anime,
 "Related" for anime, "More like this" and Details. The genres are
 chips that open Simkl's Browse, or a line in Details when Simkl can't filter by
@@ -155,24 +155,26 @@ Seerr. Cards open, play and request as on the Anime page.
   else is no answer, as on the desktop.
 - **Seerr**: its rows are the last ones on Home, and in Search its titles come
   under the library's. A poster with a plus can be requested, also from the menu it has when held; the line under it says
-  where any other stands. A tap opens a page
-  laid out like one of the library's (`TitlePage`): picture, title, facts,
-  description, seasons as posters, and who is in it. Under the facts one line says
-  where it streams in the user's country. Request is in Play's place, as wide as Play, with
-  the row of capsules under it: the bookmark for your lists, the trailer and, with a compass,
-  the title on AniList or Simkl; for a film that
-  is all, with the quality as a line under it, and for a show it opens a sheet with
-  the seasons and the quality. A season's poster opens the same sheet with that
-  one ticked. While there is more to ask for, the button says "Request More"
-  with where the title stands in small words under that (`StandLine`), in the brand colour once
-  it was requested, and the plus beside both lines. A page from Lists, whose main button is about
-  the list by then, has it as a line under the title instead: as large as the facts, semibold,
-  in the accent. Once nothing is left to ask for, where it stands takes the button's
-  place, or "Open in Library", which stands under Request while there is more to ask for. A note, such as "Every season is
-  requested or in the library.", comes after all the buttons. Until the answer is there, the
-  facts' place stays empty. The
+  where any other stands. A tap opens its page (see "A title you don't have" below). The
   list of requests is behind the tray at the top of Home. Approve and Decline
   are buttons there, and Approve a swipe too; deleting is a swipe or a long press, and asks first.
+- **A title you don't have** has one page (`MissingTitleView`), whether it opens from Seerr,
+  Lists, Discover or the Calendar, laid out like one in the library: picture, title, facts, genres, where it
+  streams, the white button in Play's place and as wide, the capsules, the description.
+  With Seerr the white button is only about getting the title: "Request", "Request More" with where the
+  title stands in small words under that (`StandLine`, in the brand colour once it was requested) and "Requested"
+  all open the same sheet, for a film too, with the seasons, the quality and the requests there are.
+  The sheet (`RequestSheet`) is as high as what is in it, or the whole screen for many seasons. Opened from anywhere but the
+  title's own page, it says the year under the title, for films and shows.
+  "Open in Library" takes its place once all of it is there. For an
+  anime only the season whose page it is counts. An account that can't request has a grey one that says so, with why under it.
+  Without Seerr the button is only about your list: "Add to Planning", then "Edit List Entry".
+  The capsules are always the bookmark, the star and the trailer. The rest is in the "…":
+  Open in Library for a show that is partly there, Where to Watch, Browse Genre and Open in.
+  Add to Planning isn't there: the bookmark opens the list editor with Planning picked.
+  Under it come the seasons as posters, which open the same sheet with that one ticked (an anime's
+  are under Related), the next episode, who is in it, the people you follow, what is related, what is like it, and the
+  details. The top is only from the service it was opened from, so nothing in it changes as the others answer.
 - **Genres** on the page of a title the library lacks are one line that opens a
   menu, as the file and the quality are, not a row of chips. With commas, as on
   the other titles' pages. On two lines they stay centred: the arrows follow the

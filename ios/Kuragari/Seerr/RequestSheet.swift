@@ -10,8 +10,6 @@ struct SeerrPick: Identifiable, Hashable {
     var picture: Route.Picture?
     /// Which card was tapped, for the page to grow out of.
     var source = ""
-    /// It was requested already, so a film has nothing to pick.
-    var isAsked = false
     /// The entry on a list that it is for, whose season is ticked.
     var entry: String?
     /// It is in the library: a film's sheet is only about its requests then.
@@ -22,10 +20,10 @@ struct SeerrPick: Identifiable, Hashable {
 
 extension SeerrPick {
     /// `size`: the card's picture's.
-    init(_ card: Card, size: CGSize? = nil, source: String = "", isAsked: Bool = false, entry: String? = nil) {
+    init(_ card: Card, size: CGSize? = nil, source: String = "", entry: String? = nil) {
         self.init(
             id: card.id, title: card.title,
-            picture: size.flatMap { size in card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) } }, source: source, isAsked: isAsked, entry: entry
+            picture: size.flatMap { size in card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) } }, source: source, entry: entry
         )
     }
 }
@@ -36,6 +34,9 @@ struct RequestSheet: View {
     let pick: SeerrPick
     /// The season that was tapped, `nil` for those Settings says.
     let only: UInt32?
+    /// Opened from the title's own page, which says which one it is. From
+    /// elsewhere the sheet says the year, as two titles can share a name.
+    let isOnPage: Bool
 
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
@@ -56,13 +57,25 @@ struct RequestSheet: View {
     /// with a note above that says which. Decided only then: a sheet
     /// whose heights change with what loads jumps to another one.
     @State private var isTall: Bool
+    /// What the bar, the list and the button need together, once that is known.
+    @State private var height: CGFloat?
+    /// What the sheet can have: that one, and while it changes the one before.
+    @State private var heights: Set<CGFloat?> = [nil]
+    /// The same as it is measured. While the rows come in there are heights
+    /// between, which the sheet would jump to.
+    @State private var measured: CGFloat?
+    /// It opened without its title, so it already stands there as that comes.
+    @State private var waited: Bool
+    /// The home indicator's, which a sheet's height doesn't count.
+    @State private var edge: CGFloat = 0
 
     /// `title`: as the page has it, to show meanwhile.
-    init(pick: SeerrPick, title: SeerrTitle? = nil, only: UInt32? = nil) {
-        (self.pick, self.only) = (pick, only)
+    init(pick: SeerrPick, title: SeerrTitle? = nil, only: UInt32? = nil, isOnPage: Bool = false) {
+        (self.pick, self.only, self.isOnPage) = (pick, only, isOnPage)
         let isSeason = pick.entry != nil && !pick.isFilm
         _isTall = State(initialValue: isSeason || (title?.seasons.filter(\.canRequest).count ?? 0) > 4)
         _title = State(initialValue: title)
+        _waited = State(initialValue: title == nil)
         _ticked = State(initialValue: title.map { Self.ticked($0, only) } ?? [])
         _quality = State(initialValue: title?.qualities.first)
     }
@@ -71,8 +84,31 @@ struct RequestSheet: View {
         only.map { [$0] } ?? Set(title.seasons.filter(\.ticked).map(\.number))
     }
 
-    private var canRequest: Bool { title?.canRequest == true && !(pick.isFilm && pick.isInLibrary) }
+    /// With what was requested here since it was loaded.
+    private var stand: Stand { title.map { app.seerr.stand($0.stand, of: $0.id) } ?? .missing }
+    /// A film that was just requested can't be again. Its button stays as the
+    /// sheet leaves.
+    private var isDone: Bool { pick.isFilm && stand.isAsked && !leaving }
+    private var canRequest: Bool { title?.canRequest == true && !(pick.isFilm && pick.isInLibrary) && !isDone }
     private var open: [UInt32] { title?.rows.compactMap(\.season) ?? [] }
+
+    /// Half the screen until the height is known. One higher than the screen is
+    /// as `.large`, and scrolls.
+    private func detent(_ height: CGFloat?) -> PresentationDetent {
+        if isTall { return .large }
+        return height.map { PresentationDetent.height($0 - edge) } ?? .medium
+    }
+
+    /// A sheet only glides between heights that it has at the same time, so it has
+    /// the old one and the new one for that long.
+    private func settle(_ new: CGFloat) async {
+        guard new != height else { return heights = [new] }
+        heights = [height, new]
+        guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+        height = new
+        guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+        heights = [new]
+    }
 
     var body: some View {
         NavigationStack {
@@ -89,18 +125,29 @@ struct RequestSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
             .barAtBottom { if canRequest { request } }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { edge = $0 }
         .tint(Theme.accent)
         // The last request may still offer its Undo.
         .showsToasts(leaving: leaving)
-        .presentationDetents(isTall || textSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDetents(Set(heights.map(detent)), selection: Binding { detent(height) } set: { _ in })
+        // It would show for as long as there are two.
+        .presentationDragIndicator(.hidden)
         .sensoryFeedback(.success, trigger: requests)
         .task(id: tries) { await load() }
         .keepsTrying(title == nil ? loading.missed : nil) { await load() }
+        // Seerr has taken a film's request, which can be deleted from now on. A
+        // show's is sent before its window loads.
+        .onChange(of: app.seerr.state?.sent) {
+            guard pick.isFilm, !leaving else { return }
+            isFresh = false
+            tries += 1
+        }
     }
 
     private var content: some View {
         List {
             if let title {
+                if !isOnPage, !title.year.isEmpty { year(title.year) }
                 if !title.note.isEmpty { Section {} footer: { Text(title.note) } }
                 if pick.isFilm { film(title) } else if !title.rows.isEmpty { seasons(title) }
                 if canRequest { qualities(title) }
@@ -109,22 +156,49 @@ struct RequestSheet: View {
                     loading.clear()
                     tries += 1
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading")
             }
+        }
+        .contentMargins(.top, isOnPage ? 8 : 0, for: .scrollContent)
+        .listSectionSpacing(20)
+        .onScrollGeometryChange(for: CGFloat?.self) { list in
+            title == nil || list.contentSize.height == 0 ? nil : (list.contentSize.height + list.contentInsets.top + list.contentInsets.bottom).rounded(.up)
+        } action: { _, new in
+            guard let new, !leaving else { return }
+            if height == nil, !waited { (height, heights) = (new, [new]) }
+            measured = new
+        }
+        .task(id: measured) {
+            guard let measured, (try? await Task.sleep(for: .milliseconds(60))) != nil, !leaving else { return }
+            await settle(measured)
+        }
+        // Rows that move in only count in the list's height once they are there,
+        // half a second later. So they are there at once, and fade in together.
+        .transaction(value: title == nil) { $0.animation = nil }
+        .opacity(title == nil && loading.problem == nil ? 0 : 1)
+        .overlay {
+            if title == nil, loading.problem == nil { ProgressView().accessibilityLabel("Loading") }
         }
     }
 
     // MARK: What to request
 
-    /// Seerr's own words for it, so a wrong match shows.
+    /// A heading, which is close under the title and has no row's height.
+    private func year(_ year: String) -> some View {
+        Section {} header: {
+            Text(year)
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondary)
+                .textCase(nil)
+                .frame(maxWidth: .infinity)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        }
+    }
+
     @ViewBuilder private func film(_ title: SeerrTitle) -> some View {
-        // Without a row's ground, as there is nothing to tap.
-        if !title.meta.isEmpty { Section { Text(title.meta).foregroundStyle(Theme.secondary).listRowBackground(Color.clear) } }
         if !title.rows.isEmpty {
             Section("Requests") { rows(title) }
         } else if !canRequest {
-            Section { Label(title.stand == .missing ? "Can't Be Requested" : title.stand.label.titleCased, systemImage: title.stand.symbol) }
+            Section { Label(stand == .missing ? "Can't Be Requested" : stand.label.titleCased, systemImage: stand.symbol) }
         }
     }
 

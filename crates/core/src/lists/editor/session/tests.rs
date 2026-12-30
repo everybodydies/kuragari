@@ -342,6 +342,50 @@ async fn a_title_the_library_lacks_shows_the_users_own_score() {
     assert_eq!(unknown, [tracking::Stand::silent("AniList", "al:8803".into(), None)], "not the same as being on no list");
 }
 
+/// The star on that page.
+#[tokio::test]
+async fn a_title_the_library_lacks_can_be_rated() {
+    let s = services().await;
+    let entry = json!({ "id": 9, "mediaId": 8811, "status": "COMPLETED", "progress": 12, "score": 85 });
+    s.anilist("8811", json!({ "Media": { "id": 8811, "episodes": 12, "mediaListEntry": entry } })).await;
+    s.simkl("/sync/watched", answer(json!([{ "result": true, "simkl": 8812, "list": "watching", "episodes_watched": 5, "episodes_aired": 12 }]))).await;
+    let known = |entry: &str, score| tracking::EntryScore { entry: entry.into(), scope: String::new(), score };
+    let on_both = [known("al:8811", Some(85)), known("sk:anime:8812", None)];
+    let (item, targets) = tracking::entry_targets(&s.app, "Harbour Nine", false, &on_both).unwrap();
+    assert_eq!(targets.iter().map(|t| (t.service, t.current, t.waiting)).collect::<Vec<_>>(), [("AniList", Some(85), false), ("Simkl", None, false)]);
+    // One that says nothing now has what it said last.
+    tracking::entry_lines(&s.app, &[EntryId::AniList(8811)], false).await;
+    let silent = tracking::entry_targets(&s.app, "Harbour Nine", false, &[known("al:8811", None)]).unwrap().1;
+    assert_eq!(silent[0].current, Some(85));
+    tracking::rate(&s.app, &item, &targets, Some(70)).unwrap();
+
+    // The page says so before they have it, also when they don't answer.
+    let entries = [EntryId::AniList(8811), EntryId::Simkl(Catalog::Anime, 8812)];
+    let there = tracking::entry_lines(&s.app, &entries, false).await;
+    assert_eq!(there.iter().map(|l| l.line.as_ref().unwrap().score).collect::<Vec<_>>(), [Some(Some(70)), Some(Some(70))]);
+    let (_, again) = tracking::entry_targets(&s.app, "Harbour Nine", false, &on_both).unwrap();
+    assert!(again.iter().all(|t| t.current == Some(70) && t.waiting));
+    let (other, targets) = tracking::entry_targets(&s.app, "Low Water", false, &[known("sk:tv:8813", None)]).unwrap();
+    tracking::rate(&s.app, &other, &targets, Some(70)).unwrap();
+    s.down().await;
+    let gone = tracking::entry_lines(&s.app, &[EntryId::Simkl(Catalog::Tv, 8813)], false).await;
+    assert_eq!((gone[0].silent, gone[0].rated), (true, Some(Some(70))));
+
+    assert!(tracking::entry_targets(&s.app, "Harbour Nine", false, &[known("", None)]).is_none(), "neither has it");
+    // Simkl numbers its films apart.
+    let film = tracking::entry_targets(&s.app, "Harbour Nine", true, &[known("sk:movie:8812", None)]).unwrap().1;
+    assert_eq!((film[0].current, film[0].is_simkl_film()), (None, true));
+}
+
+#[test]
+fn a_score_is_read_as_it_was_written() {
+    for (service, score, text) in [("AniList", 85, "85"), ("Simkl", 80, "8"), ("MyAnimeList", 75, "7.5"), ("AniList", 100, "100"), ("Simkl", 100, "10")] {
+        assert_eq!(tracking::score_text(service, score.into()), text);
+        assert_eq!(tracking::score_of_text(service, text), Some(score));
+    }
+    assert_eq!(tracking::score_of_text("Simkl", ""), None);
+}
+
 /// A status line calls an anime a show, which Simkl's catalogue doesn't.
 #[tokio::test]
 async fn an_average_is_found_for_an_anime_too_and_kept() {

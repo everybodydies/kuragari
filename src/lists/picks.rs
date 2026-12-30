@@ -384,7 +384,7 @@ fn not_planned(app: &AppRef, entry: EntryId, title: &str, why: &str) {
     app.toast(format!("Couldn't add {title} to {}. {why}", Bucket::Planning.name_on(entry.named_on())), true);
 }
 
-/// Puts a title of Simkl's on Plan to watch from its own page, which `done`
+/// Puts a title of Simkl's on Planning from its own page, which `done`
 /// is for.
 pub(crate) fn plan_simkl(app: &AppRef, entry: EntryId, title: String, done: impl FnOnce(&AppWindow) + Send + 'static) {
     let app2 = app.clone();
@@ -670,8 +670,8 @@ mod tests {
         let mut m = simkl_matcher(&[]);
         m.listed.insert(EntryId::Simkl(Catalog::Movie, 7), Bucket::Planning);
         let p = m.simkl(Catalog::Movie, film(None), None, None);
-        assert_eq!((subtitle(&p).as_str(), list_add(&p)), ("2021 · Plan to watch", ""));
+        assert_eq!((subtitle(&p).as_str(), list_add(&p)), ("2021 · Planning", ""));
         let soon = Pick { airing: Some("NOT_YET_RELEASED".into()), lead: Some("24 Dec · Movie".into()), ..p };
-        assert_eq!(subtitle(&soon), "24 Dec · Movie · Plan to watch");
+        assert_eq!(subtitle(&soon), "24 Dec · Movie · Planning");
     }
 }

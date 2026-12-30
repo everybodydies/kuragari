@@ -46,6 +46,24 @@ Home's banner has no menu: its buttons and the title's page do the same.
 | Add to Planning, Add to Another List, Edit List Entry | No: Seerr doesn't know the entry on the list | Yes | Edit List Entry for an anime. No for the others: it is on your list already, or a title from Seerr |
 | Open AniList, MyAnimeList or Simkl | No: it is a title from Seerr | Yes | Yes for an anime |
 
+### The page of a title you don't have
+
+One page, whether it opens from Seerr, Lists, Discover or the Calendar. With Seerr the
+white button is only about getting the title, without it only about your list.
+
+| Action | White button | Buttons under it | The "…" |
+|---|---|---|---|
+| Request, Request More, Requested: the window on Seerr | Yes, with Seerr | No: it is the white button | No: it is the white button |
+| Open in Library | Yes, once all of it is there | No: the white button or the "…" has it | Yes, for a show that is partly there |
+| Add to Planning | Yes, without Seerr | Yes, the bookmark: the list editor opens with Planning picked | No: the bookmark is always there |
+| Edit List Entry | Yes, without Seerr, once it is on a list | Yes, the bookmark | No: the bookmark is always there |
+| Rate | No: it isn't about your scores | Yes, the star | No: the star is always there |
+| Trailer | No: it isn't what most come for | Yes, if there is one | No: it has a button |
+| Where to Watch, Browse Genre | No | No: rarely used | Yes, for what AniList or Simkl knows |
+| Open in AniList, MyAnimeList, Simkl or Seerr | No | No: rarely used | Yes, those connected that have it |
+
+It has no Mark Watched, Download, Fix Match or Delete: there is no file, and its entry is known.
+
 ### Episodes on a show's page
 
 Downloaded or not, an episode offers the same. In its menu Delete Download comes last,
@@ -106,8 +124,8 @@ A button at the top pauses or resumes all downloads at once.
 A title's sheet has the same for its own requests, all as buttons: Delete Request
 too, as there is no picture or status line to share the row with. On the iPhone they are
 icons. It opens with
-Request, and with Manage on Seerr in the "…" of a title in your library. A title's
-page from Seerr has that button too, when there is nothing left to request. The menu
+Request, and with Manage on Seerr in the "…" of a title in your library. On the page
+of a title you don't have the white button opens it, also once it says Requested. The menu
 of a cover doesn't have Manage on Seerr: a cover doesn't know who asked for it.
 
 ### Swipes

@@ -68,13 +68,13 @@ nonisolated class DemoLists: DemoTracking, @unchecked Sendable {
         }
         let genres = bare ? [] : hard ? ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery"] : ["Drama", "Mystery"]
         return FoundTitle(
-            main: main, meta: bare ? "" : "2026 · TV · Airing · \(hard ? "1234" : "12") episodes · ★ \(onAniList ? "84" : "8.4")",
+            main: main, film: entry.hasPrefix("sk:movie:"), meta: bare ? "" : "2026 · TV · Airing · \(hard ? "1234" : "12") episodes · ★ \(onAniList ? "84" : "8.4")",
             genres: genres.joined(separator: ", "),
             genreLinks: genres.map { CatalogueLink(title: $0, service: onAniList ? "AniList" : "Simkl", key: "genre:\($0)") },
             overview: bare ? "" : hard ? String(repeating: story + " ", count: 8) : story, backdropUrl: bare ? nil : "demo:\(number)",
             cast: onAniList && !bare ? (1 ... (hard ? 18 : 6)).map(face) : [],
             trailerUrl: bare ? nil : "https://www.youtube.com/watch?v=abc",
-            streams: onAniList && !bare ? [StreamPlace(name: "Crunchyroll", url: "https://www.crunchyroll.com"), StreamPlace(name: "Netflix", url: "https://www.netflix.com")] : [],
+            streams: onAniList && !bare ? [StreamPlace(name: "Crunchyroll", url: "https://www.crunchyroll.com"), StreamPlace(name: "Netflix", url: "https://www.netflix.com")] : [], streamsLine: onAniList && !bare ? "On Crunchyroll and Netflix" : "",
             facts: factsWith(facts: facts(film: false), basedOn: onAniList && !bare ? madeFrom : nil), basedOn: onAniList && !bare ? madeFrom : nil, next: onAniList && !bare ? AiringEpisode(episode: hard ? 1234 : 8, airsAt: Int64(Date.now.timeIntervalSince1970) + 3 * 86400) : nil,
             related: bare ? [] : (0 ..< (hard ? 20 : 3)).map { foundCard($0 + 80) }, more: bare ? [] : (0 ..< 12).map { foundCard($0 + 120) },
             note: hard ? "AniList splits this show into parts. This is the one you're at." : "", again: nil
@@ -153,7 +153,7 @@ private nonisolated final class DemoEditor: ListEditor, @unchecked Sendable {
         self.hard = hard
         self.simkl = simkl
         let lists = [
-            ("watching", "Watching"), ("planning", simkl ? "Plan to watch" : "Planning"), ("completed", "Completed"), ("rewatching", "Rewatching"),
+            ("watching", "Watching"), ("planning", "Planning"), ("completed", "Completed"), ("rewatching", "Rewatching"),
             ("paused", simkl ? "On hold" : "Paused"), ("dropped", "Dropped"),
         ].filter { !simkl || $0.0 != "rewatching" }
         let notes = hard ? String(repeating: "Watch the film first. ", count: simkl ? 8 : 20) : ""

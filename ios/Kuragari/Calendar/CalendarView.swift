@@ -752,7 +752,7 @@ struct CalendarView: View {
     /// Something that isn't in the library.
     private func open(_ entry: CalendarEntry) {
         if entry.card.kind == "request" {
-            pick = SeerrPick(entry.card, size: CalendarEntry.poster, source: entry.key, isAsked: entry.status == "requested")
+            pick = SeerrPick(entry.card, size: CalendarEntry.poster, source: entry.key)
         } else {
             opener.open(entry.card, entry: entry.card.id, CalendarEntry.poster, source: entry.key)
         }

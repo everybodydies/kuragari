@@ -112,7 +112,8 @@ each kind most people wait for, soonest first: "24 Dec · Movie", "3 Jan ·
 Season 2") and "Top rated", which takes turns between the three so none
 has the start to itself. The links are Trending, Top rated, Popular movies,
 Popular shows and Popular anime. Coming soon has no "See all": Simkl can't
-list it. The bookmark says "Add to Plan to watch".
+list it. The bookmark says "Add to Planning", as for AniList: Simkl's own name
+for the list, Plan to watch, is not used in the apps.
 
 ### Browse
 
@@ -204,10 +205,8 @@ pages are kept for half an hour, so Back is instant.
 
 - **Lists** is a wall of posters, "In Your Library" and "Not in Your Library". The scores
   are on the posters; the books aren't, as the headings say it. What the library lacks
-  opens one page in the app, from AniList or Simkl: laid out like a title's in the
-  library, with Request in Play's place ("Add to Planning" without Seerr or once it is
-  requested, "Edit List Entry" once it is on a list), then where it streams, its website,
-  where it stands, characters, the people you follow, what is related and what is like it.
+  opens its own page (see "A title you don't have" in
+  [requests.md](requests.md)).
   Holding a cover offers Request, the list editor and the website. Where anime goes is in
   Settings under Tracking.
 - **Discover** has a row of posters for each of AniList's and
@@ -216,6 +215,6 @@ pages are kept for half an hour, so Back is instant.
   posters with the season as a menu in the bar (on Simkl a switch between Films, Shows
   and Anime) beside the filter; while other titles load, the old ones
   stay, dimmed. What a card opens is what it opens on Lists. Holding one that
-  is on no list offers "Add to Planning" ("Plan to watch" on Simkl), and
+  is on no list offers "Add to Planning", and
   "Add to Another List" for the rest. The rows are ordered in Settings under
   Home and Discover, with the same list as Home's.

@@ -108,6 +108,8 @@ struct CardScores {
 /// (`PictureMarks`), but very large text needs the room under it.
 struct CardNotes: View {
     var stand = Stand.missing
+    /// Instead of `stand`'s own.
+    var words: String?
     var finale = false
     var scores: CardScores?
 
@@ -117,7 +119,7 @@ struct CardNotes: View {
         Group {
             if finale { FinaleLabel().foregroundStyle(Theme.secondary) }
             if !stand.label.isEmpty, stand != .inLibrary {
-                Text(stand.label).foregroundStyle(stand.isAsked ? Theme.accent : Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(words ?? stand.label).foregroundStyle(stand.isAsked ? Theme.accent : Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
             if let scores, textSize.isAccessibilitySize { Stars(scores: scores, average: Theme.secondary) }
         }
@@ -521,7 +523,7 @@ struct ListButtons: View {
     var body: some View {
         if let request = link.request { RequestButton(isAsked: link.isAsked, request: request) }
         if let add = link.add {
-            Button("Add to \(link.service == "Simkl" ? "Plan to watch" : "Planning")", systemImage: "plus", action: add)
+            Button("Add to Planning", systemImage: "plus", action: add)
             Button("Add to Another List", systemImage: "list.star", action: link.edit)
         } else {
             Button("Edit List Entry", systemImage: "pencil", action: link.edit)

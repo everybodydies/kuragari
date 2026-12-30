@@ -107,7 +107,7 @@ fn simkl_line(kind: simkl::LookupKind, w: &simkl::WatchState) -> StatusLine {
     let (state, name) = match w.list.as_deref() {
         Some("watching") => ("watching", "Watching"),
         Some("completed") => ("completed", "Completed"),
-        Some("plantowatch") => ("planned", "Plan to watch"),
+        Some("plantowatch") => ("planned", "Planning"),
         Some("hold") => ("paused", "On hold"),
         Some("dropped") => ("dropped", "Dropped"),
         _ if w.watched => ("completed", "Watched"),
@@ -217,6 +217,8 @@ async fn entry_line(app: &Arc<impl Host>, entry: EntryId, on: Service, movie: bo
             let episodes = media.as_ref().and_then(|m| m.episodes);
             let there = media.map(|m| {
                 let line = anilist_line(on, &m);
+                // For the star, while the service can't be reached.
+                keep_score(app.store(), &anilist_rate_key(on, id), line.score.flatten());
                 StatusLine { score: Some(current_score(app.store(), &anilist_rate_key(on, id), line.score)), ..line }
             });
             let waits = waiting_anilist_change(app.store(), on, id).map(|change| anilist_waiting(on, id, &change, episodes));
@@ -226,10 +228,18 @@ async fn entry_line(app: &Arc<impl Host>, entry: EntryId, on: Service, movie: bo
             let c = simkl_client()?;
             let state = soon(simkl_state(t.clone(), c.clone(), movie, id)).await;
             let out = state.as_ref().and_then(|w| w.episodes_aired.or(w.episodes_total));
-            let there = match &state {
+            let mut there = match &state {
                 Some(w) => Some(simkl_scored(t, &c, movie, catalog, id, w).await),
                 None => None,
             };
+            if let Some(line) = &mut there {
+                let key = simkl_entry_rate_key(catalog, id);
+                if let Some(score) = line.score {
+                    keep_score(app.store(), &key, score);
+                }
+                // One given on the title's page that isn't sent yet.
+                line.score = queued_score_in(app.store(), &key).or(line.score);
+            }
             // The scores are still being read: they are there the next time.
             if there.as_ref().is_some_and(|l| l.score.is_none()) {
                 keep(Some(Again::server()));
@@ -250,8 +260,7 @@ async fn entry_line(app: &Arc<impl Host>, entry: EntryId, on: Service, movie: bo
     });
     let rated = match entry {
         EntryId::AniList(id) => queued_score_in(app.store(), &anilist_rate_key(on, id)),
-        // Its queue goes by the library's ids.
-        EntryId::Simkl(..) => None,
+        EntryId::Simkl(catalog, id) => queued_score_in(app.store(), &simkl_entry_rate_key(catalog, id)),
     };
     Some(Stand { service: on.name(), entry: entry.card_id_on(on), line, silent, rated })
 }
@@ -303,6 +312,13 @@ pub fn score_text(service: &str, score: u32) -> String {
     } else {
         format!("{}.{}", score / 10, score % 10)
     }
+}
+
+/// The score that [`score_text`] wrote, 1 to 100.
+pub fn score_of_text(service: &str, text: &str) -> Option<u8> {
+    let score: f32 = text.parse().ok()?;
+    let score = if service == "AniList" { score } else { score * 10.0 }.round();
+    (1.0..=100.0).contains(&score).then_some(score as u8)
 }
 
 /// The page and card id of a title of Simkl's.

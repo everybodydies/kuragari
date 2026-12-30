@@ -379,7 +379,7 @@ export component AnimeActions inherits Rectangle {
     in property <length> room;
     property <Anime> a: AppState.anime;
     property <bool> named: all.preferred-width <= root.room;
-    property <string> plan-text: root.a.service == "Simkl" ? "Add to Plan to watch" : "Add to Planning";
+    property <string> plan-text: "Add to Planning";
     // Its room is kept while Simkl is asked, so the others don't change.
     property <bool> other-room: root.a.other != "" || ((root.a.service == "AniList" || root.a.service == "MyAnimeList") && AppState.simkl.connected);
     property <string> other: root.a.other != "" ? root.a.other : "Simkl";

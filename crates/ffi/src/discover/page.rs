@@ -18,6 +18,7 @@ use kuragari_core::tracking::{self, Service, Stand};
 use super::Finds;
 use crate::lists::at;
 use crate::tracking::standings;
+use crate::seerr::streams_line;
 use crate::{Again, AiringEpisode, BasedOn, CatalogueLink, EntryStandings, Error, Face, Fact, Inner, Kuragari, ListCard, Result, Standing};
 
 /// Pages that show again at once, and for how long.
@@ -37,6 +38,9 @@ pub struct FoundTitle {
     /// The title itself. Its entry can be another than the one asked for: an
     /// anime of Simkl's shows as it is on AniList.
     pub main: ListCard,
+    /// Also an anime film, whose card doesn't tell.
+    #[uniffi(default = false)]
+    pub film: bool,
     /// "2020 · TV · 24 episodes · ★ 8.7"
     pub meta: String,
     /// "Action, Drama"
@@ -48,6 +52,9 @@ pub struct FoundTitle {
     pub cast: Vec<Face>,
     pub trailer_url: Option<String>,
     pub streams: Vec<StreamPlace>,
+    /// "On Netflix, Crunchyroll and 2 more", or "".
+    #[uniffi(default = "")]
+    pub streams_line: String,
     pub facts: Vec<Fact>,
     /// `facts` say it too.
     #[uniffi(default = None)]
@@ -234,6 +241,7 @@ impl Inner {
         let genre_links = genre_links(main.entry, &about);
         Some(FoundTitle {
             main: ListCard { url: about.url.clone(), service: about.service.into(), ..looks.card(&main) },
+            film: main.movie,
             meta: about.meta,
             genres: about.genres.join(", "),
             genre_links,
@@ -241,6 +249,7 @@ impl Inner {
             backdrop_url: about.banner,
             cast: about.faces.into_iter().map(|(name, role, photo_url)| Face { id: String::new(), initials: initials(&name), name, role, photo_url }).collect(),
             trailer_url: Some(about.trailer).filter(|t| !t.is_empty()),
+            streams_line: streams_line(&about.streams.iter().map(|s| s.site.clone()).collect::<Vec<_>>()),
             streams: about.streams.into_iter().map(|s| StreamPlace { name: s.site, url: s.url }).collect(),
             facts: about.facts.into_iter().map(|(label, value)| Fact { label, safe_value: value.clone(), value, full: String::new() }).collect(),
             based_on: about.based_on.map(Into::into),

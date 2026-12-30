@@ -508,6 +508,7 @@ fn season_row(s: &SeasonInfo) -> Option<SeasonRow> {
             MediaStatus::Available => "In library",
             MediaStatus::PartiallyAvailable => "Partly in library",
             MediaStatus::Processing => "On its way",
+            _ if s.failed => "Failed",
             _ => "Requested",
         }
     };
@@ -830,6 +831,7 @@ mod tests {
             status,
             status_4k: MediaStatus::Unknown,
             requested,
+            failed: false,
         };
         let seasons = [season(1, MediaStatus::Available, false), season(2, MediaStatus::Unknown, true), season(3, MediaStatus::Unknown, false), season(4, MediaStatus::Unknown, false)];
         let sheet = |wish: Wish| {
@@ -904,6 +906,7 @@ mod tests {
             status,
             status_4k: MediaStatus::Unknown,
             requested,
+            failed: false,
         }
     }
 

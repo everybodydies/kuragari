@@ -1,6 +1,7 @@
 //! Rating a title on the connected services.
 
 use super::*;
+use crate::lists::EntryId;
 
 /// A Simkl rating to send: the title and its ids, and the score (0 clears it).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -596,6 +597,74 @@ pub async fn rating_targets(
     };
     let (a, (b, c)) = tokio::join!(simkl_task, anime_task);
     a.into_iter().chain(b).chain(c).collect()
+}
+
+/// What a service says of an entry of a title that isn't in the library.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EntryScore {
+    /// As [`StatusLine::entry`].
+    pub entry: String,
+    /// As [`StatusLine::scope`].
+    pub scope: String,
+    /// The user's own there, 1 to 100. `None`: none that is known.
+    pub score: Option<u8>,
+}
+
+/// What stands for a title that isn't in the library in the queue of ratings:
+/// its entry on Simkl, else the first one. A status line calls an anime a show.
+fn entry_item_id(entries: impl Iterator<Item = EntryId> + Clone) -> Option<String> {
+    let on_simkl = entries.clone().find_map(|e| match e {
+        EntryId::Simkl(catalog, id) => Some(simkl_item_id(catalog, id)),
+        EntryId::AniList(_) => None,
+    });
+    on_simkl.or_else(|| entries.map(EntryId::card_id).next())
+}
+
+fn simkl_item_id(catalog: simkl::Catalog, id: u64) -> String {
+    let kind = if catalog == simkl::Catalog::Movie { catalog } else { simkl::Catalog::Tv };
+    simkl_page_id(kind, id)
+}
+
+/// The key of a rating given on the page of a title that isn't in the library.
+pub(super) fn simkl_entry_rate_key(catalog: simkl::Catalog, id: u64) -> String {
+    simkl_rate_key(&simkl_item_id(catalog, id), &Ids { simkl: Some(id), ..Ids::default() })
+}
+
+/// The same as [`rating_targets`] for a title that isn't in the library, by
+/// its entries, without asking anyone. Also what to call the title in
+/// [`rate`]. `None` when no service has it.
+pub fn entry_targets(app: &Arc<impl Host>, name: &str, film: bool, known: &[EntryScore]) -> Option<(Item, Vec<RatingTarget>)> {
+    let entries: Vec<(EntryId, Service, &EntryScore)> =
+        known.iter().filter_map(|k| EntryId::parse(&k.entry).map(|e| (e, e.edited_on(&k.entry), k))).collect();
+    let id = entry_item_id(entries.iter().map(|e| e.0))?;
+    let targets = entries.into_iter().map(|(entry, on, known)| {
+        let (key, dest) = match entry {
+            EntryId::Simkl(catalog, simkl) => {
+                let ids = Ids { simkl: Some(simkl), ..Ids::default() };
+                // An anime film is among the anime there, which go as shows.
+                let show = catalog != simkl::Catalog::Movie;
+                (simkl_entry_rate_key(catalog, simkl), RateDest::Simkl(SimklRate { show, title: name.to_owned(), year: None, ids, rating: 0 }))
+            }
+            EntryId::AniList(media_id) => {
+                let status_if_new = if film { ListStatus::Completed } else { ListStatus::Current };
+                (anilist_rate_key(on, media_id), RateDest::AniList { on, media_id, status_if_new, watched_to: None, unsure: None })
+            }
+        };
+        let queued = queued_score(app, &key);
+        RatingTarget {
+            service: on.name(),
+            scope: known.scope.clone(),
+            // Without an answer, the last one seen.
+            current: queued.unwrap_or_else(|| known.score.or_else(|| kept_score(app.store(), &key))),
+            waiting: queued.is_some(),
+            known: known.score.is_some(),
+            dest,
+            seasonal: !film && entry.is_anime(),
+        }
+    });
+    let targets = targets.collect();
+    let kind = if film { ItemKind::Movie } else { ItemKind::Series };
+    Some((Item { id, name: name.to_owned(), kind, ..Item::default() }, targets))
 }
 
 /// Queues `score` (1 to 100, or `None` to clear the rating) for each

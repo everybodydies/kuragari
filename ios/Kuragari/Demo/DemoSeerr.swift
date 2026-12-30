@@ -108,25 +108,30 @@ nonisolated class DemoSeerr: DemoDiscover, @unchecked Sendable {
         let partial = stand == .partial
         let seasons = film ? [] : (1 ... (kind == .worst ? 40 : 4)).map { n -> SeerrSeason in
             let here = stand == .inLibrary || partial && n < 3
-            return SeerrSeason(number: UInt32(n), name: "Season \(n)", detail: "\(n + 6) episodes · \(2018 + n)", status: here ? "In library" : "", stand: here ? .inLibrary : .missing, canRequest: !here, ticked: n == (entry != nil ? 3 : partial ? 3 : 1))
+            // The request for it below.
+            let asked = partial && n == 3 && !deleted.contains(2)
+            return SeerrSeason(
+                number: UInt32(n), name: "Season \(n)", detail: "\(n + 6) episodes · \(2018 + n)", status: here ? "In library" : asked ? approved.contains(2) ? "On its way" : "Failed" : "",
+                stand: here ? .inLibrary : asked ? approved.contains(2) ? .onItsWay : .requested : .missing, canRequest: !here && !asked, ticked: n == (partial ? 4 : entry != nil ? 3 : 1)
+            )
         }
         var rows = seasons.map { SeerrWindowRow(season: $0.canRequest ? $0.number : nil, name: $0.name, detail: $0.detail, status: $0.status, request: nil) }
         // Requests with each kind of button, unless they were deleted.
-        let asked = [("In library", "by you", false, false), ("Waiting", "by \(kind == .worst ? names[3] : "Sam")", !approved.contains(1), false), ("Failed", "by Mia", false, true)]
-        for (n, (status, by, waits, failed)) in asked.enumerated() where !deleted.contains(UInt64(n)) && (film ? stand == .inLibrary : partial) {
+        let asked = [(film && stand == .requested ? "Requested" : "In library", "by you", false, false), ("Waiting", "by \(kind == .worst ? names[3] : "Sam")", !approved.contains(1), false), ("Failed", "by Mia", false, true)]
+        for (n, (status, by, waits, failed)) in asked.enumerated() where !deleted.contains(UInt64(n)) && (film ? stand == .inLibrary || stand == .requested && n == 0 : partial) {
             let request = SeerrWindowRequest(id: UInt64(n), canAnswer: waits, canRetry: failed && !approved.contains(UInt64(n)), canDelete: true, deleteNote: "Delete this request? Its files stay on the server.")
             let row = SeerrWindowRow(season: nil, name: film ? "Requested \(by)" : "Season \(n + 1)", detail: film ? "" : by, status: approved.contains(UInt64(n)) ? "On its way" : status, request: request)
             if film { rows.append(row) } else { rows[n] = row }
         }
         return SeerrTitle(
-            id: id, title: names[number % names.count], meta: film ? "2025 · 1 h 52 min · ★ 7.9 · Drama" : "2024 · 4 seasons · ★ 8.4 · Drama, Mystery",
+            id: id, title: names[number % names.count], meta: film ? "2025 · 1 h 52 min · ★ 7.9 · Drama" : "2024 · 4 seasons · ★ 8.4 · Drama, Mystery", year: film ? "2025" : "2024",
             genres: film ? "Drama" : "Drama, Mystery", basedOn: number % 3 == 0 ? BasedOn(icon: "game", kind: "Video game", score: "", said: "Based on a video game", line: "Video game") : nil,
             overview: kind == .worst ? String(repeating: story + " ", count: 8) : story, posterUrl: "demo:\(number)", backdropUrl: "demo:\(number)", cast: (1 ... 9).map { n in
                 let name = names[n % names.count]
                 return Face(id: "", name: name, role: n % 4 == 3 ? "" : "Captain Reyes", initials: String(name.prefix(1)), photoUrl: n % 3 == 1 ? nil : "demo:\(n)")
             },
             trailerUrl: number % 4 == 3 ? nil : "https://www.youtube.com", streams: number % 3 == 2 ? "" : kind == .worst ? "On Paramount Plus Apple TV Channel, Amazon Prime Video with Ads and 14 more" : "On Netflix and Disney Plus",
-            stand: stand,
+            stand: stand, ownStand: film || entry?.hasPrefix("al:") != true ? nil : stand == .requested ? .requested : .missing,
             libraryId: partial || stand == .inLibrary ? "s\(number)" : nil, canRequest: film ? stand == .missing : stand != .inLibrary, note: entry == nil || film ? "" : "Cour 2 belongs to Season 3 on Seerr, which can only be requested as a whole.", seasons: seasons, rows: rows,
             qualities: qualities, qualityNote: "Usually HD-1080p."
         )

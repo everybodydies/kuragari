@@ -145,6 +145,7 @@ mod tests {
             status: seerr::MediaStatus::Unknown,
             status_4k: seerr::MediaStatus::Unknown,
             requested,
+            failed: false,
         };
         let entry = EntryId::AniList(1);
         let (one, none) = ([season(1, true), season(2, false)], [season(1, false), season(2, false)]);

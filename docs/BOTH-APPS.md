@@ -49,7 +49,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | File quality, when it ends, and the Details panel on title pages | Yes | Yes |
 | Search | Yes, narrowed to movies or shows, and to what is in the library or can be requested | Yes; only what the library has can be narrowed, to movies, shows or episodes |
 | Recent searches, of each Jellyfin user their own | Yes | Yes |
-| Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes | Yes, from the lists and the Calendar. One of Seerr's own rows opens its page on Seerr, without related titles, but with the seasons and where it streams in your country |
+| Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes | Yes, with the seasons of a show Seerr knows. For a title of Seerr's own rows, related and similar titles come from AniList or Simkl once one is connected |
 | Where a title the library lacks stands on your lists, with your own score | Yes | Yes, behind the bookmark on its page |
 | A title's line from a tracking service stays while that service doesn't answer | Yes | Yes |
 | Open Browse from a genre, on the page of a title the library lacks | Yes | Yes, from the line with its genres |
@@ -173,6 +173,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Send what you mark as watched | Yes | Yes |
 | Rate from 1 to 100 in the quick Rate sheet | Yes, a setting | Yes, in Settings > Tracking |
 | Change or remove a rating | Yes | Yes |
+| Rate a title the library lacks | Yes, in the list editor | Yes, with the star on its page or in the list editor |
 | Send what was watched in another Jellyfin app | Yes, looks every 10 minutes | Yes, looks when you open the app |
 | Status on a title's page for each service, and ratings | Yes | Yes |
 | AniList scores out of 100, MyAnimeList's and Simkl's out of 10 | Yes | Yes |
@@ -189,7 +190,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Choose where anime goes: a switch for each service, and whether an edit changes them together. Once the services left are all switched off, they count as on | Yes | Yes |
 | AniList's lists are saved and show at once at the next start | Yes, and Discover and anime pages too | Yes, and Discover too. Simkl's lists are saved too, but show once Simkl has said what changed |
 | List editor: status, score, episodes, rewatches, dates and notes, and taking a title off | Yes | Yes, from Lists, from the bookmark on a title's page, also of one the library lacks |
-| Put a title on Planning or Plan to watch from its cover | Yes, with the bookmark on it | Yes, by holding it |
+| Put a title on Planning from its cover | Yes, with the bookmark on it | Yes, by holding it |
 | Sort lists, and filter them by type, service and what the library has | Yes | Yes |
 | Discover, and browsing AniList and Simkl by season, genre, format and year | Yes | Yes |
 | "In library" on titles that are on the server | Yes, in words | Yes, as an icon |
@@ -217,14 +218,14 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Searching for a season or part by its own name finds the show under "Request" | Yes | Yes |
 | Search says how many titles it leaves out under "Request" for being in your library, with Show and Hide | Yes | Yes |
 | Missing seasons on a show's page | Yes | Yes, in the menu of the season's name |
-| A title's window on Seerr, also for one in your library: request more of its seasons, and see who asked for the others. Approve, decline, retry or delete those requests, as far as your account may | Yes, with "Manage on Seerr" in the title's menu | Yes, with "Manage on Seerr" in the "…" of the title's page |
+| A title's window on Seerr, also for one in your library: request more of its seasons, and see who asked for the others. Approve, decline, retry or delete those requests, as far as your account may | Yes, with "Manage on Seerr" in the title's menu | Yes, with "Manage on Seerr" in the "…" of the title's page, and with "Requested" on the page of one you don't have |
 | List of requests: approve, decline, retry, delete, and only your own | Yes | Yes |
 | How many requests wait for your answer | Yes, on Downloads in the rail, where the Requests tab is | Yes, on Home's Requests button |
 | A request that can't reach Seerr says that it wasn't sent, with Try again | Yes | Yes |
 | Missing films of a collection | Yes | Yes |
-| Open a Seerr title as Lists does | Yes, on the same page with the list editor | Yes, a page like the library's, with the list editor. From the lists it is a page from AniList or Simkl, with Request; one of Seerr's own rows opens its page on Seerr |
-| Open a title the library lacks on Seerr's own site, or Seerr's search for its name if it isn't found | Yes, with a button beside AniList and Simkl | Yes, in the menu of the page's Safari button |
-| Request with one click, or ask for the quality first | Yes | A film with one tap, its quality under the button; for a show the sheet with seasons and quality |
+| Open a Seerr title as Lists does | Yes, on the same page with the list editor | Yes, on the same page with the list editor |
+| Open a title the library lacks on Seerr's own site, or Seerr's search for its name if it isn't found | Yes, with a button beside AniList and Simkl | Yes, with "Open in" in the "…" of the page |
+| Request with one click, or ask for the quality first | Yes | No: Request always opens the sheet, with the quality and a show's seasons |
 | Choose which seasons are ticked at first, and whether Seerr shows in Search and on title pages | Yes | Yes |
 | Request the next season near the end of one, two episodes before the last or as many as you pick: asked, automatic or off | Yes, on the Up next card, then on a card once the player has closed | Yes, in a message as the episode ends, then on a card once the player has closed |
 

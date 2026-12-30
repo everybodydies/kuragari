@@ -489,6 +489,20 @@ impl Kuragari {
         .await
     }
 
+    /// Rating a title the library lacks: `standings` are what its page has of
+    /// it. `None`: no service that is connected has it.
+    pub fn entry_rating(&self, title: String, film: bool, standings: Vec<Standing>) -> Option<Arc<Rating>> {
+        if !core::can_rate() {
+            return None;
+        }
+        let known: Vec<_> = standings
+            .into_iter()
+            .map(|s| core::EntryScore { score: core::score_of_text(&s.service, &s.score), entry: s.entry, scope: s.scope })
+            .collect();
+        let (item, targets) = core::entry_targets(&self.inner, &title, film, &known)?;
+        Some(Arc::new(Rating { inner: self.inner.clone(), item, targets: Mutex::new(targets) }))
+    }
+
     /// Where a title the library lacks stands: `entries` are those of its
     /// [`crate::SeerrPage`]s. `shown` as in [`Self::title_tracking`].
     pub async fn entry_standings(&self, entries: Vec<String>, film: bool, shown: Vec<Standing>) -> Result<EntryStandings> {

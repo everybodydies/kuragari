@@ -124,7 +124,10 @@ final class SeerrModel {
 
     /// The same of a title on a list that the library lacks: what is asked for
     /// may be another season of its show.
-    func stand(of one: ListCard) -> Stand { stand(.missing, of: one.askedAs.isEmpty ? one.card.id : one.askedAs) }
+    func stand(of one: ListCard) -> Stand { stand(.missing, of: one) }
+
+    /// `stand`: what Seerr said of it.
+    func stand(_ stand: Stand, of one: ListCard) -> Stand { self.stand(stand, of: one.askedAs.isEmpty ? one.card.id : one.askedAs) }
 
     /// A title that stands so can be requested, or more of a show that was.
     func canRequest(_ stand: Stand, isFilm: Bool) -> Bool {

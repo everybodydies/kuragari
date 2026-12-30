@@ -94,9 +94,10 @@ impl Bucket {
         }
     }
 
+    /// Simkl's own name, except for Planning: Simkl says Plan to watch, and one
+    /// list under two names was confusing.
     pub fn name_on(self, service: impl Into<Service>) -> &'static str {
         match (service.into(), self) {
-            (Service::Simkl, Bucket::Planning) => "Plan to watch",
             (Service::Simkl, Bucket::Paused) => "On hold",
             _ => self.name(),
         }
