@@ -94,7 +94,7 @@ between them). The others have no check box and say why in colour: "In library" 
 "Partly in library" green, "Requested" and "On its way" accent. A failed load keeps the sheet with the reason and
 Try again. Request closes the sheet at once with the Undo toast; if Seerr
 refuses, the reason arrives as a toast whose Try again sends the same
-seasons. Opening the picker again before a request is in sends it straight
+seasons. A title on Seerr's blocklist has no Try again there. Opening the picker again before a request is in sends it straight
 away, and the seasons load when it's done.
 
 ### Missing titles in the library

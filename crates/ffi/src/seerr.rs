@@ -1562,7 +1562,9 @@ impl Inner {
                 let (message, offer) = if e.is_unknown_title() {
                     (format!("Couldn't find {} on Seerr", req.title), None)
                 } else {
-                    (request_error_text(&req.title, &e), Some(self.seerr().offer(Offer::Retry(asked.clone()))))
+                    // Trying again can't help with a title on the blocklist.
+                    let offer = (!e.is_blocklisted()).then(|| self.seerr().offer(Offer::Retry(asked.clone())));
+                    (request_error_text(&req.title, &e), offer)
                 };
                 self.say_seerr(message, true, offer);
                 next_season::look_at_waiting(&self);

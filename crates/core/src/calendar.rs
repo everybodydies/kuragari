@@ -269,7 +269,7 @@ impl Entry {
     }
 
     /// When it airs, over the poster's lower left: "18:30", "In 40 min",
-    /// "Aired", and without a time "New episode" (a library show's air
+    /// "Aired", and without a time "New episode" (a show's air
     /// date) or "Time TBA" (the day is known, the hour isn't). What is here
     /// or asked for only gives its time, if it has one.
     pub fn air_label(&self, now: i64) -> String {
@@ -279,8 +279,8 @@ impl Entry {
                 Some(at) if at <= now => "Aired".into(),
                 Some(at) if at - now < 3600 => format!("In {} min", ((at - now) / 60).max(1)),
                 Some(_) => self.time(),
+                None if self.kind != Kind::Movie && (self.on_tmdb.is_some() || self.sources & JELLYFIN != 0) => "New episode".into(),
                 None if self.sources & SEERR != 0 => "Releases".into(),
-                None if self.sources & JELLYFIN != 0 && self.kind != Kind::Movie => "New episode".into(),
                 None => "Time TBA".into(),
             },
         }
@@ -935,6 +935,8 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
                 Some(i) => Open::Item { id: i.id.clone(), kind: if movie { "movie" } else { "series" } },
                 None => Open::Title(format!("{}:{}", if movie { "movie" } else { "tv" }, r.tmdb_id)),
             };
+            // A show's next episode can be of a season nobody asked for.
+            let asked = r.seasons.is_empty() || season.is_none_or(|n| r.seasons.contains(&n));
             out.push(Entry {
                 key: format!("se:{}:{}:{date}", if movie { "m" } else { "t" }, r.tmdb_id),
                 date,
@@ -942,7 +944,11 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
                 title: info.title.clone(),
                 detail: detail.clone(),
                 safe_detail: safe_detail.clone(),
-                status: if available { Status::Available } else { Status::Requested },
+                status: match (asked, available) {
+                    (false, _) => Status::Airing,
+                    (true, true) => Status::Available,
+                    (true, false) => Status::Requested,
+                },
                 sources: SEERR,
                 kind,
                 image: info.poster.clone(),
@@ -1177,6 +1183,32 @@ mod tests {
         let c = seerr::Client::new(&server.uri(), "key").unwrap();
         let listed = seerr_entries(&c, None).await.unwrap();
         assert_eq!(listed.iter().map(|e| (e.key.as_str(), e.status)).collect::<Vec<_>>(), [("se:m:990002:2027-01-02", Status::Requested)]);
+    }
+
+    #[tokio::test]
+    async fn only_seasons_that_were_asked_for_are_requested() {
+        use serde_json::json;
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        let answer = |p: &str, body| Mock::given(path(p)).respond_with(ResponseTemplate::new(200).set_body_json(body));
+        let show = |id: u64, tmdb: u64, status: u32, seasons: &[u32]| {
+            let seasons: Vec<_> = seasons.iter().map(|n| json!({ "seasonNumber": n, "status": 2 })).collect();
+            json!({ "id": id, "type": "tv", "status": 2, "is4k": false, "seasons": seasons,
+                "media": { "tmdbId": tmdb, "mediaType": "tv", "status": status } })
+        };
+        // The next episode is of season 3 each time.
+        let requests = [show(5, 990_011, 3, &[1]), show(4, 990_012, 3, &[1]), show(3, 990_012, 3, &[3]), show(2, 990_013, 3, &[]), show(1, 990_014, 5, &[1])];
+        answer("/api/v1/request", json!({ "results": requests })).mount(&server).await;
+        for id in 990_011..=990_014 {
+            let next = json!({ "seasonNumber": 3, "episodeNumber": 4, "airDate": "2027-01-02", "name": "" });
+            answer(&format!("/api/v1/tv/{id}"), json!({ "id": id, "name": "Show", "seasons": [], "nextEpisodeToAir": next })).mount(&server).await;
+        }
+        let c = seerr::Client::new(&server.uri(), "key").unwrap();
+        let mut listed = seerr_entries(&c, None).await.unwrap();
+        listed.sort_by(|a, b| a.key.cmp(&b.key));
+        assert_eq!(listed.iter().map(|e| e.status).collect::<Vec<_>>(), [Status::Airing, Status::Requested, Status::Requested, Status::Airing]);
+        assert_eq!(listed[0].status_label(0), "New episode");
     }
 
     fn entry(key: &str, date: Date, sources: u8, status: Status, lib: Option<&str>) -> Entry {

@@ -570,6 +570,22 @@ async fn deleting_a_request_leaves_the_shows_others() {
 }
 
 #[tokio::test]
+async fn a_blocked_title_is_not_offered_again() {
+    let server = seerr_server().await;
+    let blocked = ResponseTemplate::new(403).set_body_json(json!({ "message": "This media is blocklisted." }));
+    Mock::given(method("POST")).and(path("/api/v1/request")).respond_with(blocked).mount(&server).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let ear = connect(&app, &server).await;
+    app.request_title("movie:550".into(), "Fight Club".into(), vec![], None, 0, None).expect("request");
+    until("failing", async || ear.said.lock().expect("lock").iter().any(|(_, error, _)| *error)).await;
+    let said = ear.said.lock().expect("lock").iter().find(|(_, error, _)| *error).cloned().expect("said");
+    assert_eq!(said.0, "Fight Club is on Seerr's blocklist, so it can't be requested");
+    assert!(said.2.is_none());
+    assert!(app.seerr().requested.is_empty());
+}
+
+#[tokio::test]
 async fn trying_again_beside_another_request_says_why_not() {
     let server = seerr_server().await;
     Mock::given(method("POST")).and(path("/api/v1/request")).respond_with(ResponseTemplate::new(500)).mount(&server).await;

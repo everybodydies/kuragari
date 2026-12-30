@@ -668,10 +668,7 @@ pub fn request_error_text(title: &str, e: &Error) -> String {
             format!("Nothing to request for {title}: every season is already requested or available")
         }
         Error::QuotaExceeded(m) => format!("Couldn't request {title}: you've reached your request quota ({m})"),
-        // "This media is blocklisted.", in older versions "blacklisted".
-        Error::Forbidden(m) if ["blocklisted", "blacklisted"].iter().any(|w| m.contains(w)) => {
-            format!("{title} is on Seerr's blocklist, so it can't be requested")
-        }
+        e if e.is_blocklisted() => format!("{title} is on Seerr's blocklist, so it can't be requested"),
         Error::Forbidden(m) => format!("Couldn't request {title}: you don't have permission ({m})"),
         Error::Unauthorized(_) => "Seerr rejected the API key. Reconnect in Settings.".into(),
         e if e.may_have_arrived() => format!("Seerr didn't answer in time, so {title} may not be requested"),

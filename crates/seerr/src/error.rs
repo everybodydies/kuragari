@@ -91,6 +91,12 @@ impl Error {
         self.is_away() && matches!(self, Error::Api { .. })
     }
 
+    /// The title is on Seerr's blocklist, so nobody can request it: "This media
+    /// is blocklisted.", in older versions "blacklisted".
+    pub fn is_blocklisted(&self) -> bool {
+        matches!(self, Error::Forbidden(m) if ["blocklisted", "blacklisted"].iter().any(|w| m.contains(w)))
+    }
+
     /// Seerr has no title under the TMDB id asked for: a 404, or a 500 that
     /// passes on TMDB's 404. (Its details pages answer "Unable to retrieve
     /// movie." both for that and for TMDB being down, so that doesn't count.)

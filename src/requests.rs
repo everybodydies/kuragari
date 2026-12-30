@@ -861,6 +861,11 @@ fn sent(app: &AppRef, w: &AppWindow, asked: Asked, result: Option<Result<(), Err
             asked.show_before(w);
             not_found(app, req.title.clone());
         }
+        // Trying again can't help.
+        Some(Err(e)) if e.is_blocklisted() => {
+            asked.show_before(w);
+            app.toast(request_error_text(&req.title, &e), true);
+        }
         Some(Err(e)) => {
             asked.show_before(w);
             let again = asked.clone();

@@ -9,7 +9,8 @@ in [motion.md](motion.md).
 
 Reached from the rail (after Search). One schedule of what airs or
 arrives: AniList episodes of followed anime, Jellyfin episodes and films
-premiering in the library, and Seerr requests on their release dates.
+premiering in the library, and Seerr requests on their release dates. A requested
+show's next episode is there too, as "Requested" only if its season was requested.
 
 - One endless scroll in both views: later weeks below, earlier ones above.
   It opens at today. Coming back from another page keeps the place, and
@@ -41,7 +42,7 @@ premiering in the library, and Seerr requests on their release dates.
   that is here, watched tick, progress, card actions menu without Mark
   watched on an episode that isn't here, since it would mark the show), with its
   status pill top left and when it airs bottom left: the time, "In 40 min"
-  on `brand` within the hour, "Aired", "New episode" (a library show's date
+  on `brand` within the hour, "Aired", "New episode" (a show's date
   without a time) or "Time TBA". The time steps up over the Play button.
   A season's last episode adds "Finale" with a small flag beside the time, or
   above it where the poster is too narrow for both. AniList says which that is
