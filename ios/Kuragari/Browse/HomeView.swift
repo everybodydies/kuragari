@@ -8,6 +8,8 @@ struct HomeView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityVoiceOverEnabled) private var readsAloud
+    @Environment(\.accessibilitySwitchControlEnabled) private var switches
     @Namespace private var zoom
     @State private var home: Home?
     /// "Airing This Week", which AniList and Simkl are asked for; `nil` until it answers.
@@ -210,10 +212,21 @@ struct HomeView: View {
         if home.heroes.isEmpty || !app.homeSettings.banner {
             Color.clear.frame(height: room.safeAreaInsets.top)
         } else {
-            HeroPager(heroes: home.heroes, height: heroHeight(room), sides: room.safeAreaInsets, spinner: spinner, motion: motion, zoom: zoom, isAway: scrolled || !path.isEmpty || chooses || showsSettings)
-                // On its side, the picture goes under the iPhone's rounded ends.
-                .padding(.leading, -room.safeAreaInsets.leading)
-                .padding(.trailing, -room.safeAreaInsets.trailing)
+            // Going through what is on the screen one by one, it has to end.
+            let ends = home.heroes.count < 2 || readsAloud || switches
+            ZStack {
+                HeroPager(heroes: home.heroes, ends: ends, width: room.size.width, height: heroHeight(room), sides: room.safeAreaInsets, spinner: spinner, motion: motion, zoom: zoom, isAway: scrolled || !path.isEmpty || chooses || showsSettings)
+                    // Other titles start at their first one, each banner at its own page:
+                    // the one that goes would turn to another title as it fades. It waits
+                    // until the new one is there, or what both have would turn dim.
+                    .id(home.heroes.map(\.id) + [String(ends)])
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Theme.appear.delay(0.25))))
+            }
+            // On its side, the picture goes under the iPhone's rounded ends.
+            .padding(.leading, -room.safeAreaInsets.leading)
+            .padding(.trailing, -room.safeAreaInsets.trailing)
+            // With no other to come, it goes at once.
+            .transition(.opacity)
         }
         if let warning = app.warning {
             Label(warning, systemImage: "exclamationmark.triangle")
@@ -436,6 +449,9 @@ private struct HomeRowsSheet: View {
 /// first again, and before it the last.
 private struct HeroPager: View {
     let heroes: [Hero]
+    /// It stops at the last title.
+    let ends: Bool
+    let width: CGFloat
     let height: CGFloat
     /// What to keep the text clear of.
     let sides: EdgeInsets
@@ -450,12 +466,8 @@ private struct HeroPager: View {
     /// those beside it are made.
     @State private var current: Int?
 
-    @Environment(\.accessibilityVoiceOverEnabled) private var readsAloud
-    @Environment(\.accessibilitySwitchControlEnabled) private var switches
     @Environment(\.displayScale) private var scale
 
-    /// Going through what is on the screen one by one, it has to end.
-    private var ends: Bool { heroes.count < 2 || readsAloud || switches }
     /// Each title 400 times.
     private var pages: Int { ends ? heroes.count : heroes.count * 400 }
     /// In the middle, at the first title.
@@ -463,15 +475,6 @@ private struct HeroPager: View {
     /// Exactly there: from half a page beside it, the words would slide in
     /// while Home fades in.
     private var anchor: UnitPoint { ends ? .leading : UnitPoint(x: CGFloat(start) / CGFloat(pages - 1), y: 0.5) }
-    private var titles: [String] { heroes.map(\.id) + [String(ends)] }
-
-    private var pixels: Int { Int(HeroPage.side(height) * scale) }
-
-    /// The pictures to load ahead. Turned, the iPhone needs them in another size.
-    private struct Ahead: Equatable {
-        var titles: [String]
-        var pixels: Int
-    }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -484,10 +487,12 @@ private struct HeroPager: View {
             .scrollTargetLayout()
         }
         .scrollTargetBehavior(.paging)
-        .modifier(HeroPlace(current: $current))
-        .defaultScrollAnchor(anchor)
+        .modifier(HeroPlace(current: $current, first: anchor))
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
+        // Turned, it would stay as far along as before, which is at another title.
+        .id(width)
+        .transition(.identity)
         // Also one that rests still, or is about to press a button: a scroll
         // view only tells of one that has moved.
         .gesture(HeroTouchWatch(touch: touch))
@@ -496,18 +501,16 @@ private struct HeroPager: View {
             if heroes.count > 1 { HeroDots(count: heroes.count, current: $current, start: start) }
         }
         .overlay(alignment: .top) { SpinnerShadow(top: sides.top, spinner: spinner) }
-        // Other titles start at their first one.
-        .id(titles)
         .onAppear { if current == nil { current = start } }
-        // What watches for a finger is made anew, too.
-        .onChange(of: titles) { (current, touch.isOn) = (start, false) }
+        // What watches for a finger may be made anew, too.
+        .onChange(of: width) { touch.isOn = false }
         // All of them before they are swiped to: one that is only loaded then
         // comes in late, and holds up the swipe.
-        .task(id: Ahead(titles: titles, pixels: pixels)) {
+        .task {
             for hero in heroes {
                 if let logo = hero.logoUrl { _ = await ArtworkLoader.shared.image(logo, pixels: TitleLogo.pixels(scale)) }
                 if let picture = hero.backdropUrl ?? hero.posterUrl {
-                    _ = await ArtworkLoader.shared.image(picture, pixels: pixels)
+                    _ = await ArtworkLoader.shared.image(picture, pixels: Int(HeroPage.side * scale))
                 }
             }
         }
@@ -523,8 +526,13 @@ private struct HeroPager: View {
 /// gone before it has slid away.
 private struct HeroPlace: ViewModifier {
     @Binding var current: Int?
+    /// Where to begin.
+    let first: UnitPoint
 
-    func body(content: Content) -> some View { content.scrollPosition(id: $current) }
+    func body(content: Content) -> some View {
+        // Made anew as the iPhone turns, it would begin there again.
+        content.scrollPosition(id: $current).defaultScrollAnchor(current == nil ? first : nil)
+    }
 }
 
 /// What the page under the banner does. On its own, as the finger's.
@@ -741,8 +749,9 @@ private struct HeroPage: View {
 
     /// About how high its words and buttons are.
     static let words: CGFloat = 200
-    /// The longer side of its picture.
-    static func side(_ height: CGFloat) -> CGFloat { height * 1.78 }
+    /// The longer side of its picture. The same upright and turned, where the banner
+    /// is lower: in another size the picture would be missing at first.
+    static let side: CGFloat = 560 * 1.78
 
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -752,7 +761,7 @@ private struct HeroPage: View {
     private var blurs: Bool { app.look.hideSpoilers && hero.still && hero.backdropUrl != nil }
 
     private var picture: Route.Picture? {
-        blurs ? nil : (hero.backdropUrl ?? hero.posterUrl).map { Route.Picture(address: $0, side: Self.side(height), isLarge: hero.backdropUrl != nil) }
+        blurs ? nil : (hero.backdropUrl ?? hero.posterUrl).map { Route.Picture(address: $0, side: Self.side, isLarge: hero.backdropUrl != nil) }
     }
 
     private var route: Route { Route(id: hero.id, source: "hero \(page)", title: hero.title, picture: picture, logo: hero.logoUrl, line: hero.kind == "episode" ? app.look.hideSpoilers ? hero.safeMeta : hero.meta : "", keepsLine: hero.kind == "series", progress: hero.progress) }
@@ -760,7 +769,7 @@ private struct HeroPage: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             NavigationLink(value: route) {
-                Artwork(address: hero.backdropUrl ?? hero.posterUrl, side: Self.side(height), blurs: blurs)
+                Artwork(address: hero.backdropUrl ?? hero.posterUrl, side: Self.side, blurs: blurs)
                     .frame(height: height)
                     .overlay { shade }
                     // Pulled down, it grows instead of leaving a gap. Swiped, it
