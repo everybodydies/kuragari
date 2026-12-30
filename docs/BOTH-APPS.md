@@ -62,7 +62,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Remove from Continue Watching | Yes | Yes |
 | Delete a movie, show, season or episode from the server, if your Jellyfin account may. It asks first, a whole show for its name too, and Undo stops it for 10 seconds. With Seerr connected as someone who manages requests, a whole title leaves Sonarr or Radarr as well | Yes, in the menu behind the sliders button of the title's page, and in an episode's menu there | Yes, in the "…" of the title's page, and in an episode's menu there |
 | Favourites | Yes, a heart on the title's page | Yes, in the "…" of the title's page |
-| Mark an episode, season or show watched, or unwatched again, which keeps when and how often it was played | Yes, episodes also on the Downloaded side of a show's page | Yes, episodes also in the season's list |
+| Mark an episode, season or show watched, or unwatched again, which keeps when and how often it was played | Yes | Yes, episodes also in the season's list |
 | Mark one season watched or unwatched from the show's page, also once all of them are watched | Yes | Yes |
 | Mark everything up to an episode watched, with Undo | Yes | Yes |
 | Undo after marking one movie or episode watched, back to where it was left | Yes; on its own page only if it had been started | Yes |
@@ -253,8 +253,8 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Choose the folder downloads go to, and open it | Yes | Doesn't fit: an app on an iPhone has its own folder |
 | Numbers of your own in settings (quality, space, days, countdowns, subtitle size) | Yes | Yes, with "Custom…" at the end of each list |
 | A downloaded show's page with the tracking services, cast and similar titles | Yes, the same page as online | Yes, the same page as online |
-| See only what is downloaded of a show | Yes, with a switch on every page of a show with downloads, at the right of the seasons, which stand in the same place on every show | Yes, with the filter of the season's list. The page has all episodes together, each with its size or how far its download is, and opened from Downloads it starts at the next downloaded one |
-| Sort and filter the episodes of a season: first or last first, unwatched, watched, in progress, only downloaded | Not yet | Yes, in the season's list, until it is left |
+| See only what is downloaded of a show | Yes, with the filter of the episodes. The list has them all together, as on the iPhone | Yes, with the filter of the season's list. The page has all episodes together, each with its size or how far its download is, and opened from Downloads it starts at the next downloaded one |
+| Sort and filter the episodes of a season: first or last first, unwatched, watched, in progress, only downloaded | Yes, on the show's page, until it is left | Yes, in the season's list, until it is left |
 | Choose how many download at the same time | Yes, 1 to 4 | Yes, 1 to 4, also while the app is closed |
 | Wait while on cellular | Yes, off by default | Yes, on by default |
 | Keep a show's next episodes downloaded | Yes, in the Download menu on its page, whose icon shows when it is on | Yes, in the download menu on its page, whose icon shows when it is on |
@@ -270,7 +270,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Delete when completed and rated, or ask without a tracking service | Yes | Yes |
 | Quality per show | Yes | Yes |
 | Select several downloads, to pause, resume or delete them | Yes, shows, movies or a show's episodes | Yes, shows, movies or a show's episodes |
-| Select several episodes of a season, downloaded or not, to download, delete or mark them watched or unwatched | Part: on the Downloaded side of a show's page, to pause, resume, delete or mark them; not yet under All episodes | Yes, in the season's list, also to pause or resume them |
+| Select several episodes of a season, downloaded or not, to download, delete or mark them watched or unwatched | Yes, on the show's page, also to pause or resume them | Yes, in the season's list, also to pause or resume them |
 | See on a title's page how far its downloads are, a show's together | Yes, a line in the Download button | Yes, a ring in the download button |
 | Size, speed and time left, or why it failed, under each episode and movie | Yes | Yes |
 | See when the server has a newer file, and download it again | Yes: under the episode or movie, in the menus and on the title's page | Yes: under the episode or movie, in the menus with Delete and on the title's page |

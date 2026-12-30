@@ -7,6 +7,8 @@ use super::*;
 pub struct SeasonStatus {
     /// "5 more episodes", "Downloaded".
     pub note: String,
+    /// The same beside a mark for `state`: "5 more", "2 of 8", and nothing once all is there.
+    pub short: String,
     /// Episodes not in downloads yet.
     pub left: usize,
     /// Running or about to.
@@ -70,20 +72,20 @@ fn season_row<'a>(name: &str, episodes: &[&'a Item], states: &HashMap<String, St
     let active = count(|s| matches!(s, State::Queued | State::Downloading)) - waiting;
     let done = count(|s| s == State::Done);
     let failed = count(|s| s == State::Failed);
-    let (state, note) = if n == total {
-        ("", format!("{total} episode{}", plural(total)))
+    let (state, note, short) = if n == total {
+        ("", format!("{total} episode{}", plural(total)), total.to_string())
     } else if n > 0 {
-        ("", format!("{n} more episode{}", plural(n)))
+        ("", format!("{n} more episode{}", plural(n)), format!("{n} more"))
     } else if active > 0 {
-        ("downloading", format!("Downloading, {done} of {total} done"))
+        ("downloading", format!("Downloading, {done} of {total} done"), format!("{done} of {total}"))
     } else if waiting > 0 {
-        ("no-space", format!("Waiting for space, {done} of {total} done"))
+        ("no-space", format!("Waiting for space, {done} of {total} done"), "Waiting for space".to_string())
     } else if failed > 0 {
-        ("failed", format!("{failed} failed"))
+        ("failed", format!("{failed} failed"), format!("{failed} failed"))
     } else if done == total {
-        ("done", "Downloaded".to_string())
+        ("done", "Downloaded".to_string(), String::new())
     } else {
-        ("paused", "Paused".to_string())
+        ("paused", "Paused".to_string(), "Paused".to_string())
     };
     SeasonRow {
         name: name.to_string(),
@@ -92,6 +94,7 @@ fn season_row<'a>(name: &str, episodes: &[&'a Item], states: &HashMap<String, St
         left,
         status: SeasonStatus {
             note,
+            short,
             left: n,
             active,
             started: n < total,

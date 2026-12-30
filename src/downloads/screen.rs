@@ -125,12 +125,7 @@ pub fn refresh_ui(app: &AppRef, w: &AppWindow, full: bool) {
     st.set_downloads_pausable(own_in(&list, PAUSABLE, acct.as_ref()).len() as i32);
     st.set_downloads_resumable(own_in(&list, RESUMABLE, acct.as_ref()).len() as i32);
     fill_rules(w);
-    let local = st.get_details_local();
     decorate_details(w);
-    if local && !st.get_details_local() {
-        // The last download went: all episodes show, on their own season.
-        show_page::all_episodes_season(app, w);
-    }
     show_selection(w);
     crate::download_info::downloads_changed(app, w);
     if st.get_home_offline() {
@@ -311,14 +306,6 @@ pub(super) fn update_progress(app: &AppRef, w: &AppWindow, id: &str) {
     let Some(e) = with_entries(|es| es.iter().find(|e| e.id == id).cloned()).flatten() else { return };
     let st = w.global::<AppState>();
     update_rows(&st.get_downloads(), |r| r.id == id, |r| r.state = e.state.as_str().into());
-    update_rows(&st.get_download_show_episodes(), |r| r.id == id, |r| {
-        r.download_state = e.state.as_str().into();
-        r.download_progress = e.fraction();
-        r.download_status = shown_status(&e).into();
-        r.download_size = shown_size(&e).into();
-        r.download_unsynced = e.is_unsynced();
-        r.download_newer = newer_text(&e).into();
-    });
     let show = group_key(&e.item);
     update_card(&st, &show);
     if st.get_details().id == show {
@@ -393,7 +380,7 @@ pub(super) fn free_space(dir: &Path) -> Option<u64> {
     fs4::available_space(probe).ok()
 }
 
-/// Sets the download state on the details page and its episode list.
+/// Brings all that the details page has of downloads up to date.
 pub fn decorate_details(w: &AppWindow) {
     let st = w.global::<AppState>();
     follow_details(w);
@@ -420,17 +407,6 @@ pub fn decorate_details(w: &AppWindow) {
     if !d.id.is_empty() {
         decorate_one(w, &d.id, None);
     }
-    let eps = st.get_episodes();
-    for i in 0..eps.row_count() {
-        if let Some(mut ep) = eps.row_data(i) {
-            let (state, progress) = state_of(&ep.id);
-            if ep.download_state != state || (ep.download_progress - progress).abs() > 0.001 {
-                ep.download_state = state;
-                ep.download_progress = progress;
-                eps.set_row_data(i, ep);
-            }
-        }
-    }
     show_season_rows(w);
     crate::versions::downloads_changed(w);
 }
@@ -456,14 +432,9 @@ fn decorate_one(w: &AppWindow, id: &str, entry: Option<&Entry>) {
         d.download_progress = progress;
         st.set_details(d);
     }
-    update_rows(
-        &st.get_episodes(),
-        |e| about(&e.id) && (e.download_state != state || (e.download_progress - progress).abs() > 0.001),
-        |e| {
-            e.download_state = state.clone();
-            e.download_progress = progress;
-        },
-    );
+    if let Some(e) = entry.filter(|e| !e.removed) {
+        update_rows(&st.get_episodes(), |r| about(&r.id), |r| put_download(r, Some(e)));
+    }
     crate::versions::downloads_changed(w);
 }
 

@@ -489,6 +489,7 @@ pub(super) fn filter_changed(app: &AppRef, w: &AppWindow, screen: &str, change: 
             search(app, w, w.global::<AppState>().get_search_text().to_string());
         }
         "downloads" => crate::downloads::filter_changed(app, w, change),
+        "episodes" => season::filter_changed(w, change),
         "calendar" => crate::calendar::filter_changed(app, w, change),
         "lists" => crate::lists::filter_changed(app, w, change),
         "browse" => crate::lists::browse_filter_changed(app, w, change),

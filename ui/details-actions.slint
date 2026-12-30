@@ -3,7 +3,7 @@
 import { Theme } from "theme.slint";
 import { Anime, AppState, Opt, SeasonDownload } from "state.slint";
 import { Prefs } from "prefs.slint";
-import { AutoDownload, ConfirmButtons, DownloadQuality, MenuButton, TitleOptionsButton } from "settings-widgets.slint";
+import { AfterWatching, AutoDownload, ConfirmButtons, DownloadQuality, MenuButton, TitleOptionsButton } from "settings-widgets.slint";
 import { RateWords } from "rate-sheet.slint";
 import { Button, Icon, IconButton } from "components.slint";
 import { FadeIn } from "settings-widgets.slint";
@@ -111,9 +111,10 @@ export component RateButton inherits Button {
 }
 
 // All of a series' downloads in one menu: every season and how many episodes
-// each would add, then Auto-download and Quality, each with its choices
-// behind it. The toast that follows a pick offers Undo. While the show
-// auto-downloads the icon says so, and a line shows how far its downloads are.
+// each would add, then Auto-download, Quality and After watching, each with its
+// choices behind it, and what can be done with all that is downloaded. The toast
+// that follows a pick offers Undo. While the show auto-downloads the icon says so,
+// and a line shows how far its downloads are.
 component SeriesDownloadButton inherits MenuButton {
     // Bumped by the page's D key: as a click.
     in property <int> press-request: 0;
@@ -121,14 +122,12 @@ component SeriesDownloadButton inherits MenuButton {
     property <SeasonDownload> whole: AppState.season-download;
     property <bool> one: AppState.season-download-count <= 1;
     property <int> auto: AppState.details-sync;
-    property <bool> in-downloads: AppState.details-local && AppState.download-show != "";
-    // Offline there is nothing to add: a press shows what is there, unless
-    // the page lists that already.
-    direct: AppState.offline;
+    property <int> after: AfterWatching.value(AppState.download-show-cleanup-mode, AppState.download-show-cleanup-hours, AppState.download-show-cleanup-keep);
     // Rows that come in while the menu is open would push the others away
-    // from under the mouse, so it waits for the episodes.
-    enabled: AppState.offline ? root.whole.started && !AppState.details-local : !AppState.season-downloads-loading;
-    options: AppState.season-downloads;
+    // from under the mouse, so it waits for the episodes. Offline there is
+    // only what is here to delete.
+    enabled: AppState.offline ? AppState.download-show-foot.length > 0 : !AppState.season-downloads-loading;
+    options: AppState.offline ? [] : AppState.season-downloads;
     actions: true;
     icon: root.whole.left == 0 && root.whole.state == "failed" ? "alert"
         : root.auto != 0 ? "auto-download"
@@ -143,33 +142,56 @@ component SeriesDownloadButton inherits MenuButton {
         : "Download";
     property <string> auto-words: "Auto-download: " + AutoDownload.name(root.auto).to-lowercase();
     spoken: root.auto != 0 ? root.text + ", " + root.auto-words : root.text;
-    tip: root.direct ? "Show the downloaded episodes"
-        : root.auto != 0 ? root.auto-words
+    tip: root.auto != 0 ? root.auto-words
+        : AppState.offline ? "This show's downloads"
         : root.one && root.whole.note != "" ? root.whole.note : "Choose what to download";
     tip-keys: ["D"];
-    heading: AppState.season-download-count > 0 ? "Pick what to download. Episodes you already have are skipped." : "";
-    pressed => { AppState.show-downloaded(true); }
-    picked(i) => {
-        if i == -1 { AppState.show-downloaded(true); } else { AppState.download-season(i); }
-    }
+    roomy: true;
+    // Room for "After watching" beside "Delete after 12 hours".
+    menu-width: 330px;
+    more-group: "Download settings";
+    more-group-icon: "settings";
+    picked(i) => { AppState.download-season(i); }
+    // Offline there is nothing to keep downloaded; the rest holds for later.
     more-rows: [
-        { label: "Auto-download", detail: AutoDownload.name(root.auto) },
+        { label: "Auto-download", detail: AutoDownload.name(root.auto), disabled: AppState.offline },
         { label: "Quality", detail: DownloadQuality.name(AppState.details-quality) },
+        { label: "After watching", detail: AfterWatching.name(root.after) },
     ];
+    foot: AppState.download-show-foot;
+    foot-picked(v) => { AppState.download-show-act(v); }
     property <bool> on-auto: root.page == 0;
-    more-label: root.on-auto ? "Auto-download" : "Quality";
-    more-heading: root.on-auto ? AutoDownload.heading : "For new downloads of this show. Episodes you already have stay as they are.";
-    more-note: !root.on-auto ? ""
-        : AppState.details-cleanup + (AppState.details-cleanup != "" ? " " : "")
-            + (root.in-downloads ? "Change it under Settings for this show." : "Change it under Downloaded on this page.");
-    more-options: root.on-auto ? AutoDownload.options(AppState.details-on-list) : DownloadQuality.show-options;
-    more-value: root.on-auto ? root.auto : AppState.details-quality;
-    more-custom: root.on-auto;
-    more-custom-checked: AutoDownload.custom(root.auto);
-    custom-unit: "episodes";
+    property <bool> on-after: root.page == 2;
+    property <bool> on-delete: root.page == 3;
+    more-label: root.on-auto ? "Auto-download" : root.on-after ? "After watching" : root.on-delete ? "Delete all downloads" : "Quality";
+    more-heading: root.on-auto ? AutoDownload.heading
+        : root.on-after ? (root.after < 0 ? "As in Settings: " + AppState.download-show-cleanup-default + "." : "This show only. Settings has the default for every show.")
+        : root.on-delete ? "Deletes them from this device only."
+        : "For new downloads of this show. Episodes you already have stay as they are.";
+    more-note: root.on-auto && AppState.details-cleanup != "" ? AppState.details-cleanup + " Change it under After watching." : "";
+    more-options: root.on-auto ? AutoDownload.options(AppState.details-on-list)
+        : root.on-after ? AfterWatching.options(root.after)
+        : root.on-delete ? [{ label: "Delete " + AppState.download-show-delete, value: 3, icon: "trash" }]
+        : DownloadQuality.show-options;
+    more-value: root.on-auto ? root.auto : root.on-after ? root.after : root.on-delete ? -1 : AppState.details-quality;
+    more-custom: !root.on-delete;
+    more-custom-text: root.on-after ? "Custom number" : "Custom";
+    more-time: root.on-after;
+    time-from: AfterWatching.later;
+    time-hint: "Counted from when an episode was watched.";
+    more-custom-checked: root.on-auto ? AutoDownload.custom(root.auto) : root.on-after ? AfterWatching.custom(root.after)
+        : !root.on-delete && DownloadQuality.custom(AppState.details-quality);
+    custom-lead: root.on-auto ? "Next" : root.on-after ? "Keep the last" : "";
+    custom-unit: root.on-auto || root.on-after ? "episodes" : "Mbit/s";
+    custom-max: root.on-auto || root.on-after ? 99 : 200;
     more-picked(v) => {
         if root.on-auto {
             AppState.set-show-sync(AppState.details.id, AppState.details.title, v);
+        } else if root.on-after {
+            AppState.set-show-cleanup(AppState.details.id, AfterWatching.mode(v),
+                AfterWatching.hours(v, AppState.download-show-cleanup-hours), AfterWatching.keep(v, AppState.download-show-cleanup-keep));
+        } else if root.on-delete {
+            AppState.download-show-act(v);
         } else {
             AppState.set-show-quality(AppState.details.id, AppState.details.title, v);
         }

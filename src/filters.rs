@@ -1,5 +1,5 @@
 //! Filter-and-sort menus: one model behind the `FilterMenu` component
-//! (ui/filter-menu.slint), used by Library, Search and Downloads.
+//! (ui/filter-menu.slint), used by Library, Search, Downloads and others.
 //!
 //! A [`Menu`] is a list of groups. A sort group picks one order and a
 //! direction; a single-choice group picks one choice (the first is the
@@ -762,6 +762,21 @@ pub fn downloads_menu() -> Menu {
             vec![Choice::new("all", "All"), Choice::new("synced", "Synced"), Choice::new("manual", "Not synced")],
         )
         .columns(3),
+    ])
+}
+
+/// The episodes of a season on a show's page. They have no sort of their own:
+/// the server's order, or that turned round.
+pub fn episodes_menu() -> Menu {
+    Menu::new(vec![
+        Group::sort("order", "Order", vec![SortChoice::one_way("first", "First to last"), SortChoice::one_way("last", "Last to first")]),
+        Group::single(
+            "watched",
+            "Show",
+            vec![Choice::new("all", "All"), Choice::new("unwatched", "Unwatched"), Choice::new("watched", "Watched"), Choice::new("progress", "In progress")],
+        )
+        .columns(2),
+        Group::multi("only", "Only", vec![Choice::new("downloaded", "Downloaded")]).columns(2),
     ])
 }
 

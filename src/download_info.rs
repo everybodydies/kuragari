@@ -125,7 +125,7 @@ pub async fn tidy(app: &AppRef) {
 }
 
 /// Fills the details page of the downloaded show `key` from what is kept
-/// here, on its Downloaded side. False when nothing of it is downloaded.
+/// here. False when nothing of it is downloaded.
 pub fn show(app: &AppRef, w: &AppWindow, key: &str) -> bool {
     let list = downloads::show_entries(key);
     let Some(first) = list.first() else { return false };
@@ -135,7 +135,8 @@ pub fn show(app: &AppRef, w: &AppWindow, key: &str) -> bool {
         kind: ItemKind::Series,
         ..Default::default()
     });
-    downloads::remember_side(key, true);
+    downloads::start_from_downloads(key, true);
+    crate::library::season::only_here(w);
     let st = w.global::<AppState>();
     let (poster, backdrop) = downloads::saved_art(&list);
     if let Some(tint) = poster.as_ref().or(backdrop.as_ref()).and_then(crate::images::tint_of) {
@@ -223,7 +224,7 @@ pub fn downloads_changed(app: &AppRef, w: &AppWindow) {
 /// The page may show another season now: AniList rates each on its own.
 pub fn season_changed(app: &AppRef, w: &AppWindow) {
     let Some((item, rated)) = shown(w) else { return };
-    let Some(open) = downloads::open_show_parts().filter(|o| o.season != rated) else { return };
+    let Some(open) = downloads::open_show_parts(w).filter(|o| o.season != rated) else { return };
     if let Ok(mut s) = SHOWN.lock() {
         *s = Some((item.clone(), open.season));
     }

@@ -148,11 +148,10 @@ or starts a download needs a tap on its button instead.
 |---|---|---|
 | Download a movie | Yes, at once | Yes, at once |
 | Download all seasons, or one | Yes, first in a show's menu | Yes, first in a show's menu |
-| Auto-download: as in Settings, off, the next 1, 3, 6 or 12 episodes, or another number | Yes, below the seasons; another number in Download Settings | Yes, below the seasons |
-| Quality | Yes, in Download Settings | Yes, below Auto-download |
-| After watching | Yes, in Download Settings | No: the page's Downloaded side has it, under Settings for this show |
-| Show downloaded episodes | No: they are among the others, and the filter of the season's list shows only them | Yes, once there are some |
-| Pause, Resume, newer files, Delete | Yes, last in the menu | No: the Downloaded side and Downloads have them |
+| Auto-download: as in Settings, off, the next 1, 3, 6 or 12 episodes, or another number | Yes, below the seasons; another number in Download Settings | Yes, in Download settings |
+| Quality | Yes, in Download Settings | Yes, in Download settings |
+| After watching | Yes, in Download Settings | Yes, in Download settings |
+| Pause, Resume, newer files, Delete | Yes, last in the menu | Yes, last in the menu |
 
 ## Desktop
 
@@ -193,18 +192,22 @@ A click on one of a show's seasons opens the same window with only that one tick
 
 ### Episodes on a show's page
 
-| Action | All episodes | Downloaded |
+Right-click, or press the Menu key or `Shift`+`F10` (`ui/download-menu.slint`). The rows are
+in this order, downloaded or not.
+
+| Action | Right-click | Select |
 |---|---|---|
-| Play or Resume | Yes | Yes |
-| Play from start | Yes | Yes |
-| Mark watched or unwatched | Yes, also with the check on the card and `W` | Yes, also with the check on the card and `W` |
-| Mark watched up to here | Yes, also with `Shift`+`W` | Yes, also with `Shift`+`W` |
-| Mark the season | Yes | No: only some of its episodes may be there |
-| Download, or Show in Downloads | Yes, also with `D` | No: it is downloaded |
-| Pause, Resume, Try again, Download again, Delete | No: Show in Downloads leads there | Yes |
-| Open details | Yes, unless a click opens them (a setting) | Yes |
-| Delete from server | Yes, if Jellyfin lets this account | No: Delete there is about the downloads |
-| Select several | Not yet | Yes: Pause, Resume, Mark, Delete |
+| Play or Resume | Yes; offline only what is downloaded | No: one at a time |
+| Play from start | Yes, once it was started | No: one at a time |
+| Mark watched or unwatched | Yes, also with the check on the card and `W` | Yes |
+| Mark watched up to here | Yes, also with `Shift`+`W` | No: Select has all of them |
+| Mark the season | No: the page's Mark watched does it. Select all also marks a finished one unwatched | Yes, with Select all |
+| Episode details | Yes, unless a click opens them (a setting) | No: one at a time |
+| Select | No: the button above the episodes starts it, or `Ctrl` and a click | |
+| Download | Yes, also with the mark in the corner and `D` | Yes, those that aren't yet |
+| Pause, Resume, Try again, Download again | Yes, once it is downloaded or on its way. The mark in the corner and `D` open the menu then | Yes, Pause and Resume |
+| Delete download | Yes, once there is one | Yes |
+| Delete from server | Yes, if Jellyfin lets this account | No: it can't be undone |
 
 ### The sliders menu of a title's page
 

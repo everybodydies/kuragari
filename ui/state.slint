@@ -292,6 +292,7 @@ export struct MatchTitle {
 export struct Season {
     id: string,
     name: string,
+    number: int,         // 0 for Specials, -1 without one
     played: bool,        // every episode watched
     unplayed: int,       // episodes left to watch
 }
@@ -330,6 +331,7 @@ export struct Opt {
     disabled: bool,      // MenuButton: shown, but can't be picked
     icon: string,        // MenuButton: before the label, for actions
     service: string,     // MenuButton: a service whose logo is the icon
+    spoken: string,      // MenuButton: what a screen reader says for a short `detail`
 }
 
 // An action in a MenuButton's `foot`.
@@ -357,13 +359,12 @@ export struct Episode {
     behind: bool,        // one before it (or of an earlier season) isn't watched
     download-state: string, // "" | "queued" | "no-space" | "downloading" | "paused" | "done" | "failed"
     download-progress: float, // 0..1
-    // On a downloaded show's page:
     download-status: string, // "1.2 GB of 3.4 GB · 4 MB/s · 5 min left", why it failed; once done ""
     download-size: string,   // "1.4 GB", once done
     download-unsynced: bool, // once done: what was watched of it still has to sync
     download-newer: string,  // "Newer file on the server · 3.1 GB"
     selected: bool,      // picked in select mode
-    foreign: bool,       // downloaded by another account: not marked here
+    foreign: bool,       // only here, and downloaded by another account: not marked
 }
 
 // One download, for Home without the server.
@@ -420,13 +421,15 @@ export struct DownloadGroup {
     selected: bool,      // picked in select mode
 }
 
-// A row of the menu on the Downloads screen (src/downloads/actions.rs).
+// A row of the menu of a card in Downloads, or of an episode on its show's page
+// (src/downloads/actions.rs).
 export struct DownloadAction {
     action: string,      // what download-act does
     icon: string,
     text: string,
     confirm: string,     // the danger row that asks first ("Delete 6 episodes (8.1 GB)"), "" = acts at once
     rule: bool,          // a line above it
+    danger: bool,        // a delete: red
 }
 
 // One status tab on the AniList lists screen.
@@ -821,6 +824,8 @@ export global AppState {
     in property <color> details-tint: transparent;  // accent taken from the details artwork
     in property <[Season]> seasons: [];
     in-out property <int> selected-season: 0;
+    // The episodes of the selected season that its filter lets through,
+    // downloaded or not (src/library/season.rs).
     in property <[Episode]> episodes: [];
     in property <bool> episodes-loading: false;
     in property <bool> episodes-emptying: false; // the season before is fading out
@@ -833,6 +838,14 @@ export global AppState {
     // -1 while they load or in another season.
     in property <string> episode-target: "";
     in property <int> episode-mark: -1;
+    in property <int> episode-next: -1;          // the one that N goes to: that, else the next to watch
+    in property <bool> episodes-local: false;    // only what is downloaded is known: the server can't be asked
+    in property <bool> episodes-hidden: false;   // the filter hides all of them
+    in property <int> episodes-turn: 0;          // bumped when others take their place: they arrive anew
+    in property <bool> episodes-edited: false;   // some just joined, left or moved: the others glide
+    // Their order and filter, `filter-toggled("episodes", ...)`.
+    in property <[FilterGroup]> episode-filters: [];
+    in property <int> episode-filter-active: 0;
     // Opening and playing work for any card / episode / hero id. An
     // "episode" opens its series at that episode; "episode-page" the episode
     // on a page of its own.
@@ -863,7 +876,6 @@ export global AppState {
     in property <[Opt]> mark-options: [];
     in property <bool> mark-unwatches: false;
     callback mark-season(int);
-    callback mark-open-season();                // the season shown: watched, or unwatched when it is
     callback mark-up-to(string);                // an episode's id: it and all before it, watched
     // "Rewatching · 3 of 28", in place of Watched; empty = not rewatching.
     in property <string> rewatch-label: "";
@@ -951,8 +963,7 @@ export global AppState {
     // Downloads (Details buttons; the screen is below)
     callback download(string);                  // movie / episode id
     // A series' download button. The menu's rows: "All seasons" (with two or
-    // more), each season, Specials last, then "Show in Downloads" (value -1)
-    // once there is something there. Empty until the episodes are known, or
+    // more), each season, Specials last. Empty until the episodes are known, or
     // "Try again" (value -2) if they couldn't be loaded.
     in property <[Opt]> season-downloads: [];
     in property <bool> season-downloads-loading: false;
@@ -1226,24 +1237,16 @@ export global AppState {
     in property <string> downloads-filter-label: "Date added";
     in property <int> downloads-filter-active: 0;
     in property <[FilterToken]> downloads-filter-tokens;  // the filters that are on, for its bar
-    // The downloads of the series on the details page, which has them on its
-    // Downloaded side (ui/details-downloads.slint).
+    // The downloads of the series on the details page.
     in property <string> download-show: "";      // group key; "" = none of it is downloaded
-    in property <bool> details-local: false;     // the page is on that side
     // The page is made of what is kept on this device: the server hasn't
     // answered (yet).
     in property <bool> details-saved: false;
-    callback show-downloaded(bool);              // to that side, or back to all episodes
-    in property <string> download-show-meta;     // "9 episodes from 2 seasons downloaded · 12 GB"
-    in property <string> download-show-newer;    // "2 newer files" on the server, in any season
-    in property <string> download-show-delete;   // "9 episodes (12 GB)", for Delete show
+    in property <string> download-show-delete;   // "9 episodes (12 GB)", for Delete all downloads
+    in property <[MenuAction]> download-show-foot: [];  // what the Download button's menu does to all of them
+    callback download-show-act(int);             // a row's value there
     in property <string> download-show-play-id;  // what Play starts while the page is details-saved
-    in property <[Season]> download-show-seasons: [];
-    in-out property <int> download-show-season: 0;
-    in property <[Episode]> download-show-episodes: [];
-    callback open-download-show(string);
-    callback select-download-show-season(int);
-    callback delete-download-show(string, int);  // group key, season number (-1: the whole show)
+    callback open-download-show(string);         // its page, at the downloaded episode to go on with
     // Sync and cleanup of the series on the details page.
     // Unwatched episodes kept downloaded: 0 off, -1 as in Settings (the show
     // is on a Watching list, which auto-downloads).
@@ -1293,7 +1296,7 @@ export global AppState {
     callback downloads-resume-all();
     callback open-downloads-folder();
     // The menu of a card ("group": its key) or an episode on its show's
-    // page ("episode": a download id): its rows, and a pick.
+    // page ("episode": its id): its rows, and a pick.
     callback download-actions(string, string) -> [DownloadAction];  // scope, id
     callback download-act(string, string, string);                  // action, scope, id
     // Select mode, on the tab or show page it was started on: how much is picked, what
@@ -1305,12 +1308,14 @@ export global AppState {
     in property <string> downloads-selected-delete: "";  // "Delete 27 episodes (12.4 GB)"
     in property <string> downloads-selected-delete-brief: "";  // "Delete 27 episodes"
     in property <string> downloads-selected-mark: "";     // "watched", "unwatched", or "" where nothing is marked
+    in property <bool> downloads-selected-missing: false; // an episode among them isn't downloaded
+    in property <bool> downloads-selected-here: false;    // something of them is, to delete
     in property <bool> downloads-selected-pausable: false;
     in property <bool> downloads-selected-resumable: false;
     callback downloads-select(bool);
     callback downloads-select-toggle(string, bool);      // key or id; true: everything up to it (Shift)
     callback downloads-select-all();                     // or none, once all are
-    callback downloads-select-act(string);               // "pause", "resume", "watched", "unwatched" or "delete"
+    callback downloads-select-act(string);               // "download", "pause", "resume", "watched", "unwatched" or "delete"
 
     // ----- Someone in a cast (ui/person.slint) -----
     callback open-person(CastMember);

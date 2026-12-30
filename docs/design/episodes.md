@@ -1,11 +1,29 @@
 # Episodes and rewatching
 
-Code: `ui/details-episodes.slint`, `src/watched.rs`, `src/rewatch.rs`, `ios/Kuragari/Browse/Episodes.swift`
+Code: `ui/details-episodes.slint`, `src/library/season.rs`, `src/watched.rs`, `src/rewatch.rs`, `ios/Kuragari/Browse/Episodes.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
 
 ## Desktop
+
+### One list
+
+All episodes of a season are in one grid, downloaded or not. A mark at the top left of the still says that one
+is downloaded, and its size stands after its length; until it is, where the download is stands in
+place of the summary ([downloads.md](downloads.md)). A download that the server no longer has stays
+where its number puts it, and a season that only downloads are left of is among the others.
+
+Select and **Filter** stand at the right end of the "Episodes" line, after the missing seasons' request.
+Filter is the menu of Library and Downloads: Order (First to last, Last to first), Show (All, Unwatched,
+Watched, In progress) and Only (Downloaded, with those on their way). It stays on in another season and
+is off once the page is left; an order alone doesn't light it. When it hides everything, "Nothing here matches"
+stands there with Clear filters. Play and N go by the whole season. Under 900 px the seasons take a line
+of their own, under 1200 px the request does.
+
+Every episode has the same menu (rows and order in [ACTIONS.md](../ACTIONS.md)). "Delete download" is the
+last above the line and "Delete from server" is under it, both red, with different icons as they are easy to
+mix up.
 
 ### Hide spoilers
 
@@ -30,9 +48,8 @@ the same menu as Download: "All seasons" (Specials aside), each season, then
 Specials, with what is left on the right ("4 left", "10 episodes"). A finished
 season is quiet and says "Watched". Once every season is watched the button
 reads "Mark unwatched", its icon in the accent, and the menu does that. An
-episode's card has the card actions menu (right-click, Menu key or Shift+F10):
-Play, Mark watched, Mark watched up to here (only while one before it is
-left; Specials aside) and Mark Season 2 watched (or unwatched). The cards and
+episode's menu has Mark watched and Mark watched up to here (only while one before it is
+left; Specials aside). The cards and
 season checks change at once. The toast ("Marked 14 episodes as watched, up to
 S2 · E4") offers Undo for 8 s instead of asking first: it puts every episode
 back as it was, resume points too.
@@ -74,6 +91,7 @@ shows an episode on a page of its own, from the series page.
 |---|---|
 | Opened at an episode | The head arrives first, so the show is clear; 450 ms later the page glides to the episode (640 ms, out quint) and, as it lands, a light ring fades in round the still (240 ms) and closes in from 10 px to 3 px (400 ms). It stays on the episode while late rows push the grid down, until you scroll or 3 s pass. An episode that already shows in full isn't scrolled to. Reduce motion: it jumps there at once and the ring only fades |
 | Season change | The old episodes stay, dimmed to 45 % as the library's posters are, at their height until the new season lands; the grid then eases to its new height (240 ms) and the episodes arrive in a diagonal wave, fading in and rising 8 px (24 ms a step, at most 144 ms behind the first). The dimmed episodes take no clicks or keys; reloading the same season (after playback) leaves the cards still |
+| Filter, and one that joins or leaves | A pick fades the cards out (150 ms) and the others arrive in the season's wave. When one leaves or joins by itself (marked watched under Unwatched, a deleted download), the cards that stay glide to their new places (240 ms, out quint) and a new one fades in |
 | Episode hover | Still zooms to 102 % (not with Reduce motion) and dims behind a play glyph, 180 ms; a press gives the frame to 97 % like a poster |
 
 ## iPhone

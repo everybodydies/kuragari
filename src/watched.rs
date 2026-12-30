@@ -19,9 +19,9 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use crate::app::{App, AppRef, sync_model, update_rows};
 use crate::downloads::{Downloads, Dropped, Hold};
-use crate::library::thousands;
+use crate::library::{season, thousands};
 use crate::rewatch::until_exit;
-use crate::{AppState, AppWindow, Opt};
+use crate::{AppState, AppWindow, Episode, Opt};
 
 /// See [`Host::marking_turn`].
 pub(crate) static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -138,19 +138,13 @@ pub fn init(app: &AppRef, w: &AppWindow) {
             start(app, w, scope, played);
         }
     }));
-    let open_season = on(|app, w, _| {
-        if let Some(s) = open_season(w) {
-            start(app, w, scope_of(&s), !s.played);
-        }
-    });
-    st.on_mark_open_season(move || open_season(0));
     let (app, ui) = (app.clone(), w.as_weak());
     st.on_mark_up_to(move |id| {
         let Some(w) = ui.upgrade() else { return };
         let st = w.global::<AppState>();
         if crate::downloads::is_on_server(&st.get_details().id) {
             start(&app, &w, Scope::UpTo(id.to_string()), true);
-        } else if st.get_download_show_episodes().iter().any(|e| e.id == id && !e.played) {
+        } else if season::episode_shown(&id).is_some_and(|e| !e.played) {
             // Only that one can be named to the server.
             st.invoke_toggle_played(id);
         }
@@ -186,27 +180,6 @@ pub fn left_before(season: &str) -> bool {
         let number = all.iter().find(|s| s.id == season).and_then(|s| s.number);
         all.iter().any(|s| before(s, number) && !s.played)
     })
-}
-
-/// Whether something before a downloaded episode of the open show may still be
-/// to watch, as far as the page heard of the show from the server.
-pub fn may_be_left_before(w: &AppWindow, item: &Item) -> bool {
-    let st = w.global::<AppState>();
-    if item.series_id.as_deref() != Some(st.get_details().id.as_str()) {
-        return false;
-    }
-    let season = item.season_id.as_deref().filter(|_| !is_special(item));
-    let shown = st.get_episodes();
-    if let Some(at) = shown.iter().position(|e| e.id == item.id.as_str()) {
-        // Marked since they were loaded, they may all be watched.
-        let left = || shown.iter().take(at).any(|e| !e.played) || season.is_some_and(left_before);
-        return shown.row_data(at).is_some_and(|e| e.behind) && left();
-    }
-    let Some(season) = season else { return false };
-    // The page has another season's episodes: which of this one's are left
-    // isn't known, only that some are.
-    let some_here = || SEASONS.with_borrow(|all| all.iter().any(|s| s.id == season && !s.played));
-    left_before(season) || (item.index_number.is_some_and(|n| n > 1) && some_here())
 }
 
 /// Whether this is the season of Specials.
@@ -488,11 +461,12 @@ struct Shown {
 fn show(w: &AppWindow, scope: &Scope, played: bool) -> Shown {
     let st = w.global::<AppState>();
     let open = open_season(w);
-    let episodes = st.get_episodes();
+    // Also those that the page's filter hides.
+    let episodes = season::all_episodes();
     let series = st.get_details().id;
     let mut downloaded: Vec<Item> = crate::downloads::show_entries(&series).into_iter().map(|e| e.item).collect();
     let number = match scope {
-        // From the Downloaded side.
+        // From before another season was picked.
         Scope::UpTo(id) if !episodes.iter().any(|e| e.id == id.as_str()) => downloaded.iter().find(|e| e.id == *id).and_then(|e| e.parent_index_number),
         _ => open.as_ref().and_then(|s| s.number),
     };
@@ -502,28 +476,23 @@ fn show(w: &AppWindow, scope: &Scope, played: bool) -> Shown {
     let ids: Vec<String> = in_scope(downloaded, scope).into_iter().map(|e| e.id).collect();
     let downloads = crate::downloads::show_marked(w, &ids, played);
     let shown = match scope {
-        Scope::All if !open.as_ref().is_some_and(SeasonMark::special) => episodes.row_count(),
-        Scope::Season { id, .. } if open.as_ref().is_some_and(|s| s.id == *id) => episodes.row_count(),
+        Scope::All if !open.as_ref().is_some_and(SeasonMark::special) => episodes.len(),
+        Scope::Season { id, .. } if open.as_ref().is_some_and(|s| s.id == *id) => episodes.len(),
         Scope::UpTo(id) => episodes.iter().position(|e| e.id == id.as_str()).map_or(0, |i| i + 1),
         _ => 0,
     };
     let picked = |id: &str| matches!(scope, Scope::Picked(ids) if ids.iter().any(|i| i == id));
     let before_change = Shown {
         series,
-        episodes: episodes.iter().enumerate().filter(|(i, e)| *i < shown || picked(&e.id)).map(|(_, e)| (e.id, e.played, e.progress)).collect(),
+        episodes: episodes.iter().enumerate().filter(|(i, e)| *i < shown || picked(&e.id)).map(|(_, e)| (e.id.clone(), e.played, e.progress)).collect(),
         seasons: SEASONS.with_borrow(Vec::clone),
         downloads,
     };
-    for i in 0..episodes.row_count() {
-        if let Some(mut e) = episodes.row_data(i)
-            && (i < shown || picked(&e.id))
-            && e.played != played
-        {
-            e.played = played;
-            e.progress = 0.0;
-            episodes.set_row_data(i, e);
-        }
-    }
+    season::update_episodes(
+        w,
+        |e| e.played != played && before_change.episodes.iter().any(|(id, ..)| *id == e.id),
+        |e| (e.played, e.progress) = (played, 0.0),
+    );
     let mut seasons = before_change.seasons.clone();
     for s in &mut seasons {
         let hit = match scope {
@@ -550,17 +519,12 @@ fn show_again(w: &AppWindow, before: Shown) {
     if st.get_details().id != before.series {
         return;
     }
-    let episodes = st.get_episodes();
-    for (id, played, progress) in before.episodes {
-        update_rows(
-            &episodes,
-            |e| e.id == id,
-            |e| {
-                e.played = played;
-                e.progress = progress;
-            },
-        );
-    }
+    let was = |e: &Episode| before.episodes.iter().find(|(id, ..)| *id == e.id);
+    season::update_episodes(w, |e| was(e).is_some(), |e| {
+        if let Some((_, played, progress)) = was(e) {
+            (e.played, e.progress) = (*played, *progress);
+        }
+    });
     show_seasons(w, before.seasons);
 }
 

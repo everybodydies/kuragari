@@ -16,10 +16,11 @@ pub(super) fn go_back(app: &AppRef, w: &AppWindow) {
 
 /// Returns to the page last left with back.
 pub(super) fn go_forward(app: &AppRef, w: &AppWindow) {
-    // The page of a downloaded show, with nothing left to show there.
+    // The page of a downloaded show that was made of its downloads, with nothing left of
+    // them to show.
     let away = w.global::<AppState>().get_offline();
     let gone = |r: &Route| {
-        matches!(r, Route::Details { id } if away && crate::downloads::is_on_downloads(id) && crate::downloads::show_gone(id))
+        matches!(r, Route::Details { id } if away && crate::downloads::starts_from_downloads(id) && crate::downloads::show_gone(id))
     };
     let Some(route) = app.forward(w, gone) else { return };
     let st = w.global::<AppState>();
@@ -222,16 +223,37 @@ pub(crate) fn open_item(app: &AppRef, w: &AppWindow, id: String, kind: String) {
         }
         "episode" => open_series_at(app, w, id),
         _ => {
-            crate::downloads::remember_side(&id, false);
+            crate::downloads::start_from_downloads(&id, false);
             open_title(app, w, id, kind);
         }
     }
 }
 
-/// Opens the page of a downloaded show, on its downloads. It shows what is
-/// kept of the show at once, and the rest when the server answers.
-pub(crate) fn open_downloaded(app: &AppRef, w: &AppWindow, key: String) {
-    open_title(app, w, key, "series".into());
+/// Opens the page of a downloaded show, at one of its episodes (its id and the
+/// number of its season) if there is one to go on with. What is kept of the show shows at
+/// once, and the rest when the server answers.
+pub(crate) fn open_downloaded(app: &AppRef, w: &AppWindow, key: String, at: Option<(String, i32)>) {
+    let st = w.global::<AppState>();
+    // It is open already: only to that episode.
+    if matches!(app.route(), Route::Details { id } if id == key) && st.get_details().id == key.as_str() && !st.get_details_loading() {
+        let Some((episode, number)) = at else { return };
+        let index = season::index_numbered(&st.get_seasons().iter().collect::<Vec<_>>(), number).map(|i| i as i32);
+        if let Some(index) = index.filter(|i| *i != st.get_selected_season()) {
+            select_season(app, w, index);
+        }
+        // The filter could hide it.
+        season::reset_filter(w);
+        st.set_episode_target(episode.into());
+        crate::downloads::decorate_details(w);
+        return;
+    }
+    crate::downloads::start_from_downloads(&key, true);
+    app.push(w, Route::Details { id: key.clone() });
+    after_leaving(app, w, move |app, w| {
+        w.global::<AppState>().set_details(Details::default());
+        load_details_at(app, w, key, None, at);
+        note_opened(w);
+    });
 }
 
 fn open_title(app: &AppRef, w: &AppWindow, id: String, kind: String) {
@@ -326,6 +348,7 @@ pub(crate) fn after_leaving(app: &AppRef, w: &AppWindow, open: impl FnOnce(&AppR
 /// A title was opened (not reloaded or gone back to): the page starts from
 /// the top and arrives, even when it still holds that title.
 pub(crate) fn note_opened(w: &AppWindow) {
+    season::reset_filter(w);
     let st = w.global::<AppState>();
     st.set_details_opened(st.get_details_opened().wrapping_add(1));
 }

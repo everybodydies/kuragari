@@ -3,12 +3,7 @@
 
 use super::*;
 
-/// Adds `id` to the queue (no-op if it's already there).
-pub fn enqueue(app: &AppRef, w: &AppWindow, id: &str, title: &str) -> bool {
-    enqueue_many(app, w, &[Item { id: id.to_string(), name: title.to_string(), ..Item::default() }]) > 0
-}
-
-/// Adds items to the queue (an id and a name are enough), then saves and refreshes once.
+/// Adds items to the queue (an id and a name are enough; those already in it stay), then saves and refreshes once.
 /// Returns how many were added.
 fn enqueue_many(app: &AppRef, w: &AppWindow, items: &[Item]) -> usize {
     finish_trashed(app, items.iter().map(|i| i.id.clone()).collect());
@@ -21,6 +16,30 @@ fn enqueue_many(app: &AppRef, w: &AppWindow, items: &[Item]) -> usize {
     added
 }
 
+/// "Hide spoilers" hides what an unwatched episode is called (in the queue too,
+/// until the details arrive with the file).
+fn hides_name(played: bool, progress: f32) -> bool {
+    crate::prefs::get().hide_spoilers && !played && progress <= 0.0
+}
+
+/// An episode of the open series' page, as far as the page knows it: enough to be
+/// among the show's downloads from the start.
+pub(super) fn item_on_page(w: &AppWindow, e: &Episode) -> Item {
+    let d = w.global::<AppState>().get_details();
+    let home = crate::library::season::home_of(&e.id);
+    Item {
+        id: e.id.to_string(),
+        name: if hides_name(e.played, e.progress) { &e.safe_title } else { &e.title }.to_string(),
+        kind: ItemKind::Episode,
+        series_id: Some(d.id.to_string()),
+        series_name: Some(d.title.to_string()),
+        season_id: home.id,
+        parent_index_number: home.number,
+        index_number: e.number.strip_prefix('E').and_then(|n| n.parse().ok()),
+        ..Item::default()
+    }
+}
+
 /// "Download" on a details page: a movie or an episode.
 pub(super) fn download_from_details(app: &AppRef, w: &AppWindow, id: String) {
     if app.jf().is_none() {
@@ -28,32 +47,32 @@ pub(super) fn download_from_details(app: &AppRef, w: &AppWindow, id: String) {
     }
     let st = w.global::<AppState>();
     let d = st.get_details();
-    // "Hide spoilers": the show and number stand in for the name (in the queue
-    // too, until the details arrive with the file).
-    let hidden = |played: bool, progress: f32| crate::prefs::get().hide_spoilers && !played && progress <= 0.0;
-    let title = if d.id == id.as_str() {
+    if d.id != id.as_str()
+        && let Some(e) = crate::library::season::episode_shown(&id)
+    {
+        let item = item_on_page(w, &e);
+        let title = if hides_name(e.played, e.progress) {
+            let season = st.get_seasons().row_data(st.get_selected_season().max(0) as usize).map(|s| s.name.to_string());
+            crate::library::join(&[d.title.to_string(), season.unwrap_or_default(), item.name.clone()])
+        } else {
+            item.name.clone()
+        };
+        return download_one(app, w, item, &title);
+    }
+    let title = match () {
+        _ if d.id != id.as_str() => String::new(),
         // An episode's subtitle: "Meridian · S1 · E3".
-        if d.kind == "episode" && hidden(d.played, d.progress) { d.subtitle.to_string() } else { d.title.to_string() }
-    } else {
-        st.get_episodes()
-            .iter()
-            .find(|e| e.id == id.as_str())
-            .map(|e| {
-                if !hidden(e.played, e.progress) {
-                    return e.title.to_string();
-                }
-                let season = st.get_seasons().row_data(st.get_selected_season().max(0) as usize).map(|s| s.name.to_string());
-                crate::library::join(&[d.title.to_string(), season.unwrap_or_default(), e.safe_title.to_string()])
-            })
-            .unwrap_or_default()
+        _ if d.kind == "episode" && hides_name(d.played, d.progress) => d.subtitle.to_string(),
+        _ => d.title.to_string(),
     };
-    download_one(app, w, &id, &title);
+    download_one(app, w, Item { id, name: title.clone(), ..Item::default() }, &title);
 }
 
-fn download_one(app: &AppRef, w: &AppWindow, id: &str, title: &str) {
-    if !enqueue(app, w, id, title) {
+fn download_one(app: &AppRef, w: &AppWindow, item: Item, title: &str) {
+    if enqueue_many(app, w, std::slice::from_ref(&item)) == 0 {
         return;
     }
+    let id = &item.id;
     if lacks_space(id) {
         wake_sync();
         toast_no_space(app, title);
@@ -119,7 +138,10 @@ pub(super) fn download_card(app: &AppRef, id: &str, kind: &str, title: &str) {
         };
         if !series {
             let hide = crate::prefs::get().hide_spoilers;
-            items.iter().for_each(|item| download_one(&app2, w, &item.id, &shown_item_name(item, hide)));
+            for item in items {
+                let title = shown_item_name(&item, hide);
+                download_one(&app2, w, Item { name: title.clone(), ..item }, &title);
+            }
             return;
         }
         let seasons = by_season(&items);
@@ -155,6 +177,18 @@ fn all_states() -> HashMap<String, State> {
     with_entries(|es| es.iter().filter(|e| !e.removed).map(|e| (e.id.clone(), e.state)).collect()).unwrap_or_default()
 }
 
+/// A season's mark in the Download button's menu: the one an episode's card has.
+fn season_mark(state: &str) -> &'static str {
+    match state {
+        "done" => "downloaded",
+        "downloading" => "download",
+        "no-space" => "clock",
+        "paused" => "pause",
+        "failed" => "alert",
+        _ => "",
+    }
+}
+
 pub(super) fn show_season_rows(w: &AppWindow) {
     let st = w.global::<AppState>();
     let id = st.get_details().id;
@@ -176,7 +210,9 @@ pub(super) fn show_season_rows(w: &AppWindow) {
             .map(|(i, r)| Opt {
                 label: r.name.as_str().into(),
                 value: i as i32,
-                detail: r.status.note.as_str().into(),
+                detail: r.status.short.as_str().into(),
+                spoken: r.status.note.as_str().into(),
+                icon: season_mark(r.status.state).into(),
                 disabled: r.status.left == 0,
                 ..Opt::default()
             })
@@ -184,9 +220,6 @@ pub(super) fn show_season_rows(w: &AppWindow) {
         (whole, options)
     });
     st.set_season_download_count(options.len() as i32);
-    if whole.started {
-        options.push(Opt { label: "Show downloaded episodes".into(), value: -1, ..Default::default() });
-    }
     if failed && !known {
         options.push(Opt { label: "Try again".into(), value: TRY_AGAIN, detail: "Couldn't load episodes".into(), ..Default::default() });
     }
@@ -274,8 +307,17 @@ pub(super) fn download_season(app: &AppRef, w: &AppWindow, row: i32) {
 /// Adds the episodes of `row` that aren't in downloads yet, and says so. `of`:
 /// what the toast calls them.
 fn add_row(app: &AppRef, w: &AppWindow, of: &str, row: &SeasonRow) {
-    let all: HashSet<&str> = row.episodes.iter().map(|e| e.id.as_str()).collect();
-    let left: Vec<Item> = row.left.iter().map(|e| (*e).clone()).collect();
+    add(app, w, of, &row.episodes.iter().map(|e| e.id.as_str()).collect(), row.left.iter().map(|e| (*e).clone()).collect());
+}
+
+/// Downloads the picked episodes `all` of the open series, by their ids. `left`:
+/// those that aren't in downloads yet.
+pub(super) fn add_picked(app: &AppRef, w: &AppWindow, all: &HashSet<&str>, left: Vec<Item>) {
+    let of = w.global::<AppState>().get_details().title;
+    add(app, w, &of, all, left);
+}
+
+fn add(app: &AppRef, w: &AppWindow, of: &str, all: &HashSet<&str>, left: Vec<Item>) {
     // Auto-download queued some already: the user wants those too now.
     with_entries(|es| es.iter_mut().filter(|e| all.contains(e.id.as_str())).for_each(|e| e.auto = false));
     let n = enqueue_many(app, w, &left);

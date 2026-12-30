@@ -125,9 +125,9 @@ pub(super) fn load(app: &AppRef, w: &AppWindow) {
             // A page that can't be had, or only in part, says so and asks
             // again once it is opened.
             let (Ok(mut page), None) = noting(fetch_details(&app2, &client, &id, false)).await else { continue };
-            if let Some((season, ..)) = page.seasons.get(page.initial_season) {
-                let specials = crate::watched::specials_in(&page.season_marks, season);
-                page.episodes = fetch_episodes(&app2, &client, &page.item.id, season, specials).await.ok();
+            if let Some(season) = page.seasons.get(page.initial_season) {
+                let specials = crate::watched::specials_in(&page.season_marks, &season.id);
+                page.episodes = fetch_episodes(&app2, &client, &page.item.id, &season.id, specials).await.ok();
             }
             let start = page.target.as_ref().or(page.next_up.as_ref().map(|e| &e.id));
             let stills = page.episodes.iter().flat_map(|all| {

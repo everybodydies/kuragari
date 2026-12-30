@@ -217,6 +217,7 @@ export component Icon inherits Path {
         // The download arrow dropping into an open ring: Auto-download.
         name == "auto-download" ? "M 12 3.5 L 12 14.5 M 8.3 11 L 12 14.7 L 15.7 11 M 16.8 5 A 8.5 8.5 0 1 1 7.2 5" :
         name == "bell" ? "M 5 17 L 19 17 L 17.3 14.5 L 17.3 10 A 5.3 5.3 0 0 0 6.7 10 L 6.7 14.5 Z M 10 20 A 2.4 2.4 0 0 0 14 20" :
+        name == "server-delete" ? "M 5.5 4.5 L 18.5 4.5 L 20.5 12 M 5.5 4.5 L 3.5 12 L 3.5 18.5 L 12 18.5 M 3.5 12 L 20.5 12 M 7 15.3 L 7.1 15.3 M 15.5 15.5 L 20.5 20.5 M 20.5 15.5 L 15.5 20.5" :
         name == "trash" ? "M 4.5 7 L 19.5 7 M 9.5 7 L 9.5 4.5 L 14.5 4.5 L 14.5 7 M 6.5 7 L 7.5 20 L 16.5 20 L 17.5 7" :
         name == "offline" ? "M 3.5 3.5 L 20.5 20.5 M 2.5 9 A 14 14 0 0 1 7.5 6.2 M 11 5 A 14 14 0 0 1 21.5 9 M 5.8 12.5 A 9 9 0 0 1 10 10.3 M 14.5 10.8 A 9 9 0 0 1 18.2 12.5 M 9 16 A 4.5 4.5 0 0 1 15 16 M 12 19.5 L 12 19.6" :
         "";
@@ -710,6 +711,8 @@ export component Button inherits Pressable {
     in property <string> text;
     in property <string> icon: "";
     in property <string> kind: "secondary";
+    // Leads to a delete, which asks first.
+    in property <bool> warns: false;
     in property <bool> enabled: true;
     in property <bool> busy: false;
     in property <bool> compact: false;
@@ -744,7 +747,7 @@ export component Button inherits Pressable {
     accessible-action-default => { if root.live { root.clicked(); } }
     property <color> fg: !enabled ? Theme.text-tertiary
         : primary ? #ffffff
-        : kind == "danger" ? Theme.danger : Theme.text;
+        : kind == "danger" || warns ? Theme.danger : Theme.text;
 
     height: compact ? 32px : 40px;
     min-width: self.height;

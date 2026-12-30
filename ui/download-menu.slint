@@ -1,7 +1,8 @@
-// The Downloads screen's menu and its bar for several downloads at once.
+// The menu of a card in Downloads and of an episode on its show's page,
+// downloaded or not, and the bar for several of them at once.
 //
 // DownloadMenu: right-click a card or an episode, or press the Menu
-// key or Shift+F10 on the card with the arrow ring. It looks and answers
+// key or Shift+F10 on the one with the keyboard. It looks and answers
 // like the card actions menu (card-menu.slint); its rows come from Rust when
 // it opens (src/downloads/actions.rs). A row that deletes swaps the list for
 // its confirm: what goes, in red, and Cancel. The list shrinks away from the
@@ -180,6 +181,7 @@ export component DownloadMenu inherits Rectangle {
                         MenuRow {
                             icon: r.icon;
                             text: r.text;
+                            warns: r.danger;
                             lit: root.cur == i;
                             ringed: root.by-key && root.cur == i;
                             hovered => { root.cur = i; }
@@ -219,9 +221,11 @@ export component SelectionBar inherits Rectangle {
     // The confirm was opened with a key, so it takes the keyboard.
     property <bool> by-key: false;
     property <int> picked: AppState.downloads-selected;
+    // Something of what is picked is downloaded.
+    property <bool> deletes: root.picked > 0 && AppState.downloads-selected-here;
     property <length> room: root.width - 2 * root.edge;
     // Icons alone where the words don't fit. Episodes can also be marked.
-    property <bool> brief: root.room < (AppState.screen == Screen.details ? 760px : 640px);
+    property <bool> brief: root.room < (AppState.screen == Screen.details ? 880px : 640px);
     // Beside the confirm there is no room for the count.
     property <bool> tight: root.room < 520px;
     // The confirm went away with the keyboard on it.
@@ -246,11 +250,11 @@ export component SelectionBar inherits Rectangle {
     }
     // The Delete key.
     public function ask-delete() {
-        if root.picked > 0 && !root.asking { root.ask(true); }
+        if root.deletes && !root.asking { root.ask(true); }
     }
 
     bar := Rectangle {
-        width: Math.min(root.room, 760px);
+        width: Math.min(root.room, AppState.screen == Screen.details ? 880px : 760px);
         height: 52px;
         x: (root.width - self.width) / 2;
         y: root.height - self.height - 32px + (root.showing ? 0px : Theme.travel(12px));
@@ -319,6 +323,29 @@ export component SelectionBar inherits Rectangle {
                         tip-keys: ["Ctrl", "A"];
                         enabled: root.showing;
                         clicked => { AppState.downloads-select-all(); }
+                    }
+                    if AppState.screen == Screen.details && AppState.downloads-selected-missing && !AppState.offline && !root.brief: Button {
+                        text: "Download";
+                        icon: "download";
+                        kind: "ghost";
+                        compact: true;
+                        enabled: root.showing;
+                        clicked => {
+                            // The bar goes with it.
+                            if self.key-focused { root.return-focus(); }
+                            AppState.downloads-select-act("download");
+                        }
+                    }
+                    if AppState.screen == Screen.details && AppState.downloads-selected-missing && !AppState.offline && root.brief: IconButton {
+                        icon: "download";
+                        icon-size: 18px;
+                        size: 32px;
+                        label: "Download";
+                        enabled: root.showing;
+                        clicked => {
+                            if self.has-focus { root.return-focus(); }
+                            AppState.downloads-select-act("download");
+                        }
                     }
                     if AppState.downloads-selected-pausable && !AppState.offline && !root.brief: Button {
                         text: "Pause";
@@ -395,17 +422,19 @@ export component SelectionBar inherits Rectangle {
                         text: "Delete";
                         icon: "trash";
                         kind: "ghost";
+                        warns: true;
                         compact: true;
-                        enabled: root.showing && root.picked > 0;
+                        enabled: root.showing && root.deletes;
                         clicked => { root.ask(self.key-focused); }
                     }
                     if root.brief: IconButton {
                         icon: "trash";
+                        icon-color: root.deletes ? Theme.danger : Theme.text;
                         icon-size: 18px;
                         size: 32px;
                         label: "Delete";
                         tip-keys: ["Delete"];
-                        enabled: root.showing && root.picked > 0;
+                        enabled: root.showing && root.deletes;
                         clicked => { root.ask(self.has-focus); }
                     }
                     IconButton {

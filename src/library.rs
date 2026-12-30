@@ -40,6 +40,7 @@ mod last_home;
 mod navigation;
 mod posters;
 mod search;
+pub(crate) mod season;
 
 pub(crate) use account::*;
 pub(crate) use ahead::forget as forget_ahead;

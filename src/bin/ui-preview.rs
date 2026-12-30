@@ -119,7 +119,7 @@
 //! title-owned and title-worst (a title from Simkl or Seerr), search-lists (with titles of the
 //! user's lists; -only, -late, -worst), search-filtered, downloads-filtered, anime-noseerr,
 //! details-error, details-series-loading, details-episodes-error, details-airing-soon.
-//! details-series starts on All episodes, downloads-show on Downloaded.
+//! downloads-show is details-series, opened from Downloads.
 //!
 //! Home and Settings: PREVIEW_HOME_ROWS=<order>[/<hidden>] arranges Home's rows.
 //! PREVIEW_NO_SEERR=1 and PREVIEW_NO_ANILIST=1 leave those unconnected.
@@ -1105,6 +1105,14 @@ fn episodes(season: i32) -> Vec<Episode> {
                 _ => "",
             }),
             download_progress: if i == 5 { 0.55 } else { 0.0 },
+            download_status: s(match (season, i) {
+                (1, 5) => "812 MB of 1.5 GB · 11 MB/s · 1 min left",
+                (1, 6) => "Waiting",
+                _ => "",
+            }),
+            download_size: s(if season == 1 && (3..5).contains(&i) { "1.4 GB" } else { "" }),
+            download_unsynced: season == 1 && i == 4,
+            download_newer: if season == 1 && i == 3 { newer_file("Newer file on the server · 3.1 GB") } else { s("") },
             ..Default::default()
         })
         .collect()
@@ -1112,7 +1120,7 @@ fn episodes(season: i32) -> Vec<Episode> {
 
 /// PREVIEW_SEASONS=one, many or worst: other seasons on a series' page.
 fn other_seasons() -> Option<Vec<Season>> {
-    let season = |name: &str, played: bool| Season { id: s("1"), name: s(name), played, unplayed: if played { 0 } else { 3 } };
+    let season = |name: &str, played: bool| Season { id: s("1"), name: s(name), number: 1, played, unplayed: if played { 0 } else { 3 } };
     match std::env::var("PREVIEW_SEASONS").as_deref() {
         Ok("one") => Some(vec![season("Season 1", true)]),
         Ok("many") => Some((1..=20).map(|n| season(&format!("Season {n}"), n < 5)).collect()),
@@ -1167,14 +1175,17 @@ fn set_season_downloads(st: &AppState) {
         state: s(if which == "done" { "done" } else { "" }),
         progress: if mixed { 0.4 } else { -1.0 },
     });
-    let mut options: Vec<Opt> = seasons
+    // As `SeasonStatus::short` and `season_mark` have it.
+    let short = |note: &str| match note {
+        "Downloaded" => String::new(),
+        n => n.trim_start_matches("Downloading, ").trim_end_matches(" done").trim_end_matches(" episodes").trim_end_matches(" episode").to_owned(),
+    };
+    let mark = |note: &str| s(if note == "Downloaded" { "downloaded" } else if note.starts_with("Downloading") { "download" } else { "" });
+    let options = seasons
         .iter()
         .enumerate()
-        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: s(note), disabled: *left == 0, ..Opt::default() })
+        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: short(note).into(), spoken: s(note), icon: mark(note), disabled: *left == 0, ..Opt::default() })
         .collect();
-    if mixed || which == "done" {
-        options.push(Opt { label: s("Show downloaded episodes"), value: -1, ..Default::default() });
-    }
     st.set_season_downloads(model(options));
 }
 
@@ -1298,11 +1309,90 @@ fn preview_episode() -> String {
     format!("e1-{}", std::env::var("PREVIEW_EPISODE").unwrap_or_else(|_| "6".into()))
 }
 
-/// Marks the episode the series was opened at, if this season has it.
-fn mark_episode(st: &AppState) {
+thread_local! {
+    /// All episodes of the season on show, and the page's filter.
+    static SEASON: RefCell<(Vec<Episode>, filters::Menu)> = RefCell::new((Vec::new(), filters::episodes_menu()));
+}
+
+/// Another season's episodes.
+fn set_season(st: &AppState, episodes: Vec<Episode>) {
+    SEASON.with_borrow_mut(|(all, _)| *all = episodes);
+    show_season(st, true);
+}
+
+/// Changes episodes of the season on show.
+fn change_episodes(st: &AppState, which: impl Fn(&Episode) -> bool, change: impl Fn(&mut Episode)) {
+    SEASON.with_borrow_mut(|(all, _)| all.iter_mut().filter(|e| which(e)).for_each(change));
+    show_season(st, false);
+}
+
+/// Shows what the filter lets through, as src/library/season.rs does.
+fn show_season(st: &AppState, fresh: bool) {
+    let (rows, next, hides) = SEASON.with_borrow(|(all, menu)| {
+        let mut rows: Vec<Episode> = all
+            .iter()
+            .filter(|e| match menu.one("watched") {
+                "unwatched" => !e.played,
+                "watched" => e.played,
+                "progress" => e.progress > 0.0,
+                _ => true,
+            })
+            .filter(|e| !menu.has("only", "downloaded") || !e.download_state.is_empty())
+            .cloned()
+            .collect();
+        if menu.one("order") == "last" {
+            rows.reverse();
+        }
+        st.set_episode_filters(menu.to_ui());
+        st.set_episode_filter_active(menu.active() as i32);
+        let next = all.iter().find(|e| e.progress > 0.0).or_else(|| all.iter().find(|e| !e.played)).map(|e| e.id.clone());
+        let hides = rows.is_empty() && !all.is_empty();
+        (rows, next, hides)
+    });
     let target = st.get_episode_target();
-    let at = st.get_episodes().iter().position(|e| !target.is_empty() && e.id == target);
-    st.set_episode_mark(at.map_or(-1, |i| i as i32));
+    let at = |id: &SharedString| rows.iter().position(|e| e.id == *id).map_or(-1, |i| i as i32);
+    let mark = if target.is_empty() { -1 } else { at(&target) };
+    let next = if mark >= 0 { mark } else { next.map_or(-1, |id| at(&id)) };
+    let old = st.get_episodes();
+    let kept = old.as_any().downcast_ref::<VecModel<Episode>>().filter(|_| !fresh && !rows.is_empty() && rows.iter().all(|r| old.iter().any(|o| o.id == r.id)));
+    if let Some(old) = kept {
+        for i in (0..old.row_count()).rev() {
+            if old.row_data(i).is_some_and(|o| rows.iter().all(|r| r.id != o.id)) {
+                old.remove(i);
+            }
+        }
+        for (i, row) in rows.into_iter().enumerate() {
+            if old.row_data(i).as_ref() != Some(&row) {
+                old.set_row_data(i, row);
+            }
+        }
+    } else {
+        st.set_episodes(model(rows));
+        st.set_episodes_turn(st.get_episodes_turn() + 1);
+    }
+    st.set_episode_mark(mark);
+    st.set_episode_next(next);
+    st.set_episodes_hidden(hides);
+}
+
+/// A pick in the page's Filter menu: the cards fade out, and the others come in.
+fn filter_season(app: &AppWindow, change: impl FnOnce(&mut filters::Menu) -> bool) {
+    if !SEASON.with_borrow_mut(|(_, menu)| change(menu)) {
+        return;
+    }
+    let st = app.global::<AppState>();
+    SEASON.with_borrow(|(_, menu)| {
+        st.set_episode_filters(menu.to_ui());
+        st.set_episode_filter_active(menu.active() as i32);
+    });
+    st.set_episodes_emptying(true);
+    let w = app.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(150), move || {
+        let app = w.unwrap();
+        let st = app.global::<AppState>();
+        st.set_episodes_emptying(false);
+        show_season(&st, true);
+    });
 }
 
 /// PREVIEW_NEWER=1: the server has newer files than some of the downloads.
@@ -1314,12 +1404,9 @@ fn newer_file(text: &str) -> SharedString {
 /// server is away, so the page only has what is kept with them.
 fn open_show(st: &AppState, saved: bool) {
     st.set_download_show(s("s0"));
-    st.set_download_show_meta(s("6 episodes from 2 seasons downloaded · 8.1 GB"));
     if saved {
         st.set_details_saved(true);
-        st.set_details_local(true);
-        st.set_seasons(model(Vec::new()));
-        st.set_episodes(model(Vec::new()));
+        st.set_episodes_local(true);
         st.set_season_downloads(model(Vec::new()));
         st.set_similar(model(Vec::new()));
         st.set_friends(model(Vec::new()));
@@ -1336,40 +1423,24 @@ fn open_show(st: &AppState, saved: bool) {
             st.set_cast(model(Vec::new()));
             st.set_facts(model(Vec::new()));
         }
+        if other_seasons().is_none() {
+            st.set_seasons(model(st.get_seasons().iter().take(2).collect()));
+        }
     }
-    st.set_download_show_newer(newer_file("2 newer files"));
+    st.set_download_show_cleanup_default(s("Keep"));
     st.set_download_show_delete(s("6 episodes (8.1 GB)"));
     st.set_download_show_play_id(s("e1-4"));
-    st.set_download_show_seasons(model(vec![
-        Season { id: s("1"), name: s("Season 1"), played: true, unplayed: 0 },
-        Season { id: s("2"), name: s("Season 2"), played: false, unplayed: 3 },
-    ]));
-    st.set_download_show_season(1);
-    if let Some(seasons) = other_seasons() {
-        st.set_download_show_season(seasons.len().min(2) as i32 - 1);
-        st.set_download_show_seasons(model(seasons));
+    let row = |label: &str, value: i32, icon: &str| MenuAction { label: s(label), value, icon: s(icon), ..Default::default() };
+    let mut foot = Vec::new();
+    if !saved {
+        if std::env::var("PREVIEW_NEWER").is_ok() {
+            foot.push(row("Download 2 newer files", 0, "reload"));
+        }
+        foot.push(row("Pause downloads", 1, "pause"));
     }
-    let mut eps: Vec<Episode> = episodes(1)
-        .into_iter()
-        .skip(3)
-        .take(4)
-        .map(|mut e| {
-            if e.download_state.is_empty() {
-                e.download_state = s("done");
-            }
-            e.download_status = s(match e.download_state.as_str() {
-                "downloading" => "812 MB of 1.5 GB · 11 MB/s · 1 min left",
-                "queued" => "Waiting",
-                _ => "",
-            });
-            if e.download_state == "done" && e.download_status.is_empty() {
-                e.download_size = s("1.4 GB");
-                e.download_unsynced = e.progress > 0.0;
-                e.download_newer = newer_file("Newer file on the server · 3.1 GB");
-            }
-            e
-        })
-        .collect();
+    foot.push(MenuAction { detail: s("8.1 GB"), danger: true, leads: true, ..row("Delete all downloads", 3, "trash") });
+    st.set_download_show_foot(model(foot));
+    let mut eps: Vec<Episode> = episodes(1).into_iter().filter(|e| !saved || !e.download_state.is_empty()).collect();
     // PREVIEW_DOWNLOADS=worst: every state, with the longest lines.
     if std::env::var("PREVIEW_DOWNLOADS").as_deref() == Ok("worst") {
         let states = [
@@ -1398,7 +1469,7 @@ fn open_show(st: &AppState, saved: bool) {
             })
             .collect();
     }
-    st.set_download_show_episodes(model(eps));
+    set_season(st, eps);
 }
 
 fn download_groups() -> (Vec<DownloadGroup>, Vec<DownloadGroup>) {
@@ -1641,36 +1712,61 @@ fn set_download_actions(app: &AppWindow) {
             text: s(text),
             confirm: s(confirm),
             rule,
+            danger: !confirm.is_empty() || action == "server-delete",
         };
         let show = scope == "group" && !id.starts_with('m');
         let online = !st.get_offline();
+        if scope == "episode" {
+            let ep = st.get_episodes().iter().find(|e| e.id == id).unwrap_or_default();
+            let done = ep.download_state == "done";
+            let mut rows = Vec::new();
+            if online || done {
+                rows.push(row("play", "play", if ep.progress > 0.0 { "Resume from 45%" } else { "Play" }, "", false));
+                if ep.progress > 0.0 {
+                    rows.push(row("from-start", "restart", "Play from start", "", false));
+                }
+            }
+            let (action, text) = if ep.played { ("unwatched", "Mark unwatched") } else { ("watched", "Mark watched") };
+            rows.push(row(action, "check-circle", text, "", false));
+            if ep.behind {
+                rows.push(row("up-to", "list", "Mark watched up to here", "", false));
+            }
+            if online {
+                rows.push(row("details", "info", "Episode details", "", false));
+            }
+            match ep.download_state.as_str() {
+                _ if !online => {}
+                "" => rows.push(row("download", "download", "Download", "", false)),
+                "paused" => rows.push(row("resume", "download", "Resume download", "", false)),
+                "failed" => rows.push(row("resume", "reload", "Try again", "", false)),
+                "done" if !ep.download_newer.is_empty() => rows.push(row("again", "reload", "Download again", "", false)),
+                "done" => {}
+                _ => rows.push(row("pause", "pause", "Pause download", "", false)),
+            }
+            if !ep.download_state.is_empty() {
+                rows.push(row("delete", "trash", "Delete download", "Delete download (1.4 GB)", false));
+            }
+            if online {
+                rows.push(row("server-delete", "server-delete", "Delete from server", "", true));
+            }
+            return model(rows);
+        }
         let mut rows = vec![row("play", "play", if show { "Resume S2 · E5" } else { "Play" }, "", false)];
         if show {
             rows.push(row("from-start", "restart", "Play from start", "", false));
         }
-        if online && scope == "group" {
+        if online {
             rows.push(row("details", "info", if show { "Show all episodes" } else { "Open details" }, "", false));
         }
-        if scope == "group" {
-            let played = [st.get_download_shows(), st.get_download_movies()].iter().any(|m| m.iter().any(|g| g.id == id && g.played));
-            let state = if played { "unwatched" } else { "watched" };
-            rows.push(row(state, "check-circle", &if show { format!("Mark episodes {state}") } else { format!("Mark {state}") }, "", false));
-            if online {
-                rows.push(row("favourite", "heart", "Add to favourites", "", false));
-            }
+        let played = [st.get_download_shows(), st.get_download_movies()].iter().any(|m| m.iter().any(|g| g.id == id && g.played));
+        let state = if played { "unwatched" } else { "watched" };
+        rows.push(row(state, "check-circle", &if show { format!("Mark episodes {state}") } else { format!("Mark {state}") }, "", false));
+        if online {
+            rows.push(row("favourite", "heart", "Add to favourites", "", false));
         }
         if online && show {
             rows.push(row("pause", "pause", "Pause downloads", "", false));
             rows.push(row("auto-off", "auto-download", "Turn off auto-download", "", false));
-        }
-        if scope == "episode" {
-            let played = st.get_download_show_episodes().iter().any(|e| e.id == id && e.played);
-            let (action, text) = if played { ("unwatched", "Mark unwatched") } else { ("watched", "Mark watched") };
-            rows.push(row(action, "check-circle", text, "", false));
-            rows.push(row("up-to", "list", "Mark watched up to here", "", false));
-            if online {
-                rows.push(row("details", "info", "Open details", "", false));
-            }
         }
         rows.push(row("select", "check-circle", "Select", "", false));
         if show {
@@ -1685,7 +1781,7 @@ fn set_download_actions(app: &AppWindow) {
     let picked = Rc::new(RefCell::new(Vec::<String>::new()));
     let ids = |st: &AppState| -> Vec<String> {
         match st.get_downloads_tab() {
-            _ if st.get_screen() == Screen::Details => st.get_download_show_episodes().iter().map(|e| e.id.to_string()).collect(),
+            _ if st.get_screen() == Screen::Details => st.get_episodes().iter().map(|e| e.id.to_string()).collect(),
             0 => st.get_download_shows().iter().map(|g| g.id.to_string()).collect(),
             1 => st.get_download_movies().iter().map(|g| g.id.to_string()).collect(),
             _ => Vec::new(),
@@ -1697,7 +1793,7 @@ fn set_download_actions(app: &AppWindow) {
                 groups.set_row_data(i, DownloadGroup { selected: picked.contains(&g.id.to_string()), ..g });
             }
         }
-        let rows = st.get_download_show_episodes();
+        let rows = st.get_episodes();
         for (i, r) in rows.iter().enumerate() {
             rows.set_row_data(i, Episode { selected: picked.contains(&r.id.to_string()), ..r });
         }
@@ -1714,6 +1810,8 @@ fn set_download_actions(app: &AppWindow) {
             st.set_downloads_selected_delete(s(&format!("Delete {episodes} ({size})")));
             let all_played = rows.iter().filter(|e| e.selected).all(|e| e.played);
             st.set_downloads_selected_mark(s(if st.get_screen() != Screen::Details || n == 0 { "" } else if all_played { "unwatched" } else { "watched" }));
+            st.set_downloads_selected_missing(rows.iter().any(|e| e.selected && e.download_state.is_empty()));
+            st.set_downloads_selected_here(n > 0 && (st.get_screen() != Screen::Details || rows.iter().any(|e| e.selected && !e.download_state.is_empty())));
             st.set_downloads_selected_pausable(n > 0);
             st.set_downloads_selected_resumable(n > 1);
         }
@@ -1766,7 +1864,8 @@ fn set_download_actions(app: &AppWindow) {
             eprintln!("downloads-select-act: {action}");
             if action == "watched" || action == "unwatched" {
                 let app = w.unwrap();
-                mark_downloads(&app.global(), |e| e.selected, action == "watched");
+                let picked: Vec<_> = app.global::<AppState>().get_episodes().iter().filter(|e| e.selected).map(|e| e.id).collect();
+                change_episodes(&app.global(), |e| picked.contains(&e.id), |e| (e.played, e.progress) = (action == "watched", 0.0));
                 select(false);
                 preview_toasts::say(&app, &format!("^Marked 3 episodes as {action}"));
             }
@@ -1792,6 +1891,12 @@ fn set_download_actions(app: &AppWindow) {
             }
             "watched" | "unwatched" => app.global::<AppState>().invoke_toggle_played(id.clone()),
             "up-to" => app.global::<AppState>().invoke_mark_up_to(id.clone()),
+            "download" => app.global::<AppState>().invoke_download(id.clone()),
+            "delete" if scope == "episode" => change_episodes(
+                &app.global(),
+                |e| e.id == id,
+                |e| (e.download_state, e.download_status, e.download_size, e.download_progress) = (s(""), s(""), s(""), 0.0),
+            ),
             _ => {}
         }
         if action == "select" {
@@ -1799,16 +1904,6 @@ fn set_download_actions(app: &AppWindow) {
             toggle(&id);
         }
     });
-}
-
-/// Marks episodes on the Downloaded side of a show's page.
-fn mark_downloads(st: &AppState, which: impl Fn(&Episode) -> bool, played: bool) {
-    let episodes = st.get_download_show_episodes();
-    for (i, e) in episodes.iter().enumerate() {
-        if which(&e) && e.played != played {
-            episodes.set_row_data(i, Episode { played, progress: 0.0, ..e });
-        }
-    }
 }
 
 fn download_rows() -> Vec<DownloadRow> {
@@ -3854,18 +3949,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 set_details_tinted(&st, series_details());
                 set_details_extras(&st, true);
                 st.set_seasons(model(vec![
-                    Season { id: s("se1"), name: s("Season 1"), played: true, unplayed: 0 },
-                    Season { id: s("se2"), name: s("Season 2"), played: false, unplayed: 4 },
-                    Season { id: s("se3"), name: s("Season 3"), played: false, unplayed: 10 },
-                    Season { id: s("se4"), name: s("Season 4"), played: false, unplayed: 8 },
-                    Season { id: s("sp"), name: s("Specials"), played: false, unplayed: 3 },
+                    Season { id: s("se1"), name: s("Season 1"), number: 1, played: true, unplayed: 0 },
+                    Season { id: s("se2"), name: s("Season 2"), number: 2, played: false, unplayed: 4 },
+                    Season { id: s("se3"), name: s("Season 3"), number: 3, played: false, unplayed: 10 },
+                    Season { id: s("se4"), name: s("Season 4"), number: 4, played: false, unplayed: 8 },
+                    Season { id: s("sp"), name: s("Specials"), number: 0, played: false, unplayed: 3 },
                 ]));
                 st.set_selected_season(1);
                 if let Some(seasons) = other_seasons() {
                     st.set_selected_season(seasons.len().min(2) as i32 - 1);
                     st.set_seasons(model(seasons));
                 }
-                st.set_episodes(model(episodes(1)));
+                set_season(&st, episodes(1));
                 set_season_downloads(&st);
             } else {
                 set_details_tinted(&st, movie_details("m5", false));
@@ -4043,7 +4138,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let menus = menus.clone();
         let show = show_menus.clone();
         st.on_tags_fit(|tokens, width| filters::tags_fit(&tokens, width));
+        let w = app.as_weak();
         st.on_filter_toggled(move |screen, g, c| {
+            if screen == "episodes" {
+                return filter_season(&w.unwrap(), |m| m.toggle(g as usize, c as usize));
+            }
             let i = match screen.as_str() { "library" => 0, "search" => 1, "calendar" => 3, "lists" => 4, "browse" => 5, _ => 2 };
             if menus.borrow_mut()[i].toggle(g as usize, c as usize) {
                 show(true);
@@ -4053,7 +4152,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let menus = menus.clone();
         let show = show_menus.clone();
+        let w = app.as_weak();
         st.on_filter_direction(move |screen, g, d| {
+            if screen == "episodes" {
+                return filter_season(&w.unwrap(), |m| m.set_direction(g as usize, d));
+            }
             let i = match screen.as_str() { "library" => 0, "search" => 1, "calendar" => 3, "lists" => 4, "browse" => 5, _ => 2 };
             if menus.borrow_mut()[i].set_direction(g as usize, d) {
                 show(true);
@@ -4074,7 +4177,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let menus = menus.clone();
         let show = show_menus.clone();
+        let w = app.as_weak();
         st.on_filter_reset(move |screen| {
+            if screen == "episodes" {
+                return filter_season(&w.unwrap(), |m| m.reset());
+            }
             let i = match screen.as_str() { "library" => 0, "search" => 1, "calendar" => 3, "lists" => 4, "browse" => 5, _ => 2 };
             if menus.borrow_mut()[i].reset() {
                 show(true);
@@ -4201,10 +4308,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             *series_mode.borrow_mut() = true;
             set_series(true);
             // PREVIEW_DOWNLOADS=none: nothing of the series is downloaded.
-            if std::env::var("PREVIEW_DOWNLOADS").as_deref() != Ok("none") {
+            if std::env::var("PREVIEW_DOWNLOADS").as_deref() == Ok("none") {
+                change_episodes(&st, |_| true, |e| (e.download_state, e.download_status, e.download_size) = (s(""), s(""), s("")));
+            } else {
                 let offline = screen.ends_with("offline");
                 open_show(&st, offline);
-                st.set_details_local(screen.starts_with("downloads-show"));
                 st.set_offline(offline);
             }
         }
@@ -4242,7 +4350,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let app = app_w.unwrap();
                 let st = app.global::<AppState>();
                 st.set_episode_target(s(&preview_episode()));
-                mark_episode(&st);
+                show_season(&st, false);
             });
         }
         "person" | "person-loading" | "person-error" | "person-empty" | "person-seerr-error" | "person-noseerr"
@@ -5198,6 +5306,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         st.set_details_quality(q);
     }
     {
+        let ui = app.as_weak();
+        st.on_set_show_cleanup(move |id, mode, hours, keep| {
+            let app = ui.unwrap();
+            let st = app.global::<AppState>();
+            st.set_download_show_cleanup_mode(mode);
+            st.set_download_show_cleanup_hours(hours);
+            st.set_download_show_cleanup_keep(keep);
+            st.set_cleanup_confirm_count(12);
+            st.set_cleanup_confirm_text(s("This deletes 12 watched downloads (14.2 GB) now."));
+            // As in Settings and Keep ask nothing.
+            st.set_cleanup_confirm_scope(if mode > 0 { id } else { s("") });
+        });
+        let ui = app.as_weak();
+        st.on_cleanup_confirm(move |_| ui.unwrap().global::<AppState>().set_cleanup_confirm_scope(s("")));
         let w = app.as_weak();
         st.on_set_show_quality(move |_, _, v| {
             let app = w.unwrap();
@@ -5207,14 +5329,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     set_download_actions(&app);
     // PREVIEW_RESTART=1: downloads that broke off wait to start again.
     if std::env::var("PREVIEW_RESTART").is_ok() {
-        let episodes = st.get_download_show_episodes();
-        for i in 0..episodes.row_count() {
-            if let Some(mut e) = episodes.row_data(i).filter(|e| e.download_state == "downloading") {
-                e.download_state = s("queued");
-                e.download_status = s(LONG_WAIT);
-                episodes.set_row_data(i, e);
-            }
-        }
+        change_episodes(&st, |e| e.download_state == "downloading", |e| (e.download_state, e.download_status) = (s("queued"), s(LONG_WAIT)));
         let movies = st.get_download_movies();
         for i in 0..movies.row_count() {
             if let Some(mut g) = movies.row_data(i).filter(|g| g.failed) {
@@ -5252,15 +5367,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             "2 downloads are waiting: 1.9 GB of your 10 GB limit is left. Delete something or raise the limit."
         }));
-        let episodes = st.get_download_show_episodes();
-        for i in 0..episodes.row_count() {
-            if let Some(mut e) = episodes.row_data(i).filter(|e| e.download_state == "downloading" || e.download_state == "queued") {
-                e.download_state = s("no-space");
-                e.download_status = s("Waiting for space · 2.3 GB");
-                e.download_progress = 0.0;
-                episodes.set_row_data(i, e);
-            }
-        }
+        change_episodes(
+            &st,
+            |e| e.download_state == "downloading" || e.download_state == "queued",
+            |e| (e.download_state, e.download_status, e.download_progress) = (s("no-space"), s("Waiting for space · 2.3 GB"), 0.0),
+        );
         for groups in [st.get_download_shows(), st.get_download_movies()] {
             for i in 0..groups.row_count() {
                 if let Some(mut g) = groups.row_data(i).filter(|g| g.state == "downloading") {
@@ -6324,15 +6435,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         st.on_open_download_show(move |_| {
             let app = app_w.unwrap();
             let st = app.global::<AppState>();
-            st.set_details_local(true);
+            st.set_episode_target(st.get_download_show_play_id());
             n(Screen::Details);
         });
         let app_w = app.as_weak();
-        st.on_show_downloaded(move |on| {
-            let app = app_w.unwrap();
-            let st = app.global::<AppState>();
-            st.invoke_downloads_select(false);
-            st.set_details_local(on);
+        st.on_download_show_act(move |v| {
+            eprintln!("download-show-act: {v}");
+            if v == 3 {
+                preview_toasts::say(&app_w.unwrap(), "^Deleted 6 downloads");
+            }
         });
     }
     {
@@ -6403,7 +6514,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app = app_w.unwrap();
             let st = app.global::<AppState>();
             st.set_episode_target(if kind.as_str() == "episode" { s(&preview_episode()) } else { s("") });
-            mark_episode(&st);
+            show_season(&st, false);
             st.set_details_opened(st.get_details_opened().wrapping_add(1));
             n(Screen::Details);
             // PREVIEW_DETAILS_LOAD=<ms>: the page loads for that long, as
@@ -6546,8 +6657,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             slint::Timer::single_shot(std::time::Duration::from_millis(450), move || {
                 let app = app_w2.unwrap();
                 let st = app.global::<AppState>();
-                st.set_episodes(model(episodes(i)));
-                mark_episode(&st);
+                set_season(&st, episodes(i));
                 st.set_episodes_loading(false);
             });
         });
@@ -6629,21 +6739,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mark = move |upto: Option<slint::SharedString>, message: &str| {
             let app = app_w.unwrap();
             let st = app.global::<AppState>();
-            let episodes = if st.get_details_local() { st.get_download_show_episodes() } else { st.get_episodes() };
-            let n = upto.and_then(|id| episodes.iter().position(|e| e.id == id)).map_or(episodes.row_count(), |i| i + 1);
-            for i in 0..n {
-                if let Some(mut e) = episodes.row_data(i) {
-                    e.played = true;
-                    e.progress = 0.0;
-                    episodes.set_row_data(i, e);
-                }
-            }
+            let n = SEASON.with_borrow(|(all, _)| upto.and_then(|id| all.iter().position(|e| e.id == id)).map_or(all.len(), |i| i + 1));
+            let ids: Vec<_> = SEASON.with_borrow(|(all, _)| all[..n].iter().map(|e| e.id.clone()).collect());
+            change_episodes(&st, |e| ids.contains(&e.id), |e| (e.played, e.progress) = (true, 0.0));
             preview_toasts::say(&app, &format!("^{message}"));
         };
         let m = mark.clone();
         st.on_mark_season(move |_| m(None, "Marked Season 1 as watched"));
-        let m = mark.clone();
-        st.on_mark_open_season(move || m(None, "Marked Season 1 as watched"));
         st.on_mark_up_to(move |id| mark(Some(id), "Marked 14 episodes as watched, up to S2 · E4"));
     }
     {
@@ -6661,10 +6763,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         st.on_toggle_played(move |id| {
             let app = app_w.unwrap();
             let st = app.global::<AppState>();
-            if st.get_details_local()
-                && let Some(e) = st.get_download_show_episodes().iter().find(|e| e.id == id)
-            {
-                return mark_downloads(&st, |e| e.id == id, !e.played);
+            if st.get_episodes().iter().any(|e| e.id == id) {
+                return change_episodes(&st, |e| e.id == id, |e| (e.played, e.progress) = (!e.played, 0.0));
             }
             let mut d = st.get_details();
             d.played = !d.played;
@@ -7280,7 +7380,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(n) = std::env::var("PREVIEW_ITEMS").ok().and_then(|v| v.parse::<usize>().ok()) {
         app.global::<AppState>().set_library_items(model(many_cards(n)));
-        app.global::<AppState>().set_episodes(model(many_episodes(n)));
+        set_season(&app.global(), many_episodes(n));
         let some = download_groups().0;
         let shows = (0..n).map(|i| some[i % some.len()].clone()).collect();
         app.global::<AppState>().set_download_shows(model(shows));

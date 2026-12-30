@@ -63,7 +63,7 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use crate::app::{AppRef, Route, ToastKind, model, sync_model, update_rows};
 use crate::filters::{self, Menu, Saved};
-use crate::{AppState, AppWindow, Card, DownloadGroup, DownloadRow, HomeRow, Episode, Screen, Season, Opt, SeasonDownload, SettingsSearch, SyncedShow};
+use crate::{AppState, AppWindow, Card, DownloadGroup, DownloadRow, HomeRow, Episode, Screen, Opt, SeasonDownload, SettingsSearch, SyncedShow};
 
 mod actions;
 mod cellular;
@@ -109,6 +109,7 @@ pub(crate) use space::*;
 pub(crate) use sync::*;
 
 use actions::*;
+pub(crate) use actions::{mark_picked_episodes, selection_changed};
 use run::*;
 pub use server::{ask_server, look_again};
 use server::*;
@@ -214,16 +215,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         }
     });
     on!(on_open_download_show, |app, w, key| open_show(app, w, key.to_string()));
-    on!(on_show_downloaded, |app, w, downloads| show_side(app, w, downloads));
-    on!(on_select_download_show_season, |app, w, index| select_show_season(app, w, index));
-    on!(on_delete_download_show, |app, w, key, season| {
-        // -1 is the only value that means "the whole show"; any other
-        // negative number is a bad index and deletes nothing.
-        if season < -1 {
-            return;
-        }
-        trash_shows(app, w, |e| group_key(&e.item) == key.as_str() && (season < 0 || season_of(&e.item) == season));
-    });
+    on!(on_download_show_act, |app, w, value| foot_picked(app, w, value));
     on!(on_set_show_sync, |app, w, key, title, count| {
         let on_list = watching::shows().contains(key.as_str());
         // -1: as in Settings. A show on a Watching list goes by that, any

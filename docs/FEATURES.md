@@ -187,9 +187,9 @@ keyboard shortcuts. What the iPhone app has of this is in
   (nothing is deleted for it), 1 to 4 download at the same time (2 by default), and a show
   can have its own download quality, from the Quality row of its download menus. Downloads
   can also wait while you're on cellular, a phone's hotspot or a metered network (off by
-  default). A show with downloads has a switch on its page, Downloaded or All episodes:
-  Downloaded has the episodes on this computer, with Select, Delete and the show's
-  download settings. Without the server the page shows that side, and keeps the series'
+  default). A show's page has all its episodes in one list, with the size of those on
+  this computer, and its Filter and Select work on both kinds. Without the server the
+  page shows only what is downloaded, and keeps the series'
   description, facts and cast, so it reads the same offline. Search covers your downloads
   while the server can't be reached. Right-click any movie, episode or show to download
   it. Right-click a download to play it (also from the start), mark it watched, make it a

@@ -55,7 +55,7 @@ fn actions(can_match: bool, on_seerr: bool, waiting: SharedString, sites: &Model
         can_match.then(|| MenuAction { label: "Fix match".into(), value: 0, icon: "search".into(), ..Default::default() }),
         on_seerr.then(|| MenuAction { label: "Manage on Seerr".into(), value: 1, icon: "list".into(), detail: waiting, ..Default::default() }),
         open,
-        can_delete.then(|| MenuAction { label: "Delete from server".into(), value: 2, icon: "trash".into(), danger: true, ..Default::default() }),
+        can_delete.then(|| MenuAction { label: "Delete from server".into(), value: 2, icon: "server-delete".into(), danger: true, ..Default::default() }),
     ]
     .into_iter()
     .flatten()

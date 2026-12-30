@@ -1,0 +1,121 @@
+// The seasons of a series' page (details.slint), as buttons in a row, or the
+// name of its only one.
+
+import { Theme } from "theme.slint";
+import { Season } from "state.slint";
+import { Prefs } from "prefs.slint";
+import { Chip, Icon, RowArrow } from "components.slint";
+
+// A series' seasons in one row: scrolls sideways when there are more than fit.
+export component SeasonChips inherits Rectangle {
+    in property <[Season]> seasons;
+    in property <int> selected;
+    callback picked(int);
+    horizontal-stretch: 1;
+    height: 34px;
+    clip: true;
+    property <length> over: chips.preferred-width - chip-flick.width;
+    property <bool> more-right: chip-flick.content-x + chips.preferred-width > chip-flick.width + 1px;
+    property <bool> more-left: chip-flick.content-x < -1px;
+    property <ScrollBehavior> glide: Prefs.reduce-motion ? ScrollBehavior.instant : ScrollBehavior.smooth;
+    function scroll-to(x: length) {
+        chip-flick.scroll-to({ x: Math.clamp(x, 0px, Math.max(0px, root.over)), y: 0px }, root.glide);
+    }
+    // Keeps a chip (the picked season) clear of the arrows.
+    function reveal(x: length, w: length) {
+        let shown = -chip-flick.content-x;
+        if x - 44px < shown {
+            root.scroll-to(x - 44px);
+        } else if x + w + 44px > shown + chip-flick.width {
+            root.scroll-to(x + w + 44px - chip-flick.width);
+        }
+    }
+    chip-flick := Flickable {
+        content-width: chips.preferred-width;
+        chips := HorizontalLayout {
+            spacing: 8px;
+            for s[i] in root.seasons: chip := Chip {
+                text: s.name;
+                // Finished seasons carry a check.
+                icon: s.played ? "check" : "";
+                selected: root.selected == i;
+                tip: Math.abs(root.selected - i) == 1 ? s.name : "";
+                tip-keys: [i < root.selected ? "[" : "]"];
+                property <bool> picked: root.selected == i;
+                changed picked => {
+                    if self.picked { root.reveal(self.x, self.width); }
+                }
+                // Picked when the row is built: once it is laid out.
+                property <bool> laid: false;
+                Timer {
+                    interval: 1ms;
+                    running: !chip.laid;
+                    triggered => {
+                        chip.laid = true;
+                        if chip.picked { root.reveal(chip.x, chip.width); }
+                    }
+                }
+                property <length> row-w: chip-flick.width;
+                changed row-w => {
+                    if self.picked { root.reveal(self.x, self.width); }
+                }
+                clicked => { if root.selected != i { root.picked(i); } }
+            }
+        }
+    }
+    // More seasons off to either side: the row fades out
+    // there, with an arrow (a mouse wheel can't scroll it).
+    Rectangle {
+        x: parent.width - self.width;
+        width: 56px;
+        opacity: root.more-right ? 1 : 0;
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        background: @linear-gradient(90deg, Theme.bg.with-alpha(0) 0%, Theme.bg 55%);
+    }
+    Rectangle {
+        x: 0;
+        width: 56px;
+        opacity: root.more-left ? 1 : 0;
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+        background: @linear-gradient(270deg, Theme.bg.with-alpha(0) 0%, Theme.bg 55%);
+    }
+    RowArrow {
+        size: 32px;
+        x: 0;
+        y: 1px;
+        live: root.more-left;
+        icon: "chevron-left";
+        label: "Earlier seasons";
+        clicked => { root.scroll-to(-chip-flick.content-x - chip-flick.width * 0.7); }
+    }
+    RowArrow {
+        size: 32px;
+        x: parent.width - self.width;
+        y: 1px;
+        live: root.more-right;
+        icon: "chevron-right";
+        label: "More seasons";
+        clicked => { root.scroll-to(-chip-flick.content-x + chip-flick.width * 0.7); }
+    }
+}
+
+// The name of a show's only season. There is nothing to pick, so it isn't a
+// button; finished, it carries the check the buttons do.
+export component SeasonName inherits HorizontalLayout {
+    in property <Season> season;
+    horizontal-stretch: 1;
+    spacing: Theme.sp-2;
+    if root.season.played: VerticalLayout {
+        alignment: center;
+        Icon { name: "check"; size: 16px; color: Theme.text-secondary; }
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.season.name;
+        color: Theme.text-secondary;
+        font-size: Theme.size-body;
+        font-weight: 500;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

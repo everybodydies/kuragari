@@ -2,16 +2,17 @@
 // Series also get season chips and an episode list.
 
 import { Theme } from "theme.slint";
-import { AppState, Screen, Season } from "state.slint";
+import { AppState, Screen } from "state.slint";
 import { Prefs } from "prefs.slint";
 import { Arrive } from "arrive.slint";
-import { FadeIn, SettingsSearch, SettingsSections } from "settings-widgets.slint";
+import { CleanupConfirm, FadeIn, SettingsSearch, SettingsSections } from "settings-widgets.slint";
 import { CardMenu } from "card-menu.slint";
 import { ArtPlaceholder, Button, CardRow, Chip, ErrorState, Icon, IconButton, LongFade, TitleLink, ProgressBar, ScrollIndicator, SectionTitle, SmoothScroll, Skeleton } from "components.slint";
 import { TipSide } from "tooltip.slint";
 import { DownloadPress, EpisodeGrid, EpisodeWords } from "details-episodes.slint";
-import { DownloadedNote, DownloadedTools, SeasonChips, SeasonName, ShowSettings, SideSwitch } from "details-downloads.slint";
-import { DownloadMenu, SelectionBar, SelectRoom } from "download-menu.slint";
+import { SeasonChips, SeasonName } from "details-seasons.slint";
+import { DownloadMenu, SelectChip, SelectionBar, SelectRoom } from "download-menu.slint";
+import { FilterMenu } from "filter-menu.slint";
 import { AverageScore, SourceScore, PillRoom, QualityBadge, StandPill, TrackerPill, AiringPill } from "details-pills.slint";
 import { CastRow, FactsGrid, Overview } from "details-facts.slint";
 import { PlayButton, VersionButton, RestartButton, RewatchButton, RateButton, ToolActions, AnimeActions, ConfirmTools } from "details-actions.slint";
@@ -125,7 +126,7 @@ export component DetailsScreen inherits Rectangle {
         }
         // N: to the episode the page was opened at, or the next one to
         // watch (keyboard focus on its card).
-        if (text == "n" || text == "N") && root.is-series && (root.local || (AppState.episodes.length > 0 && !AppState.episodes-loading)) {
+        if (text == "n" || text == "N") && root.is-series && AppState.episodes.length > 0 && !AppState.episodes-loading {
             root.focus-next += 1;
             return true;
         }
@@ -136,9 +137,9 @@ export component DetailsScreen inherits Rectangle {
             return true;
         }
         // [ and ] step through the seasons.
-        let seasons = root.shown-seasons.length;
+        let seasons = AppState.seasons.length;
         if (text == "[" || text == "]") && root.is-series && seasons > 1 {
-            let was = root.local ? AppState.download-show-season : AppState.selected-season;
+            let was = AppState.selected-season;
             let i = Math.clamp(was + (text == "]" ? 1 : -1), 0, seasons - 1);
             if i != was { root.pick-season(i); }
             return true;
@@ -165,36 +166,13 @@ export component DetailsScreen inherits Rectangle {
     // That, or any other title it lacks (src/titles.rs).
     property <bool> is-absent: root.is-anime || AppState.details.kind == "title";
     property <bool> is-series: AppState.details.kind == "series" || AppState.seasons.length > 0;
-    // Some of it is downloaded: the page can list just that (its Downloaded
-    // side, details-downloads.slint).
-    property <bool> sides: root.is-series && AppState.download-show != "";
-    property <bool> local: root.sides && AppState.details-local;
-    // Without the server, and nothing of its own from before, there is only
-    // one side.
-    property <bool> can-switch: root.sides && !(AppState.offline && AppState.seasons.length == 0);
-    // No room for the switch beside the heading.
-    property <bool> slim: root.width < 640px;
-    // The seasons of the side on show.
-    property <[Season]> shown-seasons: root.local ? AppState.download-show-seasons : AppState.seasons;
-    property <int> shown-season: root.local ? AppState.download-show-season : AppState.selected-season;
-    // Neither side has more than one: a switch of sides must not take the
-    // row of chips away.
-    property <bool> one-season: root.shown-seasons.length == 1 && !(root.can-switch && Math.max(AppState.seasons.length, AppState.download-show-seasons.length) > 1);
-    property <bool> can-request: !root.local && AppState.missing-seasons-label != "";
+    property <bool> one-season: AppState.seasons.length == 1;
+    property <bool> can-request: AppState.missing-seasons-label != "";
     // The heading's line has room for the request beside the seasons.
-    property <bool> request-beside: !root.narrow && !(root.can-switch && root.width < 1200px);
-    // The side was changed on this visit: its cards come in at once.
-    property <bool> flipped: false;
-    changed local => { if root.arrived { root.flipped = true; } }
-    property <duration> cards-lead: root.flipped ? 0ms : 200ms;
+    property <bool> request-beside: root.width >= 1200px;
     function pick-season(i: int) {
-        if root.local {
-            AppState.download-show-season = i;
-            AppState.select-download-show-season(i);
-        } else {
-            AppState.selected-season = i;
-            AppState.select-season(i);
-        }
+        AppState.selected-season = i;
+        AppState.select-season(i);
     }
     // Leaving the page ends select mode.
     property <bool> here: AppState.screen == Screen.details;
@@ -205,9 +183,9 @@ export component DetailsScreen inherits Rectangle {
         AppState.entry-edit(root.is-anime ? AppState.anime.id : "", AppState.details.title);
     }
 
-    // Ctrl+A: every downloaded episode of the season, or none once all are.
+    // Ctrl+A: every episode of the season that shows, or none once all are.
     public function select-all() -> bool {
-        if !root.local || AppState.download-show-episodes.length == 0 {
+        if !root.is-series || AppState.episodes.length == 0 {
             return false;
         }
         AppState.downloads-select-all();
@@ -308,7 +286,6 @@ export component DetailsScreen inherits Rectangle {
     // Back to the top when an item opens.
     function start-over() {
         root.confirm = false;
-        root.flipped = false;
         flick.content-y = 0;
     }
     property <string> current-id: AppState.details.id;
@@ -884,6 +861,20 @@ export component DetailsScreen inherits Rectangle {
                                 }
                             }
                         }
+                        // "After watching" in the Download button's menu would delete some now.
+                        // What is below glides out of its way.
+                        if root.is-series: Rectangle {
+                            property <bool> asks: AppState.cleanup-confirm-scope == AppState.details.id;
+                            height: question.preferred-height + (self.asks ? Theme.sp-3 : 0px);
+                            animate height { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+                            clip: true;
+                            question := CleanupConfirm {
+                                y: Theme.sp-3;
+                                width: parent.width;
+                                height: self.preferred-height;
+                                scope: AppState.details.id;
+                            }
+                        }
                         // Why it can't be requested, or that the entry reached from the other service's page isn't quite the same.
                         if root.is-absent && root.absent-note != "": VerticalLayout {
                             padding-top: Theme.sp-3;
@@ -932,92 +923,73 @@ export component DetailsScreen inherits Rectangle {
                   episodes-col := VerticalLayout {
                     spacing: 16px;
 
-                    // The seasons follow the heading on every show, with downloads
-                    // or without; what else there is stands at the right.
+                    // The seasons follow the heading; what can be done with their
+                    // episodes stands at the right.
                     HorizontalLayout {
                         spacing: 16px;
                         min-height: 34px;
                         Text {
-                            text: root.sides && !root.can-switch ? "Downloaded episodes" : "Episodes";
+                            text: "Episodes";
                             color: Theme.text;
                             font-family: Theme.font-display;
                             font-size: Theme.size-title;
                             font-weight: 700;
                             vertical-alignment: center;
                         }
-                        if root.one-season: SeasonName { season: root.shown-seasons[0]; }
+                        if root.one-season: SeasonName { season: AppState.seasons[0]; }
                         if !root.one-season && !root.narrow: SeasonChips {
-                            seasons: root.shown-seasons;
-                            selected: root.shown-season;
+                            seasons: AppState.seasons;
+                            selected: AppState.selected-season;
                             picked(i) => { root.pick-season(i); }
                         }
                         if !root.one-season && root.narrow: Rectangle { horizontal-stretch: 1; }
                         // Seerr: seasons neither in the library nor requested yet.
                         // Without room, it gets a line of its own under them.
                         if root.can-request && root.request-beside: MissingButton { }
-                        // With downloads: which of the two the page lists.
-                        if root.can-switch && !root.slim: SideSwitch { local: root.local; }
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            SelectChip { roomy: !root.narrow; }
+                            FilterMenu {
+                                tip-keys: [];
+                                active: AppState.episode-filter-active;
+                                groups: AppState.episode-filters;
+                                panel-width: Math.min(340px, root.width - 2 * root.edge);
+                                max-panel-height: root.height - Theme.top-bar-height - 32px;
+                                toggled(g, c) => { AppState.filter-toggled("episodes", g, c); }
+                                direction-picked(g, d) => { AppState.filter-direction("episodes", g, d); }
+                                reset => { AppState.filter-reset("episodes"); }
+                            }
+                        }
                     }
-                    if !root.one-season && root.shown-seasons.length > 0 && root.narrow: SeasonChips {
-                        seasons: root.shown-seasons;
-                        selected: root.shown-season;
+                    if !root.one-season && AppState.seasons.length > 0 && root.narrow: SeasonChips {
+                        seasons: AppState.seasons;
+                        selected: AppState.selected-season;
                         picked(i) => { root.pick-season(i); }
-                    }
-                    if root.can-switch && root.slim: HorizontalLayout { alignment: start; SideSwitch { local: root.local; } }
-                    if root.local: HorizontalLayout {
-                        spacing: 16px;
-                        DownloadedNote { horizontal-stretch: 1; }
-                        if !root.narrow: DownloadedTools {
-                            roomy: true;
-                            return-focus => { root.refocus(); }
-                        }
-                    }
-                    if root.local && root.narrow: HorizontalLayout {
-                        alignment: start;
-                        DownloadedTools {
-                            return-focus => { root.refocus(); }
-                        }
                     }
                     if root.can-request && !root.request-beside: HorizontalLayout {
                         alignment: start;
                         MissingButton { }
                     }
-
-                    // One grid for both sides, so that its height eases from
-                    // one to the other and what is below doesn't jump.
-                    if root.local || AppState.episodes-error == "": grid := EpisodeGrid {
-                        local: root.local;
-                        loading: !root.local && AppState.episodes-loading;
-                        episodes: root.local ? AppState.download-show-episodes : AppState.episodes;
-                        live: root.arrived;
-                        lead: root.cards-lead;
-                        focus-next: root.focus-next;
-                        menu-requested(ep, x, y, key) => {
-                            if root.local {
-                                download-menu.open("episode", ep.id, ep.number + " · " + EpisodeWords.title(ep), x, y, key);
-                            } else {
-                                card-menu.open-episode(ep, x, y, key);
+                    if AppState.offline && AppState.episodes-local: FadeIn {
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            Rectangle {
+                                width: 18px;
+                                Icon { name: "offline"; size: 18px; color: Theme.warning; }
                             }
-                        }
-                        // Marked once the page is on its way there.
-                        mark: root.local || (root.follow && !root.seeking) ? -1 : AppState.episode-mark;
-                        property <bool> to-seek: !root.local && root.follow && AppState.episode-mark >= 0;
-                        property <length> spot: episodes-box.y + self.y + self.mark-top;
-                        property <length> range: flick.range;
-                        changed spot => { if self.to-seek && root.seeking { root.seek(self.spot, self.mark-height); } }
-                        changed range => { if self.to-seek && root.seeking { root.seek(self.spot, self.mark-height); } }
-                        // The head arrives first, so it's clear which show this is.
-                        Timer {
-                            interval: Prefs.reduce-motion ? 1ms : 450ms;
-                            running: grid.to-seek && !root.seeking && root.arrived;
-                            triggered => {
-                                root.seeking = true;
-                                root.seek(grid.spot, grid.mark-height);
+                            Text {
+                                horizontal-stretch: 1;
+                                text: "Only downloaded episodes show while the server can't be reached.";
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-body;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
                             }
                         }
                     }
-                    // The season didn't load: say why, in place of the grid.
-                    if !root.local && AppState.episodes-error != "": FadeIn { HorizontalLayout {
+                    // The season didn't load: say why. What is downloaded of it
+                    // shows under it.
+                    if AppState.episodes-error != "": FadeIn { HorizontalLayout {
                         padding-top: 8px;
                         padding-bottom: 8px;
                         spacing: 14px;
@@ -1049,12 +1021,59 @@ export component DetailsScreen inherits Rectangle {
                             clicked => { AppState.select-season(AppState.selected-season); }
                         }
                     } }
-                  }
-                }
+                    if AppState.episodes-hidden && AppState.episodes.length == 0: FadeIn { HorizontalLayout {
+                        padding-top: Theme.sp-2;
+                        padding-bottom: Theme.sp-2;
+                        spacing: Theme.sp-3;
+                        Rectangle {
+                            width: 20px;
+                            Icon { name: "filter"; size: 20px; color: Theme.text-secondary; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text {
+                                text: "Nothing here matches";
+                                color: Theme.text;
+                                font-size: Theme.size-body;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                        }
+                        Button {
+                            kind: "secondary";
+                            text: "Clear filters";
+                            clicked => { AppState.filter-reset("episodes"); }
+                        }
+                    } }
 
-                if root.local && root.ready: ShowSettings {
-                    room: root.width - 2 * root.edge;
-                    opacity: root.arrived ? 1 : 0;
+                    if AppState.episodes-error == "" || AppState.episodes.length > 0: grid := EpisodeGrid {
+                        loading: AppState.episodes-loading;
+                        episodes: AppState.episodes;
+                        live: root.arrived;
+                        lead: 200ms;
+                        focus-next: root.focus-next;
+                        menu-requested(ep, x, y, key) => {
+                            download-menu.open("episode", ep.id, ep.number + (ep.number != "" ? " · " : "") + EpisodeWords.title(ep), x, y, key);
+                        }
+                        // Marked once the page is on its way there.
+                        mark: root.follow && !root.seeking ? -1 : AppState.episode-mark;
+                        property <bool> to-seek: root.follow && AppState.episode-mark >= 0;
+                        property <length> spot: episodes-box.y + self.y + self.mark-top;
+                        property <length> range: flick.range;
+                        changed spot => { if self.to-seek && root.seeking { root.seek(self.spot, self.mark-height); } }
+                        changed range => { if self.to-seek && root.seeking { root.seek(self.spot, self.mark-height); } }
+                        // The head arrives first, so it's clear which show this is.
+                        Timer {
+                            interval: Prefs.reduce-motion ? 1ms : 450ms;
+                            running: grid.to-seek && !root.seeking && root.arrived;
+                            triggered => {
+                                root.seeking = true;
+                                root.seek(grid.spot, grid.mark-height);
+                            }
+                        }
+                    }
+                  }
                 }
 
                 // The sections under the head arrive after it (240 ms behind,
@@ -1298,9 +1317,10 @@ export component DetailsScreen inherits Rectangle {
         }
     }
 
-    // An episode's menu (right-click, Menu key, Shift+F10).
+    // The menu of the cards under the episodes.
     card-menu := CardMenu { x: 0; y: 0; area-width: root.width; area-height: root.height; }
-    // The same for a downloaded one, and what is picked in select mode.
+    // What is picked in select mode, and an episode's menu (right-click, Menu
+    // key, Shift+F10).
     bar := SelectionBar {
         width: root.width;
         height: root.height;

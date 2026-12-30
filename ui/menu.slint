@@ -135,9 +135,11 @@ export component MenuRow inherits Rectangle {
     in property <string> service: ""; // its logo, in place of the icon
     in property <string> text;
     in property <string> detail;    // quiet, on the right
+    in property <string> spoken: ""; // read out in place of a short detail
     in property <string> does: "";  // what a press does, at the end: "Remove"
     in property <bool> stacked;     // the detail goes under the text, for long ones
     in property <bool> choice;      // keeps room for a tick
+    in property <bool> room;        // keeps it for an icon, as others in the list have one
     in property <bool> checked;
     in property <bool> leads;
     in property <bool> enabled: true;
@@ -155,7 +157,7 @@ export component MenuRow inherits Rectangle {
         : Theme.row-fill(touch.pressed, root.lit);
     animate background { duration: Theme.fast; easing: ease-out; }
     accessible-role: button;
-    accessible-label: (root.does != "" ? root.does + " " : "") + (root.detail != "" ? root.text + ", " + root.detail : root.text);
+    accessible-label: (root.does != "" ? root.does + " " : "") + (root.spoken != "" ? root.text + ", " + root.spoken : root.detail != "" ? root.text + ", " + root.detail : root.text);
     accessible-enabled: root.enabled;
     accessible-checkable: root.choice && !root.leads;
     accessible-checked: root.checked;
@@ -164,7 +166,7 @@ export component MenuRow inherits Rectangle {
         padding-left: 10px;
         padding-right: 12px;
         spacing: 10px;
-        if root.icon != "" || root.service != "" || root.choice: Rectangle {
+        if root.icon != "" || root.service != "" || root.choice || root.room: Rectangle {
             width: 16px;
             horizontal-stretch: 0;
             if root.service != "": ServiceIcon {

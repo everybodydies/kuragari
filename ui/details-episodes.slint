@@ -25,13 +25,14 @@ export global DownloadPress {
             AppState.go-downloads();
         }
     }
-    // On a series' page: its downloads are on the page itself.
-    public function press-episode(id: string, state: string) {
+    // An episode's: once it has started its menu has what to do with it. False
+    // where that is to open.
+    public function press-episode(id: string, state: string) -> bool {
         if state == "" {
             root.press(id, state, "");
-        } else if id != root.started || animation-tick() - root.at > 600ms {
-            AppState.show-downloaded(true);
+            return true;
         }
+        return id == root.started && animation-tick() - root.at <= 600ms;
     }
 }
 
@@ -54,7 +55,7 @@ export global EpisodeWords {
                 : ep.progress > 0 ? ", " + Format.started-percent(ep.progress) + "% watched" : "")
             + (marked ? ", the episode you opened" : "");
     }
-    // Where its download is, on the page's Downloaded side.
+    // Where its download is.
     pure public function status(ep: Episode) -> string {
         return AppState.offline && (ep.download-state == "queued" || ep.download-state == "downloading")
             ? "Waiting for a connection"
@@ -64,10 +65,10 @@ export global EpisodeWords {
     pure public function newer(ep: Episode) -> bool {
         return ep.download-status == "" && DownloadPress.again(ep.download-state, ep.download-newer);
     }
-    public function activate(ep: Episode, local: bool) {
-        if local && AppState.downloads-selecting {
+    public function activate(ep: Episode) {
+        if AppState.downloads-selecting {
             AppState.downloads-select-toggle(ep.id, false);
-        } else if !local && Prefs.episode-click-opens {
+        } else if Prefs.episode-click-opens && !AppState.offline {
             AppState.open-item(ep.id, "episode-page");
         } else {
             AppState.play(ep.id, true);
@@ -75,13 +76,11 @@ export global EpisodeWords {
     }
     pure public function download-label(ep: Episode) -> string {
         return ep.download-state == "" ? "Download " + root.title(ep)
-            : ep.download-state == "done" ? "Downloaded, show the downloaded episodes"
-            : ep.download-state == "failed" ? "Download failed, show the downloaded episodes"
-            : ep.download-state == "no-space" ? "Waiting for space, show the downloaded episodes"
-            : "Downloading, show the downloaded episodes";
-    }
-    public function download(ep: Episode) {
-        DownloadPress.press-episode(ep.id, ep.download-state);
+            : ep.download-state == "done" ? "Downloaded, show actions"
+            : ep.download-state == "failed" ? "Download failed, show actions"
+            : ep.download-state == "no-space" ? "Waiting for space, show actions"
+            : ep.download-state == "paused" ? "Download paused, show actions"
+            : "Downloading, show actions";
     }
 }
 
@@ -89,18 +88,17 @@ export global EpisodeWords {
 // its card, with nothing drawn.
 component OffscreenEpisode inherits Rectangle {
     in property <Episode> ep;
-    in property <bool> local;
     in property <bool> marked;
     OffscreenItem {
-        label: EpisodeWords.label(root.ep, root.marked) + (root.local && AppState.downloads-selecting && root.ep.selected ? ", selected" : "");
-        description: root.local && EpisodeWords.status(root.ep) != "" ? EpisodeWords.status(root.ep) : EpisodeWords.hides(root.ep) ? "" : root.ep.overview;
-        activated => { EpisodeWords.activate(root.ep, root.local); }
+        label: EpisodeWords.label(root.ep, root.marked) + (AppState.downloads-selecting && root.ep.selected ? ", selected" : "");
+        description: EpisodeWords.status(root.ep) != "" ? EpisodeWords.status(root.ep) : EpisodeWords.hides(root.ep) ? "" : root.ep.overview;
+        activated => { EpisodeWords.activate(root.ep); }
     }
-    if !root.local: OffscreenItem {
+    if root.ep.download-state == "" && !AppState.offline && !AppState.downloads-selecting: OffscreenItem {
         label: EpisodeWords.download-label(root.ep);
-        activated => { EpisodeWords.download(root.ep); }
+        activated => { DownloadPress.press-episode(root.ep.id, ""); }
     }
-    if !(root.local && AppState.downloads-selecting) && !root.ep.foreign: Rectangle {
+    if !AppState.downloads-selecting && !root.ep.foreign: Rectangle {
         accessible-role: checkbox;
         accessible-label: "Watched";
         accessible-checkable: true;
@@ -112,25 +110,22 @@ component OffscreenEpisode inherits Rectangle {
 // One episode as a 16:9 card: the still zooms a touch and dims behind a play
 // glyph on hover; number, title and length sit underneath. A Tab stop:
 // Enter or Space plays (or opens), W flips watched, Shift+W marks all up to
-// it watched, D downloads; right-click, the Menu key, Shift+F10 or Shift+Enter opens its
+// it watched, D downloads (once it does, the menu opens); right-click, the Menu key, Shift+F10 or Shift+Enter opens its
 // menu.
 export component EpisodeCard inherits Rectangle {
     in property <Episode> ep;
-    // On the page's Downloaded side: always plays the file. A watched mark
-    // made there without the server waits for it.
-    in property <bool> local: false;
     // An old season's card, dimmed while the picked season loads: its keys
     // do nothing (they would act on the wrong season).
     in property <bool> stale: false;
     // The episode the page was opened at: a light ring round the still, as
     // the open film has in its collection (the accent is keyboard focus).
     in property <bool> marked: false;
-    // Downloads' select mode: the card is one check box.
-    property <bool> selecting: root.local && AppState.downloads-selecting;
+    // Select mode: the card is one check box.
+    property <bool> selecting: AppState.downloads-selecting;
     property <bool> can-mark: !root.selecting && !root.ep.foreign;
     // While its download has something to say, its line does so instead of the
     // summary.
-    property <string> status: root.local ? EpisodeWords.status(root.ep) : "";
+    property <string> status: EpisodeWords.status(root.ep);
     // Under the pointer or keyboard focus: both light the card the same way.
     property <bool> hovered: touch.has-hover || kf.has-focus;
     property <bool> current: ep.progress > 0 && !ep.played;
@@ -158,7 +153,7 @@ export component EpisodeCard inherits Rectangle {
         accessible-enabled: !root.selecting;
         accessible-description: root.status != "" ? root.status : root.spoiler-free ? "" : root.ep.overview;
         accessible-action-default => {
-            EpisodeWords.activate(root.ep, root.local);
+            EpisodeWords.activate(root.ep);
         }
 
         border-radius: 12px;
@@ -169,6 +164,9 @@ export component EpisodeCard inherits Rectangle {
         pressed: touch.pressed;
 
         if root.ep.has-thumb: ZoomClip {
+            // Without the server only what is here plays.
+            opacity: AppState.offline && root.ep.download-state != "done" ? 0.4 : 1;
+            animate opacity { duration: Theme.fade(Theme.move); easing: ease-out; }
             SpoilerImage {
                 source: root.ep.thumb;
                 blurred: root.ep.thumb-blurred;
@@ -266,10 +264,13 @@ export component EpisodeCard inherits Rectangle {
     // An arrow key: columns and rows to move by. True when used.
     callback arrow(int, int) -> bool;
     function activate() {
-        EpisodeWords.activate(root.ep, root.local);
+        EpisodeWords.activate(root.ep);
     }
-    function download() {
-        EpisodeWords.download(root.ep);
+    function download(key: bool) {
+        if AppState.offline && root.ep.download-state == "" { return; }
+        if !DownloadPress.press-episode(root.ep.id, root.ep.download-state) {
+            root.menu-requested(root.absolute-position.x + 8px, root.absolute-position.y + 40px, key);
+        }
     }
 
     touch := TouchArea {
@@ -287,7 +288,7 @@ export component EpisodeCard inherits Rectangle {
             }
         }
         clicked => {
-            if root.selecting || (root.local && self.ctrl) {
+            if root.selecting || self.ctrl {
                 AppState.downloads-select-toggle(root.ep.id, self.shift);
             } else {
                 root.activate();
@@ -351,8 +352,8 @@ export component EpisodeCard inherits Rectangle {
             if event.text == Key.UpArrow || event.text == Key.DownArrow {
                 return root.arrow(0, event.text == Key.UpArrow ? -1 : 1) ? accept : reject;
             }
-            if !root.local && (event.text == "d" || event.text == "D") {
-                root.download();
+            if event.text == "d" || event.text == "D" {
+                if !event.repeat && !root.selecting { root.download(true); }
                 return accept;
             }
             reject
@@ -383,10 +384,8 @@ export component EpisodeCard inherits Rectangle {
         y: 8px;
         width: 28px;
         height: 28px;
-        // On the Downloaded side every episode is downloaded: mark only
-        // the ones still on their way.
-        property <bool> shown: root.selecting ? false : root.local ? root.ep.download-state != "" && root.ep.download-state != "done"
-            : root.ep.download-state != "" || root.hovered || dl-touch.has-hover;
+        property <bool> live: !root.selecting && (root.ep.download-state != "" || !AppState.offline);
+        property <bool> shown: self.live && (root.ep.download-state != "" || root.hovered || dl-touch.has-hover);
         opacity: shown ? 1 : 0;
         animate opacity { duration: Theme.fast; easing: ease-out; }
         border-radius: 8px;
@@ -409,21 +408,21 @@ export component EpisodeCard inherits Rectangle {
             value: root.ep.download-progress;
         }
         accessible-role: button;
-        accessible-enabled: !root.local;
+        accessible-enabled: self.live;
         accessible-label: EpisodeWords.download-label(root.ep);
         accessible-action-default => {
-            if !root.local { root.download(); }
+            if self.live { root.download(false); }
         }
         dl-touch := PressArea {
             w: parent.width;
             h: parent.height;
             scale: parent.transform-scale;
-            enabled: !root.local;
-            clicked => { root.download(); }
+            enabled: parent.live;
+            clicked => { root.download(false); }
         }
     }
 
-    if root.local: SelectMark {
+    SelectMark {
         x: 0;
         y: 0;
         width: root.width;
@@ -474,7 +473,7 @@ export component EpisodeCard inherits Rectangle {
         }
     }
     // While picking, its check would look like the box's.
-    if root.local: Rectangle {
+    Rectangle {
         x: root.width - self.width - 8px;
         y: 9px;
         width: watched-pill.width;
@@ -498,7 +497,6 @@ component EpisodeCardSkeleton inherits Rectangle {
 export component EpisodeGrid inherits Rectangle {
     in property <bool> loading;
     in property <[Episode]> episodes: AppState.episodes;
-    in property <bool> local: false;
     callback menu-requested(Episode, length, length, bool);
     // The card to mark (-1 = none), and where it is in the grid.
     in property <int> mark: -1;
@@ -542,7 +540,6 @@ export component EpisodeGrid inherits Rectangle {
         if !root.live {
             root.settled = false;
             root.waved = false;
-            root.turned = false;
         }
     }
     Timer {
@@ -550,9 +547,10 @@ export component EpisodeGrid inherits Rectangle {
         running: root.settled && !root.waved && !root.loading;
         triggered => { root.waved = true; }
     }
-    // Bumped by the page's N key: the next episode to watch takes keyboard
-    // focus (the page scrolls it into view).
+    // Bumped by the page's N key: the card at `next` takes keyboard focus (the
+    // page scrolls it into view).
     in property <int> focus-next: 0;
+    in property <int> next: AppState.episode-next;
     // The card that last had keyboard focus, and its row at this width.
     property <int> held: -1;
     property <int> held-line: root.held < 0 ? -2 : Math.floor(root.held / root.cols);
@@ -562,7 +560,7 @@ export component EpisodeGrid inherits Rectangle {
     property <int> steps: 0;
     function step(from: int, by-x: int, by-y: int) -> bool {
         let line = Math.floor(from / root.cols) + by-y;
-        if root.local || line < 0 || line >= root.rows {
+        if line < 0 || line >= root.rows {
             return false;
         }
         let i = Math.min(from + by-x + by-y * root.cols, root.episodes.length - 1);
@@ -572,37 +570,42 @@ export component EpisodeGrid inherits Rectangle {
         }
         return true;
     }
-    // The other side of the page: its episodes come in a wave of their own,
-    // also the old season's, dimmed, while a picked one is still loading.
-    property <bool> turned: false;
-    changed local => {
+    // Others took their place (a filter, or a season of downloads): they come in
+    // a wave of their own.
+    property <int> turn: AppState.episodes-turn;
+    changed turn => {
         root.held = -1;
-        root.turned = true;
         root.settled = false;
     }
     // On for a beat before the new season's episodes are in: the dimmed
     // ones fade out, instead of going in one frame.
-    property <bool> emptying: !root.local && AppState.episodes-emptying;
+    property <bool> emptying: AppState.episodes-emptying;
     property <int> season: AppState.selected-season;
     property <int> landed: -1;
     property <bool> switching: false;
-    // Followed on the Downloaded side too, where a season picked is also
-    // loaded here: `landed` is then right on the way back.
     property <bool> fetching: AppState.episodes-loading;
     changed fetching => {
         if root.fetching {
             root.switching = root.season != root.landed || AppState.episodes.length == 0;
         } else {
-            if root.switching && !root.local { root.settled = false; }
-            root.turned = false;
+            if root.switching { root.settled = false; }
             root.switching = false;
             root.landed = root.season;
         }
     }
+    // When some join, leave or move, the cards that stay glide to their new places.
+    // While the window changes size they follow it at once.
+    property <length> settled-width: 0px;
+    Timer {
+        interval: Theme.fast;
+        running: root.settled-width != root.width;
+        triggered => { root.settled-width = root.width; }
+    }
+    property <bool> glides: root.settled && root.settled-width == root.width;
     Timer {
         interval: 1ms;
         // A reload of the season already here doesn't hold its cards back.
-        running: !root.settled && root.live && !(root.loading && ((root.switching && !root.turned) || root.episodes.length == 0));
+        running: !root.settled && root.live && !(root.loading && (root.switching || root.episodes.length == 0));
         triggered => { root.settled = true; }
     }
     LongFade {
@@ -615,9 +618,7 @@ export component EpisodeGrid inherits Rectangle {
         for ep[i] in root.episodes: cell := Rectangle {
             property <int> line: Math.floor(i / root.cols);
             property <int> step: Math.min(6, Math.mod(i, root.cols) + self.line);
-            // N: the episode the page was opened at; else the next one to
-            // watch, the started one or the first unwatched after a watched one.
-            property <bool> next-up: root.mark >= 0 ? i == root.mark : !ep.played && (ep.progress > 0 || (i > 0 && root.episodes[i - 1].played));
+            property <bool> next-up: i == root.next;
             // Only cards on or near the screen are built (see RowsInView),
             // and those the keyboard can jump to from elsewhere: N's, the
             // first and last rows, and the rows around the focused card.
@@ -625,22 +626,29 @@ export component EpisodeGrid inherits Rectangle {
                 || self.line == 0 || self.line == root.rows - 1 || Math.abs(self.line - root.held-line) <= 1;
             x: Math.mod(i, root.cols) * (root.card-w + root.gap);
             y: self.line * (root.card-h + root.row-gap);
+            animate x, y { duration: root.glides ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
             width: root.card-w;
             height: root.card-h;
+            // One that joined the others fades in on its own.
+            property <bool> here: true;
+            init => { self.here = !AppState.episodes-edited; }
+            Timer {
+                interval: 16ms;
+                running: !cell.here;
+                triggered => { cell.here = true; }
+            }
             if !cell.built: OffscreenEpisode {
                 ep: ep;
-                local: root.local;
                 marked: i == root.mark;
             }
             if cell.built: EpisodeCard {
-                local: root.local;
                 stale: root.loading && root.switching;
                 marked: i == root.mark;
                 y: root.settled ? 0px : Theme.travel(8px);
                 width: root.card-w;
                 ep: ep;
-                opacity: root.settled ? 1 : 0;
-                animate opacity { duration: root.settled ? Theme.fade(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * 24ms) : 0ms; easing: ease-out; }
+                opacity: root.settled && cell.here ? 1 : 0;
+                animate opacity { duration: root.settled && cell.here ? Theme.fade(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * 24ms) : 0ms; easing: ease-out; }
                 animate y { duration: root.settled ? Theme.ms(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * 24ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                 got-focus => { root.held = i; }
                 menu-requested(x, y, key) => { root.menu-requested(ep, x, y, key); }

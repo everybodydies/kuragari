@@ -94,13 +94,13 @@ While the card asks for a rating, `R` rates and `Shift`+`R` jumps to R.
 | `R` | Rate |
 | `E` | Edit its AniList entry (MyAnimeList's without AniList), or its Simkl entry if that hasn't got it |
 | `M` | Fix the match on your tracking services |
-| `W` | Mark watched or unwatched, on **Downloaded** too |
-| `Shift`+`W` | Watched up to the focused episode, on **Downloaded** too |
+| `W` | Mark watched or unwatched |
+| `Shift`+`W` | Watched up to the focused episode |
 | `F` | Add to or remove from favourites |
-| `D` | Download (or open Downloads) |
+| `D` | Download (or open Downloads; on an episode already downloaded, its menu) |
 | `N` | Go to the next episode to watch |
 | `[` / `]` | Previous / next season (on an episode's page: episode) |
-| `Ctrl`+`A` | On **Downloaded**: select every episode of the season, or none once all are |
+| `Ctrl`+`A` | Select every episode that shows, or none once all are |
 | `Delete` or `Backspace` | While selecting: delete what's selected (asks first) |
 
 ## Search

@@ -1022,28 +1022,28 @@ fn season_menu_says_what_a_press_downloads() {
         let states = states.iter().map(|(id, s)| (id.to_string(), *s)).collect();
         season_rows(&seasons, &states, &HashSet::new())
             .into_iter()
-            .map(|r| format!("{}|{}|{}", r.name, r.status.note, r.left.len()))
+            .map(|r| format!("{}|{}|{}|{}", r.name, r.status.note, r.status.short, r.left.len()))
             .collect::<Vec<_>>()
     };
     // Specials go last and aren't part of "All seasons"; an episode
     // without a file isn't counted.
     assert_eq!(rows(&[]), [
-        "All seasons|3 episodes|3",
-        "Season 1|2 episodes|2",
-        "Season 2|1 episode|1",
-        "Specials|1 episode|1",
+        "All seasons|3 episodes|3|3",
+        "Season 1|2 episodes|2|2",
+        "Season 2|1 episode|1|1",
+        "Specials|1 episode|1|1",
     ]);
     assert_eq!(rows(&[("s1e1", State::Done), ("s2e1", State::Queued), ("sp", State::Failed)]), [
-        "All seasons|1 more episode|1",
-        "Season 1|1 more episode|1",
-        "Season 2|Downloading, 0 of 1 done|0",
-        "Specials|1 failed|0",
+        "All seasons|1 more episode|1 more|1",
+        "Season 1|1 more episode|1 more|1",
+        "Season 2|Downloading, 0 of 1 done|0 of 1|0",
+        "Specials|1 failed|1 failed|0",
     ]);
     assert_eq!(rows(&[("s1e1", State::Done), ("s1e2", State::Done), ("s2e1", State::Paused)]), [
-        "All seasons|Paused|0",
-        "Season 1|Downloaded|0",
-        "Season 2|Paused|0",
-        "Specials|1 episode|1",
+        "All seasons|Paused|Paused|0",
+        "Season 1|Downloaded||0",
+        "Season 2|Paused|Paused|0",
+        "Specials|1 episode|1|1",
     ]);
     // One season: its row alone, for a button without a menu.
     let one = by_season(&eps[1..3]);

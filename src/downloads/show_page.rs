@@ -1,23 +1,28 @@
-//! The Downloaded side of a series' page: what of the series on the details
-//! page is downloaded, and which of the page's two sides shows.
+//! What the page of a series has of its downloads: they stand among the
+//! episodes that the server lists (`crate::library::season`), and make up all
+//! of the page without the server.
 
 use std::cell::Cell;
 
 use super::*;
+use crate::MenuAction;
 
 thread_local! {
-    /// The shows whose page was last on its Downloaded side (UI thread).
-    static ON_DOWNLOADS: RefCell<HashSet<String>> = RefCell::default();
+    /// The shows whose page shows what is downloaded until the server's is there
+    /// (UI thread).
+    static FROM_DOWNLOADS: RefCell<HashSet<String>> = RefCell::default();
+    /// The series on the details page (UI thread).
+    static OPEN: RefCell<Option<String>> = const { RefCell::new(None) };
     /// When an emptied page last went back. It is still up while it fades
     /// out, and must not go back twice.
     static WENT_BACK: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
-/// The page of the show `key` opens on its downloads (`true`), or on all
-/// episodes.
-pub fn remember_side(key: &str, downloads: bool) {
-    ON_DOWNLOADS.with_borrow_mut(|shows| {
-        if downloads {
+/// The page of the show `key` starts with what is downloaded of it (`true`), or
+/// waits for the server.
+pub fn start_from_downloads(key: &str, on: bool) {
+    FROM_DOWNLOADS.with_borrow_mut(|shows| {
+        if on {
             shows.insert(key.to_string());
         } else {
             shows.remove(key);
@@ -25,110 +30,38 @@ pub fn remember_side(key: &str, downloads: bool) {
     });
 }
 
-pub fn is_on_downloads(key: &str) -> bool {
-    ON_DOWNLOADS.with_borrow(|shows| shows.contains(key))
+pub fn starts_from_downloads(key: &str) -> bool {
+    FROM_DOWNLOADS.with_borrow(|shows| shows.contains(key))
 }
 
-/// Opens the page of a downloaded show on its downloads.
+/// Opens the page of a downloaded show at the downloaded episode to go on with.
 pub(super) fn open_show(app: &AppRef, w: &AppWindow, key: String) {
-    let st = w.global::<AppState>();
-    if matches!(app.route(), Route::Details { id } if id == key) && st.get_details().id == key.as_str() && !st.get_details_loading() {
-        return show_side(app, w, true);
-    }
-    remember_side(&key, true);
-    crate::library::open_downloaded(app, w, key);
+    let list = marked_show(&key);
+    let next = next_of(&list).filter(|e| !e.played);
+    crate::library::open_downloaded(app, w, key, next.map(|e| (e.id.clone(), season_of(&e.item))));
 }
 
-/// Turns the open series' page to its downloads, or to all episodes.
-pub(super) fn show_side(app: &AppRef, w: &AppWindow, downloads: bool) {
-    let st = w.global::<AppState>();
-    if st.get_details_local() == downloads {
-        return;
-    }
-    select(w, false);
-    remember_side(&st.get_details().id, downloads);
-    st.set_details_local(downloads);
-    if downloads {
-        fill_show(w);
-        crate::library::select_season_by_id(app, w, picked_season_id().as_deref());
-    } else {
-        all_episodes_season(app, w);
-    }
+/// The downloads of a show, as its page and card show them.
+pub(crate) fn marked_show(key: &str) -> Vec<Entry> {
+    with_marks(show_entries(key))
 }
 
-/// Rate and Fix match are about the season picked among all episodes.
-pub(super) fn all_episodes_season(app: &AppRef, w: &AppWindow) {
-    let st = w.global::<AppState>();
-    let season = st.get_seasons().row_data(st.get_selected_season().max(0) as usize);
-    crate::library::select_season_by_id(app, w, season.as_ref().map(|s| s.id.as_str()));
-}
-
-/// Another season on the Downloaded side. All episodes follow it, so both
-/// sides, the rating and the match are about the same season.
-pub(super) fn select_show_season(app: &AppRef, w: &AppWindow, index: i32) {
-    if let Ok(mut open) = OPEN_SHOW.lock()
-        && let Some((_, season)) = open.as_mut()
-    {
-        *season = index;
-    }
-    fill_show(w);
-    // What was picked in the season before went with it.
-    show_selection(w);
-    crate::library::select_season_by_id(app, w, picked_season_id().as_deref());
-    crate::download_info::season_changed(app, w);
-}
-
-/// A season was picked among all episodes, by its id on the server: the
-/// Downloaded side follows if some of it is there.
-pub fn season_picked(w: &AppWindow, season_id: &str) {
-    let Some((key, now)) = OPEN_SHOW.lock().ok().and_then(|o| o.clone()) else { return };
-    let list = show_entries(&key);
-    let Some(season) = list.iter().find(|e| e.item.season_id.as_deref() == Some(season_id)).map(|e| season_of(&e.item)) else { return };
-    let Some(index) = seasons_of(&list).iter().position(|s| *s == season).map(|i| i as i32).filter(|i| *i != now) else { return };
-    if let Ok(mut open) = OPEN_SHOW.lock() {
-        *open = Some((key, index));
-    }
-    fill_show(w);
-    show_selection(w);
-}
-
-/// The season picked on the Downloaded side, by its id on the server.
-fn picked_season_id() -> Option<String> {
-    open_show_parts()?.season_id
-}
-
-/// The season the open page starts at, when it is on its Downloaded side.
-pub fn season_to_open(w: &AppWindow) -> Option<String> {
-    let st = w.global::<AppState>();
-    (st.get_details_local() && !st.get_download_show().is_empty()).then(picked_season_id).flatten()
-}
-
-/// The downloads of the series on the details page, or of none.
+/// Brings what the page of a series has of its downloads up to date.
 pub(super) fn follow_details(w: &AppWindow) {
     let st = w.global::<AppState>();
     let d = st.get_details();
     let key = (d.kind == "series" && !d.id.is_empty()).then(|| d.id.to_string());
-    let changed = OPEN_SHOW.lock().ok().is_none_or(|o| o.as_ref().map(|(k, _)| k) != key.as_ref());
+    let changed = OPEN.with_borrow(|open| *open != key);
     if changed {
-        // What was being picked for deleting is on the page before. A page
-        // may also change behind the Downloads screen.
+        // What was being picked is on the page before. A page may also change
+        // behind the Downloads screen.
         if picking_episodes() {
             select(w, false);
         }
-        if let Ok(mut open) = OPEN_SHOW.lock() {
-            *open = key.clone().map(|k| (k, -1));
-        }
-        st.set_download_show_episodes(model(Vec::new()));
-        st.set_download_show("".into());
+        OPEN.set(key.clone());
     }
-    let Some(key) = key else {
-        st.set_details_local(false);
-        return;
-    };
-    // Without the server there is no other side.
-    st.set_details_local(is_on_downloads(&key) || st.get_details_saved());
     fill_show(w);
-    if changed {
+    if changed && key.is_some() {
         fill_rules(w);
     }
 }
@@ -161,12 +94,12 @@ pub struct OpenShow {
     pub first: Option<Item>,
 }
 
-/// The downloads of the series on the details page; `None` without any, or
+/// What is downloaded of the season picked on the page; `None` without any, or
 /// for a show saved without its series id.
-pub fn open_show_parts() -> Option<OpenShow> {
-    let (key, season_index) = OPEN_SHOW.lock().ok()?.clone()?;
+pub fn open_show_parts(w: &AppWindow) -> Option<OpenShow> {
+    let key = OPEN.with_borrow(Clone::clone)?;
     let list = show_entries(&key);
-    let season = *seasons_of(&list).get(usize::try_from(season_index).ok()?)?;
+    let season = crate::library::season::picked_number(w).filter(|s| list.iter().any(|e| season_of(&e.item) == *s))?;
     let first = list
         .iter()
         .map(|e| &e.item)
@@ -184,8 +117,8 @@ pub fn open_show_parts() -> Option<OpenShow> {
 
 /// The first downloaded episode of the picked season, if that is the server's
 /// season `id`: AniList's entry is found by it when the server is away.
-pub fn first_of_season(id: &str) -> Option<Item> {
-    open_show_parts().filter(|o| o.season_id.as_deref() == Some(id))?.first
+pub fn first_of_season(w: &AppWindow, id: &str) -> Option<Item> {
+    open_show_parts(w).filter(|o| o.season_id.as_deref() == Some(id))?.first
 }
 
 /// Every series with downloads, those waiting on Undo included, and whether
@@ -213,118 +146,118 @@ pub(crate) fn badges_of(e: &Entry) -> Vec<SharedString> {
     crate::extras::quality_badges(&source.media_streams).into_iter().map(SharedString::from).collect()
 }
 
-/// Fills the page's Downloaded side: seasons with downloads, the selected
-/// season's episodes and the episode Play starts without the server.
+/// Puts the download `e` on its episode's card, or none. A mark or a place that the
+/// server hasn't heard of yet counts more than the server's.
+pub(crate) fn put_download(ep: &mut Episode, e: Option<&Entry>) {
+    let Some(e) = e else {
+        ep.download_state = SharedString::default();
+        ep.download_progress = 0.0;
+        ep.download_status = SharedString::default();
+        ep.download_size = SharedString::default();
+        ep.download_unsynced = false;
+        ep.download_newer = SharedString::default();
+        return;
+    };
+    ep.download_state = shown_state(e, lacks_space(&e.id)).into();
+    ep.download_progress = e.fraction();
+    ep.download_status = shown_status(e).into();
+    ep.download_size = shown_size(e).into();
+    ep.download_unsynced = e.is_unsynced();
+    ep.download_newer = newer_text(e).into();
+    if e.pending_sync && !is_foreign(e) {
+        ep.played = e.played;
+        ep.progress = progress_here(e);
+    }
+}
+
+/// How far a download was watched here.
+fn progress_here(e: &Entry) -> f32 {
+    let runtime = e.item.runtime_secs().unwrap_or(0.0);
+    if e.played || runtime <= 0.0 { 0.0 } else { (jellyfin::ticks_to_secs(e.position_ticks) / runtime).clamp(0.0, 1.0) as f32 }
+}
+
+/// The card of a download that the server doesn't list, without its still.
+pub(crate) fn episode_row(e: &Entry, behind: bool) -> Episode {
+    let runtime = e.item.runtime_secs().unwrap_or(0.0);
+    let mut ep = Episode {
+        id: e.id.as_str().into(),
+        number: e.item.index_number.map(|n| format!("E{n}")).unwrap_or_default().into(),
+        title: e.item.name.as_str().into(),
+        safe_title: crate::library::episode_name(e.item.index_number).into(),
+        overview: e.item.overview.clone().unwrap_or_default().into(),
+        runtime: if runtime > 0.0 { crate::library::format_duration(runtime).into() } else { SharedString::default() },
+        progress: progress_here(e),
+        played: e.played,
+        behind,
+        foreign: is_foreign(e),
+        ..Default::default()
+    };
+    put_download(&mut ep, Some(e));
+    ep
+}
+
+/// The still kept with a download.
+pub(crate) fn saved_still(e: &Entry) -> Option<slint::Image> {
+    load_image(Path::new(e.thumb.as_deref()?))
+}
+
+/// What the Download button's menu does to all that is downloaded of the show.
+/// Each is one of the card's menu too, by the same action.
+const FOOT: [&str; 4] = ["again", "pause", "resume", "delete"];
+
+fn foot(rows: Vec<crate::DownloadAction>, size: &str) -> Vec<MenuAction> {
+    let value = |action: &str| FOOT.iter().position(|a| *a == action).map(|i| i as i32);
+    rows.into_iter()
+        .filter_map(|r| {
+            let value = value(&r.action)?;
+            let delete = r.action == "delete";
+            Some(MenuAction {
+                label: if delete { "Delete all downloads".into() } else { r.text },
+                value,
+                icon: r.icon,
+                detail: if delete { size.into() } else { SharedString::default() },
+                danger: delete,
+                leads: delete,
+            })
+        })
+        .collect()
+}
+
+/// A row of that menu was picked.
+pub(super) fn foot_picked(app: &AppRef, w: &AppWindow, value: i32) {
+    if let Some(action) = usize::try_from(value).ok().and_then(|i| FOOT.get(i)) {
+        act(app, w, action, "group", &w.global::<AppState>().get_details().id);
+    }
+}
+
+/// Fills what the page of a series has of its downloads: its seasons and
+/// episodes, the end of the Download button's menu and the episode Play starts without
+/// the server.
 pub(super) fn fill_show(w: &AppWindow) {
     let st = w.global::<AppState>();
-    let Some((key, mut season_index)) = OPEN_SHOW.lock().ok().and_then(|o| o.clone()) else { return };
-    let list = with_marks(show_entries(&key));
-    if list.is_empty() {
+    let Some(key) = OPEN.with_borrow(Clone::clone) else {
         st.set_download_show("".into());
-        if st.get_details_saved() {
-            leave_empty_page(w, key);
-        } else {
-            // All episodes show now, and stay when one is downloaded again.
-            remember_side(&key, false);
-            st.set_details_local(false);
-        }
         return;
-    }
-    let seasons = seasons_of(&list);
+    };
+    let list = marked_show(&key);
     let next = next_of(&list);
-    if season_index < 0 || season_index as usize >= seasons.len() {
-        season_index = next
-            .and_then(|n| seasons.iter().position(|s| *s == season_of(&n.item)))
-            .unwrap_or(0) as i32;
-        if let Ok(mut open) = OPEN_SHOW.lock() {
-            *open = Some((key.clone(), season_index));
-        }
-    }
-    let finished = |e: &&Entry| e.state == State::Done;
-    let bytes: u64 = list.iter().map(Entry::on_disk).sum();
-    let done = list.iter().filter(finished).count();
-    st.set_download_show(key.as_str().into());
-    st.set_download_show_delete(delete_label(&list).into());
-    st.set_download_show_meta(show_meta(done, list.len(), seasons.len(), bytes).into());
-    let newer = group(&list, &HashSet::new(), None, |_| false).first().map(newer_on_card);
-    st.set_download_show_newer(newer.unwrap_or_default().into());
+    st.set_download_show(if list.is_empty() { "" } else { key.as_str() }.into());
     st.set_download_show_play_id(next.map(|e| e.id.as_str()).unwrap_or_default().into());
-
-    let season_rows: Vec<Season> = seasons
-        .iter()
-        .map(|s| {
-            let in_season: Vec<&Entry> = list.iter().filter(|e| season_of(&e.item) == *s).collect();
-            Season {
-                id: s.to_string().into(),
-                name: season_name(*s).into(),
-                played: in_season.iter().all(|e| e.played),
-                unplayed: in_season.iter().filter(|e| !e.played).count() as i32,
-            }
-        })
-        .collect();
-    if let Some(new) = sync_model(&st.get_download_show_seasons(), season_rows, |s| s.id.clone()) {
-        st.set_download_show_seasons(new);
-    }
-    st.set_download_show_season(season_index);
-
-    // Loaded once somebody looks at them.
-    let stills = st.get_details_local();
-    let season = seasons[season_index as usize];
-    let old: Vec<Episode> = st.get_download_show_episodes().iter().collect();
-    let mut episodes: Vec<Episode> = list
-        .iter()
-        .filter(|e| season_of(&e.item) == season)
-        .map(|e| {
-            let runtime = e.item.runtime_secs().unwrap_or(0.0);
-            let mut ep = Episode {
-                id: e.id.as_str().into(),
-                number: e.item.index_number.map(|n| format!("E{n}")).unwrap_or_default().into(),
-                title: e.item.name.as_str().into(),
-                safe_title: crate::library::episode_name(e.item.index_number).into(),
-                overview: e.item.overview.clone().unwrap_or_default().into(),
-                runtime: if runtime > 0.0 { crate::library::format_duration(runtime).into() } else { SharedString::default() },
-                thumb: Default::default(),
-                thumb_blurred: Default::default(),
-                has_thumb: false,
-                progress: if e.played || runtime <= 0.0 {
-                    0.0
-                } else {
-                    (jellyfin::ticks_to_secs(e.position_ticks) / runtime).clamp(0.0, 1.0) as f32
-                },
-                played: e.played,
-                behind: e.item.series_id.is_some() && is_behind(&list, e),
-                foreign: is_foreign(e),
-                download_state: shown_state(e, lacks_space(&e.id)).into(),
-                download_progress: e.fraction(),
-                download_status: shown_status(e).into(),
-                download_size: shown_size(e).into(),
-                download_unsynced: e.is_unsynced(),
-                download_newer: newer_text(e).into(),
-                selected: false,
-            };
-            if let Some(o) = old.iter().find(|o| o.id == ep.id && o.has_thumb) {
-                ep.thumb = o.thumb.clone();
-                ep.thumb_blurred = o.thumb_blurred.clone();
-                ep.has_thumb = true;
-            } else if let Some(img) = e.thumb.as_deref().filter(|_| stills).and_then(|t| load_image(Path::new(t))) {
-                ep.thumb_blurred = crate::images::blurred(&img);
-                ep.thumb = img;
-                ep.has_thumb = true;
-            }
-            ep
-        })
-        .collect();
-    mark_selected(Place::Episodes, &mut episodes, |e| &e.id, |e| &mut e.selected);
-    let current = st.get_download_show_episodes();
-    if current.row_count() == episodes.len() && episodes.iter().enumerate().all(|(i, e)| current.row_data(i).is_some_and(|c| c.id == e.id)) {
-        for (i, e) in episodes.into_iter().enumerate() {
-            if current.row_data(i).as_ref() != Some(&e) {
-                current.set_row_data(i, e);
-            }
+    if list.is_empty() {
+        st.set_download_show_foot(model(Vec::new()));
+        if st.get_details_saved() {
+            return leave_empty_page(w, key);
         }
     } else {
-        st.set_download_show_episodes(model(episodes));
+        st.set_download_show_delete(delete_label(&list).into());
+        let bytes = list.iter().map(Entry::on_disk).sum();
+        let foot = foot(show_rows(w, &list), &if bytes > 0 { format_bytes(bytes) } else { String::new() });
+        if let Some(new) = sync_model(&st.get_download_show_foot(), foot, |f| f.value) {
+            st.set_download_show_foot(new);
+        }
     }
+    crate::library::season::fill_seasons(w, &list);
+    crate::library::season::fill(w, &list);
 }
 
 /// The last download of `key` is gone and the server isn't there to show the

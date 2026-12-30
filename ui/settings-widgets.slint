@@ -817,6 +817,10 @@ export global DownloadQuality {
     public pure function name(v: int) -> string {
         return v < 0 ? "As in Settings" : v == 0 ? "Original file" : v + " Mbit/s";
     }
+    // A number the list doesn't have.
+    public pure function custom(v: int) -> bool {
+        return v > 0 && v != 20 && v != 10 && v != 6 && v != 4 && v != 2;
+    }
 }
 
 // What the rows under it are about.
@@ -853,6 +857,7 @@ export component MenuButton inherits Rectangle {
     in property <bool> custom: false;
     in property <bool> custom-checked: false;
     in property <string> custom-unit: "";   // after the field: "episodes"
+    in property <string> custom-lead: "Next"; // before it
     in property <int> custom-max: 99;
     // Last rows for further settings ("Quality", with its value on the
     // right), each with a page of its own choices that takes the list's
@@ -867,7 +872,18 @@ export component MenuButton inherits Rectangle {
     // As `custom`, on that page.
     in property <bool> more-custom: false;
     in property <bool> more-custom-checked: false;
+    // What that page's custom row is called, when it has a second one under it:
+    // a time in hours or days, given to `more-picked` as the hours over `time-from`.
+    in property <string> more-custom-text: "Custom";
+    in property <bool> more-time: false;
+    in property <int> time-from: 0;
+    in property <string> time-hint: "";
     callback more-picked(int);
+    // With a name, `more-rows` are on a list of their own behind one row of it.
+    in property <string> more-group: "";
+    in property <string> more-group-icon: "";
+    // Some rows have an icon, so the others keep its room.
+    in property <bool> roomy: false;
     // The choices from 0 up each open a page instead, and a pick there goes
     // back to the list.
     in property <bool> paged: false;
@@ -919,6 +935,7 @@ export component MenuButton inherits Rectangle {
         } else {
             root.entering = false;
             root.in-more = false;
+            root.in-group = false;
             root.closing = false;
             root.acting = false;
             root.by-key = false;
@@ -1000,27 +1017,41 @@ export component MenuButton inherits Rectangle {
     property <bool> chosen-more: false;
     // It was in `extra`, and which.
     property <int> chosen-extra: -1;
-    property <bool> extra-shown: root.extra.length > 0 && !root.entering && !root.in-more;
+    property <bool> extra-shown: root.extra.length > 0 && !root.entering && !root.behind;
     // It was one of `foot`'s.
     property <bool> chosen-foot: false;
-    property <bool> foot-shown: root.foot.length > 0 && !root.entering && !root.in-more;
+    property <bool> foot-shown: root.foot.length > 0 && !root.entering && !root.behind;
     // "Custom…" swaps the list for a number field inside the same popup.
     property <bool> entering: false;
+    // It asks for a time.
+    property <bool> timing: false;
     // The second setting's choices are showing.
     property <bool> in-more: false;
-    property <[Opt]> shown-options: root.in-more ? root.more-options : root.options;
+    // The list behind `more-group` was opened, and is what shows.
+    property <bool> in-group: false;
+    property <bool> group-shown: root.in-group && !root.in-more;
+    // Not on the first list.
+    property <bool> behind: root.in-more || root.in-group;
+    property <int> more-count: root.more-group != "" ? Math.min(root.more-rows.length, 1) : root.more-rows.length;
+    property <[Opt]> shown-options: root.in-more ? root.more-options : root.in-group ? root.more-rows : root.options;
     property <int> shown-value: root.in-more ? root.more-value : root.value;
     // The page was opened from `foot`, by the row at `foot-at`.
     property <bool> from-foot: false;
     property <int> foot-at: 0;
     property <bool> shown-actions: root.actions && (!root.in-more || root.from-foot);
-    property <bool> shown-custom: root.in-more ? root.more-custom : root.custom;
+    property <bool> shown-custom: root.in-more ? root.more-custom : root.custom && !root.in-group;
     property <bool> shown-custom-checked: root.in-more ? root.more-custom-checked : root.custom-checked;
-    property <string> shown-heading: root.in-more ? root.more-heading : root.heading;
-    property <string> shown-note: root.in-more ? root.more-note : root.note;
+    property <string> shown-custom-text: root.in-more ? root.more-custom-text : "Custom";
+    property <bool> shown-time: root.in-more && root.more-time;
+    function ask(time: bool) {
+        root.timing = time;
+        root.entering = true;
+    }
+    property <string> shown-heading: root.in-more ? root.more-heading : root.in-group ? "" : root.heading;
+    property <string> shown-note: root.in-more ? root.more-note : root.in-group ? "" : root.note;
     // Where `more-rows` start.
     property <int> more-row: root.options.length + (root.custom ? 1 : 0);
-    property <bool> more-shown: root.more-rows.length > 0 && !root.entering && !root.in-more;
+    property <bool> more-shown: root.more-rows.length > 0 && !root.entering && !root.behind;
     function remove(i: int) {
         root.chosen-foot = false;
         root.chosen-extra = i;
@@ -1055,7 +1086,7 @@ export component MenuButton inherits Rectangle {
             label: root.text;
             // 0 the first list, then those behind it, and below 0 the number
             // field of each.
-            page: (root.in-more ? root.page + 1 : 0) * (root.entering ? -1 : 1) - (root.entering ? 1 : 0);
+            page: (root.in-more ? root.page + 2 : root.in-group ? 1 : 0) * (root.entering ? -1 : 1) - (root.entering ? 1 : 0);
             closing <=> root.closing;
             closed => {
                 popup.close();
@@ -1092,15 +1123,21 @@ export component MenuButton inherits Rectangle {
                 property <int> rows: root.options.length;
                 property <int> rows-before: 0;
                 changed rows => {
-                    if !root.in-more && self.cursor >= self.rows-before { self.cursor += self.rows - self.rows-before; }
+                    if !root.behind && self.cursor >= self.rows-before { self.cursor += self.rows - self.rows-before; }
                     self.rows-before = self.rows;
                 }
                 // Where `extra` starts, after all else.
-                property <int> extra-row: root.more-row + root.more-rows.length;
+                property <int> extra-row: root.more-row + root.more-count;
                 // And `foot`, after that.
                 property <int> foot-row: self.extra-row + root.extra.length;
-                property <int> last: root.in-more ? root.more-options.length - (root.more-custom ? 0 : 1) : self.foot-row + root.foot.length - 1;
+                property <int> last: root.in-more ? root.more-options.length - (root.more-custom ? 0 : 1) + (root.more-time ? 1 : 0) : root.in-group ? root.more-rows.length - 1 : self.foot-row + root.foot.length - 1;
+                function open-group() {
+                    root.in-group = true;
+                    self.cursor = -1;
+                }
                 function open-more(page: int) {
+                    // One of `foot` counts on after `more-rows`.
+                    if page < root.more-rows.length && root.more-rows[page].disabled { return; }
                     root.from-foot = false;
                     root.page = page;
                     root.in-more = true;
@@ -1121,8 +1158,13 @@ export component MenuButton inherits Rectangle {
                         root.entering = false;
                         self.focus();
                     }
+                    if root.group-shown {
+                        root.in-group = false;
+                        self.cursor = root.more-row;
+                        return;
+                    }
                     root.in-more = false;
-                    self.cursor = root.from-foot ? self.foot-row + root.foot-at : root.paged ? root.page : root.more-row + root.page;
+                    self.cursor = root.in-group ? root.page : root.from-foot ? self.foot-row + root.foot-at : root.paged ? root.page : root.more-row + root.page;
                 }
                 // A row was picked.
                 function take(v: int) {
@@ -1148,7 +1190,7 @@ export component MenuButton inherits Rectangle {
                         return accept;
                     }
                     // Not the arrow and Backspace of the number field.
-                    if root.in-more && (event.text == Key.Escape || (!root.entering && (event.text == Key.LeftArrow || event.text == Key.Backspace))) {
+                    if root.behind && (event.text == Key.Escape || (!root.entering && (event.text == Key.LeftArrow || event.text == Key.Backspace))) {
                         self.leave-more();
                         return accept;
                     }
@@ -1183,6 +1225,10 @@ export component MenuButton inherits Rectangle {
                         root.remove(self.cursor - self.extra-row);
                         return accept;
                     }
+                    if (event.text == Key.Return || event.text == " " || event.text == Key.RightArrow) && root.group-shown && self.cursor >= 0 {
+                        self.open-more(self.cursor);
+                        return accept;
+                    }
                     if (event.text == Key.Return || event.text == " ") && self.cursor >= 0 && self.cursor < root.shown-options.length {
                         if !root.shown-options[self.cursor].disabled {
                             self.take(root.shown-options[self.cursor].value);
@@ -1195,11 +1241,15 @@ export component MenuButton inherits Rectangle {
                     }
                     if (event.text == Key.Return || event.text == " " || event.text == Key.RightArrow) && !root.paged
                         && !root.in-more && self.cursor >= root.more-row && self.cursor < self.extra-row {
-                        self.open-more(self.cursor - root.more-row);
+                        if root.more-group != "" { self.open-group(); } else { self.open-more(self.cursor - root.more-row); }
                         return accept;
                     }
                     if (event.text == Key.Return || event.text == " ") && self.cursor == root.shown-options.length && root.shown-custom {
-                        root.entering = true;
+                        root.ask(false);
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && self.cursor == root.shown-options.length + 1 && root.shown-time {
+                        root.ask(true);
                         return accept;
                     }
                     reject
@@ -1208,9 +1258,9 @@ export component MenuButton inherits Rectangle {
                 menu := VerticalLayout {
                     padding: 4px;
                     // Back to the first list.
-                    if root.in-more: MenuRow {
+                    if root.behind: MenuRow {
                         icon: "chevron-left";
-                        text: root.more-label;
+                        text: root.in-more ? root.more-label : root.more-group;
                         title: true;
                         lit: back-over;
                         property <bool> back-over: keys.cursor == -2;
@@ -1224,11 +1274,11 @@ export component MenuButton inherits Rectangle {
                         property <bool> stacked: root.stacked && !root.in-more;
                         property <length> pitch: self.stacked ? 54px : 36px;
                         property <length> rows-h: root.shown-options.length * self.pitch;
-                        // 10 rows (6 tall ones), or fewer in a low window (200 px for the
-                        // rest of the panel, with one of `more-rows`). A picker has
-                        // nothing else in it.
+                        // 10 rows (6 tall ones, 13 on a page behind the first list), or fewer
+                        // in a low window (200 px for the rest of the panel, with one of
+                        // `more-rows`). A picker has nothing else in it.
                         property <int> most: root.picker ? Math.max(3, Math.floor((Viewport.height - 24px) / self.pitch))
-                            : Math.clamp(Math.floor((Viewport.height - 200px - Math.max(0, root.more-rows.length - 1) * 36px) / self.pitch), root.shown-note != "" ? 2 : 3, self.stacked ? 6 : 10);
+                            : Math.clamp(Math.floor((Viewport.height - 200px - Math.max(0, root.more-count - 1) * 36px) / self.pitch), root.shown-note != "" ? 2 : 3, self.stacked ? 6 : root.in-more ? 13 : 10);
                         height: root.shown-options.length > self.most ? (self.most - 0.5) * self.pitch : self.rows-h;
                         content-width: self.width;
                         content-height: self.rows-h;
@@ -1250,25 +1300,37 @@ export component MenuButton inherits Rectangle {
                             service: o.service;
                             text: o.label;
                             detail: o.detail;
+                            spoken: o.spoken;
                             stacked: list.stacked;
+                            // Behind a red row of `foot`: what it does.
+                            warns: root.in-more && root.from-foot && root.foot[root.foot-at].danger;
                             choice: !root.shown-actions;
-                            checked: o.value == root.shown-value;
-                            leads: root.paged && !root.in-more && o.value >= 0;
+                            room: root.roomy;
+                            checked: !root.shown-actions && !root.group-shown && o.value == root.shown-value;
+                            leads: root.group-shown || (root.paged && !root.in-more && o.value >= 0);
                             enabled: !o.disabled;
                             lit: keys.cursor == i;
                             ringed: keys.keyed && keys.cursor == i;
                             hovered => { keys.point(i); }
-                            picked => { keys.take(o.value); }
+                            picked => { if root.group-shown { keys.open-more(i); } else { keys.take(o.value); } }
                         }
                     }
                     if root.shown-custom: MenuRow {
-                        text: root.shown-custom-checked ? "Custom (" + root.shown-value + ")" : "Custom…";
+                        text: root.shown-custom-text + (root.shown-custom-checked ? " (" + root.shown-value + ")" : "…");
                         choice: true;
                         checked: root.shown-custom-checked;
                         lit: keys.cursor == root.shown-options.length;
                         ringed: keys.keyed && keys.cursor == root.shown-options.length;
                         hovered => { keys.point(root.shown-options.length); }
-                        picked => { root.entering = true; }
+                        picked => { root.ask(false); }
+                    }
+                    if root.shown-time: MenuRow {
+                        text: "Custom time…";
+                        choice: true;
+                        lit: keys.cursor == root.shown-options.length + 1;
+                        ringed: keys.keyed && keys.cursor == root.shown-options.length + 1;
+                        hovered => { keys.point(root.shown-options.length + 1); }
+                        picked => { root.ask(true); }
                     }
                     }
                     // The further settings.
@@ -1277,11 +1339,23 @@ export component MenuButton inherits Rectangle {
                         background: Theme.hairline;
                     }
                     if root.more-shown: VerticalLayout {
-                        for m[i] in root.more-rows: MenuRow {
+                        if root.more-group != "": MenuRow {
+                            icon: root.more-group-icon;
+                            text: root.more-group;
+                            room: root.roomy;
+                            leads: true;
+                            lit: keys.cursor == root.more-row;
+                            ringed: keys.keyed && keys.cursor == root.more-row;
+                            hovered => { keys.point(root.more-row); }
+                            picked => { keys.open-group(); }
+                        }
+                        for m[i] in root.more-group != "" ? [] : root.more-rows: MenuRow {
+                            icon: m.icon;
                             text: m.label;
                             detail: m.detail;
                             choice: !root.actions;
                             leads: true;
+                            enabled: !m.disabled;
                             lit: keys.cursor == root.more-row + i;
                             ringed: keys.keyed && keys.cursor == root.more-row + i;
                             hovered => { keys.point(root.more-row + i); }
@@ -1324,7 +1398,7 @@ export component MenuButton inherits Rectangle {
                             picked => { root.remove(i); }
                         }
                     }
-                    if root.foot-shown && (root.options.length > 0 || root.extra-shown): Rectangle {
+                    if root.foot-shown && (root.options.length > 0 || root.more-shown || root.extra-shown): Rectangle {
                         height: 1px;
                         background: Theme.hairline;
                     }
@@ -1345,9 +1419,21 @@ export component MenuButton inherits Rectangle {
                             picked => { keys.take-foot(i); }
                         }
                     }
-                    if root.entering: CustomEntry {
+                    if root.entering && root.timing: CustomEntry {
+                        label: root.more-label;
+                        unit: "hours";
+                        group: 24;
+                        group-unit: "days";
+                        max: 8760;
+                        hint: root.time-hint;
+                        set(v) => {
+                            root.choose(root.time-from + v);
+                            root.closing = true;
+                        }
+                    }
+                    if root.entering && !root.timing: CustomEntry {
                         label: root.in-more ? root.more-label : root.text;
-                        lead: "Next";
+                        lead: root.custom-lead;
                         unit: root.custom-unit;
                         max: root.custom-max;
                         initial: root.shown-custom-checked ? root.shown-value : "";
@@ -1397,6 +1483,45 @@ export global AutoDownload {
     }
     public pure function options(on-list: bool) -> [Opt] {
         return [{ label: "As in Settings", value: -1, detail: (on-list ? "Watching list, next " : "Next ") + Prefs.auto-watching-per-show }, { label: "Off", value: 0 }, { label: "Next episode", value: 1 }, { label: "Next 3 episodes", value: 3 }, { label: "Next 6 episodes", value: 6 }, { label: "Next 12 episodes", value: 12 }];
+    }
+}
+
+// What can happen to a show's episodes once they are watched, as one number: -1 as in
+// Settings, 0 kept, up to 99 the last so many kept, `at-once` deleted right away,
+// and `later` and up deleted after as many hours as are over it.
+export global AfterWatching {
+    property <int> at-once: 999;
+    out property <int> later: 1000;
+    public pure function value(mode: int, hours: int, keep: int) -> int {
+        return mode == 1 ? root.at-once : mode == 2 ? root.later + hours : mode == 3 ? keep : mode;
+    }
+    public pure function mode(value: int) -> int {
+        return value <= 0 ? value : value < root.at-once ? 3 : value == root.at-once ? 1 : 2;
+    }
+    public pure function hours(value: int, now: int) -> int { return value > root.later ? value - root.later : now; }
+    public pure function keep(value: int, now: int) -> int { return value > 0 && value < root.at-once ? value : now; }
+    pure function time(hours: int) -> string {
+        return hours == 1 ? "1 hour" : hours == 24 ? "1 day" : hours == 168 ? "1 week" : hours == 720 ? "1 month"
+            : Math.mod(hours, 168) == 0 ? hours / 168 + " weeks" : Math.mod(hours, 24) == 0 ? hours / 24 + " days" : hours + " hours";
+    }
+    public pure function name(value: int) -> string {
+        return value < 0 ? "As in Settings" : value == 0 ? "Keep" : value == root.at-once ? "Delete right away"
+            : value > root.later ? "Delete after " + root.time(value - root.later) : value == 1 ? "Keep the last one" : "Keep the last " + value;
+    }
+    // A number of episodes the list doesn't have.
+    public pure function custom(value: int) -> bool {
+        return value > 0 && value < root.at-once && value != 1 && value != 3;
+    }
+    pure function row(value: int) -> Opt { return { label: root.name(value), value: value }; }
+    pure function listed(hours: int) -> bool {
+        return hours == 6 || hours == 12 || hours == 24 || hours == 72 || hours == 168 || hours == 336 || hours == 720;
+    }
+    pure function after(hours: int) -> Opt { return root.row(root.later + hours); }
+    // A time of one's own (`now`) stands under the others.
+    public pure function options(now: int) -> [Opt] {
+        return now > root.later && !root.listed(now - root.later)
+            ? [root.row(-1), root.row(0), root.row(root.at-once), root.after(6), root.after(12), root.after(24), root.after(72), root.after(168), root.after(336), root.after(720), root.row(now), root.row(1), root.row(3)]
+            : [root.row(-1), root.row(0), root.row(root.at-once), root.after(6), root.after(12), root.after(24), root.after(72), root.after(168), root.after(336), root.after(720), root.row(1), root.row(3)];
     }
 }
 

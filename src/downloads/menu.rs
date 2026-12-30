@@ -5,9 +5,6 @@ use super::*;
 /// The Downloads screen's sort and filters.
 const FILTERS_KEY: &str = "filters.downloads";
 
-/// The series on the details page, by the key its downloads are filed under,
-/// and the season picked among them.
-pub(super) static OPEN_SHOW: Mutex<Option<(String, i32)>> = Mutex::new(None);
 static MENU: Mutex<Option<Menu>> = Mutex::new(None);
 
 /// The Downloads menu, read from the store the first time.
