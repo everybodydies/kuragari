@@ -81,7 +81,9 @@ Request section, no Show filter, and "Search your library" in the field.
   asked once the typing pauses. Each has a section, in the order set in
   Settings > Home and Discover. All but the last show two rows and "Show More",
   so the next one is never far. A section that is still loading holds its place
-  with a skeleton, and a title shows only in the first section that has it.
+  with a skeleton, unless results stood under it when the wait began: the skeleton would push
+  them down and let them back up with every letter. Then it comes in with its answer. A title
+  shows only in the first section that has it.
   Recent searches are a list, where a swipe removes one.
 - **Search in a page** (`searchInBar`): the title bar stays while the field is
   used. If it hid, the page would drop and jump back as the search closes.

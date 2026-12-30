@@ -33,6 +33,8 @@ struct SearchView: View {
     @State private var nearEnd = false
     /// The sections there can be, in the user's order.
     @State private var sections: [SearchSection] = []
+    /// Those that show blocks while they wait.
+    @State private var blocked: Set<String> = []
 
     /// Of a section with others under it, so those aren't far down.
     private static let few = 2
@@ -135,6 +137,30 @@ struct SearchView: View {
         return found.titles.titles.isEmpty && (found.titles.waiting || found.titles.more)
     }
 
+    private func hasResults(_ key: String) -> Bool {
+        switch key {
+        case "library": found?.cards.isEmpty == false
+        case "lists": !own.isEmpty
+        case "request": !missing.isEmpty || !hidden.isEmpty
+        default: catalogues.contains { $0.section == key && !cards($0).isEmpty }
+        }
+    }
+
+    /// Blocks in a section push down what is under it. Over results that were
+    /// there first, they would come and go with every letter. Blocks that were
+    /// there first stay until the section has its answer.
+    private func showsBlocks(_ key: String) -> Bool {
+        let waits = switch key {
+        case "library": libraryWaits
+        case "request": seerrWaits
+        default: catalogues.contains { $0.section == key && waits($0) }
+        }
+        guard waits, !hasResults(key) else { return false }
+        return blocked.contains(key) || !sections.drop { $0.key != key }.dropFirst().contains { hasResults($0.key) }
+    }
+
+    private var blocks: Set<String> { Set(sections.map(\.key).filter(showsBlocks)) }
+
     /// All have answered for these words, or failed.
     private var isDone: Bool { !libraryWaits && !seerrWaits && !catalogues.contains { waits($0) } }
 
@@ -176,6 +202,7 @@ struct SearchView: View {
             }
         }
         .onChange(of: words) { (rows, showsHidden) = ([:], false) }
+        .onChange(of: blocks, initial: true) { blocked = $1 }
         .onChange(of: app.searchSettings.sections, initial: true) { sections = $1 }
         .task(id: OthersWanted(words: words, on: asksSeerr, changes: app.seerr.state?.changes ?? 0)) { await searchSeerr() }
     }
@@ -363,7 +390,7 @@ struct SearchView: View {
             // The old answer stays, dimmed, until the new one is in.
             .dims(found.words != words)
             .transition(.opacity)
-        } else if libraryWaits {
+        } else if showsBlocks("library") {
             waiting("In Your Library")
         }
     }
@@ -399,7 +426,7 @@ struct SearchView: View {
             .transition(.opacity)
         } else if trouble(titles) != nil {
             strip(for: key) { await titles.again(wanted(titles), app) { requestable } }
-        } else if waits(titles) {
+        } else if showsBlocks(key) {
             waiting(name, hasMore: sections.last?.key != key)
         }
     }
@@ -421,7 +448,7 @@ struct SearchView: View {
             .transition(.opacity)
         } else if loadingOthers.problem != nil {
             strip(for: "request") { await searchSeerr() }
-        } else if seerrWaits {
+        } else if showsBlocks("request") {
             waiting("Request")
         }
     }
