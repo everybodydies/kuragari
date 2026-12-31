@@ -454,8 +454,11 @@ export component AnimeActions inherits Rectangle {
     property <bool> swapped: root.a.other == "AniList";
     property <Opt> first-site: root.swapped ? root.other-site : root.own-site;
     property <Opt> second-site: root.swapped ? root.own-site : root.other-site;
+    // Only beside AniList's, whose page this is then.
+    property <bool> on-mal: root.a.mal-url != "";
+    property <Opt> mal-site: { label: "MyAnimeList", value: 5, service: "MyAnimeList" };
     function open-site(v: int) {
-        if v == 1 { AppState.open-on-seerr(root.a.id); } else { AppState.open-url(v == 2 ? root.a.other-url : root.a.url); }
+        if v == 1 { AppState.open-on-seerr(root.a.id); } else { AppState.open-url(v == 2 ? root.a.other-url : v == 5 ? root.a.mal-url : root.a.url); }
     }
     width: row.preferred-width;
     height: 40px;
@@ -507,7 +510,10 @@ export component AnimeActions inherits Rectangle {
             enabled: !root.finding;
             // The same rows and page as in the library (`TitleOptionsButton`): with a single
             // site, "Open in" names it and opens it at once.
-            property <[Opt]> sites: root.on-seerr && root.a.other != "" ? [root.first-site, root.second-site, root.seerr-site]
+            property <[Opt]> sites: root.on-mal ? (root.on-seerr && root.a.other != "" ? [root.own-site, root.mal-site, root.other-site, root.seerr-site]
+                    : root.on-seerr ? [root.own-site, root.mal-site, root.seerr-site]
+                    : root.a.other != "" ? [root.own-site, root.mal-site, root.other-site] : [root.own-site, root.mal-site])
+                : root.on-seerr && root.a.other != "" ? [root.first-site, root.second-site, root.seerr-site]
                 : root.on-seerr ? [root.first-site, root.seerr-site]
                 : root.a.other != "" ? [root.first-site, root.second-site] : [root.first-site];
             property <MenuAction> library: { label: "Open in library", value: 3, icon: "stack" };

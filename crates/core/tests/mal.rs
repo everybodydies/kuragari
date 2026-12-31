@@ -144,7 +144,8 @@ fn on_mal(status: &str, watched: u32, score: u32) -> Value {
     json!({ "status": status, "score": score, "num_episodes_watched": watched, "is_rewatching": false, "updated_at": "2026-12-01T10:00:00+00:00" })
 }
 
-/// AniList has 101, on the list of whoever is signed in.
+/// AniList has 101, on the list of whoever is signed in, and 103, which
+/// MyAnimeList lacks.
 async fn anilist_answers(server: &MockServer, list: &List) {
     let list = list.clone();
     let answer = move |r: &Request| {
@@ -168,6 +169,8 @@ async fn anilist_answers(server: &MockServer, list: &List) {
             json!({ "MediaListCollection": { "lists": [{ "name": "Watching", "isCustomList": false, "entries": entries }] } })
         } else if q.contains("Viewer") {
             json!({ "Viewer": { "id": 3, "name": "sam" } })
+        } else if q.contains("Media(id") && vars["id"] == 103 {
+            json!({ "Media": { "id": 103, "idMal": null, "title": { "userPreferred": "Ani 103" } } })
         } else if q.contains("Media(id") {
             json!({ "Media": media(list.get(&101).filter(|_| signed_in)) })
         } else {
@@ -301,6 +304,7 @@ async fn run(jellyfin: MockServer, mal: MockServer, anilist: MockServer) {
     assert!(store::secrets::get(tracking::MAL_TOKEN).unwrap().is_some_and(|s| s.contains("refresh")));
     assert_eq!(tracking::own_client_id(&app.store, Service::MyAnimeList), "my-own-id");
     assert_eq!(tracking::anime_service(), Service::MyAnimeList);
+    assert!(!tracking::is_on_mal_too(EntryId::AniList(101)), "it has the one line there is");
 
     // Its list, with AniList's ids where AniList has the anime.
     let rows = t.rows().await;
@@ -334,6 +338,14 @@ async fn run(jellyfin: MockServer, mal: MockServer, anilist: MockServer) {
     tracking::anilist_paste(&app, "e30.e30.c2ln".into());
     t.card_says("AniList", true, "Signed in as sam").await;
     assert_eq!(tracking::anime_service(), Service::AniList);
+    // The page of an anime says where it stands on both.
+    assert!(tracking::is_on_mal_too(EntryId::AniList(101)));
+    assert!(!tracking::is_on_mal_too(EntryId::AniList(1_000_000_009)), "that page is MyAnimeList's");
+    let line = tracking::mal_line(&app, 101, false).await.and_then(|s| s.line).unwrap();
+    assert_eq!((line.service, line.state, line.label.as_str(), line.score), ("MyAnimeList", "paused", "Paused · 4 of 12", Some(Some(90))));
+    assert_eq!((line.entry.as_str(), line.url.as_str(), line.scope.as_str()), ("mal:101", "https://myanimelist.net/anime/1", ""));
+    let without = tracking::mal_line(&app, 103, false).await.unwrap();
+    assert!(without.line.is_none() && !without.silent, "MyAnimeList doesn't have that one");
     let mut e = t.edit(EntryId::AniList(101), Service::AniList).await;
     assert_eq!((e.start.now.score, e.services().mal, e.differing().mal), (70, true, true));
     e.set_same(true);
@@ -383,6 +395,7 @@ async fn run(jellyfin: MockServer, mal: MockServer, anilist: MockServer) {
     until("nothing waits", || app.store.pending(10).unwrap().is_empty()).await;
     assert_eq!(t.mal(1)["num_episodes_watched"], 7);
     assert!(!t.edit(EntryId::AniList(101), Service::AniList).await.is_for_both());
+    assert!(!tracking::is_on_mal_too(EntryId::AniList(101)));
 
     // Its sign-in expires. What is watched until the next one waits, and goes
     // there only after an offer to undo that.

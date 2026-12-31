@@ -176,7 +176,7 @@ AniList: same head, poster handoff and arrival. Meta "2026 · TV · Airing
 · 24 episodes · ★ 8.4", the AniList pill and the airing pill. Actions:
 the main one (primary), Add to Planning until it is on a list, Rate, Trailer, and
 the sliders, whose menu has Open in, as a title in the library has it
-([title.md](title.md#the-sliders-menu)): AniList first, then Simkl and Seerr while
+([title.md](title.md#the-sliders-menu)): AniList first, then MyAnimeList, Simkl and Seerr while
 connected; and Open in library for a series that is partly there. Too narrow, Add to Planning and Trailer
 become outlined icon buttons.
 With Seerr the main button is only about getting the title: "Request" (also R),
@@ -191,8 +191,8 @@ for it first, by its TMDB id or else by name, and the sliders rest for at most
 Nothing opens once the page was left.
 It is an anime's one page: a title of Simkl's opens it too, so Simkl's own page
 is only for movies and shows, for anime while AniList doesn't answer, and with
-Anime set to Only Simkl. Where it stands on Simkl is a pill beside AniList's,
-unless anime is only on AniList. When the services cut a show up
+Anime set to Only Simkl. Where it stands on MyAnimeList and on Simkl is a pill each beside
+AniList's, for those that anime goes to; MyAnimeList's is missing when that doesn't have it. When the services cut a show up
 differently, a title of Simkl's opens at the part the user is at, and one caption
 line under the buttons says so. Simkl's pill is then about the whole entry and
 opens it on Simkl. For an anime Simkl has no entry for, Simkl under Open in goes to the

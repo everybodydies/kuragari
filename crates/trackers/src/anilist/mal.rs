@@ -335,6 +335,7 @@ fn media_with(media_id: u64, mal: u64, a: &Anime) -> Media {
         next_airing_episode: None,
         source: source_of(a),
         source_missed: false,
+        not_on_mal: false,
     }
 }
 
@@ -363,6 +364,13 @@ impl Placed {
 
 impl ListEntry {
     /// It is the one on MyAnimeList's list.
+    pub fn is_from_mal(&self) -> bool {
+        self.id >= ENTRY
+    }
+}
+
+impl ListRef {
+    /// See [`ListEntry::is_from_mal`].
     pub fn is_from_mal(&self) -> bool {
         self.id >= ENTRY
     }
@@ -606,7 +614,7 @@ id episodes nextAiringEpisode { episode airingAt } } } }";
         let ids = [media_id];
         let (media, next, source) = tokio::join!(self.mal_media(list, media_id), self.next_episodes(&ids), self.source_of(media_id));
         let mut media = match media {
-            Err(Error::NotFound(_)) => return self.anilist_media(media_id).await,
+            Err(Error::NotFound(_)) => return Ok(Media { not_on_mal: true, ..self.anilist_media(media_id).await? }),
             r => r?,
         };
         // Without AniList, what MyAnimeList says of it stays.

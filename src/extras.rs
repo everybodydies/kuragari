@@ -576,6 +576,7 @@ fn ask_trackers(app: &AppRef, w: &AppWindow, keep: bool) {
     } else if let Some(media) = crate::lists::anilist_id(&w.global::<AppState>().get_details().id) {
         // An anime the library lacks: its own pill follows the list editor.
         load_anime_friends(app, w, media);
+        crate::lists::ask_mal(app, w);
     }
 }
 

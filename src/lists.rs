@@ -55,6 +55,7 @@ pub use shelf::{has as on_shelf, returned as shelf_returned, search as search_sh
 pub(crate) use page::{is_film, part as anime_part, wanted as anime_wanted};
 pub use page::{kept as anime_kept, open as open_anime, reload as reload_anime, start as start_anime};
 pub(crate) use page::{Loaded as LoadedAnime, read as read_anime, ready as anime_ready, show as show_anime};
+pub(crate) use page::{ask_mal, set_mal, set_mal_score};
 pub use picks::plan;
 pub(crate) use mine::simkl_progress;
 pub(crate) use picks::plan_simkl;
@@ -451,10 +452,10 @@ pub fn match_changed() {
     crate::titles::expire();
 }
 
-/// Simkl or AniList came or went: the anime pages lead to the other one, or
-/// no longer.
+/// A service came or went: the anime pages lead to the others, or no longer.
 pub(crate) fn services_changed(app: &AppRef, w: &AppWindow) {
     page::show_hop(app, w);
+    page::ask_mal(app, w);
     crate::titles::show_link(w);
     // What is there now wasn't asked of the one that came.
     search::invalidate();
@@ -764,6 +765,7 @@ pub fn signed_out(app: &AppRef, w: &AppWindow, service: Service) {
 pub(crate) fn anime_switched(w: &AppWindow) {
     discover::blank(w);
     search::invalidate();
+    page::outdate();
     page::refresh_open(w);
     crate::prefs::refresh_discover_rows(w, false);
     crate::prefs::refresh_search_sections(w, false);

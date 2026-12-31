@@ -355,6 +355,9 @@ fn added(app: &AppRef, w: &AppWindow, title: &str, a: Added) {
         app.toast(text, error);
     }
     planned(app, w, a.entry, a.on);
+    if a.mal.is_some() {
+        super::ask_mal(app, w);
+    }
     if let Other::Went(twin, on) = a.other {
         planned(app, w, twin, on);
     }

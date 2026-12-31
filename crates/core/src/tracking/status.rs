@@ -174,6 +174,19 @@ pub async fn entry_lines(app: &Arc<impl Host>, entries: &[EntryId], movie: bool)
     join_all(asked.map(|(e, on)| entry_line(app, e, on, movie))).await.into_iter().flatten().collect()
 }
 
+/// Whether an anime of AniList's has a line of its own for MyAnimeList.
+pub fn is_on_mal_too(entry: EntryId) -> bool {
+    matches!(entry, EntryId::AniList(_)) && entry.named_on() == Service::AniList && anime_services().contains(&Service::MyAnimeList)
+}
+
+/// Where AniList's `media_id` stands on MyAnimeList, for the page of that very
+/// entry. `None` when MyAnimeList isn't connected.
+pub async fn mal_line(app: &Arc<impl Host>, media_id: u64, movie: bool) -> Option<Stand> {
+    let mut stand = entry_line(app, EntryId::AniList(media_id), Service::MyAnimeList, movie).await?;
+    stand.line = stand.line.map(StatusLine::on_its_page);
+    Some(stand)
+}
+
 /// How long one service may keep the other's line from showing.
 const ENTRY_WAIT: Duration = Duration::from_secs(6);
 
@@ -196,6 +209,9 @@ async fn entry_line(app: &Arc<impl Host>, entry: EntryId, on: Service, movie: bo
             let (t, c) = (t.clone(), t.anime_client(on)?);
             let media = soon(async move {
                 match t.anilist_media(on, &c, id).await {
+                    // Nothing can be kept about it there. Alone it still has the
+                    // one line of the title.
+                    Ok(m) if m.not_on_mal && is_on_mal_too(entry) => Some(None),
                     Ok(m) => {
                         if m.source_missed {
                             keep(Some(Again::service()));
@@ -565,6 +581,15 @@ fn new_score(change: &ListChange) -> Option<Option<u8>> {
 }
 
 impl StatusLine {
+    /// For the page of this very entry: an anime's there is of one season, not
+    /// a show's first.
+    pub fn on_its_page(mut self) -> StatusLine {
+        if self.service != Service::Simkl.name() {
+            self.scope.clear();
+        }
+        self
+    }
+
     /// `there` is what the service says, which knows more of the title.
     fn over(self, there: StatusLine) -> StatusLine {
         StatusLine { state: self.state, label: self.label, score: self.score.or(there.score), ..there }

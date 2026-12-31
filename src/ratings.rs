@@ -491,10 +491,12 @@ fn send(app: &AppRef, w: &AppWindow, score: Option<u8>) {
     // pages kept of it on AniList and Simkl.
     for t in &chosen {
         let kept = score.map(|s| t.keeps(s));
-        if let Some((on, media_id)) = t.anilist_media()
-            && EntryId::AniList(media_id).named_on() == on
-        {
-            crate::everywhere::scored(app, w, EntryId::AniList(media_id), kept);
+        if let Some((on, media_id)) = t.anilist_media() {
+            if EntryId::AniList(media_id).named_on() == on {
+                crate::everywhere::scored(app, w, EntryId::AniList(media_id), kept);
+            } else {
+                crate::lists::set_mal_score(media_id, kept);
+            }
         }
         let catalog = if t.is_simkl_film() { Catalog::Movie } else { Catalog::Tv };
         let mut simkl: Vec<u64> = t.simkl_title().into_iter().collect();

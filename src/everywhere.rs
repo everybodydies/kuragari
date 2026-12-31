@@ -10,7 +10,7 @@ use slint::ComponentHandle;
 
 use crate::app::{AppRef, update_rows};
 use crate::lists::{EntryId, OnList};
-use crate::tracking::StatusLine;
+use crate::tracking::{Service, StatusLine};
 use crate::{AppState, AppWindow};
 
 /// Which seasons of a show changed. An anime has a title for each on its
@@ -99,8 +99,11 @@ pub fn standing(w: &AppWindow, entry: EntryId, line: &StatusLine) {
     let on = if line.service.is_empty() { entry.named_on().name() } else { line.service };
     let about = |l: &str| entry.is_card(l) && (matches!(entry, EntryId::Simkl(..)) || entry.edited_on(l).name() == on);
     crate::extras::update_pills(w, about, line.state, &line.label, line.score);
-    if let EntryId::Simkl(..) = entry {
-        crate::titles::standing_changed(w, entry, line);
+    match entry {
+        EntryId::Simkl(..) => crate::titles::standing_changed(w, entry, line),
+        // Its page keeps that apart from where it stands on AniList.
+        EntryId::AniList(id) if on == Service::MyAnimeList.name() => crate::lists::set_mal(id, line),
+        EntryId::AniList(_) => {}
     }
 }
 

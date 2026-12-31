@@ -9,12 +9,14 @@
 use slint::ModelRc;
 use kuragari_core::lists::about::{self, About, relation_name, relation_rank};
 use kuragari_core::lists::parts::Part;
+use kuragari_core::lists::picks::Plan;
 use trackers::anilist::AnimePage;
 
 use super::picks::{Matcher, Pick, cards, list_add, status};
 use super::*;
 use crate::extras::Face;
 use crate::hop::{self, FromAniList, ToSimkl};
+use crate::tracking::{StatusLine, is_on_mal_too};
 use crate::{Anime, AnimeLink, Card, TrackerLine};
 
 /// How long a kept page is shown before it is read again.
@@ -25,6 +27,8 @@ const KEPT: usize = 8;
 static GEN: AtomicU64 = AtomicU64::new(0);
 /// Bumped by every corrected match.
 static MATCHES: AtomicU64 = AtomicU64::new(0);
+/// Bumped each time MyAnimeList is asked: only its last answer counts.
+static MAL_ASKED: AtomicU64 = AtomicU64::new(0);
 /// The pages opened last, newest at the end.
 static PAGES: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
 
@@ -48,6 +52,9 @@ struct Kept {
     /// Where that stands since a save, with the score there: the lists have
     /// no row for it until they are read again.
     saved: Option<(OnList, Option<u32>)>,
+    /// Where it stands on MyAnimeList, once that said so. Shown only beside
+    /// AniList's: see [`is_on_mal_too`].
+    mal: Option<StatusLine>,
     related: Vec<Pick>,
     recommended: Vec<Pick>,
     about: About,
@@ -95,12 +102,13 @@ pub(crate) fn wanted(card_id: &str) -> Option<Wanted> {
     with_kept(anilist_id(card_id)?, |k| Wanted::from(&k.main))
 }
 
-/// Puts the link to the entry on Simkl in `a`.
+/// Puts the links to the entries on Simkl and MyAnimeList in `a`.
 fn link(a: &mut Anime, k: &Kept) {
     let hop = k.hop.filter(|_| crate::tracking::simkl_client().is_some());
     a.other = if hop.is_some() { "Simkl" } else { "" }.into();
     a.other_url = hop.map(|h| trackers::simkl::web_url(h.to.0, h.to.1)).unwrap_or_default().into();
     a.other_note = if hop.is_some_and(|h| h.closest) { CLOSEST } else { "" }.into();
+    a.mal_url = mal_line(k).map(|l| l.url.as_str()).unwrap_or_default().into();
 }
 
 /// Shows or hides that link on the open page, and where the anime stands
@@ -161,6 +169,101 @@ pub(super) fn show_hop(app: &AppRef, w: &AppWindow) {
     });
 }
 
+/// Asks MyAnimeList where the anime of the open page stands there, if it is
+/// used beside AniList. What was known stays until it answers.
+pub(crate) fn ask_mal(app: &AppRef, w: &AppWindow) {
+    let st = w.global::<AppState>();
+    let Some(id) = shown(w).filter(|id| !st.get_details_loading() && is_on_mal_too(EntryId::AniList(*id))) else { return };
+    let Some(movie) = with_kept(id, |k| k.main.movie) else { return };
+    again::begin(app, again::Part::Trackers);
+    let asked = MAL_ASKED.fetch_add(1, Ordering::SeqCst) + 1;
+    let (app2, app3) = (app.clone(), app.clone());
+    app.spawn(noting(async move { crate::tracking::mal_line(&app2, id, movie).await }), move |w, (stand, missed)| {
+        if MAL_ASKED.load(Ordering::SeqCst) != asked {
+            return;
+        }
+        if let Some(stand) = stand {
+            with_kept(id, |k| {
+                k.mal = said_by_mal(k.mal.take(), stand);
+                offer_planning(k);
+            });
+        }
+        if shown(w) == Some(id) {
+            again::settle(&app3, again::Part::Trackers, missed, move |app, w| {
+                if shown(w) == Some(id) {
+                    ask_mal(app, w);
+                }
+            });
+            if is_on_mal_too(EntryId::AniList(id)) {
+                show_mal(w, id);
+            } else {
+                // AniList was switched off meanwhile: its line is the main one.
+                refresh_head(w, id);
+            }
+        }
+    });
+}
+
+/// Puts MyAnimeList's line on the open page. The others stay as they are: they
+/// may say more than is kept, such as that it is watched again.
+fn show_mal(w: &AppWindow, id: u64) {
+    let st = w.global::<AppState>();
+    let shown = st.get_tracker_lines();
+    let on_mal = crate::tracking::Service::MyAnimeList.name();
+    with_kept(id, |k| {
+        let mut a = st.get_anime();
+        link(&mut a, k);
+        a.plan = list_add(&k.main).into();
+        st.set_anime(a);
+        let mut lines: Vec<_> = shown.iter().filter(|l| l.service != on_mal).collect();
+        if let Some(line) = mal_line(k) {
+            lines.insert(1.min(lines.len()), crate::extras::tracker_row(line));
+        }
+        if let Some(new) = crate::app::sync_model(&shown, lines, |l| l.id.clone()) {
+            st.set_tracker_lines(new);
+        }
+    });
+}
+
+/// Add to Planning is for an anime on neither AniList's lists nor
+/// MyAnimeList's.
+fn offer_planning(k: &mut Kept) {
+    if k.main.plan != Some(Plan::Saving) {
+        let listed = k.main.listed.is_some() || k.mal.as_ref().is_some_and(|l| l.state != "none");
+        k.main.plan = (!listed).then_some(Plan::Offer);
+    }
+}
+
+/// MyAnimeList's line after its answer: what was `known` stays if there was
+/// none.
+fn said_by_mal(known: Option<StatusLine>, stand: crate::tracking::Stand) -> Option<StatusLine> {
+    if !stand.silent {
+        return stand.line;
+    }
+    let score = stand.rated.or(known.as_ref().and_then(|l| l.score));
+    // Without an answer a line only has the change that waits.
+    stand.line.map(|l| StatusLine { score: l.score.or(score), ..l }).or(known.map(|l| StatusLine { score, ..l }))
+}
+
+/// The entry of `id` on MyAnimeList was changed here: its page says so too.
+pub(crate) fn set_mal(id: u64, line: &StatusLine) {
+    with_kept(id, |k| {
+        if let Some(l) = &mut k.mal {
+            (l.state, l.label, l.score) = (line.state, line.label.clone(), line.score.or(l.score));
+        }
+        offer_planning(k);
+    });
+}
+
+/// It was given another score there with the Rate button.
+pub(crate) fn set_mal_score(id: u64, score: Option<u8>) {
+    with_kept(id, |k| {
+        if let Some(l) = &mut k.mal {
+            l.score = Some(score);
+        }
+    });
+}
+
 /// Whether [`start`] shows `id`'s page at once, without asking AniList.
 pub(crate) fn ready(id: u64) -> bool {
     with_kept(id, |k| !k.old && k.at.elapsed() < TTL) == Some(true)
@@ -200,6 +303,8 @@ pub(super) fn clear(w: &AppWindow) {
     GEN.fetch_add(1, Ordering::SeqCst);
     [again::Part::TitleMatch, again::Part::Hop].into_iter().for_each(again::done);
     if shown(w).is_some() {
+        // Titles of the library have the same part.
+        again::done(again::Part::Trackers);
         again::done(again::Part::Title);
     }
     // A page still loading won't get its answer now.
@@ -215,11 +320,21 @@ pub(super) fn clear(w: &AppWindow) {
 
 // ----- Wording -------------------------------------------------------------------------
 
-/// Where it stands on AniList, as on a library page, and on Simkl unless anime
-/// is only on AniList. Its pills open the list editor.
+/// Its line for MyAnimeList, while that has one beside AniList's.
+fn mal_line(k: &Kept) -> Option<&StatusLine> {
+    k.mal.as_ref().filter(|_| is_on_mal_too(k.main.entry))
+}
+
+/// Where it stands on AniList, as on a library page, on MyAnimeList, and on
+/// Simkl unless anime is only on AniList. Its pills open the list editor.
 fn tracker_lines(k: &Kept) -> Vec<TrackerLine> {
     let p = &k.main;
-    let main = tracker_line(p.entry, p.listed, k.progress, p.episodes, k.score);
+    // AniList was switched off since: MyAnimeList's is the main one now.
+    let main = match &k.mal {
+        Some(l) if p.entry.named_on() == crate::tracking::Service::MyAnimeList => crate::extras::tracker_row(l),
+        _ => tracker_line(p.entry, p.listed, k.progress, p.episodes, k.score),
+    };
+    let mal = mal_line(k).map(crate::extras::tracker_row);
     let simkl = p.entry.anilist().filter(|_| mine::on_both()).and_then(mine::on_simkl_list);
     let same = k.hop.filter(|h| !h.closest).map(|h| EntryId::Simkl(h.to.0, h.to.1));
     // An entry with more parts than this one: its editor would be about
@@ -241,7 +356,7 @@ fn tracker_lines(k: &Kept) -> Vec<TrackerLine> {
         Some(r) => Some(tracker_line(r.entry, Some(r.bucket), r.progress, r.episodes, r.score)),
         None => whole().or_else(saved).or_else(on_none),
     });
-    std::iter::once(main).chain(simkl).collect()
+    std::iter::once(main).chain(mal).chain(simkl).collect()
 }
 
 fn tracker_line(entry: EntryId, listed: Option<Bucket>, progress: u32, episodes: Option<u32>, score: Option<u32>) -> TrackerLine {
@@ -293,6 +408,14 @@ fn anime(k: &Kept, seerr: bool) -> Anime {
     a
 }
 
+/// Other services count for anime now: the kept pages are read again when next
+/// opened.
+pub(super) fn outdate() {
+    if let Ok(mut pages) = PAGES.lock() {
+        pages.iter_mut().for_each(|p| p.old = true);
+    }
+}
+
 /// Simkl's lists changed, or whether they count for anime: the open page says
 /// so too.
 pub(super) fn refresh_open(w: &AppWindow) {
@@ -310,6 +433,7 @@ pub(super) fn refresh_head(w: &AppWindow, id: u64) {
     with_kept(id, |k| {
         let mut a = st.get_anime();
         a.plan = list_add(&k.main).into();
+        link(&mut a, k);
         st.set_anime(a);
         // In place: the pill keeps the focus it has or gets back.
         if let Some(new) = crate::app::sync_model(&st.get_tracker_lines(), tracker_lines(k), |l| l.id.clone()) {
@@ -388,6 +512,7 @@ fn render(app: &AppRef, w: &AppWindow, id: u64) {
     crate::library::load_details_image(app, page, about.banner, false);
     load_card_images(app, &datas, models);
     show_hop(app, w);
+    ask_mal(app, w);
 }
 
 /// Opens the page of `id`. Should the library have it after all, the page
@@ -416,6 +541,7 @@ pub fn start(app: &AppRef, w: &AppWindow, id: u64) {
     let by_itself = again::begin(app, again::Part::Title);
     if !by_itself {
         again::done(again::Part::Hop);
+        again::done(again::Part::Trackers);
         crate::library::take_details(w, &page_id(id));
     }
     again::begin(app, again::Part::TitleMatch);
@@ -459,7 +585,9 @@ pub fn start(app: &AppRef, w: &AppWindow, id: u64) {
                         same
                     }) == Some(true);
                 keep_loaded(loaded);
-                if !same {
+                if same {
+                    ask_mal(&app3, w);
+                } else {
                     render(&app3, w, id);
                 }
             }
@@ -623,7 +751,10 @@ fn keep_loaded(Loaded { mut kept, matches }: Loaded) {
     kept.matched &= MATCHES.load(Ordering::SeqCst) == matches;
     picks::carry_over(std::iter::once(&mut kept.main).chain(&mut kept.related).chain(&mut kept.recommended));
     if let Ok(mut pages) = PAGES.lock() {
-        pages.retain(|p| p.main.entry != kept.main.entry);
+        if let Some(i) = pages.iter().position(|p| p.main.entry == kept.main.entry) {
+            // MyAnimeList is asked anew: its pill stays until then.
+            kept.mal = pages.remove(i).mal.or(kept.mal);
+        }
         if pages.len() >= KEPT {
             pages.remove(0);
         }
@@ -635,7 +766,7 @@ fn keep_loaded(Loaded { mut kept, matches }: Loaded) {
 /// `id`'s.
 pub(crate) fn show(app: &AppRef, w: &AppWindow, loaded: Loaded) {
     GEN.fetch_add(1, Ordering::SeqCst);
-    [again::Part::Title, again::Part::TitleMatch, again::Part::Hop].into_iter().for_each(again::done);
+    [again::Part::Title, again::Part::TitleMatch, again::Part::Hop, again::Part::Trackers].into_iter().for_each(again::done);
     let Some(id) = loaded.kept.main.entry.anilist() else { return };
     crate::library::take_details(w, &page_id(id));
     let whole = loaded.kept.matched;
@@ -649,21 +780,60 @@ pub(crate) fn show(app: &AppRef, w: &AppWindow, loaded: Loaded) {
 fn keep(mut page: AnimePage, matcher: &Matcher, matched: bool) -> Kept {
     let (about, whole) = (about::of_anilist(&page), page.clone());
     page.related.sort_by_key(|r| relation_rank(&r.relation));
-    let entry = page.found.media_list_entry.as_ref();
-    let (progress, score) = (entry.and_then(|e| e.progress).unwrap_or(0), entry.and_then(|e| e.score));
+    let entry = page.found.media_list_entry.clone();
+    let of_mal = entry.as_ref().is_some_and(|e| e.is_from_mal()) && is_on_mal_too(EntryId::AniList(page.found.media.id));
+    let mut main = matcher.pick(page.found, None);
+    // It is on MyAnimeList's list and on none of AniList's, whose line this
+    // isn't then. MyAnimeList says the rest once it is asked.
+    let (entry, mal) = if of_mal { (None, entry.map(|e| line_on_mal(&main, &e))) } else { (entry, None) };
+    if of_mal {
+        (main.listed, main.own) = (None, None);
+    }
     Kept {
         at: Instant::now(),
         page: whole,
         old: false,
         matched,
-        main: matcher.pick(page.found, None),
-        progress,
-        score,
+        main,
+        progress: entry.as_ref().and_then(|e| e.progress).unwrap_or(0),
+        score: entry.and_then(|e| e.score),
         hop: None,
         hop_known: false,
         saved: None,
+        mal,
         related: page.related.into_iter().map(|r| matcher.pick(r.found, Some(relation_name(&r.relation)))).collect(),
         recommended: page.recommended.into_iter().map(|f| matcher.pick(f, None)).collect(),
         about,
+    }
+}
+
+fn line_on_mal(p: &Pick, e: &trackers::anilist::ListRef) -> StatusLine {
+    let on = crate::tracking::Service::MyAnimeList;
+    let (state, label) = crate::tracking::anilist_standing(Some(e.status), e.progress, p.episodes);
+    let score = e.score.and_then(|s| u8::try_from(s).ok());
+    StatusLine { service: on.name(), state, label, entry: p.entry.card_id_on(on), url: p.entry.page_on(on), score: Some(score), ..Default::default() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tracking::Stand;
+
+    #[test]
+    fn a_silent_myanimelist_keeps_its_line() {
+        let line = |state, score| StatusLine { service: "MyAnimeList", state, score, ..Default::default() };
+        let known = || Some(line("planned", Some(Some(70))));
+        let silent = || Stand::silent("MyAnimeList", "mal:7".into(), None);
+        assert_eq!(said_by_mal(known(), silent()), known());
+        // A new score waits for it.
+        let rated = Stand { rated: Some(Some(90)), ..silent() };
+        assert_eq!(said_by_mal(known(), rated), Some(line("planned", Some(Some(90)))));
+        assert_eq!(said_by_mal(None, silent()), None);
+        // A new list waits for it: the score is as it was.
+        let paused = Stand::silent("MyAnimeList", "mal:7".into(), Some(line("paused", None)));
+        assert_eq!(said_by_mal(known(), paused), Some(line("paused", Some(Some(70)))));
+        assert_eq!(said_by_mal(known(), Stand::said("MyAnimeList", None)), None, "it doesn't have the anime");
+        let now = line("watching", Some(None));
+        assert_eq!(said_by_mal(known(), Stand::said("MyAnimeList", Some(now.clone()))), Some(now));
     }
 }

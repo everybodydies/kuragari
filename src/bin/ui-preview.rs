@@ -148,6 +148,7 @@
 //! three (the same endings) with MyAnimeList too. PREVIEW_PILLS=same has one pill for both services.
 //! PREVIEW_HOP_NOTE=1 (anime) shows the line for a title of Simkl's that opened one of its parts,
 //! PREVIEW_ANIME_LISTS=one|none is a title on no list, one with only AniList connected.
+//! PREVIEW_ANIME_LISTS=three has MyAnimeList beside AniList and Simkl.
 //! PREVIEW_VERSIONS=two|downloaded|worst (details) or show (details-series) has several files.
 //! PREVIEW_REWATCH=one|seasons|active (details-series) or film (details) is for the Rewatch button.
 //! PREVIEW_MARKS=one|done|many (details-series) is for Mark watched.
@@ -3485,6 +3486,7 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
     st.set_anime(Anime {
         other: s("Simkl"),
         other_url: s("https://simkl.com/anime/900"),
+        mal_url: s(if std::env::var("PREVIEW_ANIME_LISTS").is_ok_and(|v| v == "three") { "https://myanimelist.net/anime/900" } else { "" }),
         other_note: s(""),
         note: s(if std::env::var("PREVIEW_HOP_NOTE").is_ok() { "AniList splits this series into parts. This is the one you're at." } else { "" }),
         id: s("al:900"),
@@ -3509,9 +3511,11 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
     st.set_rate_available(false);
     let line = |service: &str, id: &str, state: &str, label: &str| TrackerLine { service: s(service), state: s(state), label: s(label), id: s(id), ..Default::default() };
     // PREVIEW_ANIME_LISTS=one: only AniList is connected. "none": on neither's list.
+    // "three": MyAnimeList too.
     st.set_tracker_lines(model(match std::env::var("PREVIEW_ANIME_LISTS").as_deref() {
         Ok("one") => vec![line("AniList", "al:154587", "none", "Not on your list")],
         Ok("none") => vec![line("AniList", "al:154587", "none", "Not on your list"), line("Simkl", "", "none", "Not on your list")],
+        Ok("three") => vec![line("AniList", "al:154587", "watching", "Watching · 7 of 24"), line("MyAnimeList", "mal:154587", "watching", "Watching · 7 of 24"), line("Simkl", "sk:anime:1", "planned", "Planning")],
         _ => vec![line("AniList", "al:154587", "watching", "Watching · 7 of 24"), line("Simkl", "sk:anime:1", "planned", "Planning")],
     }));
     set_plan(st);

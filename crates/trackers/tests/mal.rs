@@ -448,6 +448,7 @@ async fn discover_knows_what_is_on_myanimelist() {
     let all = c.browse(&Browse::default(), 1, 50).await.unwrap().found;
     let marks: Vec<_> = all.iter().map(|f| f.media_list_entry.as_ref().and_then(|e| e.score)).collect();
     assert_eq!(marks, [Some(60), None, None]);
+    assert!(all[0].media_list_entry.as_ref().is_some_and(|e| e.is_from_mal()));
     let new = c.browse(&Browse { unlisted: true, ..Browse::default() }, 1, 50).await.unwrap();
     assert_eq!(new.found.iter().map(|f| f.media.id).collect::<Vec<_>>(), [102, 103]);
     assert_eq!(c.anime_page(101).await.unwrap().found.media_list_entry.unwrap().progress, Some(4));
@@ -492,8 +493,10 @@ async fn what_an_anime_was_made_from() {
         .await;
     let c = Client::public(&anilist.uri(), app()).with_mal(list_at(&mal, some_ids(), None));
     let media = c.media(101).await.unwrap();
-    assert!(!media.source_missed);
+    assert!(!media.source_missed && !media.not_on_mal);
     assert_eq!(media.source.unwrap().work.and_then(|w| w.score), Some(85));
+    let media = c.media(777).await.unwrap();
+    assert!(media.not_on_mal, "it is AniList's, which has no MyAnimeList id for it");
     anilist.reset().await;
     Mock::given(method("POST")).respond_with(ResponseTemplate::new(503)).mount(&anilist).await;
     let media = c.media(101).await.unwrap();

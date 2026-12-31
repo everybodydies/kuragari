@@ -205,7 +205,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | AniList and Simkl apart in the search results, or in one section | Yes, in Settings > Home and Discover | Yes, in Settings > Home and Discover |
 | Titles the library already has under AniList and Simkl in Search too, marked as in the library, so a wrong match hides nothing | Yes | Yes |
 | The anime lists that match your library are checked once a day, also while the app stays open | Yes | Yes, when the app comes to the front too |
-| One page for an anime on several services: where it stands on each, and a link to each website | Yes | Yes, from Lists, Discover, Browse, Search and the Calendar |
+| One page for an anime on several services: where it stands on each that has it, and a link to its website there | Yes | Yes, from Lists, Discover, Browse, Search and the Calendar |
 | Order and hide the rows of Discover | Yes, in Settings > Home and Discover | Yes, in Settings > Home and Discover |
 | Calendar of AniList's airing anime, new episodes of the library's series and Seerr's requests, each episode once | Yes, by week or month | Part: no month grid (too small on an iPhone); a week across the top jumps to a day instead |
 | Coming back to the Calendar keeps your place; choosing it again in the navigation while it is open goes back to today. Left at today, it is at today on a later day too | Yes | Yes |

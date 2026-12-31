@@ -13,7 +13,7 @@ use kuragari_core::lists::planning::{self, Twin};
 use kuragari_core::lists::title_page::{self, Clients, Page};
 use kuragari_core::my_list::AnimeOn;
 use kuragari_core::people::initials;
-use kuragari_core::tracking::{self, Service, Stand};
+use kuragari_core::tracking::{self, Service, Stand, StatusLine};
 
 use super::Finds;
 use crate::lists::at;
@@ -293,11 +293,10 @@ impl Inner {
         let entries: Vec<EntryId> = std::iter::once(entry).chain(twin.filter(|t| t.on() != entry.on())).collect();
         let mut stands = Box::pin(tracking::entry_lines(self, &entries, movie)).await;
         stands.extend(silent);
+        for s in &mut stands {
+            s.line = s.line.take().map(StatusLine::on_its_page);
+        }
         for l in stands.iter_mut().filter_map(|s| s.line.as_mut()) {
-            // The page is about this very entry, not a show's first season.
-            if l.service == Service::AniList.name() {
-                l.scope.clear();
-            }
             // The editor would be about another part on AniList: its page opens.
             if whole.is_some_and(|w| w.card_id() == l.entry) {
                 l.entry.clear();

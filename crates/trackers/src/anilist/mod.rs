@@ -165,6 +165,9 @@ pub struct Media {
     /// AniList didn't answer about that, so asking again soon may tell more.
     #[serde(skip)]
     pub source_missed: bool,
+    /// MyAnimeList was asked and doesn't have it: this is AniList's.
+    #[serde(skip)]
+    pub not_on_mal: bool,
 }
 
 impl Media {
