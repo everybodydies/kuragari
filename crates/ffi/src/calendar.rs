@@ -160,6 +160,8 @@ struct Loaded {
     failed: Vec<&'static str>,
     /// Those of them that answered, but with an error.
     erred: Vec<&'static str>,
+    /// Those that weeks which came in later lack.
+    holes: Vec<&'static str>,
     /// What was missed can pass.
     missed: Option<again::Again>,
     /// The hearts pressed since `basis` was read, for the weeks to come.
@@ -286,6 +288,21 @@ impl Loaded {
             self.days.end..(self.days.end + 7 * CHUNK).min(monday(self.known.1) + 7)
         };
         (!days.is_empty()).then_some(days)
+    }
+
+    /// Whether a load of `days` around `day` found only what is there already,
+    /// and missed the same. `silent`: who said nothing about those days. One that
+    /// did can fill the later weeks too.
+    fn stays(&self, sources: &Sources, day: i32, days: &Range<i32>, entries: &[Entry], failed: &[&str], silent: &[&str]) -> bool {
+        if !self.holes.iter().all(|h| silent.contains(h)) {
+            return false;
+        }
+        if self.sources != *sources || !self.days.contains(&day) || self.failed.len() != failed.len() || !failed.iter().all(|f| self.failed.contains(f)) {
+            return false;
+        }
+        let both = self.days.start.max(days.start)..self.days.end.min(days.end);
+        let (old, new) = (core::within(self.entries.clone(), &both), core::within(entries.to_vec(), &both));
+        old.len() == new.len() && new.iter().all(|e| old.contains(e))
     }
 
     fn page(&self, filters: &CalendarFilters, sources: &Sources) -> CalendarPage {
@@ -421,7 +438,8 @@ impl Inner {
         })
         .await;
         let mut failed = basis.failed.clone();
-        failed.extend(found.failed);
+        let silent = found.failed;
+        failed.extend(&silent);
         let erred = [&basis.erred[..], &found.erred].concat();
         failed.sort_unstable();
         failed.dedup();
@@ -430,23 +448,33 @@ impl Inner {
         if !any {
             return Err(unreachable(&failed, missed));
         }
-        let mut desk = self.calendar();
-        // A newer load has the say.
-        if desk.generation != generation {
-            return Ok(());
+        {
+            let mut desk = self.calendar();
+            // A newer load has the say.
+            if desk.generation != generation {
+                return Ok(());
+            }
+            let known = core::known(&basis, today());
+            // The week asked for stays, even if nothing has a date there.
+            let known = (known.0.min(day), known.1.max(day));
+            // Asked for by itself, and nothing new: the list may be longer than
+            // what was asked for, and would lose the rest.
+            let stays = |l: &&mut Loaded| !again && missed.is_some() && l.stays(&sources, day, &days, &found.entries, &failed, &silent);
+            let Some(l) = desk.loaded.as_mut().filter(stays) else {
+                let days = days.start.max(monday(known.0))..days.end.min(monday(known.1) + 7);
+                let entries = core::within(found.entries, &days);
+                // Only what was kept from before answered, and has nothing there:
+                // the weeks that are loaded say more than an empty page.
+                if entries.is_empty() && !failed.is_empty() && desk.loaded.as_ref().is_some_and(|l| !l.days.contains(&day)) {
+                    return Err(unreachable(&failed, missed));
+                }
+                desk.loaded = Some(Loaded { basis, at: Instant::now(), sources, days, known, entries, failed, erred, holes: Vec::new(), missed, hearts: HashMap::new() });
+                return Ok(());
+            };
+            (l.basis, l.at, l.known, l.erred, l.missed) = (basis, Instant::now(), known, erred, missed);
         }
-        let known = core::known(&basis, today());
-        // The week asked for stays, even if nothing has a date there.
-        let known = (known.0.min(day), known.1.max(day));
-        let days = days.start.max(monday(known.0))..days.end.min(monday(known.1) + 7);
-        let entries = core::within(found.entries, &days);
-        // Only what was kept from before answered, and has nothing there: the
-        // weeks that are loaded say more than an empty page.
-        if entries.is_empty() && !failed.is_empty() && desk.loaded.as_ref().is_some_and(|l| !l.days.contains(&day)) {
-            return Err(unreachable(&failed, missed));
-        }
-        desk.loaded = Some(Loaded { basis, at: Instant::now(), sources, days, known, entries, failed, erred, missed, hearts: HashMap::new() });
-        Ok(())
+        // Of the weeks that weren't asked for too.
+        if failed.contains(&"Jellyfin") { Ok(()) } else { self.read_watched().await }
     }
 
     async fn more_calendar(self: Arc<Self>, before: bool) -> Result<()> {
@@ -476,6 +504,7 @@ impl Inner {
                 loaded.missed = Some(loaded.missed.map_or(new, |old| old.and(new)));
             }
             loaded.erred.extend(found.erred);
+            loaded.holes.extend(&found.failed);
             for f in found.failed {
                 if !loaded.failed.contains(&f) {
                     loaded.failed.push(f);

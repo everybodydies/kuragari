@@ -15,6 +15,12 @@ struct WeekStrip: View {
     @State private var swiped = false
     @State private var swipe = Swipe()
 
+    /// Where its week is among all of them.
+    private var place: UnitPoint {
+        let at = weeks.firstIndex { $0.id == week } ?? 0
+        return UnitPoint(x: weeks.count > 1 ? CGFloat(at) / CGFloat(weeks.count - 1) : 0, y: 0)
+    }
+
     var body: some View {
         ScrollView(.horizontal) {
             // Not lazy: a quick swipe would show a week before it is there.
@@ -36,18 +42,23 @@ struct WeekStrip: View {
         .scrollTargetBehavior(OneWeek(swipe: swipe, weeks: weeks.map(\.id), still: week))
         .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x + $0.contentInsets.leading }) { swipe.offset = $1 }
         .scrollPosition(id: $shown)
+        // Or its first frames show the first of all weeks.
+        .defaultScrollAnchor(place, for: .initialOffset)
         .scrollIndicators(.hidden)
         .fixedSize(horizontal: false, vertical: true)
         // Nor the next week beside it then.
         .clipped()
-        .onAppear { shown = week }
+        .onAppear {
+            // Gone from the screen in the middle of a swipe, it isn't told how that ended.
+            (swiped, swipe.on, swipe.week) = (false, false, nil)
+            shown = week
+        }
         .onChange(of: week) { _, week in
             guard !swiped, week != shown else { return }
             withAnimation(reduceMotion ? nil : Theme.move) { shown = week }
         }
-        // With others loaded in their place, it can end up at another of them.
-        .task(id: weeks.first?.id) {
-            guard shown != nil else { return }
+        // It can still start at another one.
+        .task {
             // Once they are laid out.
             try? await Task.sleep(for: .milliseconds(20))
             if !swiped, !Task.isCancelled { settle(glides: false) }

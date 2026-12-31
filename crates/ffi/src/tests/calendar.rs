@@ -126,6 +126,27 @@ async fn a_refresh_keeps_the_weeks_a_list_shows() {
     assert_eq!((ids(&after), shown(&after)), (ids(&before), shown(&before)));
 }
 
+/// The page asks again by itself while a service is away, also while someone
+/// scrolls.
+#[tokio::test]
+async fn a_long_list_stays_while_there_is_nothing_new() {
+    let (server, app) = signed_in().await;
+    let now = today();
+    // Away for three loads.
+    Mock::given(path("/Shows/Upcoming")).respond_with(ResponseTemplate::new(503)).up_to_n_times(3).mount(&server).await;
+    airs(&server, vec![(now, episode("new", "a", now, false)), (now + 90, episode("far", "b", now + 90, false))]).await;
+    page(&app, app.open_calendar(None, false).await);
+    let long = page(&app, app.more_calendar(false).await);
+    assert!(long.weeks.len() * 7 > RELOAD_DAYS && long.again.is_some());
+    assert_eq!(page(&app, app.open_calendar(Some(now), false).await), long);
+    // The weeks that came in later lack something that is there now.
+    app.inner.calendar().loaded.as_mut().unwrap().holes.push("Jellyfin");
+    assert!(page(&app, app.open_calendar(Some(now), false).await).weeks.len() < long.weeks.len());
+    // It is back: now the list is whole.
+    let c = page(&app, app.open_calendar(Some(now), false).await);
+    assert_eq!((c.again, c.failed.as_str()), (None, ""));
+}
+
 #[tokio::test]
 async fn filters_are_kept_and_say_what_they_hide() {
     let (server, app) = signed_in().await;

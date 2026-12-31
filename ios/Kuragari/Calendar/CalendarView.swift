@@ -50,6 +50,9 @@ struct CalendarView: View {
     /// Room under the last row, so that today gets to the top even with
     /// little after it.
     @State private var spare: CGFloat = 0
+    /// Room that what is wrong leaves above the list when it goes to today's
+    /// row. It closes smoothly, or the days would jump up.
+    @State private var gap: CGFloat = 0
     @State private var saysWrong = false
     /// The one that shows, with today.
     @State private var notice: Notice?
@@ -107,6 +110,8 @@ struct CalendarView: View {
         /// Where each day starts and the last row ends, from the first row on.
         var starts: [Int32: CGFloat] = [:]
         var end: CGFloat?
+        /// How high what is wrong is above the list, with its room.
+        var strip: CGFloat = 0
         /// How much of the list the screen shows.
         var view: CGFloat = 0
 
@@ -200,10 +205,21 @@ struct CalendarView: View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 if let page {
-                    WeekStrip(weeks: page.weeks, week: week?.id, selected: place ?? page.today) { go(to: $0) }
-                        .transition(.opacity.animation(Theme.appear))
+                    // Around it, or one that takes the place of another would fade too.
+                    ZStack {
+                        // With other weeks before its own it would keep its offset, and
+                        // show another one. As a new one it starts at its week.
+                        WeekStrip(weeks: page.weeks, week: week?.id, selected: place ?? page.today) { go(to: $0) }
+                            .id(page.weeks.first?.id)
+                            .transition(.identity)
+                    }
+                    .transition(.opacity.animation(Theme.appear))
                     Divider()
-                    if !hasToday, let notice { strip(notice).padding(.top, Self.top) }
+                    if !hasToday, let notice {
+                        strip(notice).padding(.top, Self.top)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sight.strip = $0 }
+                    }
+                    Color.clear.frame(height: gap)
                     ZStack {
                         // Known by its number, so the one that leaves stays as it is.
                         ForEach([leaving?.number, lists].compactMap(\.self), id: \.self) { number in
@@ -634,8 +650,8 @@ struct CalendarView: View {
         let follows = page != nil && sight.isAtToday && sight.aim != new.today && sight.bound != new.today && new.weeks.contains { $0.has(new.today) }
         // What is wrong goes from the list to above it, or back. Fading with a
         // list, it would show twice.
-        let hasTodayNow = hasToday(new, rows)
-        let switches = notice != nil && page != nil && hasTodayNow != hasToday && (loading.problem != nil || !new.failed.isEmpty)
+        let hadToday = hasToday, hasTodayNow = hasToday(new, rows)
+        let switches = notice != nil && page != nil && hasTodayNow != hadToday && (loading.problem != nil || !new.failed.isEmpty)
         // Weeks that come in by scrolling can bring today too: that list stays.
         let isNew = page == nil || day != nil || switches && isEmpty(new) != isEmpty || !above && rows.titles(before: place) != agenda.titles(before: place)
         let moves = switches && isNew
@@ -655,6 +671,10 @@ struct CalendarView: View {
                 page = new
                 agenda = rows
             }
+            // What was missing is there again, and today isn't any more: told
+            // later, that would flash above the list.
+            if hadToday, !hasTodayNow, loading.problem == nil, new.failed.isEmpty { notice = nil }
+            if switches, !isNew, hasTodayNow { closeGap() } else if isNew { gap = 0 }
             if isNew {
                 lists += 1
                 (sight.scrolls, sight.starts, sight.end, sight.held, sight.came) = (false, [:], nil, .now, .now)
@@ -671,6 +691,16 @@ struct CalendarView: View {
         }
         // It may be a row that is only there now, and needs its room.
         if follows, !isNew { followToday() }
+    }
+
+    /// What is wrong is in today's row now. Its place above the list stays for
+    /// a moment, until the list stands or scrolls.
+    private func closeGap() {
+        gap = sight.strip
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            withAnimation(reduceMotion ? nil : Theme.move) { gap = 0 }
+        }
     }
 
     /// Goes from the day that was today to the one that is.

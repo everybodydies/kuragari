@@ -110,3 +110,4 @@ show's next episode is there too, as "Requested" only if its season was requeste
   What couldn't be loaded is said by a strip with today, so it scrolls away with the
   list. Close puts it away until all is there again or something else fails. It comes and goes only
   while today is at the top or below it, so the days never move under the finger.
+  Asked for again by itself, a list keeps its place and length while there is nothing new.
