@@ -65,7 +65,9 @@ is damaged (`rescue`):
   (`saved::without_the_outdated`), or it would be done twice: updates for the
   trackers and offline progress that waited, what was watched at
   the last look, episodes to ask Seerr for a next season about, and deletes waiting on an Undo. A new list of things to send or
-  delete later belongs there too.
+  delete later belongs there too. Nor may anything on it go out for the next account: on
+  signing out, or when the sign-in expires, it ends or waits for its own account
+  (`leave_account` on the desktop, `sign_out` and `expired` in `crates/ffi/src/account.rs`).
 - Files of downloads that the older list doesn't have stay on the disk.
 - When it can't be repaired, on a full disk for example, the app still starts if
   its settings can be read.

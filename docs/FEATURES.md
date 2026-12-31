@@ -219,10 +219,9 @@ settings take a value of your own under "Custom…".
   requests, downloads); the list of keyboard
   shortcuts, the version (with an Update button when a new one is out, which installs it on Linux), the
   data folder and credits.
-- *Playback*: what clicking an episode does, auto-play next, its countdown and
-  whether that may still run once the episode is over, skip intros / recaps / credits /
-  previews (each off, button, automatic, with an optional wait first, and
-  connected ones in one go), how long an unused skip button stays, the
+- *Playback*: auto-play next, its countdown and whether that may still run once the
+  episode is over, skip intros / recaps / credits / previews (each off, button,
+  automatic, with an optional wait first, and connected ones in one go), how long an unused skip button stays, the
   "count as watched" mark (the start of the credits, or a percentage; also
   when the app was closed or crashed after it, then at the next start),
   streaming quality and buffer size.
@@ -236,10 +235,10 @@ settings take a value of your own under "Custom…".
   normalisation, loudness levelling, passthrough, hardware decoding,
   deinterlacing and ambient light.
 - *Appearance*: accent colour, black (OLED) background, card size, reduce
-  motion, watched / unwatched badges and hide spoilers.
-- *Home and Discover*: the banner, what clicking a Continue Watching card does,
-  which rows Home and Discover show and their order, the order
-  of the search results, and AniList and Simkl apart or together there.
+  motion, watched / unwatched badges, hide spoilers, and what clicking a Continue
+  Watching card or an episode does.
+- *Home and Discover*: the banner, which rows Home and Discover show and their
+  order, the order of the search results, and AniList and Simkl apart or together there.
   A wide screen fits more cards in a row instead of bigger ones.
 - *Downloads*: folder, quality, waiting while on cellular, downloads at the
   same time, space limit, playing the downloaded copy, and what happens to downloads after watching.

@@ -114,10 +114,9 @@ there why it doesn't fit, and update it in the same pull request.
 - Write each fact in one place and link to it from the others. Search the docs for it
   before you add it, and correct the sentence that is there instead of adding another.
 - Say how it is now, not how it came to be. Leave out what the code says itself.
-- Keep a document under 20,000 characters and this file under 200 lines. Past that, split
-  it by topic. Only `docs/BOTH-APPS.md` is longer: don't let it grow without need.
-- A file in `docs/design/` or `docs/architecture/` starts with the code it describes.
-  Correct that line when the code moves.
+- Keep a document under 20,000 characters (only `docs/BOTH-APPS.md` is longer) and this
+  file under 200 lines. Past that, split it by topic.
+- A file in `docs/design/` or `docs/architecture/` starts with its code. Keep that right.
 - When you add, rename or move a document, correct the tables in this file,
   `docs/DESIGN.md` and `docs/ARCHITECTURE.md`, and every link to it.
 
@@ -127,6 +126,7 @@ there why it doesn't fit, and update it in the same pull request.
 | How one screen looks and moves | Its file in `docs/design/`, under "Desktop" or "iPhone" |
 | What one code file does | The top of that file |
 | How several parts work together, or why it is so | The subject's file in `docs/architecture/` |
+| What must hold when two features meet, after they got in each other's way | A test named after both. Only if none can check it, a sentence in the subject's file |
 | A decision about the whole app, or a rule for all code | `docs/ARCHITECTURE.md` |
 | Which app has a feature | `docs/BOTH-APPS.md` |
 | What a menu, swipe or button offers | `docs/ACTIONS.md`; a key also in `docs/KEYS.md` |
