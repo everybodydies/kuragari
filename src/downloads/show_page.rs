@@ -76,6 +76,13 @@ pub fn show_of(id: &str) -> Option<String> {
         .map(|e| group_key(&e.item))
 }
 
+/// The download of the movie `id`, asked for by any of its versions.
+pub(crate) fn film_of(id: &str) -> Option<Entry> {
+    let mut found = visible_entries_where(|e| e.item.kind != ItemKind::Episode && e.has_version(id));
+    let at = found.iter().position(|e| e.id == id).unwrap_or(0);
+    (!found.is_empty()).then(|| with_marks(vec![found.swap_remove(at)]).into_owned().remove(0))
+}
+
 /// Whether the server knows the show filed under `key`: one saved without
 /// its series id goes by its name.
 pub fn is_on_server(key: &str) -> bool {
@@ -258,9 +265,9 @@ pub(super) fn fill_show(w: &AppWindow) {
     crate::library::season::fill(w, &list);
 }
 
-/// The last download of `key` is gone and the server isn't there to show the
-/// rest of the show: back to where its page was opened from.
-fn leave_empty_page(w: &AppWindow, key: String) {
+/// The last download of `key`, a show or a movie, is gone and the server isn't
+/// there to show the rest: back to where its page was opened from.
+pub(crate) fn leave_empty_page(w: &AppWindow, key: String) {
     let ui = w.as_weak();
     // Not in the middle of what deleted it.
     slint::Timer::single_shot(Duration::ZERO, move || {

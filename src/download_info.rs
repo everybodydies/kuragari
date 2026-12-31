@@ -1,10 +1,11 @@
-//! A downloaded show's page without the server: tagline, facts, description,
-//! trackers, cast and the Rate button, as with it.
+//! The page of a downloaded show or movie without the server: tagline, facts,
+//! description, trackers, cast and the Rate button, as with it.
 //!
-//! The series item is kept in the settings (key `downloads.shows`) from the
-//! moment one of its episodes is downloaded until the last one is gone, so
-//! the page reads the same without a server. Each time the page loads from
-//! the server, the copy is brought up to date.
+//! A movie's details are saved with its download. A show's series item is
+//! kept in the settings (key `downloads.shows`) from the moment one of its
+//! episodes is downloaded until the last one is gone, so the page reads the
+//! same without a server. Each time the page loads from the server, the copy
+//! is brought up to date.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -137,23 +138,7 @@ pub fn show(app: &AppRef, w: &AppWindow, key: &str) -> bool {
     });
     downloads::start_from_downloads(key, true);
     crate::library::season::only_here(w);
-    let st = w.global::<AppState>();
-    let (poster, backdrop) = downloads::saved_art(&list);
-    if let Some(tint) = poster.as_ref().or(backdrop.as_ref()).and_then(crate::images::tint_of) {
-        st.set_details_tint(tint);
-    }
-    st.set_details_error("".into());
-    st.set_details_loading(false);
-    st.set_details_saved(true);
-    st.set_details_marks(crate::player::mark_rows(&crate::player::show_marks(&app.store, key)));
-    st.set_details_skips(crate::player::skips_for_ui(kuragari_core::skips::show_skips(&app.store, key)));
-    st.set_details(Details {
-        has_poster: poster.is_some(),
-        poster: poster.unwrap_or_default(),
-        has_backdrop: backdrop.is_some(),
-        backdrop: backdrop.unwrap_or_default(),
-        ..head(&item, &list)
-    });
+    fill_head(app, w, &list, head(&item, &list));
     let next = downloads::next_of(&list);
     extras::load_saved(app, w, &item, next.map(|e| e.item.clone()), next.map(downloads::badges_of).unwrap_or_default());
     if let Ok(mut s) = SHOWN.lock() {
@@ -165,6 +150,71 @@ pub fn show(app: &AppRef, w: &AppWindow, key: &str) -> bool {
     ratings::clear(w, Page::Details);
     season_changed(app, w);
     true
+}
+
+/// Fills the details page of a downloaded movie with what is saved with it.
+pub fn show_film(app: &AppRef, w: &AppWindow, film: &Entry) {
+    let item = film.item_now();
+    downloads::start_from_downloads(&item.id, true);
+    crate::library::season::only_here(w);
+    fill_head(app, w, std::slice::from_ref(film), film_head(film));
+    extras::load_saved(app, w, &item, None, downloads::badges_of(film));
+    if let Ok(mut s) = SHOWN.lock() {
+        *s = None;
+    }
+    downloads::decorate_details(w);
+    w.global::<AppState>().set_download_show_play_id(film.id.as_str().into());
+    ratings::clear(w, Page::Details);
+    ratings::load(app, w, Page::Details, &item, None, None);
+}
+
+/// Puts `head` on the page with the artwork saved with the downloads `list`,
+/// and marks the page as made of them.
+fn fill_head(app: &AppRef, w: &AppWindow, list: &[Entry], head: Details) {
+    let st = w.global::<AppState>();
+    let (poster, backdrop) = downloads::saved_art(list);
+    if let Some(tint) = poster.as_ref().or(backdrop.as_ref()).and_then(crate::images::tint_of) {
+        st.set_details_tint(tint);
+    }
+    st.set_details_error("".into());
+    st.set_details_loading(false);
+    st.set_details_saved(true);
+    st.set_details_marks(crate::player::mark_rows(&crate::player::show_marks(&app.store, &head.id)));
+    st.set_details_skips(crate::player::skips_for_ui(kuragari_core::skips::show_skips(&app.store, &head.id)));
+    st.set_details(Details {
+        has_poster: poster.is_some(),
+        poster: poster.unwrap_or_default(),
+        has_backdrop: backdrop.is_some(),
+        backdrop: backdrop.unwrap_or_default(),
+        ..head
+    });
+}
+
+/// A movie's title, facts and buttons, by its download.
+fn film_head(film: &Entry) -> Details {
+    let item = film.item_now();
+    let text = kuragari_core::details::details_text(&item, None);
+    let genres = kuragari_core::details::genres_text(&item);
+    let done = film.state == downloads::State::Done;
+    Details {
+        id: item.id.as_str().into(),
+        kind: kuragari_core::cards::kind_str(item.kind).into(),
+        title: item.name.as_str().into(),
+        subtitle: text.subtitle.into(),
+        meta: text.meta.strip_suffix(genres.as_str()).map_or(text.meta.as_str(), |m| m.trim_end_matches(" · ")).into(),
+        genres: genres.into(),
+        overview: item.overview.clone().unwrap_or_default().into(),
+        played: item.played(),
+        favourite: crate::favourites::shown(&item.id, kuragari_core::cards::is_favourite(&item)),
+        progress: text.progress,
+        progress_label: text.progress_label.into(),
+        safe_progress_label: text.safe_progress_label.into(),
+        play_label: text.play_label.into(),
+        can_play: done && text.can_play,
+        can_restart: done && text.can_restart,
+        can_download: true,
+        ..Default::default()
+    }
 }
 
 /// The page's title, facts and Play button, by the downloads `list`.
@@ -198,9 +248,46 @@ fn shown(w: &AppWindow) -> Option<(Item, i32)> {
     (st.get_details_saved() && st.get_details().id == shown.0.id.as_str()).then_some(shown)
 }
 
+/// Brings the page of a movie up to date with its download: it was watched or
+/// marked here, or is gone. A page that the server filled follows it too while
+/// the server is away: they agreed when it loaded.
+pub fn film_changed(w: &AppWindow) {
+    let st = w.global::<AppState>();
+    let old = st.get_details();
+    let saved = st.get_details_saved();
+    if old.kind != "movie" || !(saved || st.get_offline()) {
+        return;
+    }
+    let Some(film) = downloads::film_of(&old.id) else {
+        if saved {
+            downloads::leave_empty_page(w, old.id.to_string());
+        }
+        return;
+    };
+    if !saved && (film.state != downloads::State::Done || downloads::is_foreign(&film)) {
+        return;
+    }
+    let head = film_head(&film);
+    let now = Details {
+        played: head.played,
+        progress: head.progress,
+        progress_label: head.progress_label,
+        safe_progress_label: head.safe_progress_label,
+        play_label: head.play_label,
+        can_play: head.can_play,
+        can_restart: head.can_restart,
+        ..old.clone()
+    };
+    if now != old {
+        extras::left_at(w, &old.id, &film.item_now());
+        st.set_details(now);
+    }
+}
+
 /// Something about the downloads changed: what Play starts, or the season on
 /// show (the open one's may be gone).
 pub fn downloads_changed(app: &AppRef, w: &AppWindow) {
+    film_changed(w);
     let Some((item, _)) = shown(w) else { return };
     let list = downloads::show_entries(&item.id);
     if list.is_empty() {
@@ -229,4 +316,41 @@ pub fn season_changed(app: &AppRef, w: &AppWindow) {
         *s = Some((item.clone(), open.season));
     }
     ratings::load(app, w, Page::Details, &item, open.season_id, open.first);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::downloads::State;
+
+    #[test]
+    fn a_movies_page_offers_what_its_download_can_do() {
+        let mut film = Entry {
+            id: "film".into(),
+            state: State::Done,
+            position_ticks: 6_000_000_000,
+            item: Item {
+                id: "film".into(),
+                name: "Slack Tide".into(),
+                kind: ItemKind::Movie,
+                production_year: Some(2024),
+                genres: vec!["Drama".into()],
+                run_time_ticks: Some(12_000_000_000),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let d = film_head(&film);
+        assert_eq!((d.id.as_str(), d.kind.as_str(), d.title.as_str(), d.genres.as_str()), ("film", "movie", "Slack Tide", "Drama"));
+        assert_eq!(d.meta, "2024 · 20 min");
+        // The place it was left at here, not the server's.
+        assert_eq!((d.progress, d.played, d.can_play, d.can_restart), (0.5, false, true, true));
+
+        (film.played, film.position_ticks) = (true, 0);
+        let d = film_head(&film);
+        assert_eq!((d.progress, d.played, d.can_play, d.can_restart), (0.0, true, true, false));
+
+        film.state = State::Downloading;
+        assert!(!film_head(&film).can_play);
+    }
 }

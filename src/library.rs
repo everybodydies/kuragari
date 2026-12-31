@@ -274,6 +274,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         id.to_string(),
         kind.to_string()
     ));
+    on!(on_open_page, |app, w, id, kind| open_page(app, w, id.to_string(), kind.to_string()));
     on!(on_select_season, |app, w, index| select_season(app, w, index));
     on!(on_details_retry, |app, w| {
         let st = w.global::<AppState>();

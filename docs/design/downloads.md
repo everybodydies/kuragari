@@ -99,7 +99,7 @@ also without a list, as shows set to "As in Settings" go by it. Only while a lis
 "Episodes in total", whose line says how much is used ("18 of 20 unwatched episodes downloaded or
 waiting."), and "Continue with next season".
 
-### A show opened from Downloads
+### A title opened from its downloads
 
 A show has one page and one list of episodes ([episodes.md](episodes.md)). From Downloads, or a
 card of the offline Home or Search, it opens at the next downloaded episode. It fills at once from
@@ -108,6 +108,9 @@ stays at that: the seasons and episodes that are downloaded, and above them, wit
 icon, "Only downloaded episodes show while the server can't be reached." What isn't finished is faded
 (40 %), as it can't play. Play is the next downloaded one then. Cast photos fall back to initials, and
 the trackers' pills need a connection; Rate doesn't. When the last download goes, the page goes back.
+
+A movie's page without the server is filled the same way from what is saved with its download. It
+opens from Continue Watching and from "Open details" in a card's menu; elsewhere a click plays the movie.
 
 ### Animations
 

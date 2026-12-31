@@ -2402,6 +2402,8 @@ export component CardRow inherits Rectangle {
         // straight away (Settings > Home and Discover).
         } else if c.kind == "extra" || (root.wide && Prefs.continue-click-plays && (c.kind == "episode" || c.kind == "movie")) {
             AppState.play(c.id, true);
+        } else if root.wide {
+            AppState.open-page(c.id, c.kind);
         } else {
             AppState.open-item(c.id, c.kind);
         }

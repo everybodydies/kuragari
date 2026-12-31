@@ -6579,6 +6579,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let n = navigate.clone();
         let set_series = set_series.clone();
         let app_w = app.as_weak();
+        let page_w = app.as_weak();
+        st.on_open_page(move |id, kind| page_w.unwrap().global::<AppState>().invoke_open_item(id, kind));
         st.on_open_item(move |id, kind| {
             set_series(matches!(kind.as_str(), "series" | "episode"));
             let app = app_w.unwrap();

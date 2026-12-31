@@ -850,6 +850,7 @@ export global AppState {
     // "episode" opens its series at that episode; "episode-page" the episode
     // on a page of its own.
     callback open-item(string, string);         // id, kind
+    callback open-page(string, string);         // the same, but never plays: offline, open-item plays a download
     callback open-neighbour(string);            // the episode page's previous or next one, in its place
     callback play(string, bool);                // id, resume (false = from the start)
     callback toggle-played(string);             // id

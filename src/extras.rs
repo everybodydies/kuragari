@@ -328,6 +328,19 @@ fn show_item(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) ->
     generation
 }
 
+/// The movie `id` was watched here while its page was open: when it ends
+/// follows from where it was left.
+pub(crate) fn left_at(w: &AppWindow, id: &str, item: &Item) {
+    let remaining = remaining_secs(item);
+    if let Ok(mut o) = OPEN.lock()
+        && let Some(open) = o.as_mut().filter(|o| o.id == id)
+    {
+        open.remaining = remaining;
+        let ends = remaining.map(|r| ends_at(r, kuragari_core::dates::now())).unwrap_or_default();
+        w.global::<AppState>().set_ends_at(ends.into());
+    }
+}
+
 /// Whether the tracker lines are still about the same season, which can have
 /// entries of its own: marking its last episode moves on to the next one.
 fn same_season(before: Option<&Item>, now: Option<&Item>) -> bool {

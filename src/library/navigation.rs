@@ -217,7 +217,7 @@ pub(crate) fn came_to_front(app: &AppRef, w: &AppWindow) {
 }
 
 pub(crate) fn open_item(app: &AppRef, w: &AppWindow, id: String, kind: String) {
-    // Offline, a downloaded movie or episode plays: its page needs the server.
+    // Offline, a downloaded movie or episode plays.
     if w.global::<AppState>().get_offline()
         && matches!(kind.as_str(), "movie" | "episode" | "episode-page")
         && crate::downloads::local_playback(app, &id).is_some()
@@ -225,6 +225,12 @@ pub(crate) fn open_item(app: &AppRef, w: &AppWindow, id: String, kind: String) {
         w.global::<AppState>().invoke_play(id.into(), true);
         return;
     }
+    open_page(app, w, id, kind);
+}
+
+/// Opens the page of a title, also of a downloaded one offline: what is kept
+/// with its download shows then.
+pub(crate) fn open_page(app: &AppRef, w: &AppWindow, id: String, kind: String) {
     match kind.as_str() {
         // A show on offline Home or in Downloads: its downloaded episodes.
         "download-show" => {

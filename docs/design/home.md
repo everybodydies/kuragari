@@ -105,8 +105,10 @@ downloaded to watch offline."), with Try again primary and a ghost
 Offline with downloads, Home is built from them, after the wait in
 [messages.md](messages.md#errors-and-offline): a thin amber "You're
 offline" strip with Try again, then Continue Watching (started and next
-episodes), Downloaded shows and Downloaded movies. Clicking a download
-plays it; a show opens its page on Downloaded.
+episodes), Downloaded shows and Downloaded movies. A card in Continue Watching
+does what Settings say, as with the server; its page is then
+[made from the download](downloads.md#a-title-opened-from-its-downloads). Of the
+others, a movie plays and a show opens its page on Downloaded.
 
 ### Animations
 

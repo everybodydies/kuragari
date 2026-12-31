@@ -50,7 +50,7 @@ pub fn is_anothers(app: &AppRef, id: &str) -> bool {
 }
 
 /// The same of a download in a list.
-pub(super) fn is_foreign(e: &Entry) -> bool {
+pub(crate) fn is_foreign(e: &Entry) -> bool {
     of_another(e, mgr().and_then(|m| account(&m.app)).as_ref())
 }
 

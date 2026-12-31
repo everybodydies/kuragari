@@ -21,7 +21,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Quick Connect | Yes | Yes |
 | Home: Continue Watching, Next Up, Airing this week, Favourites, Recently Added for each library, and Seerr's rows | Yes | Yes |
 | Choose and order Home's rows, hide the banner | Yes | Yes |
-| Choose what clicking a Continue Watching card or an episode does: play, or open the details | Yes, two settings | Yes, two settings, in Appearance |
+| Choose what clicking a Continue Watching card or an episode does: play, or open the details, also offline | Yes, two settings | Yes, two settings, in Appearance |
 | Airing this week on Home: what you watch or plan to on your services | Yes | Yes |
 | An anime's next episode on its page | Yes | Yes |
 | Newly added titles in Home's banner while there is nothing in progress or next up | Yes | Yes |

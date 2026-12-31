@@ -223,6 +223,8 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
         if !episode_page && (st.get_offline() || client.is_none() || crate::downloads::starts_from_downloads(&id)) {
             show_downloaded(app, w, &id);
         }
+    } else if st.get_offline() {
+        crate::download_info::film_changed(w);
     }
     if let Some(at) = &at {
         aim(w, at);
@@ -403,8 +405,15 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
 }
 
 /// Shows the downloads of the series `id`, or of the one the episode `id` is
-/// from. False when there are none.
+/// from, or that of the movie `id`. False when there are none.
 fn show_downloaded(app: &AppRef, w: &AppWindow, id: &str) -> bool {
+    if let Some(film) = crate::downloads::film_of(id) {
+        if film.id != id {
+            app.settle_details(w, id, &film.id);
+        }
+        crate::download_info::show_film(app, w, &film);
+        return true;
+    }
     let Some(key) = crate::downloads::show_of(id) else { return false };
     if key != id {
         app.settle_details(w, id, &key);

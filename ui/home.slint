@@ -615,6 +615,8 @@ export component HomeScreen inherits Rectangle {
             AppState.lists-open(c.id);
         } else if row.wide && Prefs.continue-click-plays && (c.kind == "episode" || c.kind == "movie") {
             AppState.play(c.id, true);
+        } else if row.wide {
+            AppState.open-page(c.id, c.kind);
         } else {
             AppState.open-item(c.id, c.kind);
         }

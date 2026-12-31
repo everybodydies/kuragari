@@ -182,7 +182,7 @@ export component CardMenu inherits Rectangle {
         } else if i == 5 && c.kind == "request" {
             AppState.lists-open(c.id);
         } else if i == 5 {
-            AppState.open-item(c.id, c.kind);
+            AppState.open-page(c.id, c.kind);
         } else if i == 8 {
             AppState.request-card(c.id);
         } else if i == 9 {
