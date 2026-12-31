@@ -418,6 +418,10 @@ export component DownloadLine inherits Rectangle {
             name: root.action-icon;
             size: 16px;
             color: Theme.accent;
+            // The two arrows look the same after half a turn, the one after a
+            // whole one.
+            transform-rotation: !touch.has-hover || Prefs.reduce-motion ? 0deg : root.action-icon == "reload" ? 360deg : 180deg;
+            animate transform-rotation { duration: Theme.ms(touch.has-hover ? Theme.arrive : Theme.move); easing: ease-out-quint; }
         }
         says := ControlText {
             x: 21px;
