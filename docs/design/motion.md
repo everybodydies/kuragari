@@ -68,6 +68,8 @@ adding times, curves, colours, spacing and corner sizes of their own
   is loaded again keeps the old in sight and dims it only after 0.4 s. Another
   library or list fades over the old one and starts at its top; its name in the
   bar keeps its place.
+  The springs have names in `Theme.swift`, the player's in `PlayerGlass.swift`. A test
+  keeps views from adding their own (`crates/alike/src/parts.rs`, with the exceptions).
 - **Pull to refresh** (`pullsToRefresh`): iOS's own spinner. Only once the page
   is let go and rests under it does the page load, and only once what came in
   has settled does it go back up, so nothing jerks. What didn't change isn't
