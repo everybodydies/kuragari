@@ -50,8 +50,7 @@ switches.
 
 ## Branches, commits and pull requests
 
-- Name a branch after the task, such as `feature/hidden-titles` or
-  `fix/skip-button`, not after the agent.
+- Name a branch after the task, such as `feature/hidden-titles`, not after the agent.
 - Review the changed code before you commit, and fix what you find.
 - Open a pull request and never merge it yourself: the maintainer decides what goes
   in.
@@ -60,7 +59,8 @@ switches.
 - Say in the pull request that an agent helped, what was tested and on what, and
   what couldn't be tried.
 - Leave links to your chats or sessions, private names and paths of your computer
-  out of code, docs, commits and pull requests.
+  out of code, docs, commits and pull requests. `scripts/private-links.py` stops a
+  commit with such a link; read a pull request's text again yourself.
 
 ### Commit messages
 

@@ -276,7 +276,7 @@ def saved_data(since):
 def private_things(since):
     patterns = {
         "link to a chat or session": r"claude\.ai/(?:code/|chat/|share/)\S+",
-        "path of a computer": r"(?:/Users|/home)/(?!u\d|user\b|you\b|me\b|runner\b|name\b|kj\b)[a-z][\w.-]+/",
+        "path of a computer": r"(?:/Users|/home)/(?!u\d|user\b|you\b|me\b|runner\b|name\b)[a-z][\w.-]+/",
         "email address": r"\b[\w.+-]+@(?!users\.noreply\.github\.com|noreply|example|anthropic|x\.org)[\w-]+\.(?:com|net|org|de|io|me)\b",
     }
     found = []

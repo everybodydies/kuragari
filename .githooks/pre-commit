@@ -1,0 +1,3 @@
+#!/bin/sh
+# See scripts/private-links.py.
+exec python3 scripts/private-links.py staged

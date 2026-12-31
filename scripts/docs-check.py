@@ -6,7 +6,7 @@
 
 The first one fails on dead links, on files and names that are gone from the code, on
 documents that are too long or that no table names, and on switches of ui-preview that
-nothing explains. It also names the documents whose code you changed without changing them.
+nothing explains, and on links to Claude chats (private-links.py). It also names the documents whose code you changed without changing them.
 That is only a hint: a document that is still right stays as it is.
 
 The code of a document is what its "Code:" line names.
@@ -165,6 +165,12 @@ def old(docs):
         print(f"{count:4}  {day}  {doc}")
 
 
+def private_links():
+    """Here as well, for whoever hasn't turned on the hooks that run it."""
+    check = subprocess.run([sys.executable, ROOT / "scripts/private-links.py"], cwd=ROOT, capture_output=True, text=True)
+    return [check.stderr.strip()] if check.returncode else []
+
+
 def main():
     files = [f for f in git("ls-files", "-co", "--exclude-standard") if (ROOT / f).is_file()]
     docs = {
@@ -193,6 +199,7 @@ def main():
         *too_long(docs),
         *not_in_a_table(docs),
         *unexplained_switches(code),
+        *private_links(),
     ]
     for line in hints(docs, changed_files()):
         print(f"Look at   {line}")

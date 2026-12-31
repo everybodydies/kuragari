@@ -1,5 +1,9 @@
 {
-  "description": "Impeccable design detector: immediate-tier checks after Edit/Write on UI files, full-rule deep pass on Stop.",
+  "description": "Impeccable design detector: immediate-tier checks after Edit/Write on UI files, full-rule deep pass on Stop. At the start also the check for links to Claude chats (scripts/private-links.py).",
+  "attribution": {
+    "pr": "",
+    "sessionUrl": false
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -9,6 +13,11 @@
             "command": "[ ! -f \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" ] || \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" hook",
             "timeout": 5,
             "statusMessage": "Preparing build session"
+          },
+          {
+            "type": "command",
+            "command": "git -C \"${CLAUDE_PROJECT_DIR}\" config core.hooksPath .githooks",
+            "timeout": 5
           }
         ]
       }

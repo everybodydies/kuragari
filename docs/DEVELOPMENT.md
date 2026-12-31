@@ -114,6 +114,10 @@ JELLYFIN_TEST_URL=http://localhost:8096 cargo test -p jellyfin --test live
 cargo run --bin ui-preview -- home     # every screen with mock data, no server or mpv
 ```
 
+Turn on the check for links to Claude chats once in each copy of the repository, if you
+work with Claude: `git config core.hooksPath .githooks`. It stops a commit or a push that
+has one. Claude Code turns it on by itself (`.claude/settings.json`).
+
 ### See a change to a screen without building
 
 Building after a change in `ui/` takes over a minute. With Slint's live preview
