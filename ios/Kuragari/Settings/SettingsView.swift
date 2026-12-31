@@ -30,6 +30,8 @@ struct SettingsView: View {
                 ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
             }
         }
+        // The sheet's own grey would show below the results as the search closes.
+        .presentationBackground(Theme.background)
         // Out here, as the page under the search is made anew.
         .onChange(of: search) { if isSearching { sought = nil } }
         .tint(Theme.accent)
