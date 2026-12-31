@@ -117,8 +117,11 @@ component GroupCard inherits Rectangle {
         x: 2px;
         y: card.art-height + 31px;
         width: root.width - 4px;
-        text: root.status;
+        property <bool> comes: root.newer && !root.selecting && root.group.newer-comes;
+        text: self.comes ? "Newer file" : root.status;
         action: root.newer && !root.selecting ? "Download again" : "";
+        action-icon: self.comes ? "auto-download" : "reload";
+        action-tip: self.comes ? root.status : "";
         action-label: "Download " + root.group.title + " again";
         act => { AppState.download-again(root.group.id); }
         menu-requested(x, y) => { root.menu-requested(x, y, false); }

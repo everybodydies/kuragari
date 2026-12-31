@@ -318,6 +318,9 @@ pub struct DownloadMark {
     /// downloaded, for [`Kuragari::download_again`]. Else "".
     #[uniffi(default = "")]
     pub newer: String,
+    /// That one downloads by itself.
+    #[uniffi(default = false)]
+    pub newer_comes: bool,
     /// It was made for another user, so it only goes on once they sign in.
     #[uniffi(default = false)]
     pub foreign: bool,
@@ -359,6 +362,9 @@ pub struct DownloadCard {
     /// [`DownloadMark`], for all of it.
     #[uniffi(default = "")]
     pub newer: String,
+    /// That one downloads by itself.
+    #[uniffi(default = false)]
+    pub newer_comes: bool,
     /// What was watched of a film still has to sync.
     #[uniffi(default = false)]
     pub unsynced: bool,
@@ -958,7 +964,14 @@ impl Desk {
         self.shelf.link() != Connection::None && !matches!(self.shelf.server(), Server::Away | Server::SignedOut)
     }
 
-    fn mark(&self, e: &Entry, no_room: &HashSet<String>, account: Option<&core::Account>) -> DownloadMark {
+    /// The downloads whose newer file comes by itself.
+    fn coming_newer(&self) -> HashSet<String> {
+        let shelf = &self.shelf;
+        let Some(account) = self.account().filter(|_| shelf.settings().auto_newer && self.waiting().is_none()) else { return HashSet::new() };
+        shelf.list.coming_newer(&account, &shelf.limits())
+    }
+
+    fn mark(&self, e: &Entry, no_room: &HashSet<String>, coming: &HashSet<String>, account: Option<&core::Account>) -> DownloadMark {
         let short = no_room.contains(&e.id);
         // iOS holds this one back until there is Wi-Fi.
         let held = self.waiting().filter(|_| e.state == State::Downloading);
@@ -970,7 +983,8 @@ impl Desk {
                 None if short && e.state == State::Queued => no_space_status(e),
                 None => status_text(e, self.waiting()),
             },
-            newer: if self.offers_newer() { core::newer_text(e) } else { String::new() },
+            newer: if self.offers_newer() { core::newer_text(e, coming) } else { String::new() },
+            newer_comes: coming.contains(&e.id),
             foreign: !belongs(e, account),
             bytes: e.bytes,
             unsynced: e.is_unsynced(),
@@ -1004,6 +1018,7 @@ impl Desk {
         let account = self.account();
         let no_room = self.shelf.no_room(account.as_ref());
         let limits = self.limits();
+        let newer = self.coming_newer();
         let coming = list.iter().any(|e| matches!(e.state, State::Queued | State::Downloading));
         let mut page = DownloadsPage {
             shows: Vec::new(),
@@ -1014,7 +1029,7 @@ impl Desk {
             waiting: self.waiting().filter(|_| coming).unwrap_or_default().into(),
             unreadable: self.shelf.read_only,
             auto: self.which().any() || self.shelf.list.rules().values().any(|r| syncs(r, account.as_ref())),
-            marks: list.iter().map(|e| (e.id.clone(), self.mark(e, &no_room, account.as_ref()))).collect(),
+            marks: list.iter().map(|e| (e.id.clone(), self.mark(e, &no_room, &newer, account.as_ref()))).collect(),
         };
         let mut cards = self.cards(&list, &no_room);
         let auto: HashSet<&str> = cards.iter().filter(|c| c.next > 0).map(|c| c.key.as_str()).collect();
@@ -1032,6 +1047,7 @@ impl Desk {
         let client = self.client();
         let (rules, account, listed) = (self.shelf.list.rules(), self.account(), self.listed());
         let per_show = self.shelf.settings().watching_per_show;
+        let coming = self.coming_newer();
         let next_of = |key: &str| match rules.get(key) {
             Some(r) if auto_of(r, account.as_ref()) > 0 => auto_of(r, account.as_ref()),
             r if listed.contains(key) && !r.is_some_and(|r| r.left_out) => per_show,
@@ -1050,7 +1066,8 @@ impl Desk {
                 let title = if g.series { film.item.series_id.as_deref() } else { Some(film.item.id.as_str()) };
                 let markable: Vec<&Entry> = own.iter().copied().filter(|e| (!g.series || e.item.series_id.is_some()) && belongs(e, account.as_ref())).collect();
                 DownloadCard {
-                    newer: if self.offers_newer() { core::newer_on_card(&g) } else { String::new() },
+                    newer: if self.offers_newer() { core::newer_on_card(&g, &coming) } else { String::new() },
+                    newer_comes: core::newer_comes(&g, &coming),
                     series: g.series,
                     title: g.title,
                     subtitle: match waiting {
@@ -1091,6 +1108,7 @@ impl Desk {
         }
         let account = self.account();
         let no_room = self.shelf.no_room(account.as_ref());
+        let coming = self.coming_newer();
         let card = self.cards(&list, &no_room).pop()?;
         let unwatched = core::Unwatched::of(&list);
         let client = self.client();
@@ -1125,7 +1143,7 @@ impl Desk {
                                 .or_else(|| served_still(e, client.as_ref())),
                             played: e.played,
                             watched: if e.played { 0.0 } else { e.watched_fraction() },
-                            mark: self.mark(e, &no_room, account.as_ref()),
+                            mark: self.mark(e, &no_room, &coming, account.as_ref()),
                         })
                         .collect(),
                 })

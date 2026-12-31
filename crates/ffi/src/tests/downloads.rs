@@ -940,12 +940,18 @@ async fn a_newer_file_comes_by_itself_once_that_is_turned_on() {
     t.have("m1").await;
     t.has_newer_film().await;
     t.app.wake_downloads();
-    until("the hint", || t.mark("m1").filter(|m| !m.newer.is_empty())).await;
+    until("the hint", || t.mark("m1").filter(|m| !m.newer.is_empty() && !m.newer_comes)).await;
     assert_eq!(t.phone.started().len(), 1);
     t.app.connection_changed(Link::Other);
     let list = &t.app.inner.downloads.get().expect("started").shelf.list;
-    list.with_entry("m1", |e| e.newer.as_mut().expect("a newer one").since = 0);
     t.set(|s| s.auto_newer = true);
+    until("that it comes", || {
+        let comes = t.mark("m1").filter(|m| m.newer_comes && m.newer == "Newer file, downloads by itself soon");
+        comes.map(|_| t.page().films.remove(0)).filter(|c| c.newer_comes && c.newer == "Newer file, downloads by itself soon")
+    })
+    .await;
+    list.with_entry("m1", |e| e.newer.as_mut().expect("a newer one").since = 0);
+    t.app.wake_downloads();
     t.arrive(&t.transfer("m1", 1).await);
     t.state("m1", "done").await;
 }

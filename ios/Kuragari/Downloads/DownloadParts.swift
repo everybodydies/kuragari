@@ -266,10 +266,12 @@ struct CardDownloadSwitch: View {
 /// The server has a newer file than this download.
 struct NewerLine: View {
     let text: String
+    /// It downloads by itself: the icon says so, and the words in the menu.
+    let comes: Bool
 
     var body: some View {
         if !text.isEmpty {
-            Label(text, systemImage: "arrow.clockwise")
+            Label(comes ? "Newer file" : text, systemImage: comes ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
                 .labelStyle(CloseLabelStyle())
                 .font(.caption)
                 .foregroundStyle(Theme.accent)
@@ -294,13 +296,15 @@ struct NewerMenu: View {
 struct AgainButton: View {
     let ids: [String]
     var isShow = false
+    /// It would download by itself too.
+    var comes = false
 
     @Environment(AppModel.self) private var app
 
     var body: some View {
         Button { app.downloads.downloadAgain(ids) } label: {
             Text(isShow ? "Download Newer Files" : "Download Again")
-            Text("Your copy is deleted first")
+            Text(comes ? "Downloads by itself soon. Your copy is deleted first" : "Your copy is deleted first")
             Image(systemName: "arrow.clockwise")
         }
     }
@@ -321,7 +325,7 @@ struct DownloadActions: View {
             } else if mark.canResume {
                 Button(mark.state == "failed" ? "Try Again" : "Resume Download", systemImage: mark.state == "failed" ? "arrow.clockwise" : "arrow.down") { app.downloads.resume([id]) }
             }
-            if !mark.newer.isEmpty { AgainButton(ids: [id]) }
+            if !mark.newer.isEmpty { AgainButton(ids: [id], comes: mark.newerComes) }
             DeleteButton("Delete Download") { app.downloads.delete([id]) }
         } else {
             Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(id) }

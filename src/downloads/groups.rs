@@ -195,13 +195,15 @@ pub fn read_posters(list: &[Entry], cards: &mut [DownloadGroup]) {
 
 /// The cards on the Shows and Movies tabs, with the posters read so far.
 pub fn groups_of(list: &[Entry], no_room: &HashSet<String>) -> (Vec<DownloadGroup>, Vec<DownloadGroup>) {
+    let coming = coming_newer();
     let mut shows = Vec::new();
     let mut movies = Vec::new();
     let rules = rules();
     let on_list = watching::shows();
     let auto = |key: &str| menu_value(rules.get(key), on_list.contains(key)) != 0;
     for group in group(list, no_room, waiting(), auto) {
-        let newer = newer_on_card(&group);
+        let newer = newer_on_card(&group, &coming);
+        let newer_comes = newer_comes(&group, &coming);
         let series = group.series;
         let mut g = DownloadGroup {
             id: group.key.as_str().into(),
@@ -209,6 +211,7 @@ pub fn groups_of(list: &[Entry], no_room: &HashSet<String>) -> (Vec<DownloadGrou
             title: group.title.into(),
             subtitle: group.subtitle.into(),
             newer: newer.into(),
+            newer_comes,
             poster: Default::default(),
             has_poster: false,
             played: group.played,

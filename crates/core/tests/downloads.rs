@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use jellyfin::{Client, DeviceInfo, Item, ItemKind, MediaSource, Session};
 use kuragari_core::downloads::{
     AudioEnd, AudioJob, Downloads, Entry, Expected, GB, Host, Limits, RunError, RunFlag, ShowRule, State, WatchedAt, complete, drop_removed, drop_unwanted, fetch, group_key, is_audio, kept_text,
-    now_unix, parse_list, parse_rules, prepare, save_group_art,
+    newer_text, now_unix, parse_list, parse_rules, prepare, save_group_art,
 };
 use kuragari_core::home::{OnHome, go_on_with};
 use serde_json::json;
@@ -1277,6 +1277,21 @@ async fn what_would_lose_something_is_not_replaced_unasked() {
     assert!(app.list.replace_next(&app.client, &me(), &NO_LIMIT, || true, |_| true, |item| told(&app, item), later()).await.old.is_empty(), "while it plays");
     app.list.hold(&["m1".into()]);
     assert_eq!(replaced(&app, &NO_LIMIT, true).await, ["m2"], "a mark on it can still be undone");
+}
+
+#[tokio::test]
+async fn a_newer_file_says_that_it_comes_by_itself_only_when_it_does() {
+    let app = two_replaced().await;
+    app.list.with_entry("m1", |e| e.played = true);
+    let coming = app.list.coming_newer(&me(), &NO_LIMIT);
+    assert_eq!(coming, HashSet::from(["m2".to_owned()]), "also before it has settled");
+    let texts = |coming: &HashSet<String>| app.list.with_entries(|es| es.iter().map(|e| newer_text(e, coming)).collect::<Vec<_>>()).expect("the list");
+    assert_eq!(texts(&coming), ["Newer file on the server · 1 KB", "Newer file, downloads by itself soon"]);
+    app.list.hold(&["m2".into()]);
+    app.list.with_entry("m1", |e| (e.played, e.replacing, e.state) = (false, true, State::Downloading));
+    assert_eq!(app.list.coming_newer(&me(), &NO_LIMIT), coming, "after the one on its way, and once a mark on it can't be undone");
+    app.list.with_entry("m1", |e| e.state = State::Failed);
+    assert!(app.list.coming_newer(&me(), &NO_LIMIT).is_empty(), "one that failed stops the others");
 }
 
 #[tokio::test]

@@ -271,7 +271,7 @@ struct DownloadCardMenu: View {
         CardDownloadSwitch(card: card)
         if card.series { AutoDownloadPicker(key: card.key, title: card.title, inMenu: true) }
         Section(card.sizeInMenu) {
-            if !card.newer.isEmpty { AgainButton(ids: card.ids, isShow: card.series) }
+            if !card.newer.isEmpty { AgainButton(ids: card.ids, isShow: card.series, comes: card.newerComes) }
             DeleteButton(card.series ? "Delete Downloads" : "Delete Download") { app.downloads.delete(card.ids, shows: true) }
         }
     }
@@ -367,7 +367,7 @@ private struct DownloadRowFace: View {
                     .foregroundStyle(card.state == "failed" ? Theme.danger : Theme.secondary)
                     .monospacedDigit()
                     .lineLimit(textSize.isAccessibilitySize ? 4 : 2)
-                NewerLine(text: card.newer)
+                NewerLine(text: card.newer, comes: card.newerComes)
                 if card.next > 0 {
                     Label(DownloadChoice.next(card.next), systemImage: "arrow.triangle.2.circlepath")
                         .labelStyle(CloseLabelStyle())

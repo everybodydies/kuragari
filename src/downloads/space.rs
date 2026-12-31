@@ -56,6 +56,22 @@ pub(super) fn lacks_space(id: &str) -> bool {
     NO_SPACE.lock().is_ok_and(|h| h.as_ref().is_some_and(|h| h.contains(id)))
 }
 
+/// Downloads whose newer file comes by itself, as last shown.
+static COMING_NEWER: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+pub(super) fn coming_newer() -> HashSet<String> {
+    COMING_NEWER.lock().ok().and_then(|c| c.clone()).unwrap_or_default()
+}
+
+/// Works out again which those are.
+pub(super) fn update_coming_newer(app: &AppRef) {
+    let on = crate::prefs::get().auto_newer && waiting().is_none();
+    let now = downloads().zip(account(app)).filter(|_| on).map(|(d, account)| d.coming_newer(&account, &limits()));
+    if let Ok(mut coming) = COMING_NEWER.lock() {
+        *coming = now;
+    }
+}
+
 /// Works out again which downloads the limit holds back.
 pub(super) fn update_no_space(app: &AppRef) -> HashSet<String> {
     let acct = account(app);

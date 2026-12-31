@@ -220,6 +220,10 @@ const SENTENCES: &[(&str, &str)] = &[
         "In other episodes",
         "beside words that aren't in Title Case, on the panel over the video",
     ),
+    (
+        "Newer file",
+        "says how a download is, as \"Newer file · 3.1 GB\" does",
+    ),
     ("Whose requests", "only VoiceOver says it"),
 ];
 

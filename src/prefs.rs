@@ -751,7 +751,7 @@ fn effects(old: &Prefs, new: &Prefs) -> Vec<Effect> {
         (Cellular, differ!(download_not_on_cellular)),
         (FinishedDownloads, differ!(delete_when_rated)),
         (AutoWatching, differ!(auto_watching, auto_watching_simkl, auto_watching_mal, auto_watching_per_show, auto_watching_total, auto_watching_next_season)),
-        (AutoNewer, !old.auto_newer && new.auto_newer),
+        (AutoNewer, differ!(auto_newer)),
         (CleanUp, old.cleanup() != new.cleanup()),
     ]
     .into_iter()
@@ -797,7 +797,11 @@ impl Effect {
             Effect::Cellular => crate::downloads::cellular_changed(app, w),
             Effect::FinishedDownloads => crate::downloads::check_finished_soon(),
             Effect::AutoWatching => crate::downloads::watching_changed(app, w),
-            Effect::AutoNewer => crate::downloads::wake_sync(),
+            Effect::AutoNewer => {
+                // Under a title it says whether its newer file comes by itself.
+                crate::downloads::refresh_ui(app, w);
+                crate::downloads::wake_sync();
+            }
             Effect::CleanUp => crate::downloads::cleanup_changed(app, w, crate::downloads::Revert::Settings(old.cleanup())),
         }
     }

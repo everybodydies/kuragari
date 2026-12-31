@@ -49,6 +49,7 @@ pub(super) fn visible_entries_where(wanted: impl Fn(&Entry) -> bool) -> Vec<Entr
 /// Brings the Downloads screen, the rail badge and the download buttons on
 /// details pages up to date.
 pub fn refresh_ui(app: &AppRef, w: &AppWindow) {
+    update_coming_newer(app);
     let no_room = update_no_space(app);
     let limit = space_limit();
     let list = visible_entries();
@@ -301,7 +302,9 @@ fn update_card(st: &AppState, key: &str) {
     for cards in cards {
         update_rows(&cards, |g| g.id == key, |g| {
             g.subtitle = now.subtitle.as_str().into();
-            g.newer = newer_on_card(&now).into();
+            let coming = coming_newer();
+            g.newer = newer_on_card(&now, &coming).into();
+            g.newer_comes = newer_comes(&now, &coming);
             g.state = now.state.into();
             g.progress = now.progress;
         });
@@ -386,9 +389,10 @@ fn decorate_one(w: &AppWindow, id: &str, entry: Option<&Entry>) {
     // The page may list the title under another of its versions.
     let about = |shown: &str| shown == id || entry.is_some_and(|e| e.has_version(shown));
     let mut d = st.get_details();
+    let coming = coming_newer();
     let newer: SharedString = match entry {
-        Some(e) => newer_text(e),
-        None => with_entry(id, |e| if e.removed { String::new() } else { newer_text(e) }).unwrap_or_default(),
+        Some(e) => newer_text(e, &coming),
+        None => with_entry(id, |e| if e.removed { String::new() } else { newer_text(e, &coming) }).unwrap_or_default(),
     }
     .into();
     if about(&d.id) && (d.download_state != state || d.download_newer != newer || (d.download_progress - progress).abs() > 0.001) {

@@ -57,8 +57,9 @@ stands before that, or before a movie's size, and the card's tooltip says
 "Progress waiting to sync"; the summary stays. The iPhone has the same symbol
 after the size, and VoiceOver the words. When the server has a newer
 file, the line says so ("Newer file on the server · 3.1 GB", on a movie's narrower
-card "Newer file · 3.1 GB") and its second line is the way to get it, "Download again" in the accent
-colour (`DownloadLine.action`). It isn't a Tab stop: the menu has it too. A
+card "Newer file · 3.1 GB") in the accent after a turned arrow. Under the pointer the words turn into "Download again", which
+a click does (`DownloadLine.action`). If "Auto-download newer files" gets to it by itself, the
+line is Auto-download's icon and "Newer file", and its tooltip says "Newer file, downloads by itself soon". It isn't a Tab stop: the menu has it too. A
 show's card and page count them ("2 newer files"). Offline none of this shows.
 Two lines at most; a longer one is cut and a tooltip has all of it. A show's
 card counts instead ("3 of 5 episodes"), and the line under the page's title
@@ -138,7 +139,7 @@ the trackers' pills need a connection; Rate doesn't. When the last download goes
   still with the arrow (paused), exclamation mark, filled arrow
   (here). The pause sign is only on what can be paused. An episode has it before its runtime.
   With a newer file on the server, a line in the accent with a turned arrow says so
-  under a film or episode, and "Download Again" is in every menu that has Delete;
+  under a film or episode (Auto-download's two arrows and only "Newer file" if it comes by itself, which "Download Again" explains), and "Download Again" is in every menu that has Delete;
   a poster has only the menu. On a film's page that line is grey, under the version's,
   and opens the menu. Without the server
   none of it shows.

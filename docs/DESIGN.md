@@ -314,7 +314,7 @@ part instead of building another.
 | Take a score back | Remove rating | |
 | Watch a trailer | Trailer | `film`; on the iPhone a clapperboard |
 | Download | Download | `download`; on the iPhone an arrow in a circle everywhere, filled once it is here |
-| Keep episodes downloaded | Auto-download | `auto-download` |
+| Keep episodes downloaded | Auto-download | `auto-download`: two round arrows in both apps, also for a newer file that comes by itself |
 | Pick everything / nothing in a list | Select all / Select none | `check-box` / `minus`; `check-box` also for Select |
 | Fill the screen | Fullscreen, Exit fullscreen: one word | `fullscreen` / `fullscreen-exit` |
 | Filters hide everything | "Nothing here matches", with Clear filters | `filter` |

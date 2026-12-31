@@ -203,21 +203,35 @@ impl Entry {
     }
 }
 
-/// "Newer file on the server · 3.1 GB", or "".
-pub fn newer_text(e: &Entry) -> String {
+/// Of one that gets its newer file by itself, in tooltips, menus and for screen
+/// readers. Cards say "Newer file" with Auto-download's icon.
+const COMES: &str = "Newer file, downloads by itself soon";
+
+/// "Newer file on the server · 3.1 GB", or "". `coming`: those that get theirs
+/// by themselves ([`Downloads::coming_newer`]).
+pub fn newer_text(e: &Entry, coming: &HashSet<String>) -> String {
     let Some(newer) = e.newer_file() else { return String::new() };
+    if coming.contains(&e.id) {
+        return COMES.into();
+    }
     crate::cards::join(&["Newer file on the server".into(), format_bytes(newer.bytes)])
 }
 
 /// The same on the card of a show or film, which has less room: "2 newer
 /// files", "Newer file · 3.1 GB", or "".
-pub fn newer_on_card(group: &Group) -> String {
+pub fn newer_on_card(group: &Group, coming: &HashSet<String>) -> String {
     let newer: Vec<&Newer> = group.entries.iter().filter_map(|e| e.newer_file()).collect();
     match newer.as_slice() {
         [] => String::new(),
+        [_] if newer_comes(group, coming) => COMES.into(),
         [film] if !group.series => crate::cards::join(&["Newer file".into(), format_bytes(film.bytes)]),
         files => format!("{} newer file{}", files.len(), plural(files.len())),
     }
+}
+
+/// Whether that is a film's that comes by itself.
+pub fn newer_comes(group: &Group, coming: &HashSet<String>) -> bool {
+    !group.series && group.entries.iter().any(|e| coming.contains(&e.id))
 }
 
 /// What "Download again" says while downloads wait for Wi-Fi: the old copy
@@ -563,14 +577,31 @@ impl Downloads {
         Again { changed, ..Again::default() }
     }
 
+    /// The downloads that [`replace_next`](Self::replace_next) gets to by
+    /// itself: now, once their newer file has settled, or after the one that is
+    /// on its way. None after one that failed or was paused.
+    pub fn coming_newer(&self, account: &Account, limits: &Limits) -> HashSet<String> {
+        let stopped = |e: &Entry| e.replacing && !matches!(e.state, State::Done | State::Queued | State::Downloading);
+        self.with_newer(account, limits, stopped, |_, _| true).into_iter().map(|(id, _)| id).collect()
+    }
+
     /// Those [`replace_next`](Self::replace_next) may take, with their newer
     /// files. None while one is on its way.
     fn replaceable(&self, account: &Account, limits: &Limits, plays: impl Fn(&Entry) -> bool, now: i64) -> Vec<(String, Newer)> {
+        let coming = |e: &Entry| e.replacing && e.state != State::Done;
+        let now = |e: &Entry, newer: &Newer| newer.since <= now - SETTLED && !plays(e) && !self.keeps_still(e);
+        self.with_newer(account, limits, coming, now)
+    }
+
+    /// The downloads of `account` whose newer file may take their place
+    /// unasked, if they are also `ready`. None if one of its downloads `stops`
+    /// the others.
+    fn with_newer(&self, account: &Account, limits: &Limits, stops: impl Fn(&Entry) -> bool, ready: impl Fn(&Entry, &Newer) -> bool) -> Vec<(String, Newer)> {
         let qualities = self.qualities(limits);
         let most = self.room(limits).map(|r| r.most);
         self.with_entries(|es| {
             let mine = || es.iter().filter(|e| !e.removed && e.belongs_to(account));
-            if mine().any(|e| e.replacing && e.state != State::Done) {
+            if mine().any(&stops) {
                 return Vec::new();
             }
             let used = self.used(es);
@@ -579,8 +610,7 @@ impl Downloads {
                 let room = most.is_none_or(|limit| fits(used.saturating_sub(e.committed()), Some(newer.bytes), limit));
                 // An original isn't to become a conversion.
                 let alike = e.quality == qualities.of(&e.item);
-                let settled = newer.since <= now - SETTLED;
-                settled && room && alike && e.may_be_replaced() && !plays(e) && !self.keeps_still(e)
+                room && alike && e.may_be_replaced() && ready(e, newer)
             };
             mine().filter_map(|e| e.newer_file().filter(|n| may(e, n)).map(|n| (e.id.clone(), n.clone()))).collect()
         })

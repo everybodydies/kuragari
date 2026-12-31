@@ -50,7 +50,7 @@
 //! PREVIEW_DOWNLOADS=worst fills Downloads with awkward titles, missing posters,
 //! big numbers and many shows.
 //! PREVIEW_NEWER=1 puts newer files on the server for some downloads, and for
-//! the film on the movie page.
+//! the film on the movie page; =soon has them come by themselves.
 //! downloads-requests shows Downloads' Requests tab (its data is made up here);
 //! PREVIEW_WAITING=<n> puts that number of requests to answer on the rail.
 //! PREVIEW_REQUESTS=member|worst|empty|one|loading|error|stale|more-failed changes it.
@@ -1120,7 +1120,8 @@ fn episodes(season: i32) -> Vec<Episode> {
             }),
             download_size: s(if season == 1 && (3..5).contains(&i) { "1.4 GB" } else { "" }),
             download_unsynced: season == 1 && i == 4,
-            download_newer: if season == 1 && i == 3 { newer_file("Newer file on the server · 3.1 GB") } else { s("") },
+            download_newer: if season == 1 && i == 3 { newer_file(newer_line()) } else { s("") },
+            download_newer_comes: newer_comes() && season == 1 && i == 3,
             ..Default::default()
         })
         .collect()
@@ -1416,6 +1417,15 @@ fn newer_file(text: &str) -> SharedString {
     s(if std::env::var("PREVIEW_NEWER").is_ok() { text } else { "" })
 }
 
+/// PREVIEW_NEWER=soon: they come by themselves.
+fn newer_comes() -> bool {
+    std::env::var("PREVIEW_NEWER").is_ok_and(|v| v == "soon")
+}
+
+fn newer_line() -> &'static str {
+    if newer_comes() { "Newer file, downloads by itself soon" } else { "Newer file on the server · 3.1 GB" }
+}
+
 /// Mock of a series' downloads, on its page: Meridian, season 2. `saved`: the
 /// server is away, so the page only has what is kept with them.
 fn open_show(st: &AppState, saved: bool) {
@@ -1496,9 +1506,10 @@ fn download_groups() -> (Vec<DownloadGroup>, Vec<DownloadGroup>) {
         subtitle: s(sub),
         newer: match (kind, active || failed) {
             ("series", false) => newer_file("2 newer files"),
-            ("movie", false) => newer_file("Newer file · 3.1 GB"),
+            ("movie", false) => newer_file(if newer_comes() { "Newer file, downloads by itself soon" } else { "Newer file · 3.1 GB" }),
             _ => s(""),
         },
+        newer_comes: newer_comes() && kind == "movie",
         poster: img,
         has_poster: true,
         played,
@@ -1957,7 +1968,7 @@ fn movie_details(id: &str, played: bool) -> Details {
         can_download: true,
         download_state: s(if std::env::var("PREVIEW_NEWER").is_ok() { "done" } else if played { "" } else { "downloading" }),
         download_progress: 0.62,
-        download_newer: newer_file("Newer file on the server · 3.1 GB"),
+        download_newer: newer_file(newer_line()),
         ..Default::default()
     }
 }

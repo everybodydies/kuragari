@@ -924,7 +924,7 @@ struct EpisodeLine: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(heading).font(.subheadline).foregroundStyle(Theme.text).lineLimit(textSize.isAccessibilitySize ? 3 : 2)
                 facts.font(.footnote).modifier(GrowsCalmly())
-                NewerLine(text: mark?.newer ?? "")
+                NewerLine(text: mark?.newer ?? "", comes: mark?.newerComes ?? false)
             }
             .multilineTextAlignment(.leading)
         }
@@ -946,7 +946,7 @@ struct EpisodeLine: View {
                     .foregroundStyle(marked ? Theme.accent : Theme.text)
                     .lineLimit(textSize.isAccessibilitySize ? 4 : 2)
                 facts.font(.subheadline)
-                NewerLine(text: mark?.newer ?? "")
+                NewerLine(text: mark?.newer ?? "", comes: mark?.newerComes ?? false)
                 if isComing {
                     EpisodeProgress(id: episode.id).font(.subheadline)
                 } else if !episode.overview.isEmpty, !app.hides(episode) {

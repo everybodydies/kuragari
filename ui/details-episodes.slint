@@ -302,8 +302,12 @@ export component EpisodeCard inherits Rectangle {
         x: 2px;
         y: root.art-h + 30px;
         width: root.width - 4px;
-        text: root.status;
-        action: !root.selecting && EpisodeWords.newer(root.ep) ? "Download again" : "";
+        property <bool> newer: EpisodeWords.newer(root.ep);
+        property <bool> comes: self.newer && !root.selecting && root.ep.download-newer-comes;
+        text: self.comes ? "Newer file" : root.status;
+        action: !root.selecting && self.newer ? "Download again" : "";
+        action-icon: self.comes ? "auto-download" : "reload";
+        action-tip: self.comes ? root.status : "";
         action-label: "Download " + root.title + " again";
         failed: root.ep.download-state == "failed";
         hovered: root.hovered;

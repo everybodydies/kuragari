@@ -409,6 +409,7 @@ const OTHER_WORDS: &[(&str, &str)] = &[
 /// What a menu says beside its entries, and in the question that follows one.
 const NO_ENTRY: &[&str] = &[
     "Your copy is deleted first",
+    "Downloads by itself soon. Your copy is deleted first",
     "Cancel",
     "Set",
     "◦ isn't possible. ◦",

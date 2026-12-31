@@ -156,6 +156,7 @@ pub(crate) fn put_download(ep: &mut Episode, e: Option<&Entry>) {
         ep.download_size = SharedString::default();
         ep.download_unsynced = false;
         ep.download_newer = SharedString::default();
+        ep.download_newer_comes = false;
         return;
     };
     ep.download_state = shown_state(e, lacks_space(&e.id)).into();
@@ -163,7 +164,9 @@ pub(crate) fn put_download(ep: &mut Episode, e: Option<&Entry>) {
     ep.download_status = shown_status(e).into();
     ep.download_size = shown_size(e).into();
     ep.download_unsynced = e.is_unsynced();
-    ep.download_newer = newer_text(e).into();
+    let coming = coming_newer();
+    ep.download_newer = newer_text(e, &coming).into();
+    ep.download_newer_comes = coming.contains(&e.id);
     if e.pending_sync && !is_foreign(e) {
         ep.played = e.played;
         ep.progress = progress_here(e);
