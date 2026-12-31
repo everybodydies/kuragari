@@ -304,45 +304,42 @@ private struct DownloadRowFace: View {
     private var card: DownloadCard { app.downloads.now(shown) }
     private var canStop: Bool { card.canPause || card.canResume }
 
+    private var isPicking: Bool { mode?.wrappedValue == .active }
+
     var body: some View {
         HStack(spacing: 12) {
-            if mode?.wrappedValue == .active {
-                // A button would take the tap that picks the row.
-                content
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(card.spoken)
-            } else {
-                buttons
-            }
-        }
-    }
-
-    @ViewBuilder private var buttons: some View {
-        Button {
-            if card.series {
-                open(card.route)
-            } else if let id = card.playId {
-                app.play(id)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                content
-                // Tapped, a show opens and a movie plays.
-                if !canStop, card.series || card.playId != nil {
-                    Image(systemName: card.series ? "chevron.right" : "play.fill")
-                        .font(card.series ? .footnote.weight(.semibold) : .body)
-                        .foregroundStyle(card.series ? Theme.tertiary : Theme.text)
+            // Also while rows are picked: another view instead would fade over this
+            // one, with its words broken elsewhere.
+            Button {
+                // Touches don't get here then, but a keyboard's Space does.
+                if isPicking { return }
+                if card.series {
+                    open(card.route)
+                } else if let id = card.playId {
+                    app.play(id)
                 }
+            } label: {
+                HStack(spacing: 12) {
+                    content
+                    // Tapped, a show opens and a movie plays.
+                    if !isPicking, !canStop, card.series || card.playId != nil {
+                        Image(systemName: card.series ? "chevron.right" : "play.fill")
+                            .font(card.series ? .footnote.weight(.semibold) : .body)
+                            .foregroundStyle(card.series ? Theme.tertiary : Theme.text)
+                    }
+                }
+                .contentShape(.rect)
             }
-            .contentShape(.rect)
-        }
-        .buttonStyle(CardButtonStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(card.spoken)
-        .accessibilityHint(card.series ? "Opens the episodes" : card.playId == nil ? "" : "Plays it")
-        .accessibilityAddTraits(.isButton)
-        if canStop {
-            DownloadSwitch(state: card.state, progress: card.progress, title: card.title, ids: card.ids, pauses: card.canPause)
+            .buttonStyle(CardButtonStyle())
+            // It would take the tap that picks the row.
+            .allowsHitTesting(!isPicking)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(card.spoken)
+            .accessibilityHint(isPicking ? "" : card.series ? "Opens the episodes" : card.playId == nil ? "" : "Plays it")
+            .accessibilityAddTraits(isPicking ? [] : .isButton)
+            if canStop, !isPicking {
+                DownloadSwitch(state: card.state, progress: card.progress, title: card.title, ids: card.ids, pauses: card.canPause)
+            }
         }
     }
 
@@ -352,7 +349,7 @@ private struct DownloadRowFace: View {
                 .frame(width: 60, height: 90)
                 .overlay(alignment: .bottom) { if card.watched > 0, !card.played { ProgressLine(value: card.watched) } }
                 // Not beside the ticks of what is picked.
-                .overlay(alignment: .topTrailing) { if card.played, mode?.wrappedValue != .active { Badge(played: true, unplayed: 0) } }
+                .overlay(alignment: .topTrailing) { if card.played, !isPicking { Badge(played: true, unplayed: 0) } }
                 .clipShape(.rect(cornerRadius: Theme.artRadius))
                 .overlay { RoundedRectangle(cornerRadius: Theme.artRadius).strokeBorder(Theme.edge) }
                 .matchedTransitionSource(id: card.route.source, in: zoom) { $0.clipShape(.rect(cornerRadius: Theme.artRadius)) }
@@ -384,6 +381,8 @@ private struct DownloadRowFace: View {
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // Moves as one when rows start or end being picked, not the picture before the words.
+        .geometryGroup()
         .contentShape(.rect)
     }
 }

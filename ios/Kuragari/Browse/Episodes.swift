@@ -874,6 +874,8 @@ struct EpisodeLine: View {
     private var isPicking: Bool { mode?.wrappedValue == .active && !isCard }
 
     private func tap() {
+        // Touches don't get here then, but a keyboard's Space does.
+        if isPicking { return }
         if app.look.episodeOpens {
             frame?.move()
             isRead = true
@@ -894,28 +896,20 @@ struct EpisodeLine: View {
         }
     }
 
-    @ViewBuilder private var button: some View {
-        if isPicking {
-            // A tap picks it.
-            line
-                .opacity(isGone ? 0.5 : 1)
-                .accessibilityElement(children: .ignore)
-                .modifier(SpokenEpisode(id: episode.id, words: spoken))
-        } else {
-            tappable
-        }
-    }
-
-    private var tappable: some View {
+    /// Also while rows are picked: another view instead would fade over this one,
+    /// with its words broken elsewhere.
+    private var button: some View {
         Button(action: tap) { if isCard { card } else { line } }
             .buttonStyle(CardButtonStyle())
-            .disabled(isOff)
+            // While rows are picked, a tap on it is one on the row.
+            .allowsHitTesting(!isPicking)
+            .disabled(isOff && !isPicking)
             .opacity(isGone ? 0.5 : 1)
             .accessibilityElement(children: .ignore)
-            .accessibilityHint(app.look.episodeOpens ? "Opens its details" : "")
+            .accessibilityHint(app.look.episodeOpens && !isPicking ? "Opens its details" : "")
             .modifier(SpokenEpisode(id: episode.id, words: spoken))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAddTraits(marked && !isOff ? .isSelected : [])
+            .accessibilityAddTraits(isPicking ? [] : .isButton)
+            .accessibilityAddTraits(marked && !isOff && !isPicking ? .isSelected : [])
     }
 
     private var card: some View {
