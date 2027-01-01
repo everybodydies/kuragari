@@ -146,6 +146,9 @@ downloads screens say and how they group is in `downloads/screen.rs`.
   itself (a 500) waits for the next pass and holds up no other. Closing the player shows the new
   place at once (`note_stopped`), and the icon for progress that waits after
   `UNSENT_AFTER` without an answer, though the report may still arrive.
+  The iPhone app makes a mark only once that report has ended, so that it can't
+  arrive after the mark. So the report is given up as soon as the server counts as
+  away (`Playback::server_is_gone`).
 - A mark made by hand while the server is away is kept too (`Downloads::keep_mark`,
   settings key `marks.waiting`) and changes the downloads at once.
   `marking::later::send` sends the marks in their order before the progress, as
@@ -160,8 +163,8 @@ downloads screens say and how they group is in `downloads/screen.rs`.
   show isn't started over while a mark of it waits (`later::none_left`): sent
   afterwards, it would end the rewatch. Favourites aren't kept. Pages load again
   after a mark, but not while the server is away. So the iPhone app lays
-  `Downloads::marks_waiting` over what they show (`AppModel.marked`); the desktop
-  changes its cards itself.
+  `Downloads::marks_waiting` over what they show (`AppModel.marked`), also of a title
+  that plays on after its mark; the desktop changes its cards itself.
 - Where a stream stopped goes the same way (`Downloads::keep_streamed`), noted
   before the last report leaves. A title without a download gets an entry that
   is `removed` from the start, so no screen shows it, and that goes once the

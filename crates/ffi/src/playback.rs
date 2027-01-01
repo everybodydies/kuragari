@@ -42,6 +42,13 @@ const REPORT_WAIT: Duration = Duration::from_secs(5);
 /// How long it waits for the first report: a server that hears of the start
 /// after the end would list the video as playing.
 const START_WAIT: Duration = Duration::from_secs(45);
+/// How long the end of playback is told to a server that counts as away, as it
+/// may be back.
+const AWAY_WAIT: Duration = Duration::from_secs(1);
+/// The same of a download, while the server only seems gone.
+const GONE_WAIT: Duration = Duration::from_secs(5);
+/// How often that is looked at.
+const GONE_LOOK: Duration = Duration::from_millis(250);
 /// How long the server gets to say where to go on with a download. Once it
 /// took longer, nothing waits for it until it answers again.
 const ITEM_WAIT: Duration = Duration::from_secs(1);
@@ -883,14 +890,32 @@ impl Playback {
         let playback = self.clone();
         let sent = self.rt.spawn(async move {
             let _reporting = reporting;
-            if let Some((mut sending, wait, starting)) = sending
-                && tokio::time::timeout(wait, &mut sending).await.is_err()
-                && !starting
-            {
-                // Stale by now, and it mustn't arrive after this one.
-                sending.abort();
+            let before = sending.as_ref().map(|(sending, ..)| sending.abort_handle());
+            let since = std::time::Instant::now();
+            let told = async {
+                if let Some((mut sending, wait, starting)) = sending
+                    && tokio::time::timeout(wait, &mut sending).await.is_err()
+                    && !starting
+                {
+                    // Stale by now, and it mustn't arrive after this one.
+                    sending.abort();
+                    playback.client.reach().gave_up(since, std::time::Instant::now());
+                }
+                playback.send_stopped(position, duration, watched, kept || streamed).await
+            };
+            tokio::select! {
+                told = told => told,
+                () = playback.server_is_gone(kept), if kept || streamed => {
+                    // Nor after a mark made by hand, which waits for this. A start
+                    // that arrived all the same Jellyfin ends by itself.
+                    if let Some(before) = before {
+                        before.abort();
+                    }
+                    // Or the mark would wait as long again.
+                    playback.client.reach().gave_up(since, std::time::Instant::now());
+                    Err(Error::Failed { message: "The progress is sent once the server is back.".into(), offline: true, again: None })
+                }
             }
-            playback.send_stopped(position, duration, watched, kept || streamed).await
         });
         let sent = sent.await.unwrap_or_else(|e| {
             log::error!("a request ended early: {e}");
@@ -1120,6 +1145,20 @@ impl Playback {
     /// device got further than this download since it was last online.
     async fn may_report(&self, ticks: i64) -> jellyfin::Result<bool> {
         Ok(!self.is_kept() || self.inner.may_report(&self.client, self.account.as_ref(), &self.item.id, ticks).await?)
+    }
+
+    /// Returns once telling the server of the end is only waiting. A stream
+    /// (not `kept`) is tried until the server is known to be away.
+    async fn server_is_gone(&self, kept: bool) {
+        let since = tokio::time::Instant::now();
+        loop {
+            tokio::time::sleep(GONE_LOOK).await;
+            let waited = since.elapsed();
+            let is_away = waited >= AWAY_WAIT && !self.inner.server_may_answer();
+            if is_away || kept && waited >= GONE_WAIT && self.client.is_gone() {
+                return;
+            }
+        }
     }
 
     /// `kept`: what fails for now is sent later, which `offline` says.

@@ -729,11 +729,12 @@ async fn pages_that_are_open_hear_what_waits() {
     t.app.mark_episodes("s".into(), Some("e3".into()), true, 0).await.expect("kept");
     assert_eq!(waiting(), of(&[("e1", true), ("e2", true), ("e3", true), ("s", true)]), "watched again as a whole");
     t.app.set_played("e3".into(), false, 0).await.expect("kept");
-    // Left halfway after the mark: its own place shows.
+    // Left halfway after the mark: its own place counts, and it stays marked.
     t.app.set_played("m1".into(), true, 0).await.expect("kept");
-    assert_eq!(waiting().get("m1"), Some(&true));
+    let m1 = || t.app.marks_waiting().get("m1").map(|w| (w.played, w.clears));
+    assert_eq!(m1(), Some((true, true)));
     t.watches_offline("m1", 100, false);
-    assert_eq!(waiting().get("m1"), None);
+    assert_eq!(m1(), Some((true, false)));
     attic.comes_back(&t);
     until("the marks are sent", || (attic.watched() == ["e1", "e2", "m1"]).then_some(())).await;
     until("nothing waits", || waiting().is_empty().then_some(())).await;
@@ -904,4 +905,57 @@ async fn a_slow_server_still_gets_the_mark_at_once() {
     Mock::given(path("/System/Info/Public")).respond_with(slow).with_priority(1).mount(&t.server).await;
     let done = t.app.set_played("m1".into(), true, 5).await.expect("marked");
     assert_eq!((done.message.as_str(), attic.watched()), ("Marked Meridian as watched", vec!["m1".to_string()]));
+}
+
+/// In the small window, a download tells every second where it is.
+#[tokio::test]
+async fn marks_stay_on_the_pages_while_it_plays() {
+    let t = Test::new().await;
+    let attic = Attic::new(&t).await;
+    t.have("e1").await;
+    attic.goes(&t);
+    let playback = t.app.play("e1".into(), true).await.expect("plays");
+    playback.clone().report(5.0, 600.0, false, None, None);
+    for played in [true, false, true] {
+        t.app.set_played("e1".into(), played, 0).await.expect("kept");
+        playback.clone().report(6.0, 600.0, false, None, None);
+        assert_eq!(t.app.marks_waiting().get("e1").map(|w| w.played), Some(played));
+        assert_eq!(t.seen("e1").0, played);
+    }
+}
+
+/// The app makes a mark only once the player has closed: that mustn't take as
+/// long as each request to a server that says nothing.
+#[tokio::test]
+async fn a_mark_right_after_the_player_waits_for_no_silent_server() {
+    for (known_away, started) in [(true, false), (false, false), (false, true)] {
+        let t = Test::new().await;
+        t.have("e1").await;
+        if !started {
+            t.falls_silent().await;
+        }
+        let playback = t.app.play("e1".into(), true).await.expect("plays");
+        if started {
+            playback.clone().report(1.0, 600.0, false, None, None);
+            let told = || t.list().with_entry("e1", |e| !e.pending_sync) == Some(true);
+            until("the start is told", || told().then_some(())).await;
+            t.falls_silent().await;
+        }
+        playback.clone().report(5.0, 600.0, false, None, None);
+        // Jumped to the beginning.
+        playback.clone().report(0.0, 600.0, false, None, None);
+        if known_away {
+            t.app.inner.downloads.get().expect("started").shelf.set_server(kuragari_core::downloads::Server::Away);
+        }
+        let closed = std::time::Instant::now();
+        assert!(!playback.stop(0.0, 600.0).await.expect("kept here"));
+        // With the two seconds a mark itself gives a silent server.
+        let limit = Duration::from_secs(if known_away { 5 } else { 9 });
+        assert!(closed.elapsed() < limit, "{known_away} {started}: {:?}", closed.elapsed());
+        for played in [true, false] {
+            t.app.set_played("e1".into(), played, 0).await.expect("kept");
+            assert_eq!(t.seen("e1").0, played);
+        }
+        assert!(closed.elapsed() < limit, "{known_away} {started}: {:?}", closed.elapsed());
+    }
 }

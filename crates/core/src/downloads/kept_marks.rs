@@ -442,10 +442,14 @@ impl Downloads {
                 now.extend(whole.map(|id| (id, MarkWaiting { played: false, clears: false })));
             }
         }
-        // Played since: that has its own place, or says otherwise.
+        // Played since: that has its own place, or says otherwise. Still told,
+        // or an open page would go back to what it had before the mark.
         self.each_progress(|e| {
-            if e.pending_sync && e.belongs_to(account) && now.get(&e.id).is_some_and(|w| w.played != e.played || e.position_ticks > 0) {
-                now.remove(&e.id);
+            if e.pending_sync
+                && e.belongs_to(account)
+                && let Some(w) = now.get_mut(&e.id).filter(|w| w.played != e.played || e.position_ticks > 0)
+            {
+                *w = MarkWaiting { played: e.played, clears: false };
             }
         });
         now
