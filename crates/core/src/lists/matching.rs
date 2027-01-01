@@ -80,7 +80,9 @@ fn match_automatic(media: &ListMedia, library: &LibraryIndex, mapper: Option<&an
         m.tmdb
             .iter()
             .find_map(|t| library.hit(library.by_tmdb_movie.get(t)))
-            .or_else(|| m.imdb.iter().find_map(|i| library.hit(library.by_imdb.get(&i.to_ascii_lowercase()))))
+            // The lists give a later season and a special the IMDb id of their
+            // show.
+            .or_else(|| m.imdb.iter().find_map(|i| library.with_season(library.by_imdb.get(&i.to_ascii_lowercase()), &at)))
     };
     let by_series = || {
         let (tvdb, tmdb, _) = series?;
@@ -372,6 +374,42 @@ mod tests {
         // The seasons are in two libraries.
         let two = [show("a", &[]), show("b", &[])];
         assert_eq!(there(&two, &[season("a", Some(1)), season("b", Some(2))]), ["a", "b", "b"]);
+    }
+
+    /// IMDb has one id for a show, and the lists give it to each season and
+    /// special (Black Clover).
+    #[test]
+    fn a_shared_imdb_id_is_not_another_season() {
+        let xml = r#"<anime-list>
+  <anime anidbid="10" tvdbid="1000" defaulttvdbseason="0" tmdbtv="5000" tmdbseason="0"/>
+  <anime anidbid="11" tvdbid="1000" defaulttvdbseason="1" tmdbtv="5000" tmdbseason="1"/>
+  <anime anidbid="12" tvdbid="1000" defaulttvdbseason="2" tmdbtv="5000" tmdbseason="2"/>
+  <anime anidbid="13" tvdbid="movie" tmdbid="900" imdbid="tt0000013"/>
+</anime-list>"#;
+        let json = r#"[{"type":"OVA","anidb_id":10,"anilist_id":110,"imdb_id":["tt7441658"]},{"type":"TV","anidb_id":11,"anilist_id":111,"imdb_id":["tt7441658"]},
+            {"type":"TV","anidb_id":12,"anilist_id":112,"imdb_id":["tt7441658"]},{"type":"MOVIE","anidb_id":13,"anilist_id":113,"imdb_id":["tt0000013"]}]"#;
+        let mapper = animemap::Mapper::from_slices(json.as_bytes(), xml.as_bytes()).unwrap();
+        let there = |ids: &[(&str, &str)], seasons: &[i32]| {
+            let mut show = in_library(ItemKind::Series, "s", ("Imdb", "tt7441658"));
+            show.provider_ids.extend(ids.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+            let items = [show, in_library(ItemKind::Movie, "film", ("Imdb", "tt0000013"))];
+            let mut lib = LibraryIndex::build(&items, |_| None);
+            let seasons: Vec<Item> = seasons.iter().map(|n| Item { kind: ItemKind::Season, series_id: Some("s".into()), index_number: Some(*n), ..Default::default() }).collect();
+            lib.note_seasons(&items, &seasons);
+            let has = |(id, format, kind): &(u64, &str, &str)| {
+                let anilist = match_entry(&entry(*id, format), &lib, Some(&mapper)).0.is_some();
+                let ids = Ids { anilist: Some(*id), imdb: Some(if *id == 113 { "tt0000013" } else { "tt7441658" }.into()), ..Ids::default() };
+                let simkl = match_title(Catalog::Anime, 7, Some(kind), &ids, &lib, Some(&mapper)).0.is_some();
+                assert_eq!(anilist, simkl, "both services agree on {id}");
+                anilist
+            };
+            [(110, "SPECIAL", "special"), (111, "TV", "tv"), (112, "TV", "tv"), (113, "MOVIE", "movie")].iter().filter(|e| has(e)).map(|e| e.0).collect::<Vec<_>>()
+        };
+        for ids in [&[("Tvdb", "1000"), ("Tmdb", "5000")][..], &[]] {
+            assert_eq!(there(ids, &[1]), [111, 113]);
+            assert_eq!(there(ids, &[1, 2]), [111, 112, 113]);
+            assert_eq!(there(ids, &[0, 2]), [110, 112, 113]);
+        }
     }
 
     /// One show in three seasons on TVDB, the last in two parts, that is one

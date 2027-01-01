@@ -238,6 +238,8 @@ fn a_title_the_library_lacks_opens_its_own_page() {
         image: None,
         open,
         library_id: None,
+        anilist: None,
+        requested: false,
         on_seerr: Vec::new(),
         number: None,
         on_tmdb: None,

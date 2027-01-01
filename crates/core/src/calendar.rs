@@ -18,6 +18,9 @@
 //! request for an anime the library lacks joins its AniList episode, found by
 //! the anime lists or, when they don't have it yet, by name.
 //!
+//! An anime whose show the library has without that season counts as one it
+//! lacks ([`tell_seasons`], by the same rules as the lists).
+//!
 //! What every week needs (the library, what's upcoming on Jellyfin, the
 //! Seerr requests, and the first and last date each source knows) is asked
 //! for once, with the first weeks ([`basis`]). Further weeks then cost one
@@ -37,7 +40,7 @@ use trackers::simkl::{Finale, SeasonEnds};
 
 use crate::again::{keep, note, note_unanswered, noting};
 use crate::anime_match::LibraryIndex;
-use crate::lists::{names, plain_name};
+use crate::lists::{LibHit, SeasonAt, names, plain_name};
 use crate::request_list::note_title;
 use crate::match_fixes::Fixes;
 use crate::reuse::Reuse;
@@ -61,6 +64,8 @@ const SCHEDULE_FRESH_FOR: Duration = Duration::from_secs(15 * 60);
 const FINALES_FRESH_FOR: Duration = Duration::from_secs(6 * 3600);
 /// The entries wait no longer than this for them: they only add a mark.
 const FINALES_WAIT: Duration = Duration::from_secs(1);
+/// The same for the seasons the library has: without them, its show opens.
+const SEASONS_WAIT: Duration = Duration::from_secs(4);
 
 /// Whether a title's heart shows, from its id, what the server said and when
 /// that was read. An app with changes of its own on their way lets them win.
@@ -153,6 +158,10 @@ pub struct Entry {
     pub open: Open,
     /// The library series or movie, to merge entries of the same title.
     pub library_id: Option<String>,
+    /// Its AniList id, when AniList has it.
+    pub anilist: Option<u64>,
+    /// Seerr has a request for it.
+    pub requested: bool,
     /// What it is on Seerr, or can be, to find the request for an anime.
     pub on_seerr: Vec<OnSeerr>,
     /// The episode's number, which tells two of a day apart.
@@ -328,6 +337,7 @@ pub fn forget_all() {
     forget();
     crate::followed::forget();
     crate::anime_match::forget();
+    crate::lists::doubt_library();
     if let Ok(mut g) = SEERR_CACHE.lock() {
         *g = None;
     }
@@ -336,6 +346,9 @@ pub fn forget_all() {
 /// What every week needs, asked for once.
 pub struct Basis {
     pub lib: Option<Arc<LibraryIndex>>,
+    /// The same with the seasons each show has files of, for anime: AniList
+    /// has an entry for each. `None` if that isn't known.
+    pub seasons: Option<crate::lists::LibraryIndex>,
     /// When `lib` was read.
     pub read: Instant,
     pub mapper: Option<animemap::Mapper>,
@@ -490,6 +503,9 @@ pub async fn found(basis: &Basis, raw: Raw, jf: Option<&jellyfin::Client>, days:
         None => Vec::new(),
     };
     let mut entries = merge(within(jellyfin, &wide), within(anilist, &wide), within(basis.seerr.clone(), &wide));
+    if let Some(seasons) = &basis.seasons {
+        crate::match_fixes::with(|fixes| tell_seasons(&mut entries, lib, seasons, basis.mapper.as_ref(), fixes));
+    }
     ask_finales(&entries).await;
     let now = Instant::now();
     for e in &mut entries {
@@ -541,6 +557,60 @@ pub fn adopt_marks(entries: &mut [Entry], marks: &HashMap<String, Marks>) {
     }
 }
 
+/// Which seasons the library has. Lists and Discover share what is read, and a
+/// read that takes too long goes on for the next load.
+fn read_seasons<H: Host>(app: &Arc<H>, jf: jellyfin::Client) -> impl Future<Output = Option<crate::lists::LibraryIndex>> + use<H> {
+    let app2 = app.clone();
+    let read = app.rt().spawn(noting(async move { crate::lists::library_by_season(&app2, &jf, false, |hit| hit.favourite).await }));
+    let by = tokio::time::Instant::now() + SEASONS_WAIT;
+    async move {
+        match tokio::time::timeout_at(by, read).await {
+            Ok(Ok((read, missed))) => {
+                keep(missed);
+                match read {
+                    Ok((library, _)) => return Some(library),
+                    Err(e) => {
+                        log::info!("calendar: the seasons of the library: {e}");
+                        note(&e);
+                    }
+                }
+            }
+            Ok(Err(e)) => log::warn!("calendar: the seasons of the library: {e}"),
+            Err(_) => note_unanswered(),
+        }
+        None
+    }
+}
+
+/// An anime is one season, so where the library has its show without that one
+/// it isn't in the library: it opens its own page. Until here it goes by the
+/// show, as the other sources do that it is merged with. `lib` has the hearts.
+fn tell_seasons(entries: &mut [Entry], lib: Option<&LibraryIndex>, seasons: &crate::lists::LibraryIndex, mapper: Option<&animemap::Mapper>, fixes: &Fixes) {
+    for e in entries.iter_mut().filter(|e| e.play_id.is_none()) {
+        let (Some(anime), Some(show)) = (e.anilist, &e.library_id) else { continue };
+        // Matched by hand (Fix match).
+        if fixes.titles_for(anime).iter().any(|(id, _)| id == show) {
+            continue;
+        }
+        let is_another = |copy: &LibHit| copy.id != *show && fixes.ruled_out(&copy.id, None, anime);
+        match seasons.show_with(show, &SeasonAt::of(mapper, anime)) {
+            Ok(Some(copy)) if copy.id == *show => {}
+            Ok(None) => {}
+            Ok(Some(copy)) if !is_another(&copy) => {
+                e.open = Open::Item { id: copy.id.clone(), kind: copy.kind };
+                e.marks = lib.and_then(|l| l.get(&copy.id)).map(Marks::of_show).unwrap_or_default();
+                e.library_id = Some(copy.id);
+            }
+            Ok(Some(_)) | Err(()) => {
+                (e.open, e.library_id, e.marks) = (Open::Anime(anime), None, Marks::default());
+                if e.requested {
+                    e.status = Status::Requested;
+                }
+            }
+        }
+    }
+}
+
 /// Asks for what every week needs.
 pub async fn basis(
     app: &Arc<impl Host>,
@@ -555,6 +625,7 @@ pub async fn basis(
         }
     };
     let mapper = async { if anilist.is_some() { crate::tracking::anime_mapper(app).await } else { None } };
+    let seasons = jf.clone().filter(|_| anilist.is_some()).map(|jf| read_seasons(app, jf));
     let (lib, mapper) = tokio::join!(lib, mapper);
     let read = Instant::now();
     let mut failed = Vec::new();
@@ -567,7 +638,7 @@ pub async fn basis(
         .ok()
     });
     let lib_ref = lib.as_deref();
-    let (upcoming, jf_span, al_span, seerr) = tokio::join!(
+    let (upcoming, jf_span, al_span, seerr, seasons) = tokio::join!(
         async {
             match jf {
                 Some(c) => c.upcoming(UPCOMING_LIMIT).await,
@@ -592,6 +663,7 @@ pub async fn basis(
                 None => None,
             }
         },
+        async { seasons?.await },
     );
     let upcoming = upcoming.unwrap_or_else(|e| {
         log::info!("calendar: upcoming episodes: {e}");
@@ -625,7 +697,7 @@ pub async fn basis(
     // Sorted first: one service can fail at several of these.
     failed.sort_unstable();
     failed.dedup();
-    Arc::new(Basis { lib, read, mapper, upcoming, seerr, spans, failed })
+    Arc::new(Basis { lib, seasons, read, mapper, upcoming, seerr, spans, failed })
 }
 
 fn widen(span: Option<(Date, Date)>, day: Option<Date>) -> Option<(Date, Date)> {
@@ -701,6 +773,8 @@ fn jellyfin_entries(c: &jellyfin::Client, lib: Option<&LibraryIndex>, items: Vec
             image,
             open: Open::Item { id: series_id.clone(), kind: "series" },
             library_id: Some(series_id),
+            anilist: None,
+            requested: false,
             on_seerr: Vec::new(),
             number,
             on_tmdb,
@@ -806,6 +880,8 @@ fn anilist_entries(lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>
             image: s.cover.clone(),
             open,
             library_id: series.map(|i| i.id.clone()),
+            anilist: Some(s.media_id),
+            requested: false,
             on_seerr: on_seerr(mapper, s, movie, requests, &fixes),
             number: (!movie).then_some(s.episode),
             on_tmdb: None,
@@ -965,6 +1041,8 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
                 image: info.poster.clone(),
                 open,
                 library_id: item.map(|i| i.id.clone()),
+                anilist: None,
+                requested: asked && !available,
                 on_seerr: vec![OnSeerr { movie, tmdb: r.tmdb_id, season }],
                 number: None,
                 on_tmdb: season.zip(episode).map(|(season, episode)| Finale { show: r.tmdb_id, season, episode }),
@@ -1022,10 +1100,12 @@ fn merge(jellyfin: Vec<Entry>, anilist: Vec<Entry>, seerr: Vec<Entry>) -> Vec<En
     }
     out.extend(jellyfin.into_iter().flatten());
     for s in seerr {
-        if let Some(lib_id) = &s.library_id
-            && let Some(e) = out.iter_mut().find(|e| e.library_id.as_ref() == Some(lib_id) && e.date == s.date)
-        {
+        let of_show = |e: &Entry| s.library_id.is_some() && e.library_id == s.library_id && e.date == s.date;
+        if let Some(e) = out.iter_mut().find(|e| of_show(e)) {
             e.sources |= SEERR;
+            // Another season of the show can have an episode that day.
+            let asked = |e: &Entry| s.requested && e.on_seerr.iter().any(|p| s.on_seerr.iter().any(|o| p.is(o)));
+            out.iter_mut().filter(|e| of_show(e) && asked(e)).for_each(|e| e.requested = true);
             continue;
         }
         // As with Jellyfin's, the dates can be a day apart. Two episodes on
@@ -1039,6 +1119,7 @@ fn merge(jellyfin: Vec<Entry>, anilist: Vec<Entry>, seerr: Vec<Entry>) -> Vec<En
         let alone = out.iter().filter(|e| e.date == day && same(e)).count() == 1;
         for e in out.iter_mut().filter(|e| e.date == day && same(e)) {
             e.sources |= SEERR;
+            e.requested |= s.requested;
             if s.kind == Kind::Movie && e.kind != Kind::Movie {
                 // AniList has it as a special.
                 (e.kind, e.finale) = (Kind::Movie, false);
@@ -1269,6 +1350,8 @@ mod tests {
             image: None,
             open: Open::Title(String::new()),
             library_id: lib.map(Into::into),
+            anilist: None,
+            requested: false,
             on_seerr: Vec::new(),
             number: None,
             on_tmdb: None,
@@ -1403,7 +1486,7 @@ mod tests {
         let movie = id.starts_with("movie");
         let kind = if movie { Kind::Movie } else { Kind::Show };
         let place = OnSeerr { movie, tmdb: id.split_once(':').unwrap().1.parse().unwrap(), season: (!movie).then_some(1) };
-        Entry { title: title.into(), kind, on_seerr: vec![place], open: Open::Title(id.into()), ..entry(&format!("se:{id}"), on, SEERR, Status::Requested, None) }
+        Entry { title: title.into(), kind, on_seerr: vec![place], open: Open::Title(id.into()), requested: true, ..entry(&format!("se:{id}"), on, SEERR, Status::Requested, None) }
     }
 
     /// The key, sources and status of each entry.
@@ -1550,6 +1633,67 @@ mod tests {
         assert_eq!(e.air_label(2_000_000), "Aired");
         assert_eq!(e.air_label(1_000_000 - 40 * 60), "In 40 min");
         assert_eq!(e.status_label(2_000_000), "Aired");
+    }
+
+    /// AniList has an entry for each season, and the library one show.
+    #[test]
+    fn a_season_the_library_lacks_opens_its_own_page() {
+        use crate::match_fixes::{Choice, Pick};
+        let xml = r#"<anime-list>
+  <anime anidbid="11" tvdbid="1000" defaulttvdbseason="1" tmdbtv="5000" tmdbseason="1"/>
+  <anime anidbid="12" tvdbid="1000" defaulttvdbseason="2" tmdbtv="5000" tmdbseason="2"/>
+</anime-list>"#;
+        let json = r#"[{"type":"TV","anidb_id":11,"anilist_id":111},{"type":"TV","anidb_id":12,"anilist_id":112}]"#;
+        let mapper = animemap::Mapper::from_slices(json.as_bytes(), xml.as_bytes()).unwrap();
+        let show = |id: &str| Item { id: id.into(), kind: ItemKind::Series, provider_ids: [("Tvdb".to_owned(), "1000".to_owned())].into(), ..Default::default() };
+        let season = |of: &str, n| Item { kind: ItemKind::Season, series_id: Some(of.into()), index_number: Some(n), ..Default::default() };
+        let day = d(2027, 1, 2);
+        // What the second season is, with these seasons and requests.
+        let card = |shows: &[Item], seasons: &[Item], jellyfin: Vec<Entry>, seerr: Vec<Entry>, fixes: &Fixes| {
+            let lib = LibraryIndex::new(shows.to_vec());
+            let mut known = crate::lists::LibraryIndex::build(shows, |_| None);
+            known.note_seasons(shows, seasons);
+            let anilist = anilist_entries(Some(&lib), Some(&mapper), &[scheduled(112, 1, day, "Dusk 2", "TV")], &seerr);
+            let mut all = merge(jellyfin, anilist, seerr);
+            tell_seasons(&mut all, Some(&lib), &known, Some(&mapper), fixes);
+            assert_eq!(all.len(), 1, "one episode is one entry");
+            let (id, kind) = all[0].card();
+            (id.into_owned(), kind, all[0].status)
+        };
+        let none = Fixes::default();
+        let (own, here) = (("al:112".to_owned(), "request"), ("s1".to_owned(), "series"));
+        let is = |(id, kind): &(String, &'static str), status| (id.clone(), *kind, status);
+        let one = [show("s1")];
+        assert_eq!(card(&one, &[season("s1", 1)], vec![], vec![], &none), is(&own, Status::Airing));
+        assert_eq!(card(&one, &[season("s1", 1), season("s1", 2)], vec![], vec![], &none), is(&here, Status::Airing));
+        assert_eq!(card(&one, &[], vec![], vec![], &none), is(&here, Status::Airing), "the seasons couldn't be read");
+        // Jellyfin can know of the episode without a file of it.
+        let upcoming = || vec![Entry { open: Open::Item { id: "s1".into(), kind: "series" }, ..entry("jf:1", day, JELLYFIN, Status::Airing, Some("s1")) }];
+        assert_eq!(card(&one, &[season("s1", 1)], upcoming(), vec![], &none), is(&own, Status::Airing));
+        let file = || vec![Entry { play_id: Some("e1".into()), ..entry("jf:1", day, JELLYFIN, Status::Available, Some("s1")) }];
+        assert_eq!(card(&one, &[season("s1", 1)], file(), vec![], &none), ("e1".into(), "episode", Status::Available), "it came since");
+        // The season was requested, and the show is there.
+        let on_seerr = vec![OnSeerr { movie: false, tmdb: 5000, season: Some(2) }];
+        let request = || vec![Entry { on_seerr: on_seerr.clone(), library_id: Some("s1".into()), open: Open::Item { id: "s1".into(), kind: "series" }, ..requested("tv:5000", "Dusk", day) }];
+        assert_eq!(card(&one, &[season("s1", 1)], vec![], request(), &none), is(&own, Status::Requested));
+        // It is in another library, as a copy of the show.
+        let two = [show("s1"), show("s2")];
+        assert_eq!(card(&two, &[season("s1", 1), season("s2", 2)], vec![], vec![], &none), ("s2".into(), "series", Status::Airing));
+        let mut not_that = Fixes::default();
+        not_that.set_anilist("s2", 2, Some(Choice::Skip), Some(112));
+        assert_eq!(card(&two, &[season("s1", 1), season("s2", 2)], vec![], vec![], &not_that), is(&own, Status::Airing), "ruled out by hand");
+        // Two episodes on the day it starts, and a special that nobody asked for.
+        let lib = LibraryIndex::new(one.to_vec());
+        let mut known = crate::lists::LibraryIndex::build(&one, |_| None);
+        known.note_seasons(&one, &[season("s1", 1)]);
+        let schedule = [scheduled(111, 171, day, "Dusk", "TV"), scheduled(112, 1, day, "Dusk 2", "TV"), scheduled(112, 2, day, "Dusk 2", "TV")];
+        let mut all = merge(vec![], anilist_entries(Some(&lib), Some(&mapper), &schedule, &request()), request());
+        tell_seasons(&mut all, Some(&lib), &known, Some(&mapper), &none);
+        assert_eq!(all.iter().map(|e| (e.card().1, e.status)).collect::<Vec<_>>(), [("series", Status::Airing), ("request", Status::Requested), ("request", Status::Requested)]);
+        // Said to be this show by hand.
+        let mut by_hand = Fixes::default();
+        by_hand.set_anilist("s1", 1, Some(Choice::Use(Pick { id: 112, title: String::new(), note: String::new(), offset: 0, episodes: None })), None);
+        assert_eq!(card(&one, &[season("s1", 1)], vec![], vec![], &by_hand), is(&here, Status::Airing));
     }
 
     #[test]

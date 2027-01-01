@@ -84,7 +84,7 @@ show's next episode is there too, as "Requested" only if its season was requeste
   T today, W / M switch view, F opens the menu. The first arrow press
   shows these once in Library's key pill.
 - Clicking an entry opens its title (the page of a title you don't have when
-  the library lacks it). The menu of one you don't have offers Request, with Seerr.
+  the library lacks it, or has the anime without this season). The menu of one you don't have offers Request, with Seerr.
 
 ### Animations
 

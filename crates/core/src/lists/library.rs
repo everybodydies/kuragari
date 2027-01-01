@@ -320,6 +320,18 @@ impl LibraryIndex {
         self.hit(all.find(|i| self.hits.get(**i).is_some_and(|h| at.is_in(self, &h.id))))
     }
 
+    /// The show `id`, or the copy of it that has the season of `at`. `Err`
+    /// when the library has neither. A show that isn't known here counts as
+    /// having it (`Ok(None)`).
+    pub(crate) fn show_with(&self, id: &str, at: &SeasonAt) -> Result<Option<LibHit>, ()> {
+        let Some(own) = self.hits.iter().position(|h| h.id == id) else { return Ok(None) };
+        if at.is_in(self, id) {
+            return Ok(self.hit(Some(&own)));
+        }
+        let first = self.copies.iter().find(|(_, all)| all.contains(&own)).map_or(own, |(first, _)| *first);
+        self.with_season(Some(&first), at).map(Some).ok_or(())
+    }
+
     /// The title with one of these ids. `movie`: what it is, `None` when
     /// only its AniList id tells it apart (a special of a show you have
     /// isn't in the library because the show is). `season`: of an anime,
@@ -652,7 +664,14 @@ pub(crate) fn grow_old() {
     }
 }
 
-/// Reads the library anew next time.
+/// Reads the library anew next time. Until it answers, it stays as it was.
+pub fn doubt_library() {
+    if let Some(c) = LIBRARY.lock().ok().as_mut().and_then(|l| l.as_mut()) {
+        c.complete = false;
+    }
+}
+
+/// Reads the library anew next time, and knows nothing of it until then.
 pub fn forget_library() {
     if let Ok(mut l) = LIBRARY.lock() {
         *l = None;
