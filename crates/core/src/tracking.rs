@@ -347,16 +347,23 @@ fn follow_anime_lists(app: &Arc<impl Host>, t: &Arc<Tracker>) {
     app.rt().clone().spawn(async move {
         loop {
             tokio::time::sleep(LISTS_LOOK).await;
-            t.check_lists(&anime_lists_dir(&app), &animemap::Sources::default()).await;
+            look_for_lists(&app, &t).await;
         }
     });
+}
+
+async fn look_for_lists(app: &Arc<impl Host>, t: &Tracker) {
+    if t.check_lists(&anime_lists_dir(app), &animemap::Sources::default()).await {
+        // What was watched without Jellyfin waits for them.
+        match_waiting(app);
+    }
 }
 
 /// The app is in front again: the anime lists may be due.
 fn check_anime_lists(app: &Arc<impl Host>) {
     let Some(t) = TRACKER.get().cloned() else { return };
     let app = app.clone();
-    app.rt().clone().spawn(async move { t.check_lists(&anime_lists_dir(&app), &animemap::Sources::default()).await });
+    app.rt().clone().spawn(async move { look_for_lists(&app, &t).await });
 }
 
 /// The app is in front again, or has another connection: a service that was

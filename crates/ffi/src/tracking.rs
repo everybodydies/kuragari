@@ -958,6 +958,10 @@ impl Host for Inner {
         rewatch::would_finish(&**self, items)
     }
 
+    fn kept_series(self: &Arc<Self>, id: &str) -> Option<kuragari_core::downloads::KeptSeries> {
+        self.downloads.get()?.kept_series(id)
+    }
+
     fn unsynced_watched(&self, season_id: &str, account: &(String, String)) -> Vec<Item> {
         Inner::unsynced_watched(self, season_id, account)
     }

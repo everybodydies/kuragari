@@ -5,7 +5,8 @@ use jellyfin::{Client, Item, ItemKind};
 use kuragari_core::cards::{self, CardData, episode_code, join};
 use kuragari_core::details::{details_text, genres_text};
 use kuragari_core::downloads::{
-    Account, Entry, Hit, State, find, go_on, group, group_key, in_order, missing_series, next_of, read_series, season_of,
+    Account, Entry, Hit, KeptSeries, State, ask_for_series, find, go_on, group, group_key, in_order, next_of, now_unix, read_series, season_of,
+    series_checked, series_to_ask,
 };
 use kuragari_core::facts::remaining_secs;
 use kuragari_core::home;
@@ -287,10 +288,15 @@ impl Desk {
         }
     }
 
+    /// The series `id`, if it is kept here.
+    pub(crate) fn kept_series(&self, id: &str) -> Option<KeptSeries> {
+        Some(KeptSeries::new(&self.shelf.store, self.shelf.series(|kept| kept.get(id).cloned())?))
+    }
+
     async fn fetch_series(&self, client: &Client, id: &str) -> jellyfin::Result<()> {
         let item = read_series(client, id).await?;
         if item.kind == ItemKind::Series {
-            self.shelf.change_series(|kept| kept.insert(id.to_owned(), item.clone()).as_ref() != Some(&item));
+            self.take_series(item);
         }
         Ok(())
     }
@@ -304,10 +310,16 @@ impl Desk {
         }
         // Watched state lives on the downloads themselves.
         let item = Item { user_data: None, ..item.clone() };
-        self.shelf.change_series(|kept| kept.insert(item.id.clone(), item.clone()).as_ref() != Some(&item));
+        self.take_series(item);
     }
 
-    /// Asks for the series still missing, and drops those without downloads.
+    /// Keeps `item`, which the server just sent.
+    fn take_series(&self, item: Item) {
+        self.shelf.change_series(|kept| kept.insert(item.id.clone(), item.clone()).as_ref() != Some(&item));
+        series_checked(&self.shelf.store, &item.id, now_unix());
+    }
+
+    /// Asks for the series still missing or not checked for a day, and drops those without downloads.
     pub(super) async fn tidy_series(&self, client: &Client, account: &Account) {
         if self.shelf.read_only {
             return;
@@ -320,20 +332,7 @@ impl Desk {
             kept.retain(|id, _| wanted.contains_key(id));
             kept.len() != before
         });
-        for id in self.shelf.series(|kept| missing_series(&wanted, kept)) {
-            let refused = || self.shelf.refused.lock().unwrap_or_else(|e| e.into_inner());
-            if refused().contains(&id) {
-                continue;
-            }
-            match self.fetch_series(client, &id).await {
-                Ok(()) => {}
-                // Not now: the next round tries again.
-                Err(e) if e.is_transient() || matches!(e, jellyfin::Error::Unauthorized) => return,
-                Err(e) => {
-                    log::info!("show details of {id}: {e}");
-                    refused().insert(id);
-                }
-            }
-        }
+        let due = self.shelf.series(|kept| series_to_ask(&self.shelf.store, &wanted, kept, now_unix()));
+        ask_for_series(client, due, &self.shelf.refused, |item| self.take_series(item)).await;
     }
 }

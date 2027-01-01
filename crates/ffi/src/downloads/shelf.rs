@@ -11,7 +11,7 @@ use jellyfin::Item;
 use kuragari_core::downloads::{Found, Kept};
 use kuragari_core::downloads::{
     Account, Connection, Downloads, Entry, GB, KEY, Limits, RULES_KEY, SeasonEpisodes, Server, ShowRule, TRASH_KEY, TrashBatch,
-    SERIES_KEY, carry_on, file_len, now_unix, parse_list, parse_rules, parse_series,
+    Refused, SERIES_KEY, carry_on, file_len, now_unix, parse_list, parse_rules, parse_series,
 };
 use serde_json::Value;
 use store::Store;
@@ -86,8 +86,8 @@ pub(crate) struct Shelf {
     paces: Mutex<HashMap<String, (Instant, u64)>>,
     /// The series of the episodes, as the server has them.
     series: Mutex<HashMap<String, Item>>,
-    /// Those the server refused, which aren't asked for again.
-    pub(super) refused: Mutex<HashSet<String>>,
+    /// Those the server refused.
+    pub(super) refused: Refused,
     /// Held while those still missing are asked for.
     pub(super) tidying: tokio::sync::Mutex<()>,
     saves: AtomicU64,
@@ -257,7 +257,7 @@ impl Shelf {
             pages: Mutex::default(),
             paces: Mutex::default(),
             series: Mutex::new(parse_series(series.unwrap_or_default())),
-            refused: Mutex::default(),
+            refused: Refused::default(),
             tidying: tokio::sync::Mutex::default(),
             saves: AtomicU64::new(0),
             saved: Mutex::new(0),

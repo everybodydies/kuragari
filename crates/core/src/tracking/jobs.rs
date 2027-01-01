@@ -63,10 +63,9 @@ pub(super) fn dedupe_key(service: Service, item_id: &str) -> String {
     format!("{}:{item_id}", service.as_str())
 }
 
-/// Queue "service" of episodes finished while Jellyfin couldn't be reached
-/// (offline, or the server is down). Matching an episode to Simkl and
-/// AniList needs its series from Jellyfin, so these wait in the queue as
-/// [`LaterJob`]s and become ordinary jobs once the server answers.
+/// Queue "service" of what still has to be matched, as [`LaterJob`]s. What
+/// only Jellyfin can tell while it couldn't be reached (offline, or the
+/// server is down) waits here and becomes ordinary jobs once it answers.
 pub(super) const SERVICE_LATER: &str = "later";
 
 /// How long the [`LaterJob`] that [`on_finished`] saves first waits before

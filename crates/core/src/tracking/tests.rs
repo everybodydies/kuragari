@@ -1,4 +1,5 @@
 use super::*;
+use crate::downloads::KeptSeries;
 use crate::match_fixes::Pick;
 
 /// Both services that were there before MyAnimeList.
@@ -1661,6 +1662,8 @@ pub(crate) struct TestApp {
     rt: tokio::runtime::Handle,
     jf: Mutex<Option<jellyfin::Client>>,
     rules: Mutex<Rules>,
+    /// The show saved with its downloads.
+    kept: Mutex<Option<KeptSeries>>,
     /// What it was told, as text.
     told: Mutex<Vec<String>>,
     dir: PathBuf,
@@ -1735,6 +1738,10 @@ impl Host for TestApp {
         vec![None; items.len()]
     }
 
+    fn kept_series(self: &Arc<Self>, id: &str) -> Option<KeptSeries> {
+        self.kept.lock().unwrap().clone().filter(|k| k.item.id == id)
+    }
+
     fn unsynced_watched(&self, _: &str, _: &(String, String)) -> Vec<Item> {
         Vec::new()
     }
@@ -1754,6 +1761,7 @@ pub(crate) fn app_with_jellyfin(url: &str, server: &str) -> Arc<TestApp> {
         rt: tokio::runtime::Handle::current(),
         jf: Mutex::new(Some(jellyfin::Client::new(url, device).unwrap().with_session(session))),
         rules: Mutex::default(),
+        kept: Mutex::default(),
         told: Mutex::default(),
         dir: std::env::temp_dir().join("kuragari-test-nothing-is-written-here"),
     })
@@ -1822,8 +1830,9 @@ async fn anime_lists_are_checked_once_a_day() {
 
     let has = async |id| t.mapper(dir.path()).await.unwrap().anilist_for_anidb(id);
     t.lists_are_due();
-    t.check_lists(dir.path(), &sources).await;
+    assert!(!t.check_lists(dir.path(), &sources).await);
     assert_eq!(server.received_requests().await.unwrap().len(), 2, "and the old ones stay without an answer");
+    assert!(!t.lists_are_current());
     assert_eq!(has(9).await, None);
     t.check_lists(dir.path(), &sources).await;
     assert_eq!(server.received_requests().await.unwrap().len(), 2, "not at once again");
@@ -1832,7 +1841,8 @@ async fn anime_lists_are_checked_once_a_day() {
     answer("/fribb", r#"[{"type":"TV","anidb_id":9,"anilist_id":900}]"#).await;
     answer("/lists", r#"<anime-list><anime anidbid="9" tvdbid="77" defaulttvdbseason="1"/></anime-list>"#).await;
     t.lists_are_due();
-    t.check_lists(dir.path(), &sources).await;
+    assert!(t.check_lists(dir.path(), &sources).await, "what waits for them goes on");
+    assert!(t.lists_are_current());
     assert_eq!(has(9).await, Some(900), "in use without a restart");
 }
 
@@ -2750,4 +2760,230 @@ async fn undo_takes_back_only_what_was_offered() {
     assert_eq!(left, ["rate", "e6"]);
     assert_eq!(t.paused_for(Service::AniList), None);
     assert!(!undo_offer(&app, &t, offer));
+}
+
+/// Absolute numbering: the lists count on over the seasons.
+const ABSOLUTE: &str = r#"<anime-list><anime anidbid="1" tvdbid="77" defaulttvdbseason="a"/></anime-list>"#;
+
+/// A Jellyfin with `series`, whose first season has 12 episodes.
+async fn jellyfin_with(series: &Item) -> MockServer {
+    let srv = MockServer::start().await;
+    let first: Vec<Item> = (1..=12).map(|n| Item { id: format!("s1e{n}"), ..episode(1, n, &[]) }).collect();
+    let all = serde_json::json!({ "Items": first, "TotalRecordCount": 12, "StartIndex": 0 });
+    Mock::given(path(format!("/Shows/{}/Episodes", series.id))).respond_with(ResponseTemplate::new(200).set_body_json(all)).mount(&srv).await;
+    let above = serde_json::json!([{ "Id": "anime", "Type": "CollectionFolder" }]);
+    Mock::given(path("/Items/ep1/Ancestors")).respond_with(ResponseTemplate::new(200).set_body_json(above)).mount(&srv).await;
+    Mock::given(path(format!("/Items/{}", series.id))).respond_with(ResponseTemplate::new(200).set_body_json(series)).mount(&srv).await;
+    srv
+}
+
+/// `item`, an episode of `series1`, was finished by user1 of server1.
+fn finished(app: &Arc<TestApp>, item: &Item) {
+    let job = serde_json::json!({
+        "item_id": item.id, "label": "Frieren", "item": item, "simkl": true, "anilist": true,
+        "finished_at": 1_700_000_000, "account": ["server1", "user1"],
+    });
+    assert!(app.store().enqueue(SERVICE_LATER, &later_key(&item.id), &job).unwrap());
+}
+
+/// What is in the queues of the services, and those that still wait.
+fn outcome(app: &TestApp) -> (Vec<(String, serde_json::Value)>, Vec<&'static str>) {
+    let (later, mut sent): (Vec<_>, Vec<_>) = app.store.pending(20).unwrap().into_iter().partition(|p| p.service == SERVICE_LATER);
+    sent.sort_by(|a, b| a.dedupe_key.cmp(&b.dedupe_key));
+    let waits = ["anilist", "simkl"].into_iter().filter(|s| later.iter().any(|p| p.payload[*s] == true)).collect();
+    (sent.into_iter().map(|p| (p.dedupe_key, p.payload)).collect(), waits)
+}
+
+fn knowing(lists: &str) -> Arc<Tracker> {
+    let t = Tracker::new("http://127.0.0.1:9".into(), "http://127.0.0.1:9".into(), nowhere());
+    t.set_simkl(Some(t.simkl_client("cid", simkl::Grant::legacy("tok"))));
+    t.set_anilist(Some(t.anilist_client("a.b.c")));
+    knows_lists(&t, lists);
+    Arc::new(t)
+}
+
+/// The rule for sending without Jellyfin: the same as with it, or nothing yet.
+#[tokio::test]
+async fn without_jellyfin_an_episode_goes_where_it_would_with_it_or_waits() {
+    use crate::my_list::AnimeOn;
+    let ep = |season, n| Item { series_id: Some("series1".into()), ..episode(season, n, &[]) };
+    let double = Item { index_number_end: Some(13), ..ep(1, 12) };
+    let own_id = Item { series_id: Some("series1".into()), ..episode(2, 1, &[("AniList", "555")]) };
+    // Its last episode is found by a mapping of its own, the first isn't.
+    let mapped = ABSOLUTE.replace("\"a\"/>", "\"a\"><mapping-list><mapping anidbseason=\"1\" tvdbseason=\"2\">;14-2;</mapping></mapping-list></anime>");
+    let half_known = Item { index_number_end: Some(2), ..ep(2, 1) };
+    let (anime, both): (&[(&str, &str)], &[(&str, &str)]) = (&[("Tvdb", "77")], &[("Tvdb", "77"), ("AniList", "101")]);
+    let (all, no_simkl) = (Rules::default(), Rules { anime: AnimeOn::NOT_SIMKL, ..Default::default() });
+    let library_off = Rules { anilist_untracked: vec!["anime".into()], ..Default::default() };
+    let other_off = Rules { simkl_untracked: vec!["films".into()], ..Default::default() };
+    // `goes`: what is sent for with Jellyfin. `waits`: which of the services has to without it.
+    let cases: [(&str, &str, &[(&str, &str)], &Item, &Rules, &[&str], &[&str]); 13] = [
+        ("a first season", LISTS, anime, &ep(1, 5), &all, &["anilist:ep1", "simkl:ep1"], &[]),
+        ("a later season", LISTS, anime, &ep(2, 3), &all, &["anilist:ep1", "simkl:ep1"], &[]),
+        ("the first half of a split season", SPLIT, both, &ep(1, 5), &all, &["anilist:ep1", "simkl:ep1"], &[]),
+        ("the second half of a split season", SPLIT, both, &ep(1, 14), &all, &["anilist:ep1", "simkl:ep1"], &[]),
+        ("two entries in a file", SPLIT, both, &double, &all, &["anilist:ep1", "anilist:ep1#101", "simkl:ep1", "simkl:ep1#e13"], &[]),
+        ("an id of its own", LISTS, anime, &own_id, &all, &["anilist:ep1", "simkl:ep1"], &[]),
+        ("numbers over all seasons", ABSOLUTE, anime, &ep(2, 1), &all, &["anilist:ep1", "simkl:ep1"], &["anilist"]),
+        ("half a file by number", &mapped, anime, &half_known, &all, &["anilist:ep1", "simkl:ep1", "simkl:ep1#e2"], &["anilist"]),
+        ("no anime", LISTS, &[("Tvdb", "999")], &ep(1, 5), &all, &["simkl:ep1"], &[]),
+        ("anime that Simkl isn't told of", LISTS, anime, &ep(1, 5), &no_simkl, &["anilist:ep1"], &[]),
+        ("the same with numbers over all seasons", ABSOLUTE, anime, &ep(2, 1), &no_simkl, &["anilist:ep1"], &["anilist", "simkl"]),
+        ("a library that is off", LISTS, anime, &ep(1, 5), &library_off, &["simkl:ep1"], &["anilist"]),
+        ("another library that is off", LISTS, anime, &ep(1, 5), &other_off, &["anilist:ep1", "simkl:ep1"], &["simkl"]),
+    ];
+    for (what, lists, ids, item, rules, goes, waits) in cases {
+        let show = Item { id: "series1".into(), ..series(ids) };
+        let srv = jellyfin_with(&show).await;
+        let down = jellyfin_answers(503).await;
+        let app_at = |url: String| {
+            let app = app_with_jellyfin(&url, "server1");
+            *app.rules.lock().unwrap() = rules.clone();
+            finished(&app, item);
+            app
+        };
+        let there = app_at(srv.uri());
+        resolve_later(&there, &knowing(lists)).await;
+        let (with, none) = outcome(&there);
+        assert_eq!(with.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), goes, "{what}");
+        assert!(none.is_empty(), "{what}: {none:?}");
+
+        let away = app_at(down.uri());
+        *away.kept.lock().unwrap() = Some(KeptSeries { item: show, checked: Some(store::unix_now()) });
+        resolve_later(&away, &knowing(lists)).await;
+        let (without, left) = outcome(&away);
+        assert_eq!(left, waits, "{what}");
+        let expected: Vec<_> = with.iter().filter(|(key, _)| !waits.iter().any(|s| key.starts_with(s))).cloned().collect();
+        assert_eq!(without, expected, "{what}");
+
+        // Jellyfin is back: the rest follows, and nothing goes out twice.
+        away.set_jf(there.jf());
+        away.store().retry_now(None, store::unix_now()).unwrap();
+        resolve_later(&away, &knowing(lists)).await;
+        assert_eq!(outcome(&away), (with, vec![]), "{what}");
+        let done = away.store().history(20).unwrap().iter().filter(|h| h.service != SERVICE_LATER).count();
+        assert_eq!(done, 0, "{what}");
+    }
+}
+
+/// Saved details that may be wrong by now aren't gone by.
+#[tokio::test]
+async fn without_jellyfin_an_episode_waits_if_its_show_may_have_changed() {
+    let now = store::unix_now();
+    let ep = Item { series_id: Some("series1".into()), ..episode(1, 5, &[]) };
+    let old = Item { id: "series1".into(), ..series(&[("Tvdb", "77")]) };
+    let kept = |checked| Some(KeptSeries { item: old.clone(), checked });
+    let down = jellyfin_answers(503).await;
+    let signed_out = jellyfin_answers(401).await;
+    let title_fails = jellyfin_answers(500).await;
+    for (what, server, user, kept) in [
+        ("not saved", &down, "user1", None),
+        ("saved by an older version", &down, "user1", kept(None)),
+        ("checked long ago", &down, "user1", kept(Some(now - 8 * 24 * 3600))),
+        ("somebody else watched it", &down, "user2", kept(Some(now))),
+        ("Jellyfin wants a new sign-in", &signed_out, "user1", kept(Some(now))),
+        ("Jellyfin is there, but fails at the show", &title_fails, "user1", kept(Some(now))),
+    ] {
+        let app = app_with_jellyfin(&server.uri(), "server1");
+        *app.kept.lock().unwrap() = kept;
+        finished(&app, &ep);
+        let mut job = app.store().pending(1).unwrap().remove(0).payload;
+        job["account"][1] = user.into();
+        app.store().enqueue_replacing(SERVICE_LATER, &later_key("ep1"), &job).unwrap();
+        resolve_later(&app, &both_signed_in()).await;
+        assert_eq!(outcome(&app), (vec![], vec!["anilist", "simkl"]), "{what}");
+    }
+
+    // The anime lists may lack a new show, or the second part of a season.
+    let app = app_with_jellyfin(&down.uri(), "server1");
+    *app.kept.lock().unwrap() = kept(Some(now));
+    finished(&app, &ep);
+    let t = knowing(LISTS);
+    t.lists_are_due();
+    resolve_later(&app, &t).await;
+    let (sent, left) = outcome(&app);
+    assert_eq!((sent[0].0.as_str(), left), ("simkl:ep1", vec!["anilist"]));
+
+    // Nor is it left out for good because the old details call it anime.
+    let app = app_with_jellyfin(&down.uri(), "server1");
+    app.rules.lock().unwrap().anime = crate::my_list::AnimeOn::NOT_SIMKL;
+    *app.kept.lock().unwrap() = kept(None);
+    finished(&app, &ep);
+    resolve_later(&app, &both_signed_in()).await;
+    assert_eq!(outcome(&app), (vec![], vec!["anilist", "simkl"]));
+
+    // Its ids were corrected in Jellyfin meanwhile: the new ones count.
+    let app = app_with_jellyfin(&down.uri(), "server1");
+    *app.kept.lock().unwrap() = kept(Some(now - 8 * 24 * 3600));
+    finished(&app, &ep);
+    resolve_later(&app, &both_signed_in()).await;
+    let srv = jellyfin_with(&Item { id: "series1".into(), ..series(&[("AniList", "102")]) }).await;
+    app.set_jf(app_with_jellyfin(&srv.uri(), "server1").jf());
+    app.store().retry_now(None, store::unix_now()).unwrap();
+    resolve_later(&app, &both_signed_in()).await;
+    let sent = outcome(&app).0;
+    assert_eq!(sent.iter().find(|(key, _)| key == "anilist:ep1").unwrap().1["media_id"], 102);
+}
+
+/// A match corrected by hand is on the device, whatever became of the show.
+#[tokio::test]
+async fn without_jellyfin_a_corrected_match_counts_however_old_the_show_is() {
+    let down = jellyfin_answers(503).await;
+    let pick = |id| Choice::Use(Pick { id, title: String::new(), note: String::new(), offset: 0, episodes: None });
+    let simkl = |choice| Some(SimklChoice { choice, seasonal: true });
+    for (show, anilist, simkl, goes, waits) in [
+        ("fixed-both", Some(pick(900)), simkl(pick(901)), &["anilist:ep1", "simkl:ep1"][..], &[][..]),
+        ("fixed-anilist", Some(pick(900)), None, &["anilist:ep1"], &["simkl"]),
+        ("fixed-simkl", None, simkl(pick(901)), &["simkl:ep1"], &["anilist"]),
+        ("not-tracked", Some(Choice::Skip), simkl(Choice::Skip), &[], &[]),
+    ] {
+        let app = app_with_jellyfin(&down.uri(), "server1");
+        match_fixes::change(app.store(), |f| {
+            f.set_anilist(show, 1, anilist, None);
+            f.set_simkl(show, 1, simkl);
+        })
+        .unwrap();
+        let item = Item { id: show.into(), ..series(&[("Tvdb", "77")]) };
+        *app.kept.lock().unwrap() = Some(KeptSeries { item, checked: None });
+        finished(&app, &Item { series_id: Some(show.into()), ..episode(1, 5, &[]) });
+        resolve_later(&app, &both_signed_in()).await;
+        let (sent, left) = outcome(&app);
+        assert_eq!((sent.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), left), (goes.to_vec(), waits.to_vec()), "{show}");
+        for (key, job) in sent {
+            let id = if key.starts_with("simkl") { &job["media"]["ids"]["simkl"] } else { &job["media_id"] };
+            assert_eq!(id, if key.starts_with("simkl") { 901 } else { 900 }, "{show}");
+        }
+    }
+}
+
+/// Each try can take ten seconds, and what can be sent waits behind it.
+#[tokio::test]
+async fn jellyfin_is_asked_once_while_it_is_away() {
+    let down = jellyfin_answers(503).await;
+    let app = app_with_jellyfin(&down.uri(), "server1");
+    for (n, show) in ["series1", "series2", "series3"].into_iter().enumerate() {
+        finished(&app, &Item { id: format!("ep{n}"), series_id: Some(show.into()), ..episode(1, 5, &[]) });
+    }
+    // The show of the last one is saved: it goes, though the others wait.
+    let item = Item { id: "series3".into(), ..series(&[("Tvdb", "77")]) };
+    *app.kept.lock().unwrap() = Some(KeptSeries { item, checked: Some(store::unix_now()) });
+    resolve_later(&app, &both_signed_in()).await;
+    assert_eq!(waiting_services(app.store()), ["anilist", SERVICE_LATER, SERVICE_LATER, "simkl"]);
+    assert_eq!(down.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_film_that_just_finished_waits_for_its_library_while_jellyfin_is_away() {
+    signed_in_here().await;
+    let down = jellyfin_answers(503).await;
+    let app = app_with_jellyfin(&down.uri(), "server1");
+    app.rules.lock().unwrap().anilist_untracked = vec!["home".into()];
+    on_finished(&app, item(ItemKind::Movie, "film", &[("Tmdb", "5"), ("AniList", "7")]));
+    let start = std::time::Instant::now();
+    while outcome(&app).1 != ["anilist"] {
+        assert!(start.elapsed() < Duration::from_secs(5), "{:?}", outcome(&app));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let sent = outcome(&app).0;
+    assert_eq!(sent.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["simkl:film"]);
 }

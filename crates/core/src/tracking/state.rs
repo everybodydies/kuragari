@@ -14,6 +14,9 @@ const MAL_API_ENV: &str = "KURAGARI_MAL_API";
 const ANIME_LISTS_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 /// How long after a check that failed the next one is.
 const ANIME_LISTS_RETRY: Duration = Duration::from_secs(3600);
+/// How late that look may be before the lists count as old: it comes with the
+/// next hourly one.
+const ANIME_LISTS_LATE: Duration = Duration::from_secs(2 * 3600);
 
 #[derive(Default)]
 pub(super) struct Clients {
@@ -37,6 +40,8 @@ struct AnimeLists {
     /// When they are to be checked again. By the clock, which goes on while the
     /// device sleeps.
     check_at: SystemTime,
+    /// The last look for newer ones failed.
+    outdated: bool,
 }
 
 pub struct Tracker {
@@ -599,7 +604,7 @@ impl Tracker {
     #[cfg(test)]
     pub(super) fn knows_lists(&self, mapper: animemap::Mapper) -> bool {
         let check_at = SystemTime::now() + ANIME_LISTS_MAX_AGE;
-        self.lists().replace(AnimeLists { mapper, check_at }).is_none()
+        self.lists().replace(AnimeLists { mapper, check_at, outdated: false }).is_none()
     }
 
     fn lists(&self) -> MutexGuard<'_, Option<AnimeLists>> {
@@ -639,25 +644,32 @@ impl Tracker {
         let failed = info.is_some_and(|i| i.fribb_error.is_some() || i.anime_lists_error.is_some());
         let check_at = SystemTime::now() + if failed { ANIME_LISTS_RETRY } else { ANIME_LISTS_MAX_AGE };
         self.mal_ids.load(mapper.mal_ids().iter().map(|(anilist, mal)| (u64::from(*anilist), u64::from(*mal))));
-        *self.lists() = Some(AnimeLists { mapper, check_at });
+        *self.lists() = Some(AnimeLists { mapper, check_at, outdated: failed });
+    }
+
+    /// Whether the lists are the newest, as far as the daily look can tell.
+    pub(super) fn lists_are_current(&self) -> bool {
+        self.lists().as_ref().is_some_and(|l| !l.outdated && l.check_at + ANIME_LISTS_LATE > SystemTime::now())
     }
 
     /// Looks for a newer version of the anime lists once a day, if they are in
     /// use. What goes by them is told when there is one.
-    pub(super) async fn check_lists(&self, cache_dir: &Path, sources: &animemap::Sources) {
+    /// Answers whether they count as the newest again and didn't before.
+    pub(super) async fn check_lists(&self, cache_dir: &Path, sources: &animemap::Sources) -> bool {
         // Also after the clock was set back.
         let due = || {
             let now = SystemTime::now();
             self.lists().as_ref().is_some_and(|l| l.check_at <= now || l.check_at > now + ANIME_LISTS_MAX_AGE)
         };
         if !due() {
-            return;
+            return false;
         }
         // Read by another meanwhile: that one looks for them.
-        let Ok(_one) = self.reading_lists.try_lock() else { return };
+        let Ok(_one) = self.reading_lists.try_lock() else { return false };
         if !due() {
-            return;
+            return false;
         }
+        let before = self.lists_are_current();
         match animemap::Mapper::load_newer(sources, cache_dir).await {
             Ok(m) => {
                 let is_new = m.load_info().is_some_and(|i| [i.fribb, i.anime_lists].contains(&animemap::FetchStatus::Downloaded));
@@ -670,9 +682,11 @@ impl Tracker {
                 log::warn!("couldn't check the anime id lists: {e}");
                 if let Some(l) = self.lists().as_mut() {
                     l.check_at = SystemTime::now() + ANIME_LISTS_RETRY;
+                    l.outdated = true;
                 }
             }
         }
+        !before && self.lists_are_current()
     }
 
     #[cfg(test)]

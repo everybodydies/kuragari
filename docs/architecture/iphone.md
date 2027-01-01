@@ -209,7 +209,7 @@ makes Home's rows, search results and what a title's page tells from the downloa
 A film's or episode's details are saved with its download; a show's are kept apart
 (`downloads.shows`, the rules in `kuragari_core::downloads::series`, shared with the
 desktop) and asked for when an episode is added or, for older downloads, once the server
-is there. Loading the show's page renews them. Pages ask `serverIsAway` first, so they
+is there. Loading the show's page renews them, and so does a look once a day. Pages ask `serverIsAway` first, so they
 don't wait for a server that was away just now. `playsWithoutServer` is stricter, for a
 tap on Play: it also counts a server that is only silent so far (see
 [playback.md](playback.md)). An error counts as "away" without a connection and for a

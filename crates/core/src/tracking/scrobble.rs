@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::downloads::KeptSeries;
 
 /// "AniList", "AniList and Simkl", "AniList, MyAnimeList and Simkl".
 pub fn names_of(names: &[&str]) -> String {
@@ -147,38 +148,45 @@ pub fn finished_at(app: &Arc<impl Host>, item: Item, at: i64) {
     let app = app.clone();
     let rt = app.rt().clone();
     let task = rt.spawn(async move {
-        let to = tracked_by(&app, &item, &prefs, on).await;
-        if to != on {
-            log::info!("{}: its library is switched off in Settings for {}", item.id, on.without(to).names());
-        }
-        if !to.any() {
-            crate::errors::log_failure("updating the sync queue", done_with_later(app.store(), &key));
-            return;
-        }
         let mut looked = Looked::default();
+        let (to, unknown) = looked.tracked_or_waits(&app, &item, &prefs, on).await;
+        let library_off = on.without(to).without(unknown.as_ref().map_or(Services::NONE, |(s, _)| *s));
+        if library_off.any() {
+            log::info!("{}: its library is switched off in Settings for {}", item.id, library_off.names());
+        }
         let wanted = || !saved || still_waits(app.store(), &key);
         let now = to.and(Services::connected(&t));
-        let queued = match enqueue_finished(&app, &t, &mut looked, &item, now, job.finished_at, rewatch, wanted).await {
-            Enqueued::Queued { new, problems } => {
-                let waits = to.without(now);
-                let kept = if waits.any() { keep_for(app.store(), &key, job.with(waits)) } else { done_with_later(app.store(), &key) };
-                crate::errors::log_failure("updating the sync queue", kept);
-                if !problems.is_empty() {
-                    app.toast(problems.join(" · "), true);
-                }
-                new
-            }
-            Enqueued::Unreachable(Away { reason, .. }) => {
-                log::info!("{}: Jellyfin unreachable ({reason}); tracker update waits", item.id);
-                // Usually saved above already (then this is a no-op).
-                if let Err(e) = app.store().enqueue(SERVICE_LATER, &key, &job) {
-                    log::warn!("couldn't queue {} for later: {e}", item.id);
-                    app.toast(format!("Couldn't save the tracker update: {e}"), true);
-                }
-                // One service may have its update already.
-                true
-            }
+        let Enqueued { new, problems, waits } = if now.any() {
+            enqueue_finished(&app, &t, &mut looked, &item, now, job.finished_at, rewatch, job.account.as_ref(), wanted).await
+        } else {
+            Enqueued::default()
         };
+        if !problems.is_empty() {
+            app.toast(problems.join(" · "), true);
+        }
+        let mut left = to.without(now);
+        // Asked at once again, Jellyfin would only hold up what can be sent.
+        let mut due = store::unix_now();
+        for (services, away) in [unknown, waits].into_iter().flatten() {
+            log::info!("{}: Jellyfin unreachable ({}); the update for {} waits", item.id, away.reason, services.names());
+            left = left.or(services);
+            due = store::unix_now() + LATER_GRACE_SECS;
+        }
+        let kept = if !left.any() {
+            done_with_later(app.store(), &key)
+        } else if saved {
+            keep_for(app.store(), &key, job.with(left), due)
+        } else {
+            // Saving it may have failed. If it waits already, this does nothing.
+            app.store().enqueue_at(SERVICE_LATER, &key, &job.with(left), due).map(|_| ())
+        };
+        if let Err(e) = kept {
+            log::warn!("couldn't update the sync queue: {e}");
+            if left.any() && !saved {
+                app.toast(format!("Couldn't save the tracker update: {e}"), true);
+            }
+        }
+        let queued = new || left.any();
         if queued {
             t.wake.notify_one();
         }
@@ -188,15 +196,16 @@ pub fn finished_at(app: &Arc<impl Host>, item: Item, at: i64) {
 }
 
 /// The [`LaterJob`] with this key went to those that are connected. `left` is
-/// for the others, once they are signed in to again.
-fn keep_for(store: &store::Store, key: &str, left: LaterJob) -> store::Result<()> {
+/// for the others, once they are signed in to again or Jellyfin answers.
+/// `due`: when the worker may take it.
+fn keep_for(store: &store::Store, key: &str, left: LaterJob, due: i64) -> store::Result<()> {
     // `None`: marked unwatched meanwhile, or it was finished before today.
     let Some(entry) = store.pending_by_key(key)? else { return Ok(()) };
     // One may have been disconnected meanwhile.
     let still = entry.payload_as::<LaterJob>()?.services().and(left.services());
     if still.any() {
         let left = left.with(still);
-        store.enqueue_replacing(SERVICE_LATER, &left.key(), &left)?;
+        store.enqueue_replacing_at(SERVICE_LATER, &left.key(), &left, due)?;
     }
     store.mark_done(entry.id)?;
     Ok(())
@@ -336,6 +345,11 @@ pub fn any_tracking(rules: &Rules) -> Option<bool> {
 /// Jellyfin answered again (e.g. offline progress just synced): match the
 /// episodes that finished meanwhile now rather than at their next retry.
 pub fn jellyfin_reachable(app: &Arc<impl Host>) {
+    match_waiting(app);
+}
+
+/// Tries again to match what waits, now rather than at its next retry.
+pub(super) fn match_waiting(app: &Arc<impl Host>) {
     let Some(t) = TRACKER.get() else { return };
     match app.store().retry_now(Some(SERVICE_LATER), store::unix_now()) {
         Ok(0) => {}
@@ -345,14 +359,15 @@ pub fn jellyfin_reachable(app: &Arc<impl Host>) {
 }
 
 /// What [`enqueue_finished`] did.
-#[derive(Debug, PartialEq)]
-enum Enqueued {
-    /// Jobs were built (`new`: at least one was new in the queue).
-    /// `problems`: why a service got none, for a toast.
-    Queued { new: bool, problems: Vec<String> },
-    /// The series couldn't be loaded because Jellyfin is out of reach;
-    /// nothing was queued. Try again later.
-    Unreachable(Away),
+#[derive(Debug, Default, PartialEq)]
+struct Enqueued {
+    /// At least one job was new in the queue.
+    new: bool,
+    /// Why a service got none, for a toast.
+    problems: Vec<String>,
+    /// The services that got nothing yet, because only Jellyfin can tell
+    /// what it is there. Try again later.
+    waits: Option<(Services, Away)>,
 }
 
 /// Why Jellyfin gave no answer that may come later.
@@ -361,6 +376,8 @@ pub(super) struct Away {
     reason: String,
     /// The server answered, with an error of its own: other titles may work.
     pub(super) this_title: bool,
+    /// It answers, but wants a new sign-in.
+    signed_out: bool,
 }
 
 impl Away {
@@ -369,12 +386,19 @@ impl Away {
         // 502 to 504 come from a proxy, or a server that is starting.
         let this_title = matches!(e, jellyfin::Error::Status { status, .. } if !matches!(status, 429 | 502..=504));
         let signed_out = matches!(e, jellyfin::Error::Unauthorized | jellyfin::Error::NotSignedIn);
-        (signed_out || e.is_transient()).then(|| Away { reason: e.to_string(), this_title })
+        (signed_out || e.is_transient()).then(|| Away { reason: e.to_string(), this_title, signed_out })
     }
 
     fn signed_out() -> Self {
-        Away { reason: "not signed in to Jellyfin".into(), this_title: false }
+        Away { reason: "not signed in to Jellyfin".into(), this_title: false, signed_out: true }
     }
+}
+
+/// Why there is no series to go by.
+enum NoSeries {
+    Away(Away),
+    /// Asking again won't help.
+    Refused(jellyfin::Error),
 }
 
 /// What Jellyfin said while matching several items, so the episodes of one
@@ -388,26 +412,70 @@ pub(super) struct Looked {
     tracked: HashMap<String, Services>,
     /// Jellyfin didn't answer just now, and may later.
     unreachable: Option<Away>,
+    /// It is out of reach for every title, so it isn't asked again.
+    pub(super) away: Option<Away>,
 }
 
 impl Looked {
-    async fn series(&mut self, jf: &jellyfin::Client, id: &str) -> jellyfin::Result<Item> {
+    /// The client, while Jellyfin answers.
+    fn client(&self, app: &Arc<impl Host>) -> Option<jellyfin::Client> {
+        app.jf().filter(|_| self.away.is_none())
+    }
+
+    /// Notes that Jellyfin didn't answer. `None`: asking again won't help.
+    fn missed(&mut self, e: &jellyfin::Error) -> Option<Away> {
+        let away = Away::from(e)?;
+        if !away.this_title {
+            self.away = Some(away.clone());
+        }
+        Some(away)
+    }
+
+    fn why_away(&self) -> Away {
+        self.away.clone().unwrap_or_else(Away::signed_out)
+    }
+
+    async fn series(&mut self, app: &Arc<impl Host>, id: &str) -> Result<Item, NoSeries> {
         if let Some(s) = self.series.get(id) {
             return Ok(s.clone());
         }
-        let s = jf.item(id).await?;
-        self.series.insert(id.to_owned(), s.clone());
-        Ok(s)
+        let Some(jf) = self.client(app) else { return Err(NoSeries::Away(self.why_away())) };
+        match jf.item(id).await {
+            Ok(s) => {
+                self.series.insert(id.to_owned(), s.clone());
+                Ok(s)
+            }
+            Err(e) => Err(self.missed(&e).map_or(NoSeries::Refused(e), NoSeries::Away)),
+        }
     }
 
-    async fn episodes(&mut self, jf: &jellyfin::Client, series: &str) -> jellyfin::Result<&[Item]> {
+    async fn episodes(&mut self, jf: &jellyfin::Client, series: &str) -> anyhow::Result<&[Item]> {
         if !self.episodes.contains_key(series) {
-            let list = jf.episodes(series, None).await.inspect_err(|e| {
-                self.unreachable = Away::from(e);
-            })?;
-            self.episodes.insert(series.to_owned(), list);
+            if let Some(away) = &self.away {
+                self.unreachable = Some(away.clone());
+                anyhow::bail!("{}", away.reason);
+            }
+            match jf.episodes(series, None).await {
+                Ok(list) => self.episodes.insert(series.to_owned(), list),
+                Err(e) => {
+                    self.unreachable = self.missed(&e);
+                    return Err(e.into());
+                }
+            };
         }
         Ok(self.episodes.get(series).map(Vec::as_slice).unwrap_or_default())
+    }
+
+    /// The services of `on` that `item`'s library is tracked on, and those
+    /// that have to wait for Jellyfin to say what library that is.
+    async fn tracked_or_waits(&mut self, app: &Arc<impl Host>, item: &Item, prefs: &Rules, on: Services) -> (Services, Option<(Services, Away)>) {
+        match self.tracked_by(app, item, prefs, on).await {
+            Ok(to) => (to, None),
+            Err(away) => {
+                let unknown = on.and(Services::of(|s| prefs.leaves_out_libraries(Services::of(|o| o == s))));
+                (on.without(unknown), Some((unknown, away)))
+            }
+        }
     }
 
     /// As [`tracked_by`], but an error that may pass is one: a whole show
@@ -420,11 +488,11 @@ impl Looked {
         if let Some(tracked) = self.tracked.get(id) {
             return Ok(on.and(*tracked));
         }
-        let jf = app.jf().ok_or_else(Away::signed_out)?;
+        let Some(jf) = self.client(app) else { return Err(self.why_away()) };
         let tracked = match jf.ancestors(&item.id).await {
             Ok(ancestors) => prefs.tracked_among(&ancestors),
             Err(e) => {
-                if let Some(away) = Away::from(&e) {
+                if let Some(away) = self.missed(&e) {
                     return Err(away);
                 }
                 log::warn!("couldn't look up the library of {}: {e}", item.id);
@@ -475,6 +543,22 @@ pub(super) fn still_waits(store: &store::Store, key: &str) -> bool {
     store.pending_by_key(key).map_or(true, |p| p.is_some())
 }
 
+/// The series of an episode as it was saved with its download, for when
+/// Jellyfin is out of reach. `own`: the account the episode was watched with.
+fn saved_series(app: &Arc<impl Host>, item: &Item, own: Option<&(String, String)>, away: &Away) -> Option<KeptSeries> {
+    // Another account may not have the show, and after a new sign-in or at the
+    // next try the server says itself.
+    if away.signed_out || away.this_title || own.is_none() || own != account(app).as_ref() {
+        return None;
+    }
+    app.kept_series(item.series_id.as_deref()?)
+}
+
+/// With Jellyfin out of reach, an episode goes by what was saved with its
+/// download, but only where that is as sure as asking: by a match corrected by
+/// hand, or if the details were checked lately and nothing else is needed.
+/// The rest waits. `own`: see [`saved_series`].
+///
 /// `wanted`: asked after each look-up, which can take a while.
 #[allow(clippy::too_many_arguments)]
 async fn enqueue_finished(
@@ -485,32 +569,37 @@ async fn enqueue_finished(
     to: Services,
     finished_at: Option<i64>,
     rewatch: Option<Seen>,
+    own: Option<&(String, String)>,
     wanted: impl Fn() -> bool,
 ) -> Enqueued {
-    let jf = app.jf();
     let label = label_of(item);
-    film_seen(app, item).await;
+    if looked.away.is_none() {
+        film_seen(app, item).await;
+    }
     // `series_err`: the series lookup failed (as opposed to there being no
     // series to look up).
     let mut series_err: Option<String> = None;
-    let series = match (item.kind, item.series_id.as_deref(), &jf) {
-        (ItemKind::Episode, Some(id), Some(jf)) if !id.is_empty() => match looked.series(jf, id).await {
+    // Whether the series is as Jellyfin has it, as far as anyone can tell.
+    let mut sure = true;
+    let series = match item.series_id.as_deref().filter(|id| item.kind == ItemKind::Episode && !id.is_empty()) {
+        Some(id) => match looked.series(app, id).await {
             Ok(s) => Some(s),
-            Err(e) => {
-                if let Some(away) = Away::from(&e) {
-                    return Enqueued::Unreachable(away);
+            Err(NoSeries::Away(away)) => match saved_series(app, item, own, &away) {
+                Some(kept) => {
+                    sure = kept.is_current(store::unix_now());
+                    Some(kept.item)
                 }
+                None => return Enqueued { waits: Some((to, away)), ..Default::default() },
+            },
+            Err(NoSeries::Refused(e)) => {
                 log::warn!("couldn't load series {id} for tracking: {e}");
                 series_err = Some(format!("couldn't load the series from Jellyfin ({e})"));
                 None
             }
         },
-        // Signed out of Jellyfin: wait until there's a server to ask.
-        (ItemKind::Episode, Some(id), None) if !id.is_empty() => {
-            return Enqueued::Unreachable(Away::signed_out());
-        }
-        _ => None,
+        None => None,
     };
+    let jf = looked.client(app);
     if item.kind == ItemKind::Episode && series.is_none() {
         // Only an episode-level AniList id can still work.
         log::info!(
@@ -520,11 +609,31 @@ async fn enqueue_finished(
     }
 
     let mut to = to;
+    let mut waits: Option<(Services, Away)> = None;
+    let mut wait = |services: Services, away: Away| {
+        let before = waits.take().map_or(Services::NONE, |(s, _)| s);
+        waits = Some((before.or(services), away));
+    };
+    let fix = anilist_fix(item, series.as_ref());
+    const SIMKL: Services = Services { simkl: true, ..Services::NONE };
     if to.simkl && !app.rules().anime.shown(Services::connected(t)).simkl {
-        match is_anime(app, t, looked, item, series.as_ref(), series_err.as_deref(), jf.as_ref()).await {
-            Ok(anime) => to.simkl = !anime,
-            Err(away) => return Enqueued::Unreachable(away),
+        let anime = if sure || matches!(fix, Some(Choice::Use(_))) {
+            is_anime(app, t, looked, item, series.as_ref(), series_err.as_deref(), jf.as_ref()).await
+        } else {
+            Err(looked.why_away())
+        };
+        to.simkl = matches!(anime, Ok(false));
+        if let Err(away) = anime {
+            wait(SIMKL, away);
         }
+    }
+    if to.simkl && !sure && simkl_fix(item, series.as_ref()).is_none() {
+        to.simkl = false;
+        wait(SIMKL, looked.why_away());
+    }
+    if to.anime().any() && !sure && fix.is_none() {
+        wait(to.anime(), looked.why_away());
+        to = to.without(to.anime());
     }
 
     let mut queued = false;
@@ -565,8 +674,7 @@ async fn enqueue_finished(
                 queued |= enqueue(app, service, key, &Placed::new(job, item, None), problems);
             }
         };
-        let fix = anilist_fix(item, series.as_ref());
-        let job = match &fix {
+        let mut job = match &fix {
             Some(choice) => Ok(anilist_from_fix(item, choice)),
             None => automatic_anilist(app, t, looked, item, series.as_ref(), series_err.as_deref(), jf.as_ref()).await,
         };
@@ -574,10 +682,14 @@ async fn enqueue_finished(
         if fix.is_none()
             && let Ok(Some(main)) = &job
         {
-            let earlier = earlier_entries(app, t, looked, item, series.as_ref(), jf.as_ref(), main.media_id).await;
-            for before in earlier.into_iter().filter(|_| wanted()) {
-                let key = format!("{}#{}", watch_id(&item.id, rewatch), before.media_id);
-                queue(&key, &AniListJob { watched_at: finished_at, rewatch, ..before }, &mut problems);
+            match earlier_entries(app, t, looked, item, series.as_ref(), jf.as_ref(), main.media_id).await {
+                Ok(earlier) => {
+                    for before in earlier.into_iter().filter(|_| wanted()) {
+                        let key = format!("{}#{}", watch_id(&item.id, rewatch), before.media_id);
+                        queue(&key, &AniListJob { watched_at: finished_at, rewatch, ..before }, &mut problems);
+                    }
+                }
+                Err(e) => job = Err(e),
             }
         }
         match job {
@@ -585,16 +697,17 @@ async fn enqueue_finished(
             Ok(Some(job)) => queue(&watch_id(&item.id, rewatch), &AniListJob { watched_at: finished_at, rewatch, ..job }, &mut problems),
             Ok(None) => log::debug!("{label}: not anime (or not tracked), skipping {names}"),
             Err(reason) => {
-                // What went to Simkl's queue isn't queued twice later.
-                if let Some(away) = looked.unreachable.take() {
-                    return Enqueued::Unreachable(away);
+                let unasked = (series.is_some() && jf.is_none()).then(|| looked.why_away());
+                if let Some(away) = looked.unreachable.take().or(unasked) {
+                    wait(to.anime(), away);
+                } else {
+                    log::warn!("{label}: AniList lookup failed: {reason}");
+                    problems.push(format!("Couldn't sync {label} to {names}: {reason}"));
                 }
-                log::warn!("{label}: AniList lookup failed: {reason}");
-                problems.push(format!("Couldn't sync {label} to {names}: {reason}"));
             }
         }
     }
-    Enqueued::Queued { new: queued, problems }
+    Enqueued { new: queued, problems, waits }
 }
 
 /// How long an update waits for its own Jellyfin account, which may be gone
@@ -609,12 +722,12 @@ const ACCOUNT_CHECK_SECS: i64 = 60;
 /// not see them.
 async fn of_another_account(app: &Arc<impl Host>, looked: &mut Looked, job: &LaterJob, prefs: &Rules) -> bool {
     let asks = job.item.kind == ItemKind::Episode || prefs.leaves_out_libraries(job.follows_settings().and(prefs.updating(connected_services())));
-    let (Some(own), Some(now), Some(jf)) = (&job.account, account(app), app.jf()) else { return false };
+    let (Some(own), Some(now)) = (&job.account, account(app)) else { return false };
     if !asks || *own == now {
         return false;
     }
     own.0 != now.0
-        || matches!(looked.series(&jf, title_id(&job.item)).await, Err(jellyfin::Error::NotFound(_) | jellyfin::Error::Forbidden(_)))
+        || matches!(looked.series(app, title_id(&job.item)).await, Err(NoSeries::Refused(jellyfin::Error::NotFound(_) | jellyfin::Error::Forbidden(_))))
 }
 
 /// Whether only some of the services need Jellyfin for a film, to look up
@@ -666,9 +779,9 @@ fn account_is_back(store: &store::Store, account: &(String, String)) -> store::R
 }
 
 /// Turns due [`LaterJob`]s into ordinary jobs once Jellyfin answers. After
-/// the first one that still can't reach it, the rest wait too; when only its
-/// title is in trouble, just the rest of that title. `true` when more may be
-/// due.
+/// the first one that still can't reach it, the rest do without (see
+/// [`enqueue_finished`]) or wait too; when only its title is in trouble, just
+/// the rest of that title waits. `true` when more may be due.
 pub(super) async fn resolve_later(app: &Arc<impl Host>, t: &Arc<Tracker>) -> bool {
     resolve_later_with(app, t, &app.rules()).await
 }
@@ -687,15 +800,18 @@ pub(super) async fn resolve_later_with(app: &Arc<impl Host>, t: &Arc<Tracker>, p
     let mut more = items.len() == BATCH;
     let mut looked = Looked::default();
     let mut problems: Vec<String> = Vec::new();
-    let mut unreachable: Option<String> = None;
     let mut waiting: HashMap<String, String> = HashMap::new();
     for it in items {
         let job = it.payload_as::<LaterJob>();
         let of_title = job.as_ref().ok().and_then(|j| waiting.get(title_id(&j.item)));
-        let r = if let Some(reason) = unreachable.as_ref().or(of_title) {
+        let r = if let Some(reason) = of_title {
             app.store().mark_failed(it.id, reason, true)
         } else if it.payload.get("season").is_some() {
             match it.payload_as::<SeasonCheck>() {
+                Ok(check) if looked.away.is_some() => {
+                    let msg = format!("Waiting for Jellyfin to check {} ({})", check.label, looked.why_away().reason);
+                    app.store().mark_failed(it.id, &msg, true)
+                }
                 Err(e) => {
                     log::warn!("dropping malformed queue entry {}: {e}", it.id);
                     app.store().mark_failed(it.id, &e.to_string(), false)
@@ -720,9 +836,9 @@ pub(super) async fn resolve_later_with(app: &Arc<impl Host>, t: &Arc<Tracker>, p
                             Err(e) => app.store().mark_failed(it.id, &format!("Couldn't save the {} update: {e}", service.name()), true),
                         }
                     }
-                    Err(Wait::Jellyfin(reason)) => {
-                        let msg = format!("Waiting for Jellyfin to check {} ({reason})", check.label);
-                        unreachable = Some(msg.clone());
+                    Err(Wait::Jellyfin(away)) => {
+                        let msg = format!("Waiting for Jellyfin to check {} ({})", check.label, away.reason);
+                        looked.away = Some(away);
                         app.store().mark_failed(it.id, &msg, true)
                     }
                     Err(Wait::Other(reason)) => {
@@ -762,11 +878,12 @@ pub(super) async fn resolve_later_with(app: &Arc<impl Host>, t: &Arc<Tracker>, p
                     };
                     // Asked for a signed-out service too: it doesn't wait for
                     // what its libraries leave out.
-                    let to = if hold.is_some() {
-                        Ok(wanted)
+                    let (to, unknown) = if hold.is_some() {
+                        (wanted, None)
                     } else {
-                        looked.tracked_by(app, &job.item, prefs, ask).await.map(|to| to.or(job.goes_anyway()))
+                        looked.tracked_or_waits(app, &job.item, prefs, ask).await
                     };
+                    let to = to.or(job.goes_anyway());
                     if let Some(why) = hold {
                         match job.away_since {
                             None if away => wait_for_account(app.store(), &it, job),
@@ -776,35 +893,35 @@ pub(super) async fn resolve_later_with(app: &Arc<impl Host>, t: &Arc<Tracker>, p
                             }
                             _ => app.store().mark_failed(it.id, &why, true),
                         }
-                    } else if to.as_ref().is_ok_and(|to| !to.any()) {
-                        app.store().mark_done(it.id)
                     } else {
-                        let signed_out = to.as_ref().map_or(wanted, |to| *to).without(connected);
-                        let outcome = match to {
-                            Err(away) => Enqueued::Unreachable(away),
-                            Ok(to) => enqueue_finished(app, t, &mut looked, &job.item, to.and(connected), Some(job.finished_at.unwrap_or(it.created_at)), job.rewatch, || still_waits(app.store(), &it.dedupe_key)).await,
+                        let mut left = to.without(connected);
+                        let to = to.and(connected);
+                        let Enqueued { problems: p, waits, .. } = if to.any() {
+                            let finished_at = Some(job.finished_at.unwrap_or(it.created_at));
+                            enqueue_finished(app, t, &mut looked, &job.item, to, finished_at, job.rewatch, job.account.as_ref(), || still_waits(app.store(), &it.dedupe_key)).await
+                        } else {
+                            Enqueued::default()
                         };
-                        match outcome {
-                            Enqueued::Queued { problems: p, .. } => {
-                                problems.extend(p);
-                                let left = LaterJob { finished_at: job.finished_at.or(Some(it.created_at)), away_since: None, ..job }.with(signed_out);
-                                if !signed_out.any() {
-                                    app.store().mark_done(it.id)
-                                } else if app.store().is_pending(it.id).unwrap_or(true) {
-                                    app.store().enqueue_replacing(SERVICE_LATER, &left.key(), &left).and_then(|()| app.store().mark_done(it.id))
-                                } else {
-                                    // Its match was corrected meanwhile, or the service disconnected.
-                                    Ok(true)
-                                }
+                        problems.extend(p);
+                        let mut why: Option<String> = None;
+                        for (services, away) in [unknown, waits].into_iter().flatten() {
+                            left = left.or(services);
+                            let msg = format!("Waiting for Jellyfin to match {} ({})", job.label, away.reason);
+                            if away.this_title {
+                                waiting.insert(title_id(&job.item).to_owned(), msg.clone());
                             }
-                            Enqueued::Unreachable(Away { reason, this_title }) => {
-                                let msg = format!("Waiting for Jellyfin to match {} ({reason})", job.label);
-                                if this_title {
-                                    waiting.insert(title_id(&job.item).to_owned(), msg.clone());
-                                } else {
-                                    unreachable = Some(msg.clone());
-                                }
-                                app.store().mark_failed(it.id, &msg, true)
+                            why = Some(msg);
+                        }
+                        match why {
+                            _ if !left.any() => app.store().mark_done(it.id),
+                            Some(msg) if left == job.services() => app.store().mark_failed(it.id, &msg, true),
+                            // Its match was corrected meanwhile, or the service disconnected.
+                            _ if !app.store().is_pending(it.id).unwrap_or(true) => Ok(true),
+                            why => {
+                                // Asked at once again, Jellyfin would only hold up what can be sent.
+                                let due = store::unix_now() + if why.is_some() { LATER_GRACE_SECS } else { 0 };
+                                let rest = LaterJob { finished_at: job.finished_at.or(Some(it.created_at)), away_since: None, ..job }.with(left);
+                                app.store().enqueue_replacing_at(SERVICE_LATER, &rest.key(), &rest, due).and_then(|()| app.store().mark_done(it.id))
                             }
                         }
                     }
@@ -833,7 +950,7 @@ pub(super) fn and_more(messages: &[String]) -> Option<String> {
 /// Why a [`SeasonCheck`] has to wait.
 pub(super) enum Wait {
     /// Jellyfin can't be reached: nothing else that needs it can go on.
-    Jellyfin(String),
+    Jellyfin(Away),
     Other(String),
 }
 
@@ -842,7 +959,7 @@ pub(super) enum Wait {
 pub(super) async fn watched_of(app: &Arc<impl Host>, t: &Arc<Tracker>, check: &SeasonCheck) -> Result<u32, Wait> {
     let s = &check.season;
     let (Some(jf), Some(account)) = (app.jf(), account(app)) else {
-        return Err(Wait::Jellyfin("not signed in to Jellyfin".into()));
+        return Err(Wait::Jellyfin(Away::signed_out()));
     };
     if !t.connected(check.service()) {
         return Err(Wait::Other(format!("not signed in to {}", check.service().name())));
@@ -854,11 +971,10 @@ pub(super) async fn watched_of(app: &Arc<impl Host>, t: &Arc<Tracker>, check: &S
     let here = app.unsynced_watched(&s.season_id, &account);
     let (series, listed) = match tokio::try_join!(jf.item(&s.series_id), jf.episodes(&s.series_id, Some(&s.season_id))) {
         Ok(r) => r,
-        Err(e) if Away::from(&e).is_some_and(|a| a.this_title) => return Err(Wait::Other(e.to_string())),
-        Err(e) if e.is_transient() || matches!(e, jellyfin::Error::Unauthorized | jellyfin::Error::NotSignedIn) => {
-            return Err(Wait::Jellyfin(e.to_string()));
-        }
         Err(e) => {
+            if let Some(away) = Away::from(&e) {
+                return Err(if away.this_title { Wait::Other(away.reason) } else { Wait::Jellyfin(away) });
+            }
             log::info!("episodes of a rated season of {}: {e}", check.label);
             return Ok(0);
         }
@@ -900,13 +1016,20 @@ pub(super) async fn automatic_anilist(
     if provider.is_some() && ids_of(item).anilist.is_some() {
         return Ok(provider);
     }
-    match resolve_with_mapper(app, t, looked, item, series, series_err, jf).await {
+    let listed = resolve_with_mapper(app, t, looked, item, series, series_err, jf).await;
+    // Newer lists may know a new show, or split a season. With Jellyfin back
+    // there are often newer ones too.
+    if jf.is_none() && series.is_some() && !t.lists_are_current() {
+        anyhow::bail!("the anime ID lists are out of date");
+    }
+    match listed {
         Ok(listed) if provider.is_none() => Ok(listed),
         Ok(listed) => {
             let mapper = t.mapper(&anime_lists_dir(app)).await?;
             Ok(lists_or_series_id(&mapper, item, series, provider, listed))
         }
-        Err(e) if provider.is_some() => {
+        // Without Jellyfin it waits instead.
+        Err(e) if provider.is_some() && jf.is_some() => {
             log::info!("{}: going by the series' AniList id alone: {e}", label_of(item));
             looked.unreachable = None;
             Ok(provider)
@@ -932,6 +1055,7 @@ async fn is_anime(
     match automatic_anilist(app, t, looked, item, series, series_err, jf).await {
         // A season the lists don't place is anime all the same.
         Ok(job) => Ok(job.is_some() || says_anime(series.unwrap_or(item))),
+        Err(_) if item.kind == ItemKind::Episode && jf.is_none() => Err(looked.why_away()),
         Err(e) => match looked.unreachable.take() {
             Some(away) => Err(away),
             None => {
@@ -949,7 +1073,7 @@ pub(super) fn says_anime(title: &Item) -> bool {
 
 /// The AniList entries that the first episodes of a file belong to, when
 /// those aren't in `last`, the entry of its last one. Each up to its last
-/// episode in the file.
+/// episode in the file. `Err`: only Jellyfin can tell, and it isn't there.
 async fn earlier_entries(
     app: &Arc<impl Host>,
     t: &Arc<Tracker>,
@@ -958,13 +1082,17 @@ async fn earlier_entries(
     series: Option<&Item>,
     jf: Option<&jellyfin::Client>,
     last: u64,
-) -> Vec<AniListJob> {
+) -> anyhow::Result<Vec<AniListJob>> {
     let mut found: Vec<AniListJob> = Vec::new();
-    let Some((from, to)) = episode_span(item).filter(|_| item.kind == ItemKind::Episode) else { return found };
+    let Some((from, to)) = episode_span(item).filter(|_| item.kind == ItemKind::Episode) else { return Ok(found) };
     for n in from..to {
         let one = Item { index_number: i32::try_from(n).ok(), index_number_end: None, ..item.clone() };
-        // What can't be looked up now is only this extra.
-        let Ok(Some(job)) = automatic_anilist(app, t, looked, &one, series, None, jf).await else { continue };
+        let job = match automatic_anilist(app, t, looked, &one, series, None, jf).await {
+            Ok(Some(job)) => job,
+            Err(e) if jf.is_none() => return Err(e),
+            // What can't be looked up now is only this extra.
+            Ok(None) | Err(_) => continue,
+        };
         if job.media_id != last {
             let first = job.first || found.iter().any(|f| f.media_id == job.media_id && f.first);
             found.retain(|f| f.media_id != job.media_id);
@@ -972,7 +1100,7 @@ async fn earlier_entries(
         }
     }
     looked.unreachable = None;
-    found
+    Ok(found)
 }
 
 /// AniList target via the anime-id lists. `Ok(None)`: not anime (or not in
@@ -999,7 +1127,7 @@ async fn resolve_with_mapper(
     }
     // Shows mapped with absolute numbering need the absolute episode:
     // count the episodes of earlier seasons (one request).
-    let (Some(series), Some(jf)) = (series, jf) else {
+    let Some(series) = series else {
         return Ok(None);
     };
     let season = positive(item.parent_index_number).unwrap_or(1);
@@ -1022,6 +1150,9 @@ async fn resolve_with_mapper(
     if mapper.resolve_episode(&known).is_none() {
         return Ok(None);
     }
+    let Some(jf) = jf else {
+        anyhow::bail!("the episodes of earlier seasons have to be counted in Jellyfin");
+    };
     let episodes = match looked.episodes(jf, &series.id).await {
         Ok(e) => e,
         Err(e) => {

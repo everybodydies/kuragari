@@ -210,6 +210,10 @@ impl Host for App {
         crate::rewatch::would_finish(self, items)
     }
 
+    fn kept_series(self: &Arc<Self>, id: &str) -> Option<kuragari_core::downloads::KeptSeries> {
+        crate::download_info::kept(self, id)
+    }
+
     fn unsynced_watched(&self, season_id: &str, account: &(String, String)) -> Vec<Item> {
         crate::downloads::unsynced_watched(season_id, account)
     }

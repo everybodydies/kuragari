@@ -879,6 +879,26 @@ async fn pages_of_downloads_tell_of_them_without_the_server() {
     assert!(t.app.downloaded_title("m2".into()).is_none());
 }
 
+/// Its episodes are matched by them while the server is away.
+#[tokio::test]
+async fn a_downloaded_shows_details_are_renewed_once_a_day() {
+    use kuragari_core::tracking::Host;
+    let t = Test::new().await;
+    t.have("e1").await;
+    let kept = || t.app.inner.kept_series("s");
+    let now = kuragari_core::downloads::now_unix();
+    until("the details are kept", || kept().filter(|k| k.is_current(now))).await;
+    // Its match was corrected in Jellyfin.
+    let show = json!({ "Id": "s", "Name": "Glasshouse", "Type": "Series", "ProviderIds": { "Tvdb": "78" } });
+    Mock::given(path("/Items/s")).respond_with(ResponseTemplate::new(200).set_body_json(show)).with_priority(1).mount(&t.server).await;
+    let store = &t.app.inner.store;
+    store.set("downloads.shows.checked", &json!({ "s": now - 25 * 3600 })).expect("saved");
+    t.app.wake_downloads();
+    let new = until("the new match", || kept().filter(|k| k.item.provider_ids.get("Tvdb").is_some_and(|id| id == "78"))).await;
+    assert!(until("the time", || kept()?.checked.filter(|at| *at >= now)).await >= now, "{new:?}");
+    assert!(t.app.inner.kept_series("other").is_none());
+}
+
 #[tokio::test]
 async fn what_is_marked_on_the_server_shows_on_the_download() {
     let t = Test::new().await;

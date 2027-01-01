@@ -4,14 +4,15 @@
 //! A movie's details are saved with its download. A show's series item is
 //! kept in the settings (key `downloads.shows`) from the moment one of its
 //! episodes is downloaded until the last one is gone, so the page reads the
-//! same without a server. Each time the page loads from the server, the copy
-//! is brought up to date.
+//! same without a server. Each time the page loads from the server, and once a
+//! day, the copy is brought up to date: what is watched without the server is
+//! matched by it too.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use jellyfin::{Client, Item, ItemKind, UserData};
-use kuragari_core::downloads::{SERIES_KEY, missing_series, parse_series, read_series};
+use kuragari_core::downloads::{KeptSeries, Refused, SERIES_KEY, ask_for_series, parse_series, read_series, series_checked, series_to_ask};
 use slint::ComponentHandle;
 
 use crate::app::AppRef;
@@ -21,8 +22,7 @@ use crate::{AppState, AppWindow, Details, extras};
 
 /// Saved series by id; `None` until first read.
 static SHOWS: Mutex<Option<HashMap<String, Item>>> = Mutex::new(None);
-/// Series the server refused this session, so they aren't asked for again.
-static REFUSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static REFUSED: LazyLock<Refused> = LazyLock::new(Refused::default);
 /// The series the page was filled with from here, and the season number its
 /// Rate button is about.
 static SHOWN: Mutex<Option<(Item, i32)>> = Mutex::new(None);
@@ -51,6 +51,11 @@ fn saved(app: &AppRef, id: &str) -> Option<Item> {
     with_shows(app, |s| s.get(id).cloned()).flatten()
 }
 
+/// The series `id`, if it is kept here.
+pub fn kept(app: &AppRef, id: &str) -> Option<KeptSeries> {
+    Some(KeptSeries::new(&app.store, saved(app, id)?))
+}
+
 /// A downloaded show's title in its own language, if that is known.
 pub fn original_title(app: &AppRef, id: &str) -> Option<String> {
     with_shows(app, |s| s.get(id).and_then(|i| i.original_title.clone())).flatten()
@@ -68,12 +73,14 @@ async fn fetch(app: &AppRef, client: &Client, id: &str) -> Result<(), jellyfin::
 fn store(app: &AppRef, mut item: Item) {
     // Watched state lives on the downloads themselves.
     item.user_data = None;
+    let id = item.id.clone();
     with_shows(app, |shows| {
         if shows.get(&item.id) != Some(&item) {
             shows.insert(item.id.clone(), item);
             write(app, shows);
         }
     });
+    series_checked(&app.store, &id, store::unix_now());
 }
 
 /// The details page got `item`, a series, from the server: the copy kept with
@@ -94,35 +101,20 @@ pub async fn keep(app: &AppRef, client: &Client, series_id: &str) {
 }
 
 /// Fetches the series still missing (downloads made before they were kept)
-/// and drops those with no downloads left. Only series of this account's
+/// or not checked for a day, and drops those with no downloads left. Only series of this account's
 /// downloads are asked for: another server wouldn't know them.
 pub async fn tidy(app: &AppRef) {
     let Some(wanted) = crate::downloads::series_ids(app) else { return };
-    let missing = with_shows(app, |shows| {
+    let due = with_shows(app, |shows| {
         let before = shows.len();
         shows.retain(|id, _| wanted.contains_key(id));
         if shows.len() != before {
             write(app, shows);
         }
-        missing_series(&wanted, shows)
+        series_to_ask(&app.store, &wanted, shows, store::unix_now())
     });
     let Some(client) = app.jf() else { return };
-    for id in missing.unwrap_or_default() {
-        if REFUSED.lock().is_ok_and(|r| r.contains(&id)) {
-            continue;
-        }
-        match fetch(app, &client, &id).await {
-            Ok(()) => {}
-            // Not now: the next pass tries again.
-            Err(e) if e.is_transient() || matches!(e, jellyfin::Error::Unauthorized) => return,
-            Err(e) => {
-                log::info!("show details of {id}: {e}");
-                if let Ok(mut r) = REFUSED.lock() {
-                    r.push(id);
-                }
-            }
-        }
-    }
+    ask_for_series(&client, due.unwrap_or_default(), &REFUSED, |item| store(app, item)).await;
 }
 
 /// Fills the details page of the downloaded show `key` from what is kept

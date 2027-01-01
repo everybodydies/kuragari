@@ -3,6 +3,7 @@
 use tokio::task::JoinHandle;
 
 use super::*;
+use crate::downloads::KeptSeries;
 use crate::messages::{About, MessageGroup};
 use crate::my_list::AnimeOn;
 
@@ -40,6 +41,9 @@ pub trait Host: Send + Sync + Sized + 'static {
     fn finished_here(self: &Arc<Self>, item: &Item) -> Option<Seen>;
     /// What [`Host::finished_here`] would answer for each of `items` in turn.
     fn would_finish(self: &Arc<Self>, items: &[Item]) -> Vec<Option<Seen>>;
+    /// A series as it was saved with its downloads, to match its episodes by
+    /// while Jellyfin is away.
+    fn kept_series(self: &Arc<Self>, id: &str) -> Option<KeptSeries>;
     /// Episodes of a season that `account` watched here and Jellyfin hasn't
     /// been told about yet.
     fn unsynced_watched(&self, season_id: &str, account: &(String, String)) -> Vec<Item>;

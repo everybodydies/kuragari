@@ -283,6 +283,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Size, speed and time left, or why it failed, under each episode and movie | Yes | Yes |
 | See when the server has a newer file, and download it again | Yes: under the episode or movie, in the menus and on the title's page | Yes: under the episode or movie, in the menus with Delete and on the title's page |
 | Auto-download newer files | Yes, a setting, off by default | Yes, a setting, off by default |
+| A movie or downloaded episode finished while Jellyfin is away goes to Simkl, AniList and MyAnimeList at once if its match is certain, and otherwise once Jellyfin is back | Yes | Yes |
 | Keep what was watched offline when the file on the server was replaced | Yes | Yes |
 | Mark a movie, episode, season or series watched or unwatched while the server is away: it shows at once and is sent when the server is back | Yes, with Undo | Yes, with Undo |
 | Watched on without the server, but another device got further meanwhile: that place stays, and a message offers the one from here | Yes | Yes |

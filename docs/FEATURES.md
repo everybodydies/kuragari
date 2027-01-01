@@ -265,9 +265,8 @@ been sent since. The damaged file stays beside the new one.
 
 Tracker updates and ratings go through a local queue (SQLite), so nothing
 is lost when you are offline or a service is down: they retry with backoff.
-An episode watched from Downloads while Jellyfin can't be reached waits in
-the queue too (matching it to the services needs its series from the
-server) and goes out once the offline progress has synced.
+A movie or a downloaded episode you finish while Jellyfin can't be reached goes to
+them at once, if its match is as sure as with Jellyfin. Otherwise it waits for it.
 
 Kuragari notices when Jellyfin, Seerr or a tracking service can't be reached, also
 when only a proxy in front of it still answers. Settings show which one it is.

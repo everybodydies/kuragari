@@ -18,7 +18,7 @@ copies the one from when the app was called rfin.
 | Log, with crashes | `<data dir>/logs/kuragari.log`, and `kuragari.old.log` for the part before (2 MB each) |
 | Preferences | settings key `prefs` (one JSON value) |
 | Download list | settings key `downloads` (one JSON value; each entry keeps its Jellyfin item) |
-| Series of downloaded episodes | settings key `downloads.shows` (Jellyfin series items by id; fetched again if lost) |
+| Series of downloaded episodes | settings key `downloads.shows` (Jellyfin series items by id; fetched again if lost, and once a day), and in `downloads.shows.checked` when each was last read from the server |
 | Library shows on the AniList Watching list | settings key `downloads.watching` (while that auto-downloads) |
 | The same for MyAnimeList's and Simkl's | settings keys `downloads.watching_mal`, `downloads.watching_simkl` |
 | Episodes set back to unwatched, for auto-download | settings keys `set_back.<user id>.<series id>` (also what was watched at the last check), `set_back.marks.<user id>` |

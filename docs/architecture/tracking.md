@@ -57,6 +57,18 @@ starts with `mal:`.
    service has said who it is. Disconnecting drops it, which the card also
    offers while the sign-in has expired.
 
+While Jellyfin is away an episode still goes out at once, by the series saved with
+its download (`Host::kept_series`), but only to the entry it would get with
+Jellyfin (`enqueue_finished`). It waits for each service that needs one of these:
+
+- a series read from the server in the last 7 days (`KeptSeries::is_current`; the
+  apps read each once a day while they can). A match corrected by hand is on the
+  device, so it needs none.
+- the episode list, which places later seasons of shows the lists number throughout.
+- anime lists whose last daily check worked, or AniList's own id on the episode.
+- its library, if one is switched off for that service. This goes for a movie too.
+- the account it was watched with, or a new sign-in.
+
 The list editor sends directly. If that fails because the service is down
 (`Error::is_retryable`), the change waits in the same queue
 (`tracking/list_changes.rs` in `crates/core`), one per title:

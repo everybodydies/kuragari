@@ -74,6 +74,10 @@ impl Host for App {
     fn would_finish(self: &Arc<Self>, items: &[Item]) -> Vec<Option<Seen>> {
         vec![None; items.len()]
     }
+    fn kept_series(self: &Arc<Self>, _: &str) -> Option<kuragari_core::downloads::KeptSeries> {
+        None
+    }
+
     fn unsynced_watched(&self, _: &str, _: &(String, String)) -> Vec<Item> {
         Vec::new()
     }
