@@ -93,6 +93,7 @@ private struct OpensTitles: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .endsCaughtOpening()
             .navigationDestination(for: Route.self) { route in
                 DetailsView(route: route, zoom: zoom)
                     .skipsSecondTap()

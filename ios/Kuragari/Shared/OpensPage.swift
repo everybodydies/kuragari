@@ -30,6 +30,7 @@ private struct SkipsSecondTap: ViewModifier {
             // Before the page's own buttons, which then don't hear of it.
             .highPriorityGesture(TapGesture(), isEnabled: isNew)
             .environment(\.isNewPage, isNew)
+            .endsCaughtOpening()
             .task {
                 // The page itself comes 0.2 to 0.35 s after the first tap in the
                 // simulator, sooner on a fast iPhone. Much longer than this, and a
