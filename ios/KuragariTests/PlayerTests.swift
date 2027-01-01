@@ -766,6 +766,17 @@ struct PlayerTests {
         }
     }
 
+    @Test func settingsShowWhatWasChangedInThePlayer() {
+        let app = AppModel(rust: server)
+        app.setPlayer { $0.subtitleSize = 55 }
+        app.playing = PlayerModel(rust: server, id: "e1", fromStart: false, before: nil)
+        app.playing?.subtitleSize = 80
+        app.playing?.subtitlePosition = 90
+        app.playing = nil
+        #expect(app.playerSettings.subtitleSize == 80)
+        #expect(app.playerSettings.subtitlePosition == 90)
+    }
+
     @Test func stoppingAfterThisLeavesAtTheEnd() async throws {
         try await play(.init(following: [next]), onlyWhilePlaying: true) { model, _ in
             try await eventually("the next one is known") { model.next != nil }

@@ -89,7 +89,12 @@ final class AppModel {
     /// What the player shows.
     var playing: PlayerModel? {
         // However it was closed.
-        didSet { if playing == nil { oldValue?.closes() } }
+        didSet {
+            guard playing == nil, let oldValue else { return }
+            oldValue.closes()
+            // Its menus change some of them.
+            if let rust { playerSettings = rust.playerSettings() }
+        }
     }
     /// The last one it showed, until its resume point is saved.
     private(set) var played: PlayerModel?
