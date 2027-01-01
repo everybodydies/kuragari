@@ -941,8 +941,10 @@ export component PlayerOverlay inherits Rectangle {
     in property <string> media-title;
     // A new episode: the old "Back to …" offer no longer applies.
     changed media-title => { root.undo-to = -1; root.end-hold(); }
-    property <string> episode-line: AppState.player-subtitle;
-    changed episode-line => { root.undo-to = -1; root.end-hold(); }
+    property <string> episode-line: Prefs.hide-spoilers ? AppState.player-safe-subtitle : AppState.player-subtitle;
+    // Not that line: without a name or number it is the same for every episode.
+    property <string> episode: AppState.player-subtitle;
+    changed episode => { root.undo-to = -1; root.end-hold(); }
     in property <string> status-text;
     in property <bool> paused: true;
     changed paused => {
@@ -1889,8 +1891,8 @@ export component PlayerOverlay inherits Rectangle {
                     opacity: AppState.player-dip ? 0 : 1;
                     animate opacity { duration: Theme.fade(AppState.player-dip ? 140ms : 260ms); easing: ease-out; }
                 }
-                if AppState.player-subtitle != "": Text {
-                    text: AppState.player-subtitle;
+                if root.episode-line != "": Text {
+                    text: root.episode-line;
                     color: Theme.on-art-secondary;
                     font-size: Theme.size-caption;
                     font-weight: 500;

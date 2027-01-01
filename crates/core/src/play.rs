@@ -201,6 +201,12 @@ pub fn player_titles(item: &Item) -> (String, String) {
     }
 }
 
+/// The line under the player's title with "Hide spoilers" on: without the name
+/// of an episode that isn't started.
+pub fn safe_player_line(item: &Item) -> String {
+    if crate::cards::not_started(item) { episode_code(item) } else { player_titles(item).1 }
+}
+
 /// Whether the server no longer has `id`, e.g. as its file got another name. It
 /// takes a report of playing it all the same, and that is lost.
 pub async fn is_gone(client: &Client, id: &str) -> bool {
@@ -222,6 +228,23 @@ pub async fn send_resume_point(client: &Client, id: &str, ticks: i64) -> jellyfi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hide_spoilers_keeps_the_name_of_what_plays_until_it_is_started() {
+        let line = |kind: &str, played: bool, ticks: i64| {
+            let item: Item = serde_json::from_value(serde_json::json!({
+                "Id": "e", "Name": "Slack Tide", "Type": kind, "SeriesName": "Meridian", "ParentIndexNumber": 2, "IndexNumber": 6,
+                "ProductionYear": 2021,
+                "UserData": { "Played": played, "PlaybackPositionTicks": ticks, "PlayCount": 0, "IsFavorite": false },
+            }))
+            .unwrap();
+            safe_player_line(&item)
+        };
+        assert_eq!(line("Episode", false, 0), "S2 · E6");
+        assert_eq!(line("Episode", false, 10), "S2 · E6 · Slack Tide", "resumed");
+        assert_eq!(line("Episode", true, 0), "S2 · E6 · Slack Tide", "watched before");
+        assert_eq!(line("Movie", false, 0), "2021");
+    }
 
     fn episode(id: &str, season: i32, played: bool, place: &str) -> Item {
         serde_json::from_value(serde_json::json!({

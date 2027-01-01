@@ -347,6 +347,8 @@ fn mock_play_options(app: &AppWindow) {
     let mut queue = vec![QueueItem {
         id: s("e5"),
         title: s("S2 · E5 · Low Water"),
+        safe_title: s("S2 · E5"),
+        unnamed: true,
         meta: s("45 min"),
         image: art(320, 180, 3),
         has_image: true,
@@ -366,6 +368,7 @@ fn mock_play_options(app: &AppWindow) {
                 image: still,
                 has_image: i != 3,
                 spoiler: i > 1,
+                unnamed: i > 1,
                 progress: if i == 1 { 0.4 } else { 0.0 },
                 played: i == 0,
                 current: false,
@@ -5073,6 +5076,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.set_video_frame(backdrop(3));
             app.set_media_title(s("Meridian"));
             st.set_player_subtitle(s("S2 · E5 · Low Water"));
+            st.set_player_safe_subtitle(s("S2 · E5"));
             app.set_duration(2712.0);
             app.set_position(std::env::var("PREVIEW_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(1645.0));
             app.set_buffered(1890.0);
@@ -5113,6 +5117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 app.set_duration(0.0);
                 app.set_buffered(0.0);
                 st.set_player_subtitle(s("S1 · E1 · High Tide"));
+                st.set_player_safe_subtitle(s("S1 · E1"));
                 st.set_rewatch_ask_seasons(which != "one");
                 let w = app.as_weak();
                 slint::Timer::single_shot(std::time::Duration::from_millis(at.parse().unwrap_or(0)), move || {
@@ -5151,6 +5156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
                                 let Some(app) = w.upgrade() else { return };
                                 app.global::<AppState>().set_player_subtitle(s("S2 · E6 · Slack Tide"));
+                                app.global::<AppState>().set_player_safe_subtitle(s("S2 · E6"));
                                 app.set_video_frame(backdrop(5));
                             });
                             let w = app.as_weak();
@@ -5949,6 +5955,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             sp.set_status(s("Playing for everyone"));
             sp.set_state(s("playing"));
             sp.set_now_playing(s("Meridian · S2 · E5 · Low Water"));
+            sp.set_safe_now_playing(s("Meridian · S2 · E5"));
             // group-watch: the player was closed while the group goes on.
             sp.set_can_watch(mode.starts_with("group-watch"));
         }
@@ -6937,6 +6944,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.set_video_frame(backdrop(3));
             app.set_media_title(s("Meridian"));
             app.global::<AppState>().set_player_subtitle(s("S2 · E5 · Low Water"));
+            app.global::<AppState>().set_player_safe_subtitle(s("S2 · E5"));
             app.set_duration(2712.0);
             app.set_position(1645.0);
             app.set_buffered(1890.0);

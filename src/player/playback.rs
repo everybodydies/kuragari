@@ -296,11 +296,9 @@ async fn local_offer(app: &AppRef, client: &jellyfin::Client, item: &mut Item) -
 /// Plays `ready`, or asks first and holds it until the answer.
 fn ask_or_begin(app: &AppRef, w: &AppWindow, ready: Ready, offer: Option<crate::rewatch::Offer>) {
     let Some(offer) = offer else { return ready.begin(app, w) };
-    let (title, subtitle) = crate::library::player_titles(&ready.item);
-    w.set_media_title(title);
+    crate::library::show_player_titles(w, &ready.item);
     w.set_status_text("".into());
     let st = w.global::<AppState>();
-    st.set_player_subtitle(subtitle);
     st.set_rewatch_ask_seasons(offer.choices.len() > 1);
     st.set_rewatch_ask(offer.detail().into());
     ASKING.set(Some((ready, offer)));
@@ -370,6 +368,7 @@ fn open_player(app: &AppRef, w: &AppWindow) -> u64 {
     w.set_duration(0.0);
     w.set_buffered(0.0);
     st.set_player_subtitle("".into());
+    st.set_player_safe_subtitle("".into());
     st.set_audio_tracks(model(Vec::new()));
     st.set_subtitle_tracks(model(Vec::new()));
     st.set_chapters(model(Vec::new()));
@@ -456,10 +455,8 @@ fn begin(
         crate::downloads::note_playing(&item.id);
     }
     let p = use_library_of(app, mpv, &item);
-    let (title, subtitle) = crate::library::player_titles(&item);
-    w.set_media_title(title);
+    crate::library::show_player_titles(w, &item);
     let st = w.global::<AppState>();
-    st.set_player_subtitle(subtitle);
     st.set_previous_pending(false);
 
     let group = matches!(start_at, Start::GroupPaused(_));

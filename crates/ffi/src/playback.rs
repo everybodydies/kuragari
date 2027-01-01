@@ -9,7 +9,7 @@ use jellyfin::{
     Client, ImageType, Item, ItemKind, MediaSegment, MediaSource, MediaStream, PlayMethod, PlaybackOptions, PlaybackProgress, PlaybackStart,
     StreamKind, secs_to_ticks, ticks_to_secs,
 };
-use kuragari_core::cards::{episode_code, format_duration, join, not_started, progress_of};
+use kuragari_core::cards::{format_duration, join, not_started, progress_of};
 use kuragari_core::cut_short::{self, CutShort};
 use kuragari_core::downloads::{Account, LocalPlayback};
 use kuragari_core::elsewhere;
@@ -18,7 +18,7 @@ use kuragari_core::facts;
 use kuragari_core::next_season;
 use kuragari_core::marking::is_special;
 use kuragari_core::play::{
-    READS_BEFORE, is_gone, neighbours, playable, player_titles, reads_before, resume_position, send_resume_point,
+    READS_BEFORE, is_gone, neighbours, playable, player_titles, reads_before, resume_position, safe_player_line, send_resume_point,
     settle_stream, stream_options, with_audio,
 };
 use kuragari_core::progress::{end_mark, eof_is_end, past_mark, playing_length, reported_position};
@@ -73,6 +73,9 @@ pub struct PlayerSource {
     pub url: String,
     pub title: String,
     pub subtitle: String,
+    /// The same without an episode's name, for "Hide spoilers" until it is
+    /// started. One that was new as it was opened stays that.
+    pub safe_subtitle: String,
     /// For the lock screen.
     pub image_url: Option<String>,
     /// Where to start, in seconds.
@@ -141,7 +144,7 @@ impl NextEpisode {
         let (title, subtitle) = player_titles(&item);
         let progress = progress_of(&item);
         let started = !not_started(&item);
-        let safe_subtitle = if started { subtitle.clone() } else { episode_code(&item) };
+        let safe_subtitle = safe_player_line(&item);
         Self { played: item.played(), id: item.id, title, subtitle, safe_subtitle, started, image_url, progress }
     }
 }
@@ -470,6 +473,7 @@ impl Playback {
             url: self.address(&self.start.stream_url),
             title,
             subtitle,
+            safe_subtitle: safe_player_line(&self.item),
             image_url: self.poster(),
             start_at: self.start_at,
             duration: self.length(0.0),

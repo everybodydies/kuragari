@@ -63,7 +63,7 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
         let file = Bundle(for: Self.self).url(forResource: "minute", withExtension: "mkv")
         return PlayerSource(
             itemId: "e1", url: answers.isThere ? file?.absoluteString ?? "" : "file:///nowhere.mkv",
-            title: "Meridian", subtitle: "S1 · E1", imageUrl: nil, startAt: 0, duration: 60, subtitles: [], audioFiles: [], keptAudio: nil, audioTracks: answers.audio, convertedAudio: answers.audio.first?.index, subtitleTracks: []
+            title: "Meridian", subtitle: "S1 · E1 · Low Water", safeSubtitle: "S1 · E1", imageUrl: nil, startAt: 0, duration: 60, subtitles: [], audioFiles: [], keptAudio: nil, audioTracks: answers.audio, convertedAudio: answers.audio.first?.index, subtitleTracks: []
         )
     }
 

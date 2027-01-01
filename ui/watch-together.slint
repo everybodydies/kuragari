@@ -41,6 +41,7 @@ export global SyncPlay {
     in property <string> status: "";        // "Playing", "Waiting for everyone…"
     in property <string> state: "";         // "playing" | "paused" | "waiting" | "idle"
     in property <string> now-playing: "";   // "Meridian · S2 · E5 · Low Water"; "" = nothing
+    in property <string> safe-now-playing: "";   // under "Hide spoilers"; stale while the other is ""
     in property <bool> can-watch: false;    // on a title the player doesn't have
     in property <[SyncGroup]> groups: [];
     in property <bool> loading: false;      // fetching the group list
@@ -523,7 +524,7 @@ export component WatchTogetherSheet inherits Rectangle {
                                 alignment: center;
                                 spacing: 2px;
                                 if SyncPlay.now-playing != "": Text {
-                                    text: SyncPlay.now-playing;
+                                    text: Prefs.hide-spoilers ? SyncPlay.safe-now-playing : SyncPlay.now-playing;
                                     color: Theme.text;
                                     font-size: Theme.size-body;
                                     font-weight: 600;

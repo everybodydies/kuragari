@@ -35,8 +35,9 @@ own page, and on the iPhone the sheet from "Episode Details", show all of it
 at once: who opens them wants to read them. Where a line names it after its
 number ("S2 · E5 · Low Water"), the name is left out: the Home banner and
 cards, search, the Calendar, a series' "Up next" line and Next episode, and
-the player's Up next card and list, and on the iPhone the name as the next
-episode starts. A poster card of an episode takes the
+the player with its controls, Up next card and list, the system's media
+controls and lock screen, and the Watch Together window. In the player, one that
+was new when it was opened stays without its name until it is opened again. A poster card of an episode takes the
 show's name. Artwork that belongs to the show stays sharp. The number,
 length and hover are as usual. Once it's started or marked watched the sharp
 still fades up over the blur (240 ms); marked unwatched, it goes at once

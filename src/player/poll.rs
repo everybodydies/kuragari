@@ -189,7 +189,7 @@ fn publish_now_playing(app: &AppRef, w: &AppWindow) {
     let now = SESSION.with(|s| {
         let s = s.borrow();
         let session = s.as_ref().filter(|s| s.started)?;
-        let (title, artist) = now_playing_titles(&session.item);
+        let (title, artist) = now_playing_titles(&session.item, prefs::get().hide_spoilers);
         Some(NowPlaying {
             id: session.item.id.clone(),
             title,
@@ -245,8 +245,11 @@ pub(super) fn stays_on(playing: bool, waiting: bool, since: &mut Option<Instant>
 
 /// The two lines the OS shows: an episode's name over its show, or a
 /// movie's name over its year.
-fn now_playing_titles(item: &Item) -> (String, String) {
-    let (title, subtitle) = crate::library::player_titles(item);
+pub(super) fn now_playing_titles(item: &Item, hide_spoilers: bool) -> (String, String) {
+    let (title, mut subtitle) = crate::library::player_titles(item);
+    if hide_spoilers {
+        subtitle = kuragari_core::play::safe_player_line(item).into();
+    }
     if item.kind == ItemKind::Episode && !subtitle.is_empty() {
         (subtitle.into(), title.into())
     } else {

@@ -24,6 +24,23 @@ fn outro(start_secs: f64, end_secs: f64) -> MediaSegment {
 }
 
 #[test]
+fn the_systems_controls_keep_a_new_episodes_name_back() {
+    let mut item = Item {
+        name: "Slack Tide".into(),
+        kind: ItemKind::Episode,
+        series_name: Some("Meridian".into()),
+        parent_index_number: Some(2),
+        index_number: Some(6),
+        ..Item::default()
+    };
+    let shown = |item: &Item, hide| poll::now_playing_titles(item, hide).0;
+    assert_eq!(shown(&item, false), "S2 · E6 · Slack Tide");
+    assert_eq!(shown(&item, true), "S2 · E6");
+    item.user_data = Some(jellyfin::UserData { played: true, ..Default::default() });
+    assert_eq!(shown(&item, true), "S2 · E6 · Slack Tide");
+}
+
+#[test]
 fn unknown_credits_and_the_last_seconds() {
     let mut p = Prefs::default();
     let mut s = session(jellyfin::PlayMethod::DirectPlay, 9000.0, None, false);

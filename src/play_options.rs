@@ -16,7 +16,7 @@ use libmpv2::Mpv;
 use slint::{ComponentHandle, ModelRc};
 
 use crate::app::{AppRef, model, sync_model, update_rows};
-use crate::library::{episode_code, episode_name, format_duration, player_titles};
+use crate::library::{episode_code, episode_name, format_duration, not_started, player_titles};
 use crate::{AppWindow, Fact, Opt, PlayOpts, QueueItem, Track, prefs};
 
 const AUDIO_SYNC_KEY: &str = "player.audio_sync_ms";
@@ -757,6 +757,7 @@ fn queue_row(item: &Item, current: bool) -> QueueItem {
             code => code.into(),
         },
         meta: runtime.map(format_duration).unwrap_or_default().into(),
+        unnamed: not_started(item),
         spoiler: !current && !item.played() && resume <= 0.0,
         progress: match runtime {
             Some(r) if !current => (resume / r) as f32,
@@ -840,7 +841,9 @@ mod tests {
         };
         let row = queue_row(&ep(Some(2), Some(6)), false);
         assert_eq!((row.title.as_str(), row.safe_title.as_str()), ("S2 · E6 · Slack Tide", "S2 · E6"));
-        assert!(row.spoiler);
+        assert!(row.spoiler && row.unnamed);
+        let playing = queue_row(&ep(Some(2), Some(6)), true);
+        assert!(playing.unnamed && !playing.spoiler, "its picture is on the screen already");
         assert_eq!(queue_row(&ep(None, None), false).safe_title, "Episode");
     }
 

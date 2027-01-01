@@ -129,11 +129,8 @@ struct PlayerControls: View {
     // MARK: Bottom
 
     /// "S1 · E4 · The Long Tide", on one line, so a long name loses its end and
-    /// never the numbers. "Hide spoilers" keeps it back until the controls show.
-    private var episode: String {
-        if name != .over, let next = model.wentOnTo, app.hides(next) { return next.safeSubtitle }
-        return model.subtitle
-    }
+    /// never the numbers.
+    private var episode: String { app.look.hideSpoilers ? model.safeSubtitle : model.subtitle }
 
     /// What plays, then the timeline, and under it what else there is to watch
     /// and the menus for how, all in the thumbs' reach.

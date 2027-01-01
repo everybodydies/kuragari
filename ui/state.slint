@@ -1087,6 +1087,7 @@ export global AppState {
 
     // ----- Player (video state lives on AppWindow, see app.slint) -----
     in property <string> player-subtitle: "";   // "S1 · E3 · Episode title" under the title
+    in property <string> player-safe-subtitle: "";   // "S1 · E3" under "Hide spoilers" when not started
     in property <[Track]> audio-tracks: [];
     in property <[Track]> subtitle-tracks: [];
     // Subtitle files are still on their way.

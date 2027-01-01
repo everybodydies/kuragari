@@ -539,7 +539,9 @@ fn show_now_playing(app: &AppRef, w: &AppWindow, item: Option<String>, before: O
             if !active() {
                 return;
             }
-            w.global::<SyncPlay>().set_now_playing(together::title_of(&item).into());
+            let sp = w.global::<SyncPlay>();
+            sp.set_now_playing(together::title_of(&item).into());
+            sp.set_safe_now_playing(together::safe_title_of(&item).into());
         }
         Err(e) => log::debug!("syncplay now playing: {e}"),
     });

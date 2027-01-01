@@ -71,6 +71,8 @@ final class PlayerModel: Identifiable {
     private(set) var phase: Phase = .opening { didSet { look() } }
     private(set) var title = ""
     private(set) var subtitle = ""
+    /// The same with "Hide spoilers" on.
+    private(set) var safeSubtitle = ""
     /// The episode this went on to from another one, by itself or not. It
     /// starts without the controls.
     private(set) var wentOnTo: NextEpisode?
@@ -327,6 +329,7 @@ final class PlayerModel: Identifiable {
         self.init(rust: rust, id: next.id, fromStart: false, before: before, sitting: before.sitting, readsAhead: readsAhead)
         title = next.title
         subtitle = next.subtitle
+        safeSubtitle = next.safeSubtitle
         wentOnTo = next
     }
 
@@ -336,6 +339,7 @@ final class PlayerModel: Identifiable {
         self.init(rust: rust, id: before.itemID ?? before.video, fromStart: false, before: before, sitting: before.sitting, unskippedFrom: end.from, isConverted: before.isConverted, readsAhead: readsAhead)
         title = before.title
         subtitle = before.subtitle
+        safeSubtitle = before.safeSubtitle
         // Until this one has opened the file itself.
         endedPlayback = before.endedPlayback
     }
@@ -351,6 +355,7 @@ final class PlayerModel: Identifiable {
         )
         title = before.title
         subtitle = before.subtitle
+        safeSubtitle = before.safeSubtitle
         // What was called off stays that way.
         rules = before.rules.again(position: before.position)
         wantedAudio = before.wantedAudio
@@ -473,6 +478,7 @@ final class PlayerModel: Identifiable {
         mayFollow = playback.parts() != nil
         title = source.title
         subtitle = source.subtitle
+        safeSubtitle = source.safeSubtitle
         position = at ?? source.startAt
         length = source.duration
         Self.current = ObjectIdentifier(self)
@@ -1099,7 +1105,7 @@ final class PlayerModel: Identifiable {
     // MARK: Outside the app
 
     private func showOutside(_ source: PlayerSource) {
-        nowPlaying.start(title: source.title, subtitle: source.subtitle, image: source.imageUrl, step: Double(settings.skipLength), actions: .init(
+        nowPlaying.start(title: source.title, subtitle: rust.lookSettings().hideSpoilers ? source.safeSubtitle : source.subtitle, image: source.imageUrl, step: Double(settings.skipLength), actions: .init(
             play: { [weak self] in self?.play() },
             pause: { [weak self] in self?.pause() },
             toggle: { [weak self] in self?.togglePlayback() },

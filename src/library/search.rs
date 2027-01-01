@@ -309,6 +309,15 @@ fn search_server(app: &AppRef, w: &AppWindow, generation: u64, query: String, sc
     );
 }
 
+/// Puts an item's title and the line under it in the player.
+pub fn show_player_titles(w: &AppWindow, item: &Item) {
+    let (title, subtitle) = player_titles(item);
+    w.set_media_title(title);
+    let st = w.global::<AppState>();
+    st.set_player_subtitle(subtitle);
+    st.set_player_safe_subtitle(kuragari_core::play::safe_player_line(item).into());
+}
+
 /// The player's title and the line under it.
 pub fn player_titles(item: &Item) -> (SharedString, SharedString) {
     let (title, subtitle) = kuragari_core::play::player_titles(item);

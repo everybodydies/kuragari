@@ -20,7 +20,8 @@ export struct QueueItem {
     image: image,
     blurred: image,      // for "Hide spoilers"
     has-image: bool,
-    spoiler: bool,       // not started yet
+    unnamed: bool,       // not started yet: takes `safe-title`
+    spoiler: bool,       // the same, but for the one playing, whose picture is on the screen
     progress: float,     // 0..1
     played: bool,
     current: bool,
@@ -1149,7 +1150,7 @@ export component QueueList inherits Rectangle {
             padding: 6px;
             spacing: 2px;
             for q[i] in PlayOpts.queue: row := Rectangle {
-                property <string> title: Prefs.hide-spoilers && q.spoiler ? q.safe-title : q.title;
+                property <string> title: Prefs.hide-spoilers && q.unnamed ? q.safe-title : q.title;
                 height: root.row-h;
                 border-radius: 8px;
                 background: q.current && !touch.pressed && !touch.has-hover && i != root.cursor ? Theme.fill-1 : Theme.row-fill(touch.pressed, touch.has-hover || i == root.cursor);
