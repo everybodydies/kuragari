@@ -785,7 +785,12 @@ impl Effect {
             Effect::SeerrInSearch => crate::library::refresh_search(app, w),
             Effect::NextSeason => next_season::clear(app),
             Effect::AnimeSwitched => crate::lists::anime_switched(w),
-            Effect::TitlePages => crate::titles::expire(),
+            Effect::TitlePages => {
+                crate::titles::expire();
+                if new.hide_spoilers {
+                    crate::library::season::blur_stills(w);
+                }
+            }
             Effect::TrackersSwitched => crate::extras::trackers_switched(app, w),
             Effect::CheckRewatches => crate::tracking::check_rewatches(app),
             // Turned on, what is watched already is noted at once: only what

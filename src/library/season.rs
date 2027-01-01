@@ -379,10 +379,22 @@ pub(super) fn still_of(id: &str) -> Still {
 pub(super) fn set_still(w: &AppWindow, id: &str, still: Option<slint::Image>) {
     let has = still.is_some();
     let still = still.unwrap_or_default();
-    let blurred = if has { crate::images::blurred(&still) } else { Default::default() };
+    // Only for "Hide spoilers": the many of a wide screen held the page up as it
+    // opened. `blur_stills` makes them when that is turned on.
+    let blurred = if has && crate::prefs::get().hide_spoilers { crate::images::blurred(&still) } else { Default::default() };
     let put = |r: &mut Episode| (r.thumb, r.thumb_blurred, r.has_thumb) = (still.clone(), blurred.clone(), has);
     LIST.with_borrow_mut(|l| l.all.iter_mut().filter(|r| r.id == id).for_each(put));
     update_rows(&w.global::<AppState>().get_episodes(), |r| r.id == id, put);
+}
+
+/// "Hide spoilers" was turned on: the stills that are here already need their
+/// blurred copies, as `set_still` leaves them out without it.
+pub(crate) fn blur_stills(w: &AppWindow) {
+    let bare: Vec<(String, slint::Image)> =
+        LIST.with_borrow(|l| l.all.iter().filter(|e| e.has_thumb && e.thumb_blurred.size().width == 0).map(|e| (e.id.to_string(), e.thumb.clone())).collect());
+    for (id, still) in bare {
+        set_still(w, &id, Some(still));
+    }
 }
 
 /// The page shows episodes of the season `id` already, also when that had
