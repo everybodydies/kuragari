@@ -1942,7 +1942,9 @@ export component MediaCard inherits Rectangle {
         // Poster hover: the artwork stays in view (it zooms, above); a shade
         // rises from the bottom with a Watch / Resume button for things that
         // play. Series and folders just open on click.
-        if !root.wide && root.playable && !root.current && root.watch-button: Rectangle {
+        if !root.wide && root.playable && !root.current && root.watch-button: hover-shade := Rectangle {
+            // Also while it fades, or Play would turn grey on its way out.
+            property <bool> can-start: root.can-start || (self.opacity > 0 && AppState.plays-here(root.card.id));
             x: 0;
             y: 0;
             width: root.width;
@@ -1957,32 +1959,32 @@ export component MediaCard inherits Rectangle {
                 background: @linear-gradient(0deg, #000000d9 0%, #00000080 28%, #00000000 55%);
             }
             watch := Pressable {
-                pressed: watch-touch.pressed && root.can-start;
+                pressed: watch-touch.pressed && hover-shade.can-start;
                 x: 10px;
                 y: parent.height - self.height - 10px + (root.hovered ? 0px : Theme.travel(8px));
                 animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
                 width: parent.width - 20px;
                 height: 34px;
                 border-radius: Theme.radius-control;
-                background: !root.can-start ? Theme.glass-strong : watch-touch.pressed ? Theme.brand-pressed : watch-touch.has-hover ? Theme.brand-hover : Theme.brand;
+                background: !hover-shade.can-start ? Theme.glass-strong : watch-touch.pressed ? Theme.brand-pressed : watch-touch.has-hover ? Theme.brand-hover : Theme.brand;
                 accessible-role: button;
-                accessible-enabled: root.can-start;
+                accessible-enabled: hover-shade.can-start;
                 accessible-label: (root.card.progress > 0 && !root.card.played ? "Resume " : "Play ") + root.title;
                 accessible-action-default => {
                     root.ctrl-click = false;
-                    if root.can-start { root.play(); }
+                    if hover-shade.can-start { root.play(); }
                 }
                 HorizontalLayout {
                     alignment: center;
                     spacing: 6px;
                     Rectangle {
                         width: 14px;
-                        Icon { name: "play"; size: 14px; color: root.can-start ? #ffffff : Theme.text-tertiary; }
+                        Icon { name: "play"; size: 14px; color: hover-shade.can-start ? #ffffff : Theme.text-tertiary; }
                     }
                     Text {
                         text: (root.card.progress > 0 && !root.card.played ? "Resume · " + Format.started-percent(root.card.progress) + "%" : "Play")
                             + (root.focused && !touch.has-hover && root.play-key != "" && !(root.card.progress > 0 && !root.card.played) ? " · " + root.play-key : "");
-                        color: root.can-start ? #ffffff : Theme.text-tertiary;
+                        color: hover-shade.can-start ? #ffffff : Theme.text-tertiary;
                         font-size: Theme.size-caption;
                         font-weight: 600;
                         vertical-alignment: center;
@@ -2001,7 +2003,7 @@ export component MediaCard inherits Rectangle {
                     }
                     // Greyed out, it is a part of the poster: its page opens.
                     clicked => {
-                        if root.can-start { root.play(); } else { root.activated(); }
+                        if hover-shade.can-start { root.play(); } else { root.activated(); }
                         root.ctrl-click = false;
                         root.shift-click = false;
                     }
