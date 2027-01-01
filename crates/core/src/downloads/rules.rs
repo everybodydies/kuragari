@@ -445,7 +445,9 @@ impl Downloads {
                 .filter(|e| due.contains(&e.id) && !self.keeps_still(e) && !self.plays(e))
                 .map(|e| {
                     e.removed = true;
-                    e.clone()
+                    let gone = e.clone();
+                    e.old = None;
+                    gone
                 })
                 .collect();
             (removed, stamped)
@@ -461,7 +463,9 @@ impl Downloads {
                 .filter(|e| ids.contains(&e.id) && !e.removed)
                 .map(|e| {
                     e.removed = true;
-                    e.clone()
+                    let gone = e.clone();
+                    e.old = None;
+                    gone
                 })
                 .collect()
         })

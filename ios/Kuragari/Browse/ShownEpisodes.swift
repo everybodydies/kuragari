@@ -15,7 +15,7 @@ nonisolated struct ShownEpisode: Equatable {
     var isMissing: Bool { episode.missing || isOnlyHere }
 
     /// `mark`: `nil` if it isn't downloaded.
-    func plays(_ mark: DownloadMark?) -> Bool { mark?.state == "done" || !isMissing }
+    func plays(_ mark: DownloadMark?) -> Bool { mark?.isHere == true || !isMissing }
 }
 
 nonisolated extension Season {
@@ -88,7 +88,7 @@ nonisolated extension [ShownEpisode] {
     /// The downloaded one to watch next, rather one that is all here.
     func nextDownloaded(of show: DownloadedShow?, _ marks: [String: DownloadMark]) -> String? {
         let left = filter { !$0.episode.played && marks[$0.id] != nil }
-        return (left.first { $0.id == show?.card.playId } ?? left.first { marks[$0.id]?.state == "done" } ?? left.first)?.id
+        return (left.first { $0.id == show?.card.playId } ?? left.first { marks[$0.id]?.isHere == true } ?? left.first)?.id
     }
 }
 

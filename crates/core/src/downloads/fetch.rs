@@ -293,8 +293,11 @@ impl Downloads {
                 .unwrap_or_default();
             // One in the trash may come back with Undo.
             let trashed = self.trashed_files();
+            // The copy a download still plays from, whose pictures and subtitles are
+            // named like it, so not under another ending either.
+            let is_old_copy = |f: &Path| es.iter().filter_map(|e| e.old.as_ref()).any(|old| base_of(Path::new(&old.file)) == base_of(f));
             let owned_by_other =
-                |f: &Path| trashed.contains(f) || es.iter().any(|e| e.id != id && !e.removed && Path::new(&e.file) == f);
+                |f: &Path| trashed.contains(f) || is_old_copy(f) || es.iter().any(|e| e.id != id && !e.removed && Path::new(&e.file) == f);
             let own = es.iter().find(|e| e.id == id);
             // Finished before, and its drive was away: it is there, whatever
             // quality or version new ones get.
@@ -326,8 +329,12 @@ impl Downloads {
             let has_part = |f: &Path| part_of(f).exists() && !stale.contains(&part_of(f));
             let taken = |f: &Path| owned_by_other(f) || f.exists() || has_part(f);
             let going = self.going_entries(&running);
-            let shared = |dir: &Path| is_shared(dir, item, es.iter().filter(|e| e.id != id && !e.removed).chain(&going));
-            let file = own_name.filter(|f| !taken(f)).unwrap_or_else(|| new_file_path(root, item, ext, taken, shared));
+            let shared = |dir: &Path| is_shared(dir, item, es.iter().filter(|e| e.id != id && !e.removed).flat_map(|e| [Some(e), e.old.as_deref()]).flatten().chain(&going));
+            let mut file = own_name.filter(|f| !taken(f)).unwrap_or_else(|| new_file_path(root, item, ext, taken, shared));
+            if is_old_copy(&file) {
+                // Its old copy has the name with its id already.
+                file = with_ext(&tagged(&base_of(&file), "2"), ext);
+            }
             // Taken in this same step: another download with this name (two
             // shows called the same) may be choosing right now.
             if let Some(e) = es.iter_mut().find(|e| e.id == id) {

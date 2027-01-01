@@ -110,6 +110,9 @@ pub struct Entry {
     pub version: Option<String>,
     /// On its way in place of an older file, by [`Downloads::replace_next`].
     pub replacing: bool,
+    /// The copy of an older file, while this one gets its newer file: it plays until
+    /// that is there, and then goes ([`Downloads::let_go`]).
+    pub old: Option<Box<Entry>>,
     /// Watched and deleted ("Delete after watching"), or never downloaded but
     /// streamed ([`Downloads::keep_streamed`]); kept only until the progress
     /// is synced.
@@ -228,6 +231,17 @@ pub enum Live {
 }
 
 impl Entry {
+    /// The copy that plays: this one once it is there, and until then the one of the
+    /// older file. How far it was watched is only right on `self`.
+    pub fn copy(&self) -> &Entry {
+        self.old.as_deref().filter(|_| self.state != State::Done).unwrap_or(self)
+    }
+
+    /// Whether there is a copy that plays.
+    pub fn is_here(&self) -> bool {
+        !self.removed && self.copy().state == State::Done
+    }
+
     /// Whether `id` is a version of its title, or was its id before.
     pub fn has_version(&self, id: &str) -> bool {
         self.versions().any(|v| v == id)
@@ -242,17 +256,19 @@ impl Entry {
     /// Whether a place in `source` (a media source id) is the same place in
     /// the file that is downloaded.
     pub fn same_cut(&self, source: &str) -> bool {
-        let sources = &self.item.media_sources;
-        if let Some(newer) = self.newer.as_ref().filter(|n| n.source == source || sources.len() < 2) {
+        let own = self.copy();
+        let sources = &own.item.media_sources;
+        if let Some(newer) = own.newer.as_ref().filter(|n| n.source == source || sources.len() < 2) {
             return newer.same_cut;
         }
-        sources.len() < 2 || self.media_source.as_ref().is_none_or(|own| crate::versions::same_cut(sources, &own.id, source))
+        sources.len() < 2 || own.media_source.as_ref().is_none_or(|own| crate::versions::same_cut(sources, &own.id, source))
     }
 
     /// Where the server keeps its resume point, when the title has versions.
     pub fn place(&self) -> Option<String> {
-        let source = self.source_id()?;
-        crate::versions::has_versions(&self.item).then(|| source.to_owned())
+        let own = self.copy();
+        let source = own.source_id()?;
+        crate::versions::has_versions(&own.item).then(|| source.to_owned())
     }
 
     /// The intro / credits markers saved with it.
@@ -279,6 +295,16 @@ impl Entry {
             State::Downloading => self.expected.map(|x| x.bytes).or(self.total).unwrap_or(0).max(self.bytes),
             State::Queued | State::Paused | State::Failed | State::Unknown => self.bytes,
         }
+    }
+
+    /// [`committed`](Self::committed), and what the copy of the older file takes
+    /// beside it.
+    pub fn takes(&self) -> u64 {
+        self.committed() + self.old_bytes()
+    }
+
+    pub(super) fn old_bytes(&self) -> u64 {
+        self.old.as_ref().map_or(0, |old| old.committed())
     }
 
     /// The size of the whole file at `quality`, once known.
@@ -716,14 +742,14 @@ pub fn carry_on(entries: &mut [Entry], file_len: impl Fn(&str) -> Option<u64>) -
 impl Downloads {
     /// Whether [`Downloads::look_for_files`] has any to look for.
     pub fn has_files_to_find(&self, lost: bool) -> bool {
-        self.with_entries(|es| es.iter().any(|e| e.wants_a_look(lost))).unwrap_or(false)
+        self.with_entries(|es| looked_at(es, lost).next().is_some()).unwrap_or(false)
     }
 
     /// Notices finished downloads whose file is gone, or there again. `lost`:
     /// looks only for files that were missing. The list isn't locked meanwhile, as
     /// a drive may be slow to answer. Whether anything changed.
     pub fn look_for_files(&self, lost: bool, file_len: impl Fn(&str) -> Option<u64>) -> bool {
-        let wanted = |es: &mut Vec<Entry>| es.iter().filter(|e| e.wants_a_look(lost)).map(|e| (e.file.clone(), e.top_folder())).collect();
+        let wanted = |es: &mut Vec<Entry>| looked_at(es, lost).map(|e| (e.file.clone(), e.top_folder())).collect();
         let files: Vec<(String, Option<PathBuf>)> = self.with_entries(wanted).unwrap_or_default();
         let mut changed = false;
         for (file, top) in files {
@@ -732,7 +758,12 @@ impl Downloads {
             // Told at once: by the time the last one is found, it may be there again.
             changed |= self
                 .with_entries(|es| {
-                    let Some(e) = es.iter_mut().find(|e| !e.removed && e.file == file) else { return false };
+                    let is_it = |e: &Entry| e.file == file;
+                    let Some(e) = es.iter_mut().find(|e| !e.removed && (is_it(e) || e.old.as_deref().is_some_and(is_it))) else { return false };
+                    let e = match &mut e.old {
+                        Some(old) if is_it(old) => old,
+                        _ => e,
+                    };
                     e.away = away;
                     e.look_for_file(|_| len)
                 })
@@ -740,6 +771,12 @@ impl Downloads {
         }
         changed
     }
+}
+
+/// The downloads whose files are looked for, and the copies of older files that
+/// still play.
+fn looked_at(es: &[Entry], lost: bool) -> impl Iterator<Item = &Entry> {
+    es.iter().filter(|e| !e.removed).flat_map(|e| std::iter::once(e).chain(e.old.as_deref())).filter(move |e: &&Entry| e.wants_a_look(lost))
 }
 
 /// Whether the download folder `top` has neither shows nor movies: its drive

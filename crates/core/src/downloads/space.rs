@@ -36,7 +36,7 @@ impl Downloads {
     /// beside everything else on it, which stays the same while downloads grow or
     /// are deleted.
     pub fn note_free(&self, free: Option<u64>) {
-        let here = |e: &Entry| if e.state == State::Downloading { e.bytes } else { e.committed() };
+        let here = |e: &Entry| e.old_bytes() + if e.state == State::Downloading { e.bytes } else { e.committed() };
         // Audio files on their way aren't there yet.
         let on_disk = || self.with_entries(|es| self.trash_bytes() + es.iter().filter(|e| !e.removed).map(here).sum::<u64>());
         let most = free.and_then(|free| Some(on_disk()? + free.saturating_sub(KEPT_FREE)));
@@ -108,7 +108,7 @@ pub struct Plan {
 /// after breaking off keeps its room.
 pub fn plan(es: &[Entry], parked: u64, room: Option<Room>, limit: Option<u64>, slots: usize, ready: impl Fn(&Entry) -> bool, quality: impl Fn(&Entry) -> u32) -> Plan {
     let mut out = Plan::default();
-    let mut used = parked + es.iter().filter(|e| !e.removed).map(Entry::committed).sum::<u64>();
+    let mut used = parked + es.iter().filter(|e| !e.removed).map(Entry::takes).sum::<u64>();
     let mut stuck: HashSet<String> = HashSet::new();
     let now = Instant::now();
     // Shows with a download that started without a known size.

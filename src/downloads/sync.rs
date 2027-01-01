@@ -94,6 +94,8 @@ pub(super) async fn sync_worker(app: AppRef) {
         }
         // "Delete N days after watching" comes due with time.
         apply_cleanup(&app, true);
+        // Those that played when their newer file came.
+        let_go(&app);
         replace_next(&app).await;
         tokio::select! {
             _ = m.sync_wake.notified() => {}

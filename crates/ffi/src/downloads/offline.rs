@@ -5,7 +5,7 @@ use jellyfin::{Client, Item, ItemKind};
 use kuragari_core::cards::{self, CardData, episode_code, join};
 use kuragari_core::details::{details_text, genres_text};
 use kuragari_core::downloads::{
-    Account, Entry, Hit, KeptSeries, State, ask_for_series, find, go_on, group, group_key, in_order, next_of, now_unix, read_series, season_of,
+    Account, Entry, Hit, KeptSeries, ask_for_series, find, go_on, group, group_key, in_order, next_of, now_unix, read_series, season_of,
     series_checked, series_to_ask,
 };
 use kuragari_core::facts::remaining_secs;
@@ -94,7 +94,7 @@ impl Kuragari {
 
 /// An episode's own picture, or a film's.
 fn wide_picture(e: &Entry) -> Option<String> {
-    e.thumb.as_deref().and_then(|t| file_url(std::path::Path::new(t)))
+    e.still().and_then(|t| file_url(std::path::Path::new(t)))
 }
 
 impl Desk {
@@ -103,7 +103,7 @@ impl Desk {
     fn ready(&self) -> Vec<Entry> {
         let account = self.account();
         let mut list = self.shelf.list.with_entries(|es| in_order(es, account.as_ref())).unwrap_or_default();
-        list.retain(|e| e.state == State::Done);
+        list.retain(Entry::is_here);
         list
     }
 

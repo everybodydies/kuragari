@@ -163,6 +163,7 @@ pub(crate) fn put_download(ep: &mut Episode, e: Option<&Entry>) {
         ep.download_size = SharedString::default();
         ep.download_unsynced = false;
         ep.download_newer = SharedString::default();
+        ep.download_plays = false;
         ep.download_newer_comes = false;
         return;
     };
@@ -174,6 +175,7 @@ pub(crate) fn put_download(ep: &mut Episode, e: Option<&Entry>) {
     let coming = coming_newer();
     ep.download_newer = newer_text(e, &coming).into();
     ep.download_newer_comes = coming.contains(&e.id);
+    ep.download_plays = e.is_here();
     if e.pending_sync && !is_foreign(e) {
         ep.played = e.played;
         ep.progress = progress_here(e);
@@ -286,8 +288,8 @@ pub(crate) fn leave_empty_page(w: &AppWindow, key: String) {
 /// The artwork saved with a show's downloads: its poster, and its backdrop.
 pub(crate) fn saved_art(list: &[Entry]) -> (Option<slint::Image>, Option<slint::Image>) {
     // A queued episode has no file, so no folder, yet.
-    let dir = list.iter().filter(|e| !e.file.is_empty()).find_map(|e| art_dir(&e.item, Path::new(&e.file)));
+    let dir = list.iter().find_map(Entry::art_folder);
     let from = |name: &str| dir.as_ref().and_then(|d| load_image(&d.join(name)));
-    let still = || list.iter().find_map(|e| e.thumb.as_deref().and_then(|t| load_image(Path::new(t))));
+    let still = || list.iter().find_map(|e| e.still().and_then(|t| load_image(Path::new(t))));
     (from("poster.jpg").or_else(still), from("backdrop.jpg"))
 }

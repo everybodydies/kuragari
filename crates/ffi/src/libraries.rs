@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use jellyfin::{Client, Item};
-use kuragari_core::downloads::{Account, Downloads, Entry, State};
+use kuragari_core::downloads::{Account, Downloads, Entry};
 use kuragari_core::item_library::{LibraryView, keep, kept, library_of, subject};
 
 use crate::Inner;
@@ -107,7 +107,7 @@ impl Inner {
         let Ok(mut asked) = self.item_libraries.asked.try_lock() else { return };
         let Ok(client) = self.client() else { return };
         let Some(account) = account_of(&client) else { return };
-        let done = |e: &&Entry| e.state == State::Done && !e.removed && e.belongs_to(&account);
+        let done = |e: &&Entry| e.is_here() && e.belongs_to(&account);
         let mut items = list.with_entries(|es| es.iter().filter(done).map(|e| e.item.clone()).collect::<Vec<_>>()).unwrap_or_default();
         items.retain(|item| !asked.contains(&(account.clone(), subject(item).to_owned())));
         if items.is_empty() {

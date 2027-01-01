@@ -180,7 +180,7 @@ struct OnPage {
 fn episode_rows(ep: &Episode, e: Option<&Entry>, on: &OnPage) -> Vec<DownloadAction> {
     let mut rows = Vec::new();
     let there = on.listed && !on.offline;
-    if there || e.is_some_and(|e| e.state == State::Done) {
+    if there || e.is_some_and(Entry::is_here) {
         let started = ep.progress > 0.0 && !ep.played;
         rows.push(plain("play", "play", if started { format!("Resume from {}%", ((ep.progress * 100.0).round() as i32).clamp(1, 99)) } else { "Play".into() }));
         if started {

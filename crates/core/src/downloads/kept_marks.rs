@@ -255,7 +255,7 @@ impl Downloads {
             offer: Arc::downgrade(&held),
         };
         self.with_entries(|es| {
-            let new = |e: &&Entry| played && !e.played && e.state == State::Done && !e.removed && mark.covers_download(e);
+            let new = |e: &&Entry| played && !e.played && e.is_here() && mark.covers_download(e);
             mark.news = es.iter().filter(new).map(|e| e.id.clone()).collect();
         });
         let before_it = self.with_marks(|m| {
@@ -314,7 +314,7 @@ impl Downloads {
             e.unmarked_here(left.remove(i), mark.played);
         });
         // Only there until it is sent, and gone from the list meanwhile.
-        self.with_entries(|es| left.iter().filter(|e| e.pending_sync).for_each(|e| self.keep_unsent(es, Entry { removed: true, ..Entry::clone(e) })));
+        self.with_entries(|es| left.iter().filter(|e| e.pending_sync).for_each(|e| self.keep_unsent(es, Entry { removed: true, old: None, ..Entry::clone(e) })));
         true
     }
 

@@ -4,7 +4,9 @@ import SwiftUI
 extension DownloadMark {
     var isComing: Bool { state == "queued" || state == "downloading" }
     var canPause: Bool { isComing || state == "no-space" }
-    var isDone: Bool { state == "done" }
+    nonisolated var isDone: Bool { state == "done" }
+    /// Something of it plays: the file, or the older one until the newer is there.
+    nonisolated var isHere: Bool { isDone || oldPlays }
     var canResume: Bool { state == "paused" || state == "failed" }
 
     /// The word for it on a button.
@@ -304,7 +306,7 @@ struct AgainButton: View {
     var body: some View {
         Button { app.downloads.downloadAgain(ids) } label: {
             Text(isShow ? "Download Newer Files" : "Download Again")
-            Text(comes ? "Downloads by itself soon. Your copy is deleted first" : "Your copy is deleted first")
+            Text(comes ? "Comes by itself. Your copy stays if there's room" : "Your copy stays if there's room")
             Image(systemName: "arrow.clockwise")
         }
     }

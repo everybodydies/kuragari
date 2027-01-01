@@ -435,6 +435,9 @@ impl Downloads {
                     e.state = State::Done;
                     e.error = None;
                     e.replacing = false;
+                    if !e.open && !self.plays(e) {
+                        e.leave_old_cut();
+                    }
                     e.full = FullDisk::default();
                 }
                 // `admit` put it back in the queue.
@@ -479,6 +482,7 @@ fn add_picked(es: &mut Vec<Entry>, items: &[Item], (server_id, user_id): &Accoun
                 e.removed = false;
                 e.queue_again();
                 e.bytes = 0;
+                e.old = None;
                 e.added = now;
                 // It was watched before this: no cleanup takes it until it is
                 // seen again.

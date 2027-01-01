@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use jellyfin::{Client, DeviceInfo, Item, ItemKind, MediaSource, Session};
 use kuragari_core::downloads::{
-    AudioEnd, AudioJob, Downloads, Entry, Expected, GB, Host, Limits, RunError, RunFlag, ShowRule, State, WatchedAt, complete, drop_removed, drop_unwanted, fetch, group_key, is_audio, kept_text,
+    AudioEnd, AudioJob, Downloads, Entry, Expected, GB, Host, Limits, Newer, RunError, RunFlag, ShowRule, State, WatchedAt, complete, drop_removed, drop_unwanted, fetch, group_key, is_audio, kept_text,
     newer_text, now_unix, parse_list, parse_rules, prepare, save_group_art,
 };
 use kuragari_core::home::{OnHome, go_on_with};
@@ -1000,16 +1000,22 @@ async fn download_again_gets_the_newer_file_and_keeps_the_progress() {
 
     let again = app.list.download_again(&["m1".into()], &me(), &NO_LIMIT, 5);
     assert_eq!((again.old.len(), again.no_room.len()), (1, 0));
-    let going = again.files.expect("the old file");
-    assert!(app.start().is_none(), "not before the old file is gone");
-    app.list.delete(&going);
-    assert!(app.files().is_empty());
+    assert!(again.files.is_none(), "the old copy stays");
+    let old = app.file();
+    let plays = || app.entry().playback("p".into()).map(|p| (PathBuf::from(p.start.stream_url), p.item.resume_position_ticks()));
+    assert_eq!(plays(), Some((old.clone(), 420)));
     let flag = app.start().expect("starts");
+    assert_eq!(plays(), Some((old.clone(), 420)), "while the new one downloads");
     app.task(&flag).await.expect("downloads");
     let e = app.entry();
+    assert_eq!(plays(), Some((PathBuf::from(&e.file), 420)));
+    assert!(app.list.let_go(|_| true).is_none(), "the old one still plays");
+    assert!(old.exists());
+    app.list.delete(&app.list.let_go(|_| false).expect("the old file"));
+    assert!(!old.exists() && app.list.let_go(|_| false).is_none());
     assert_eq!((e.state, e.bytes, e.position_ticks, e.pending_sync), (State::Done, 25, 420, true));
     assert!(e.newer.is_none() && !e.auto);
-    assert_eq!(std::fs::read(app.file()).expect("the file"), [7; 25]);
+    assert_eq!(std::fs::read(&e.file).expect("the file"), [7; 25]);
 }
 
 #[tokio::test]
@@ -1023,7 +1029,78 @@ async fn an_old_copy_stays_when_the_newer_file_has_no_room() {
     assert_eq!(app.entry().state, State::Done);
     assert!(app.file().exists());
     // The old one makes room for it.
-    assert_eq!(app.list.download_again(&["m1".into()], &me(), &small(25), 5).old.len(), 1);
+    let again = app.list.download_again(&["m1".into()], &me(), &small(25), 5);
+    assert_eq!(again.old.len(), 1);
+    let going = again.files.expect("the old file");
+    assert!(app.start().is_none(), "not before the old file is gone");
+    app.list.delete(&going);
+    assert!(app.files().is_empty());
+    assert!(app.start().is_some());
+}
+
+#[tokio::test]
+async fn a_place_in_the_old_cut_goes_with_its_file() {
+    let app = with_film(NO_LIMIT).await;
+    server_with(&app, &[film("m1", 25, 7500)]).await;
+    look(&app).await;
+    app.list.download_again(&["m1".into()], &me(), &NO_LIMIT, 5);
+    app.list.with_entry("m1", |e| (e.state, e.file, e.position_ticks) = (State::Done, app.file().display().to_string(), 420));
+    let from = || app.entry().playback("p".into()).expect("plays").item.resume_position_ticks();
+    assert_eq!(from(), 0, "the new file is another cut");
+    // The old one played on meanwhile.
+    app.list.with_entry("m1", |e| e.position_ticks = 500);
+    app.list.note_stopped("m1");
+    assert_eq!(app.entry().position_ticks, 0);
+    // The new one is begun before the old one's file is deleted.
+    assert!(app.list.note_progress("m1", 300, false, true, "2026-05-01T10:00:00Z".into()));
+    app.list.note_stopped("m1");
+    assert_eq!(from(), 300);
+    assert!(app.list.let_go(|_| false).is_some());
+    assert_eq!((app.entry().position_ticks, app.entry().pending_sync), (300, true));
+}
+
+#[tokio::test]
+async fn an_old_copy_that_is_gone_no_longer_counts_as_here() {
+    let app = with_film(NO_LIMIT).await;
+    server_with(&app, &[film("m1", 25, 6000)]).await;
+    look(&app).await;
+    app.list.download_again(&["m1".into()], &me(), &NO_LIMIT, 5);
+    assert!(!app.list.look_for_files(false, |_| Some(10)));
+    assert!(app.list.look_for_files(false, |_| None));
+    assert!(!app.entry().is_here() && app.entry().state == State::Queued);
+    assert_eq!(app.entry().takes(), 0);
+    assert!(app.list.look_for_files(true, |_| Some(10)), "its drive is back");
+    assert!(app.entry().is_here());
+}
+
+#[tokio::test]
+async fn both_copies_count_while_a_newer_file_downloads() {
+    let app = with_film(NO_LIMIT).await;
+    server_with(&app, &[film("m1", 25, 6000)]).await;
+    look(&app).await;
+    let both = Limits { space: Some(35), ..NO_LIMIT };
+    let again = app.list.download_again(&["m1".into()], &me(), &both, 5);
+    assert!(again.old.len() == 1 && again.files.is_none(), "room for both");
+    assert_eq!(app.entry().takes(), 10);
+    assert!(app.list.no_room(&both, |_| true).is_empty());
+    assert_eq!(app.list.no_room(&Limits { space: Some(34), ..NO_LIMIT }, |_| true).len(), 1);
+}
+
+#[tokio::test]
+async fn deleting_a_download_takes_its_old_copy_along() {
+    let app = with_film(NO_LIMIT).await;
+    server_with(&app, &[film("m1", 25, 6000)]).await;
+    look(&app).await;
+    app.list.download_again(&["m1".into()], &me(), &NO_LIMIT, 5);
+    let old = PathBuf::from(&app.entry().old.expect("the old copy").file);
+    let (batch, _) = app.list.trash(&["m1".into()]);
+    app.list.restore(batch);
+    assert!(app.entry().is_here(), "Undo brings both back");
+    app.list.trash(&["m1".into()]);
+    let going = app.list.commit(|_, _| true, false).and_then(|c| c.files).expect("the files");
+    assert!(old.exists());
+    app.list.delete(&going);
+    assert!(app.files().is_empty());
 }
 
 #[tokio::test]
@@ -1135,7 +1212,11 @@ async fn a_place_in_another_cut_is_not_kept() {
     assert!(sent_to(&app, "/UserItems/m2/UserData").await.is_empty());
     look(&app).await;
     assert_eq!(app.list.download_again(&["m2".into()], &me(), &NO_LIMIT, 5).old.len(), 1);
-    assert_eq!((app.entry().position_ticks, app.entry().version), (0, Some("m2".into())));
+    assert_eq!((app.entry().position_ticks, app.entry().version), (420, Some("m2".into())), "the old one goes on there");
+    app.list.with_entry("m2", |e| (e.state, e.old, e.bytes) = (State::Done, None, 10));
+    app.list.with_entry("m2", |e| e.newer = Some(Newer { source: "m2".into(), bytes: 25, ..Newer::default() }));
+    app.list.download_again(&["m2".into()], &me(), &Limits { space: Some(25), ..NO_LIMIT }, 5);
+    assert_eq!(app.entry().position_ticks, 0, "gone at once, as there is no room for both");
 }
 
 #[tokio::test]

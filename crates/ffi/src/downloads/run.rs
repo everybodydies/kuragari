@@ -252,6 +252,7 @@ impl Desk {
             self.shelf.unsaid(|ids| ids.push(id));
         }
         self.changed();
+        self.let_go();
         self.pump();
     }
 
@@ -568,6 +569,8 @@ impl Desk {
             }
             // "Delete after a week" comes due with time.
             self.clean_up();
+            // Those that played when their newer file came.
+            self.let_go();
             self.replace_next().await;
             shelf.answered.send_replace(asked);
             let desk = self.clone();
@@ -634,11 +637,19 @@ impl Desk {
             }
         };
         let again = shelf.list.replace_next(&client, &account, &shelf.limits(), ready, plays, told, now_unix()).await;
-        if again.files.is_some() {
-            self.delete(again.files);
-        }
+        self.delete(again.files);
         if again.changed {
             self.changed();
+            self.pump();
+        }
+    }
+
+    /// Deletes the copies of older files whose newer one is there by now.
+    fn let_go(&self) {
+        let going = self.shelf.list.let_go(|e| self.shelf.in_play().iter().any(|id| e.has_version(id)));
+        if going.is_some() {
+            self.changed();
+            self.delete(going);
         }
     }
 

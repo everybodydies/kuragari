@@ -144,7 +144,7 @@ fn still_sources(all: &[Episode], server: Option<&[Listed]>, here: &[&Entry]) ->
     let saved = by_id(here.iter().copied());
     let mut stills: HashMap<String, Still> = all
         .iter()
-        .filter_map(|row| Some((row.id.to_string(), Still { url: None, saved: Some(saved.get(row.id.as_str())?.thumb.as_ref()?.into()) })))
+        .filter_map(|row| Some((row.id.to_string(), Still { url: None, saved: Some(saved.get(row.id.as_str())?.still()?.into()) })))
         .collect();
     for l in server.unwrap_or_default().iter().filter(|l| l.still.is_some()) {
         stills.entry(l.row.id.to_string()).or_default().url = l.still.clone();

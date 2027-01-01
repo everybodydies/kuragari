@@ -65,6 +65,7 @@ pub fn shows_marked(list: &[Entry], id: &str) -> Vec<String> {
 /// How much of a download counts as watched (0 to 1): up to its credits
 /// where they are marked, as in the player.
 pub fn watched_share(count: WatchedAt, e: &Entry) -> f64 {
+    let e = e.copy();
     let Some(runtime) = e.item.runtime_secs().filter(|r| *r > 0.0) else { return count.rule.share };
     let chapters = if count.by_chapters { e.chapters() } else { &[] };
     crate::progress::watched_mark(count.rule, &jellyfin::fill_segments(&e.markers(), chapters, runtime), runtime) / runtime
@@ -95,7 +96,7 @@ pub fn take_server_state(e: &mut Entry, ud: &jellyfin::UserData, mark: f64, just
         return false;
     }
     // Asked for though it was watched already, and still in the queue.
-    let watched_before = ud.played && !e.played && !e.auto && e.state != State::Done && !e.seen_since_added(ud.last_played_date.as_deref(), ticks);
+    let watched_before = ud.played && !e.played && !e.auto && !e.is_here() && !e.seen_since_added(ud.last_played_date.as_deref(), ticks);
     e.position_ticks = ticks;
     if watched_before {
         e.again = true;
@@ -130,7 +131,7 @@ impl Downloads {
     /// Takes over what `account` watched of its finished downloads on other
     /// devices.
     pub async fn ask_watched(&self, client: &Client, account: &Account, count: WatchedAt) -> Heard {
-        let finished = |e: &&Entry| e.state == State::Done && !e.removed && e.belongs_to(account);
+        let finished = |e: &&Entry| e.is_here() && e.belongs_to(account);
         let ids: Vec<String> =
             self.with_entries(|es| es.iter().filter(finished).map(|e| e.id.clone()).collect()).unwrap_or_default();
         let mut heard = Heard { reached: true, ..Heard::default() };
@@ -181,7 +182,7 @@ impl Downloads {
         }
         let before = e.seen();
         let changed = take_server_state(e, ud, watched_share(count, e), self.watched_now(&e.id));
-        (changed, changed && e.seen() && !before && e.state == State::Done && !e.item.played())
+        (changed, changed && e.seen() && !before && e.is_here() && !e.item.played())
     }
 
     /// Notes the position of a downloaded item while or after it plays.
@@ -222,6 +223,8 @@ impl Downloads {
             if matches!(e.live, Live::Playing(_)) {
                 e.live = Live::Stopped(Instant::now());
             }
+            // Its newer file came while it played: the next time plays that.
+            e.leave_old_cut();
         });
     }
 

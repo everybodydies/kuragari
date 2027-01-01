@@ -550,6 +550,10 @@ fn each_trashed(trash: &mut Value, move_path: impl Fn(&str) -> String) {
 
 /// Changes every path in a saved [`Entry`].
 fn move_paths(entry: &mut Value, move_path: impl Fn(&str) -> String) {
+    // The copy of an older file.
+    if let Some(old) = entry.get_mut("old").filter(|old| old.is_object()) {
+        move_paths(old, &move_path as &dyn Fn(&str) -> String);
+    }
     for key in ["file", "thumb"] {
         if let Some(p) = entry.get_mut(key) {
             move_one(p, &move_path);
@@ -595,7 +599,18 @@ pub(super) fn belongs(e: &Entry, account: Option<&Account>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    #[test]
+    fn the_copy_of_an_older_file_moves_with_its_download() {
+        let old = json!({ "file": "Movies/a.mkv", "thumb": "Movies/a.jpg", "old": null });
+        let mut entry = json!({ "file": "", "thumb": null, "subtitles": [{ "path": "b.srt" }], "old": old });
+        move_paths(&mut entry, |p| absolute(p, Path::new("/new")));
+        assert_eq!((&entry["old"]["file"], &entry["old"]["thumb"]), (&json!("/new/Movies/a.mkv"), &json!("/new/Movies/a.jpg")));
+        assert_eq!((&entry["file"], &entry["subtitles"][0]["path"]), (&json!(""), &json!("/new/b.srt")));
+    }
 
     #[test]
     fn a_files_address_has_only_signs_that_a_path_may_have() {

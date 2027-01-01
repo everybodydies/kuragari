@@ -291,7 +291,7 @@ impl Downloads {
                 }
                 // Deleted, and gone for good meanwhile: it is only there until
                 // this is sent.
-                let mut gone = Entry { removed: true, pending_sync: true, ..was.clone() };
+                let mut gone = Entry { removed: true, pending_sync: true, old: None, ..was.clone() };
                 now_last(&mut gone);
                 self.keep_unsent(es, gone);
             }

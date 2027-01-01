@@ -725,7 +725,7 @@ extension AppModel {
     /// Nothing comes from the server for now, whatever else a page asks.
     var isCutOff: Bool { !reach.online || reach.away.contains(.jellyfin) }
 
-    fileprivate var hasDownloads: Bool { downloads.page?.marks.values.contains { $0.state == "done" } == true }
+    fileprivate var hasDownloads: Bool { downloads.page?.marks.values.contains(where: \.isHere) == true }
 }
 
 /// The filters leave nothing of a list.

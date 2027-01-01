@@ -38,7 +38,7 @@ fn place(item: &Item) -> (i32, i32) {
 /// The downloaded episodes of the show that `item` is of, without specials.
 fn downloaded_beside<'a>(es: &'a [Entry], item: &'a Item) -> impl Iterator<Item = &'a Entry> {
     es.iter()
-        .filter(|e| e.state == State::Done && !e.removed)
+        .filter(|e| e.is_here())
         .filter(|e| item.series_id.is_some() && e.item.series_id == item.series_id)
         .filter(|e| e.item.parent_index_number != Some(0))
 }
@@ -47,12 +47,18 @@ impl Entry {
     /// How to play it, if it is finished and its file exists. `session`: a new
     /// play session id.
     pub fn playback(&self, session: String) -> Option<LocalPlayback> {
-        if self.state != State::Done || self.removed || !Path::new(&self.file).exists() {
+        let own = self.copy();
+        if !self.is_here() || !Path::new(&own.file).exists() {
             return None;
         }
-        let item = self.item_with_progress();
-        let source = self.media_source.clone().unwrap_or_default();
-        let external_subtitles = self
+        let mut item = Entry { item: own.item.clone(), ..self.clone() }.item_with_progress();
+        if self.left_in_old_cut()
+            && let Some(data) = &mut item.user_data
+        {
+            data.playback_position_ticks = 0;
+        }
+        let source = own.media_source.clone().unwrap_or_default();
+        let external_subtitles = own
             .subtitles
             .iter()
             .filter(|s| Path::new(&s.path).exists())
@@ -72,15 +78,15 @@ impl Entry {
             .collect();
         let start = PlaybackStart {
             item_id: self.id.clone(),
-            stream_url: self.file.clone(),
+            stream_url: own.file.clone(),
             play_session_id: session,
-            media_source_id: self.source_id().unwrap_or_default().to_owned(),
+            media_source_id: own.source_id().unwrap_or_default().to_owned(),
             play_method: PlayMethod::DirectPlay,
             media_source: source,
             external_subtitles,
-            more_audio: self.audio_files(),
+            more_audio: own.audio_files(),
         };
-        let segments = self.markers();
+        let segments = own.markers();
         Some(LocalPlayback { item, start, segments })
     }
 }

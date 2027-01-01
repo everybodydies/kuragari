@@ -121,7 +121,7 @@ pub fn base_of(file: &Path) -> PathBuf {
 
 /// `path` with a short form of `id` after its name, which is cut if that
 /// makes it too long.
-fn tagged(path: &Path, id: &str) -> PathBuf {
+pub(super) fn tagged(path: &Path, id: &str) -> PathBuf {
     let short: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
     let tag = format!(" [{short}]");
     let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
@@ -159,6 +159,20 @@ pub fn new_file_path(root: &Path, item: &Item, ext: &str, taken: impl Fn(&Path) 
 /// The folder of the show that an episode's `file` is of.
 fn show_dir(file: &Path) -> Option<&Path> {
     file.parent()?.parent()
+}
+
+impl Entry {
+    /// The folder with the artwork of its show or film: of the copy that is there,
+    /// or of the one to come.
+    pub fn art_folder(&self) -> Option<PathBuf> {
+        let file = &self.copy().file;
+        if file.is_empty() { None } else { art_dir(&self.item, Path::new(file)) }
+    }
+
+    /// The file of the picture saved with it.
+    pub fn still(&self) -> Option<&str> {
+        self.copy().thumb.as_deref()
+    }
 }
 
 /// Whether a new download of `item` shouldn't go to `dir`, its show's or film's
@@ -332,6 +346,9 @@ impl InUse {
             u.paths.extend(e.subtitles.iter().map(|s| PathBuf::from(&s.path)));
             u.paths.extend(audio_paths(e));
             u.paths.extend(e.thumb.iter().map(PathBuf::from));
+            if let Some(old) = &e.old {
+                u.extend(InUse::of(std::slice::from_ref(old), &HashSet::new()));
+            }
         }
         u
     }
@@ -345,8 +362,11 @@ impl InUse {
 /// Deletes a download's files (plus `extra`, files its task wrote before
 /// the entry knew of them), its show's or movie's artwork once nothing
 /// else uses it, and the folders it leaves empty. `in_use`: what other
-/// downloads need right now.
+/// downloads need right now. The copy of an older file goes too.
 pub fn remove_files(e: &Entry, extra: &[PathBuf], in_use: impl Fn() -> InUse) {
+    if let Some(old) = &e.old {
+        remove_files(old, &[], &in_use as &dyn Fn() -> InUse);
+    }
     let needed = in_use();
     let mut paths: Vec<PathBuf> = Vec::new();
     if !e.file.is_empty() {

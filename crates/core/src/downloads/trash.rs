@@ -101,6 +101,9 @@ pub fn restore_into(es: &mut Vec<Entry>, back: Vec<Trashed>) -> (usize, Vec<Tras
         {
             e.state = State::Done;
             e.error = None;
+            if !e.open {
+                e.leave_old_cut();
+            }
         }
         // The server watcher only looks at the list, so it may have missed it.
         if e.state == State::Queued {
@@ -205,7 +208,7 @@ impl Downloads {
                     // Offline progress not yet sent: back on the list, marked
                     // removed, until it is.
                     if t.entry.pending_sync || t.entry.unplaced {
-                        let e = Entry { removed: true, ..t.entry.clone() };
+                        let e = Entry { removed: true, old: None, ..t.entry.clone() };
                         match es.iter().find(|e| e.id == t.entry.id) {
                             None => {
                                 es.push(e);
@@ -314,12 +317,12 @@ impl Downloads {
     /// Bytes of deleted downloads whose files wait out their Undo: still on
     /// disk, and back on the list if it is pressed.
     pub fn trash_bytes(&self) -> u64 {
-        self.with_trash(|t| trashed(t).map(Entry::committed).sum()).unwrap_or(0)
+        self.with_trash(|t| trashed(t).map(Entry::takes).sum()).unwrap_or(0)
     }
 
     /// The files of deleted downloads that wait out their Undo.
     pub fn trashed_files(&self) -> HashSet<PathBuf> {
-        self.with_trash(|t| trashed(t).map(|e| PathBuf::from(&e.file)).collect()).unwrap_or_default()
+        self.with_trash(|t| trashed(t).flat_map(|e| std::iter::once(e).chain(e.old.as_deref())).map(|e| PathBuf::from(&e.file)).collect()).unwrap_or_default()
     }
 
     /// The deleted downloads whose files are still there: waiting on Undo, on

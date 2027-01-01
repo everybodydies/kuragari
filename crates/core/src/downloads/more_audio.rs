@@ -176,7 +176,7 @@ impl Downloads {
         let running = self.running.lock().map_or(usize::MAX, |r| r.len());
         let room = self.room(limits).map(|r| r.most);
         self.with_entries(|es| {
-            let mut used = self.set_aside() + es.iter().filter(|e| !e.removed).map(Entry::committed).sum::<u64>();
+            let mut used = self.set_aside() + es.iter().filter(|e| !e.removed).map(Entry::takes).sum::<u64>();
             let Ok(mut going) = self.audio.lock() else { return Vec::new() };
             let now = Instant::now();
             going.retain(|_, g| !matches!(g, Getting::Again(at) if *at <= now));

@@ -200,15 +200,19 @@ downloads screens say and how they group is in `downloads/screen.rs`.
   neither works.
   A stream takes the server's; if there are none, `stills` makes them only of the
   original file and not over cellular, as each picture loads a few MB.
-- A newer file is only a hint (`Entry::newer`). "Download again" deletes the old
-  file first and queues the entry again with its progress. The old file isn't kept until the new
-  one is here, as one entry has one file, and both would count towards the
-  space limit. If the new one doesn't fit under that limit, nothing happens, nor while
-  downloads wait for Wi-Fi or the server doesn't answer: it is asked right before.
+- A newer file is only a hint (`Entry::newer`). "Download again" queues the entry again with
+  its progress, and `Entry::old` keeps the old copy with its file and details. Until the new
+  file is here the title plays from that one: whatever plays, or asks if something is here,
+  goes by `Entry::copy` and `Entry::is_here`, not by `State::Done`. The new file gets another
+  name, as pictures and subtitles are named after it. `Downloads::let_go` hands out the old
+  files to delete once the new one is here, after playback if the old one still plays.
+  Deleting the download takes both. Both count towards the space limit (`Entry::takes`). If
+  only the new one fits, the old one is deleted first. If not even that, nothing happens, nor
+  while downloads wait for Wi-Fi or the server doesn't answer: it is asked right before.
 - "Auto-download newer files" (`auto_newer`, off by default) does the same unasked, at
   the end of each sync round (`Downloads::replace_next`). One at a time, and only with a free
-  slot, a connection that may download and the server there: each title doesn't
-  play offline until its new file is here. The server is asked about it once more just
+  slot, a connection that may download, the server there and room for both copies: nobody
+  asked, so no title may stop playing offline. The server is asked about it once more just
   before, and a file that changed in the last five minutes waits, as it may still be
   copied. `Entry::replacing` marks that one, so
   if it fails or is paused, the others keep their files. Watched ones, those left in the

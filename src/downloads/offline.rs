@@ -8,7 +8,7 @@ use super::*;
 pub fn local_playback(app: &AppRef, id: &str) -> Option<LocalPlayback> {
     let entry = with_entry(id, |e| e.clone())?;
     let Some(mut local) = entry.playback(uuid::Uuid::new_v4().simple().to_string()) else {
-        if entry.state == State::Done && !entry.removed {
+        if entry.is_here() {
             // Its file is gone, which Downloads then says.
             look_for_files(app, false);
         }
@@ -61,7 +61,7 @@ pub(super) fn of_another(e: &Entry, account: Option<&(String, String)>) -> bool 
 
 /// Whether `id` is downloaded and not deleted since. Doesn't look at the disk.
 pub fn is_there(id: &str) -> bool {
-    with_entry(id, |e| e.state == State::Done && !e.removed) == Some(true)
+    with_entry(id, |e| e.is_here()) == Some(true)
 }
 
 /// The downloaded episode after `item` in the same show, for offline
@@ -78,12 +78,12 @@ pub fn next_downloaded(app: &AppRef, item: &Item) -> Option<Item> {
 
 /// The file of the picture saved with the download of `id`: an episode's own.
 pub fn saved_picture(id: &str) -> Option<PathBuf> {
-    with_entry(id, |e| e.thumb.clone())?.map(PathBuf::from).filter(|p| has_picture(p))
+    with_entry(id, |e| e.still().map(PathBuf::from))?.filter(|p| has_picture(p))
 }
 
 /// The version of `id` that is downloaded (its media source id).
 pub fn version_of(id: &str) -> Option<String> {
-    with_entry(id, |e| e.media_source.as_ref().filter(|_| e.state == State::Done && !e.removed).map(|s| s.id.clone())).flatten()
+    with_entry(id, |e| e.copy().media_source.as_ref().filter(|_| e.is_here()).map(|s| s.id.clone())).flatten()
 }
 
 /// [`local_playback`] of an item the server just sent, so where to resume and
@@ -105,7 +105,7 @@ pub fn finished_items(app: &AppRef) -> Vec<Item> {
     let acct = account(app);
     with_entries(|es| {
         es.iter()
-            .filter(|e| e.state == State::Done && !e.removed && acct.as_ref().is_some_and(|a| e.belongs_to(a)))
+            .filter(|e| e.is_here() && acct.as_ref().is_some_and(|a| e.belongs_to(a)))
             .map(|e| e.item.clone())
             .collect()
     })

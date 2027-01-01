@@ -838,7 +838,7 @@ struct EpisodeLine: View {
     private var plays: Bool { shown.plays(mark) }
     private var isComing: Bool { mark?.isDone == false }
     /// Without the server, only what is here plays.
-    private var isFaded: Bool { !isGone && mark?.isDone != true && (!plays || app.reach.away.contains(.jellyfin)) }
+    private var isFaded: Bool { !isGone && mark?.isHere != true && (!plays || app.reach.away.contains(.jellyfin)) }
     private var isOff: Bool { isGone || !plays && !app.look.episodeOpens }
 
     private var heading: String { app.heading(of: episode) }

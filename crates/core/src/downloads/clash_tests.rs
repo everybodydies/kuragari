@@ -452,7 +452,10 @@ impl World {
                     self.commit(|b, _| b == batch, false);
                 }
             }
-            Step::DeleteFiles => self.delete_files(),
+            Step::DeleteFiles => {
+                self.going.extend(self.list.let_go(|e| self.list.plays(e)));
+                self.delete_files();
+            }
             Step::Start => self.start(),
             Step::Go(n, late) => {
                 self.go(*n, *late);
@@ -636,6 +639,12 @@ impl World {
         for e in all.iter().filter(|e| !e.removed).chain(&trashed) {
             assert!(ids.insert(&e.id), "{} is there twice", e.id);
             assert!(e.file.is_empty() || files.insert(&e.file), "two downloads have {}", e.file);
+            if let Some(old) = &e.old {
+                assert!(files.insert(&old.file), "two downloads have {}", old.file);
+                assert!(e.playback("p".into()).is_some(), "{} doesn't play while its newer file downloads", e.id);
+                assert_eq!(std::fs::read(&old.file).unwrap(), video(&e.id), "the old copy of {} is something else", e.id);
+                assert!(old.thumb.iter().chain(old.subtitles.iter().map(|s| &s.path)).all(|p| Path::new(p).exists()), "{} lost what is beside its old copy", e.id);
+            }
             if e.state == State::Done {
                 assert!(Path::new(&e.file).exists(), "the file of {} is gone", e.id);
                 assert_eq!(std::fs::read(&e.file).unwrap(), video(&e.id), "{} plays something else", e.id);
@@ -688,6 +697,8 @@ impl World {
             self.start();
             while self.go(0, false) {}
         }
+        self.going.extend(self.list.let_go(|_| false));
+        self.delete_files();
         self.step(&Step::Send);
         self.check();
         let list = self.list.with_entries(|es| es.clone()).unwrap();

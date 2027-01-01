@@ -127,6 +127,7 @@ fn finish_run(app: &AppRef, list: &Downloads, id: &str, flag: &Arc<RunFlag>, res
         finished.push(id.to_string());
     }
     save(app);
+    let_go(app);
     // Its library wasn't found, or the libraries weren't loaded yet then.
     if result.is_ok() && entry.is_some_and(|e| crate::item_library::known(app, &e.item).is_none()) {
         crate::item_library::learn_downloads(app);

@@ -355,7 +355,7 @@ struct AutoDownloadsView: View {
                 Toggle("Auto-download Newer Files", isOn: Binding { settings.autoNewer } set: { on in app.downloads.set { $0.autoNewer = on } }).id("Auto-download Newer Files")
                     .tint(Theme.brand)
             } footer: {
-                Text("When a file is replaced on your server, downloads the new one once it hasn't changed for 5 minutes, unless you've finished watching it. Your place is kept. The old copy is deleted first, so you can't watch it offline until the new one is there.")
+                Text("When a file is replaced on your server, downloads the new one once it hasn't changed for 5 minutes, unless you've finished watching it. Your place is kept. The old copy is deleted once the new one is there, so you can keep watching offline.")
             }
             Section {
                 if !isAllowed {

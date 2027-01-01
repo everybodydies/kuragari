@@ -123,7 +123,7 @@ impl Downloads {
             });
             if known.is_none() {
                 // Deleted meanwhile: it is only there until this is sent.
-                let mut gone = Entry { removed: true, file: String::new(), ..was.clone() };
+                let mut gone = Entry { removed: true, file: String::new(), old: None, ..was.clone() };
                 again(&mut gone);
                 self.with_entries(|es| self.keep_unsent(es, gone));
             }

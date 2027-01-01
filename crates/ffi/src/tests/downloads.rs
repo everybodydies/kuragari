@@ -937,8 +937,13 @@ async fn a_newer_file_is_told_of_and_downloaded_only_when_asked_for() {
     assert!(t.app.download_again(vec!["m1".into()]).await.is_err());
     t.state("m1", "done").await;
     assert_eq!(t.again("m1").await.as_deref(), Some("Downloading Meridian again"));
-    t.arrive(&t.transfer("m1", 1).await);
+    let transfer = t.transfer("m1", 1).await;
+    let old = t.app.play("m1".into(), false).await.expect("play").source().url;
+    assert!(t.mark("m1").expect("listed").old_plays && old.starts_with("file://"));
+    t.arrive(&transfer);
     t.state("m1", "done").await;
+    let new = t.app.play("m1".into(), false).await.expect("play").source().url;
+    assert!(!t.mark("m1").expect("listed").old_plays && new.starts_with("file://") && new != old);
     assert_eq!(t.page().films[0].watched, 0.2, "how far it was watched stays");
 }
 

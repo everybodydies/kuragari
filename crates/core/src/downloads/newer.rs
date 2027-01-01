@@ -7,6 +7,10 @@
 //! ([`Entry::move_to`]), so its title's page still knows it, auto-download
 //! doesn't fetch it a second time, and what is watched of it has a place to go.
 //!
+//! While a newer file downloads, [`Entry::old`] keeps the copy that is there, so
+//! the title goes on playing. It goes once the new one is there
+//! ([`Downloads::let_go`]), or before if there isn't room for both.
+//!
 //! [`Entry::newer`] is a hint, and [`Downloads::download_again`] is what the
 //! user does about it. Only with a setting that is off at first does
 //! [`Downloads::replace_next`] do that by itself.
@@ -171,18 +175,16 @@ impl Entry {
 
     /// Off to the queue once more, for the file the server has now. How far it
     /// was watched stays.
-    /// `size`: what to expect of it.
-    fn start_over(&mut self, size: Option<u64>, now: i64) {
+    /// `size`: what to expect of it. `keep`: the copy that is there stays until
+    /// then.
+    fn start_over(&mut self, size: Option<u64>, keep: bool, now: i64) {
+        self.old = keep.then(|| Box::new(Entry { old: None, ..self.clone() }));
         self.queue_again();
         if let Some(newer) = self.newer.take() {
             // The one that was offered, whatever version is picked.
             self.version = Some(newer.source);
-            if !newer.same_cut {
-                // Another scene in the new one.
-                self.position_ticks = 0;
-                self.begun_from = None;
-                self.pending_sync &= self.played;
-                self.unplaced &= self.played;
+            if !newer.same_cut && !keep {
+                self.lose_place();
             }
         }
         self.file.clear();
@@ -200,6 +202,39 @@ impl Entry {
         self.auto = false;
         // Watched before, it stays until it is seen again.
         self.added = now;
+    }
+
+    /// The new file is another cut: where the old one was left is another scene
+    /// in it.
+    fn lose_place(&mut self) {
+        self.position_ticks = 0;
+        self.begun_from = None;
+        self.pending_sync &= self.played;
+        self.unplaced &= self.played;
+    }
+
+    /// The newer file is there, and where the title was left is a place in the old
+    /// one.
+    pub(super) fn left_in_old_cut(&self) -> bool {
+        self.state == State::Done && self.old.as_ref().is_some_and(|old| old.newer.as_ref().is_some_and(|n| !n.same_cut))
+    }
+
+    /// Nothing plays from the old copy any more: from here on, a place is one in the
+    /// newer file.
+    pub(super) fn leave_old_cut(&mut self) {
+        if self.left_in_old_cut() {
+            self.lose_place();
+            (self.open, self.live) = (false, Live::No);
+            if let Some(newer) = self.old.as_mut().and_then(|old| old.newer.as_mut()) {
+                newer.same_cut = true;
+            }
+        }
+    }
+
+    /// Gives up the copy of the older file, for good.
+    fn take_old(&mut self) -> Option<Entry> {
+        self.leave_old_cut();
+        self.old.take().map(|old| *old)
     }
 }
 
@@ -234,8 +269,8 @@ pub fn newer_comes(group: &Group, coming: &HashSet<String>) -> bool {
     !group.series && group.entries.iter().any(|e| coming.contains(&e.id))
 }
 
-/// What "Download again" says while downloads wait for Wi-Fi: the old copy
-/// would be gone until then.
+/// What "Download again" says while downloads wait for Wi-Fi: without room for
+/// both, the old copy would be gone until then.
 pub const AGAIN_HELD: &str = "Downloads wait for Wi-Fi. What you have stays until then.";
 
 /// What a press on "Download again" says. `room`, `disk`: as [`short_of_space_text`]
@@ -381,7 +416,8 @@ fn same_film(a: &Item, b: &Item) -> bool {
 pub struct Again {
     /// Those that are queued again, as they were.
     pub old: Vec<Entry>,
-    /// Their files, for [`Downloads::delete`]: they start once those are gone.
+    /// The files of those there isn't room to keep until the new ones are there,
+    /// for [`Downloads::delete`]: they start once those are gone.
     pub files: Option<Going>,
     /// Those whose newer file doesn't fit under the space limit: they stay as
     /// they are.
@@ -474,19 +510,21 @@ impl Downloads {
         self.with_rules(|rules| self.with_entries(|es| move_it(es, rules))).flatten().unwrap_or(false)
     }
 
-    /// Queues the downloads in `ids` that have a newer file once more. Their
-    /// old files are the caller's to delete, and save the list then.
+    /// Queues the downloads in `ids` that have a newer file once more. What is
+    /// there stays until then, if there is room for both. Otherwise its files are
+    /// the caller's to delete. Save the list then.
     pub fn download_again(&self, ids: &[String], account: &Account, limits: &Limits, now: i64) -> Again {
         self.start_again(ids, account, limits, now, |_| true, false)
     }
 
     /// `may`: one it is false for is left alone. `unasked`: the user didn't
-    /// pick them.
+    /// pick them, so they lose nothing: without room for both, they stay.
     fn start_again(&self, ids: &[String], account: &Account, limits: &Limits, now: i64, may: impl Fn(&Entry) -> bool, unasked: bool) -> Again {
         let qualities = self.qualities(limits);
         let room = self.room(limits).map(|r| r.most);
         // Until the old files are known to go, none of these may start.
         let Ok(running) = self.running.lock() else { return Again::default() };
+        let mut gone: Vec<Entry> = Vec::new();
         let queued = self.with_entries(|es| {
             let mut again = Again::default();
             let mut used = self.used(es);
@@ -500,15 +538,20 @@ impl Downloads {
                 }
                 // How big a conversion gets isn't known.
                 let size = (qualities.of(&e.item) == 0).then_some(newer.bytes).filter(|b| *b > 0);
-                let others = used.saturating_sub(e.committed());
-                if room.is_some_and(|limit| !fits(others, size, limit)) {
+                // A conversion is hardly ever bigger than its original.
+                let keep = room.is_none_or(|limit| fits(used, Some(newer.bytes), limit));
+                let others = if keep { used } else { used.saturating_sub(e.takes()) };
+                if !keep && (unasked || room.is_some_and(|limit| !fits(others, size, limit))) {
                     again.no_room.push(e.clone());
                     continue;
                 }
                 used = others + size.unwrap_or(0);
                 again.old.push(e.clone());
+                // One that was replaced a moment ago can still have the copy from
+                // before.
+                gone.extend(if keep { e.take_old() } else { Some(e.clone()) });
                 let before = (e.auto, e.added);
-                e.start_over(size, now);
+                e.start_over(size, keep, now);
                 e.replacing = unasked;
                 if unasked {
                     // It counts as before.
@@ -521,20 +564,35 @@ impl Downloads {
             again
         });
         let mut again = queued.unwrap_or_default();
-        let old = again.old.iter().map(|e| Trashed { entry: e.clone(), extra: Vec::new() }).collect();
-        again.files = self.going(old, again.old.iter().map(|e| e.id.clone()).collect());
+        again.files = self.going_now(gone);
         again
+    }
+
+    /// The copies of older files whose newer one is there: what is returned is for
+    /// [`delete`](Self::delete), once the list is saved. One that `plays` stays
+    /// until it is over.
+    pub fn let_go(&self, plays: impl Fn(&Entry) -> bool) -> Option<Going> {
+        let _running = self.running.lock().ok()?;
+        let over = |e: &&mut Entry| e.state == State::Done && e.old.is_some() && !plays(e);
+        let gone = self.with_entries(|es| es.iter_mut().filter(over).filter_map(Entry::take_old).collect());
+        self.going_now(gone.unwrap_or_default())
+    }
+
+    /// Nothing is skipped: what downloads in their place has files of its own.
+    /// Call with the `running` lock held.
+    fn going_now(&self, gone: Vec<Entry>) -> Option<Going> {
+        self.going(gone.into_iter().map(|entry| Trashed { entry, extra: Vec::new() }).collect(), HashSet::new())
     }
 
     /// Bytes of all downloads, as the space limit counts them.
     fn used(&self, es: &[Entry]) -> u64 {
-        self.set_aside() + es.iter().filter(|e| !e.removed).map(Entry::committed).sum::<u64>()
+        self.set_aside() + es.iter().filter(|e| !e.removed).map(Entry::takes).sum::<u64>()
     }
 
     /// [`download_again`](Self::download_again) for the next download that has a
     /// newer file, without being asked. One at a time, and only when it can
-    /// start at once: until the new file is there, the title doesn't play
-    /// offline. So one that fails also stops those after it. `may_start`:
+    /// start at once and there is room for both copies: the old one plays until
+    /// the new one is there. One that fails also stops those after it. `may_start`:
     /// whether anything may download now. `told`: takes over what the server says
     /// about a title, which may have been watched elsewhere.
     pub async fn replace_next(
@@ -553,8 +611,8 @@ impl Downloads {
         }
         let mut changed = false;
         for (id, known) in self.replaceable(account, limits, &plays, now) {
-            // Its old file only goes once the server is known to be there, with
-            // a file that didn't change since.
+            // Only once the server is known to be there, with a file that didn't
+            // change since.
             let there = match client.item(&id).await {
                 Ok(there) => there,
                 Err(jellyfin::Error::NotFound(_)) => continue,
@@ -606,8 +664,9 @@ impl Downloads {
             }
             let used = self.used(es);
             let may = |e: &Entry, newer: &Newer| {
-                // A conversion is hardly ever bigger than its original.
-                let room = most.is_none_or(|limit| fits(used.saturating_sub(e.committed()), Some(newer.bytes), limit));
+                // The old copy stays until then. A conversion is hardly ever bigger
+                // than its original.
+                let room = most.is_none_or(|limit| fits(used, Some(newer.bytes), limit));
                 // An original isn't to become a conversion.
                 let alike = e.quality == qualities.of(&e.item);
                 room && alike && e.may_be_replaced() && ready(e, newer)

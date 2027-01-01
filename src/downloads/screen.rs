@@ -27,7 +27,7 @@ pub(super) fn shown_size(e: &Entry) -> String {
 
 /// The downloads that play without the server.
 pub fn playable_offline() -> Vec<Entry> {
-    visible_entries_where(|e| e.state == State::Done)
+    visible_entries_where(Entry::is_here)
 }
 
 /// [`shown_name`] as Settings' "Hide spoilers" has it.
@@ -66,7 +66,7 @@ pub fn refresh_ui(app: &AppRef, w: &AppWindow) {
     st.set_downloads_no_space(no_room.len() as i32);
     let qualities = Qualities { rules: rules(), global: limits().quality };
     let room = room();
-    let used = list.iter().map(Entry::committed).sum::<u64>() + downloads().map_or(0, |d| d.trash_bytes());
+    let used = list.iter().map(Entry::takes).sum::<u64>() + downloads().map_or(0, |d| d.trash_bytes());
     st.set_downloads_no_space_text(
         room.map(|r| no_space_text(&list, &no_room, used, r, |e| qualities.of(&e.item))).unwrap_or_default().into(),
     );
@@ -74,7 +74,7 @@ pub fn refresh_ui(app: &AppRef, w: &AppWindow) {
     st.set_downloads_over_limit(limit.is_some_and(|l| used > l));
     st.set_downloads_held(held());
     st.set_downloads_count(list.len() as i32);
-    st.set_downloads_playable(list.iter().any(|e| e.state == State::Done));
+    st.set_downloads_playable(list.iter().any(Entry::is_here));
     let acct = account(app);
     st.set_downloads_pausable(own_in(&list, PAUSABLE, acct.as_ref()).len() as i32);
     st.set_downloads_resumable(own_in(&list, RESUMABLE, acct.as_ref()).len() as i32);
@@ -139,7 +139,7 @@ fn offline_home_rows(app: &AppRef, w: &AppWindow, list: &[Entry]) -> Vec<HomeRow
         if let Some(c) = shown.get(e.id.as_str()) {
             return Some((c.image.clone(), c.image_blurred.clone()));
         }
-        let still = load_image(Path::new(e.thumb.as_deref()?))?;
+        let still = load_image(Path::new(e.still()?))?;
         let blurred = if e.item.kind == ItemKind::Episode { crate::images::blurred(&still) } else { Default::default() };
         Some((still, blurred))
     };
@@ -155,7 +155,7 @@ pub(super) fn offline_rows(
     shows: Vec<DownloadGroup>,
     movies: Vec<DownloadGroup>,
 ) -> Vec<HomeRow> {
-    let ready: Vec<Entry> = list.iter().filter(|e| e.state == State::Done).cloned().collect();
+    let ready: Vec<Entry> = list.iter().filter(|e| e.is_here()).cloned().collect();
     let episode_card = |e: &Entry| {
         let picture = picture(e);
         let has_image = picture.is_some();
@@ -414,7 +414,7 @@ pub fn unsynced_watched(season_id: &str, account: &(String, String)) -> Vec<Item
 
 /// Ids of finished downloads, for showing them offline.
 pub fn has_downloads() -> bool {
-    with_entries(|es| es.iter().any(|e| e.state == State::Done && !e.removed)).unwrap_or(false)
+    with_entries(|es| es.iter().any(|e| e.is_here())).unwrap_or(false)
 }
 
 /// Whether `kind` can be downloaded from its details page.

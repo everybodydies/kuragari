@@ -165,7 +165,7 @@ export component EpisodeCard inherits Rectangle {
 
         if root.ep.has-thumb: ZoomClip {
             // Without the server only what is here plays.
-            opacity: AppState.offline && root.ep.download-state != "done" ? 0.4 : 1;
+            opacity: AppState.offline && !root.ep.download-plays ? 0.4 : 1;
             animate opacity { duration: Theme.fade(Theme.move); easing: ease-out; }
             SpoilerImage {
                 source: root.ep.thumb;

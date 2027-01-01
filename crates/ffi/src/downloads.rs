@@ -28,7 +28,7 @@ use jellyfin::{Client, ImageType, Item, ItemKind, MediaSource};
 use kuragari_core::cards::{episode_name, format_duration};
 use kuragari_core::downloads as core;
 use kuragari_core::downloads::{
-    Connection, Entry, Going, HELD_TOAST, Host as _, LocalPlayback, State, arranged, art_dir, by_season, group, group_key, group_key_ref, has_picture, in_order, in_order_where, is_of, keep_arranged,
+    Connection, Entry, Going, HELD_TOAST, Host as _, LocalPlayback, State, arranged, by_season, group, group_key, group_key_ref, has_picture, in_order, in_order_where, is_of, keep_arranged,
     Server, next_downloaded, no_space_status, plural, previous_downloaded, season_name, season_of, season_rows, seasons_of, show_meta, shown_item_name, shown_name,
     shown_state, size_text, space_summary, status_text, waits_for, is_audio,
 };
@@ -324,6 +324,9 @@ pub struct DownloadMark {
     /// It was made for another user, so it only goes on once they sign in.
     #[uniffi(default = false)]
     pub foreign: bool,
+    /// Not done, but the copy of the older file still plays.
+    #[uniffi(default = false)]
+    pub old_plays: bool,
     /// How much of it is there.
     #[uniffi(default = 0)]
     pub bytes: u64,
@@ -707,7 +710,7 @@ impl Kuragari {
     /// alone. What to say about it, if there was anything to do.
     pub async fn download_again(&self, ids: Vec<String>) -> Result<Option<Said>> {
         let desk = self.desk()?;
-        // The old copy goes only while the server is there.
+        // The old copy may have to go first: only while the server is there.
         self.ask(|client| async move { client.me().await }).await?;
         let hide = self.inner.look_settings().hide_spoilers;
         self.run(async move { Ok(desk.start_again(&ids, hide)) }).await
@@ -955,9 +958,10 @@ impl Desk {
         let again = self.shelf.list.download_again(&ids, &account, &self.shelf.limits(), core::now_unix());
         let text = core::again_text(&again, self.shelf.list.short_of(&self.shelf.limits()), "iPhone", |e| shown_name(e, hide));
         let group = again.is_plain().then_some(MessageGroup::Downloads);
-        if again.files.is_some() {
+        if !again.old.is_empty() {
             self.delete(again.files);
             self.changed();
+            self.pump();
         }
         text.map(|message| Said { message, group })
     }
@@ -991,6 +995,7 @@ impl Desk {
             foreign: !belongs(e, account),
             bytes: e.bytes,
             unsynced: e.is_unsynced(),
+            old_plays: e.state != State::Done && e.is_here(),
         }
     }
 
@@ -1145,8 +1150,7 @@ impl Desk {
                             safe_title: episode_name(e.item.index_number),
                             runtime: e.item.runtime_secs().filter(|s| *s > 0.0).map(format_duration).unwrap_or_default(),
                             image_url: e
-                                .thumb
-                                .as_deref()
+                                .still()
                                 .and_then(|t| file_url(Path::new(t)))
                                 .or_else(|| served_still(e, client.as_ref())),
                             played: e.played,
@@ -1181,10 +1185,7 @@ impl Desk {
 
 /// A picture saved for a download's show or film.
 fn saved_art(e: &Entry, name: &str) -> Option<String> {
-    if e.file.is_empty() {
-        return None;
-    }
-    let path: PathBuf = art_dir(&e.item, Path::new(&e.file))?.join(name);
+    let path = e.art_folder()?.join(name);
     has_picture(&path).then(|| file_url(&path)).flatten()
 }
 
@@ -1260,7 +1261,7 @@ impl Inner {
 
     /// The file (media source) a finished download of `id` is of.
     pub(crate) fn downloaded_version(&self, id: &str) -> Option<String> {
-        let finished = |e: &mut Entry| e.media_source.as_ref().filter(|_| e.state == State::Done && !e.removed).map(|s| s.id.clone());
+        let finished = |e: &mut Entry| e.copy().media_source.as_ref().filter(|_| e.is_here()).map(|s| s.id.clone());
         self.downloads.get()?.shelf.list.with_entry(id, finished).flatten()
     }
 
@@ -1294,7 +1295,7 @@ impl Inner {
 
     /// The picture saved with the download of a film or an episode.
     pub(crate) fn thumb_file(&self, id: &str) -> Option<String> {
-        let thumb = PathBuf::from(self.downloads.get()?.shelf.list.with_entry(id, |e| e.thumb.clone())??);
+        let thumb = PathBuf::from(self.downloads.get()?.shelf.list.with_entry(id, |e| e.still().map(str::to_owned))??);
         // One that was deleted can still be listed.
         has_picture(&thumb).then(|| file_url(&thumb))?
     }
@@ -1386,7 +1387,7 @@ impl Inner {
             for e in es.iter_mut().filter(|e| belongs(e, account.as_ref()) && is_marked(e)) {
                 any = true;
                 (e.position_ticks, e.pending_sync, e.unplaced) = (0, false, false);
-                if played && !e.played && e.state == State::Done {
+                if played && !e.played && e.is_here() {
                     watched.push(e.item.clone());
                 }
                 if played { e.finish(core::now_unix()) } else { let _ = e.watch_again(); }

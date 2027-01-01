@@ -72,7 +72,7 @@ impl Downloads {
     /// `limit`: the bytes of [`Downloads::room`].
     pub fn admit(&self, id: &str, found: &Measured, limit: Option<u64>) -> bool {
         self.with_entries(|es| {
-            let others = self.set_aside() + es.iter().filter(|e| e.id != id && !e.removed).map(Entry::committed).sum::<u64>();
+            let others = self.set_aside() + es.iter().filter(|e| !e.removed).map(|e| if e.id == id { e.old_bytes() } else { e.takes() }).sum::<u64>();
             let least = es.iter().find(|e| e.id == id).and_then(|e| e.needs_at(found.mbit));
             let size = found.space().max(least);
             let fits = limit.is_none_or(|limit| fits(others, size, limit));

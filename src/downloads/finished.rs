@@ -151,7 +151,7 @@ async fn refresh(app: &AppRef, client: &jellyfin::Client, acct: &(String, String
     let read = watching::just_read();
     let keys: BTreeSet<String> = with_entries(|es| {
         es.iter()
-            .filter(|e| e.item.kind == ItemKind::Episode && e.state == State::Done && !e.removed && e.belongs_to(acct))
+            .filter(|e| e.item.kind == ItemKind::Episode && e.is_here() && e.belongs_to(acct))
             .filter_map(|e| e.item.series_id.clone())
             .filter(|key| rules.get(key).is_none_or(|r| r.sync == 0) && !read.contains(key))
             .collect()

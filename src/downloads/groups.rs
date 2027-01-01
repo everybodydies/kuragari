@@ -91,7 +91,7 @@ pub fn read_all_posters(app: &AppRef, w: &AppWindow) {
 
 /// Where the poster saved with a download is.
 pub(super) fn poster_path(e: &Entry) -> Option<PathBuf> {
-    Some(art_dir(&e.item, Path::new(&e.file))?.join("poster.jpg"))
+    Some(e.art_folder()?.join("poster.jpg"))
 }
 
 /// Where a card's picture may be saved, best first: its own poster, else a still
@@ -100,7 +100,7 @@ fn poster_files(entries: &[&Entry]) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = entries.iter().filter_map(|e| poster_path(e)).collect();
     // Most often one folder for all of a show.
     files.dedup();
-    files.extend(entries.iter().filter_map(|e| Some(PathBuf::from(e.thumb.as_deref()?))));
+    files.extend(entries.iter().filter_map(|e| Some(PathBuf::from(e.still()?))));
     files
 }
 

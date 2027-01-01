@@ -71,7 +71,7 @@ pub fn status_text(e: &Entry, waits: Option<&str>) -> String {
             format!("{}{restart}", join(&["Paused".into(), size_text(e)]))
         }
         State::Done => {
-            let mut s = format_bytes(e.on_disk());
+            let mut s = format_bytes(e.size());
             s.push_str(&quality);
             s
         }
@@ -82,7 +82,7 @@ pub fn status_text(e: &Entry, waits: Option<&str>) -> String {
 impl Entry {
     /// Bytes of it on this device.
     pub fn on_disk(&self) -> u64 {
-        if self.state == State::Done { self.size() } else { self.bytes }
+        self.old_bytes() + if self.state == State::Done { self.size() } else { self.bytes }
     }
 
     /// How much of it was watched, for its progress bar.
@@ -99,7 +99,7 @@ impl Entry {
     /// Finished, and what was watched of it still has to sync: its line has an
     /// icon for that.
     pub fn is_unsynced(&self) -> bool {
-        self.state == State::Done && self.shows_unsent(Instant::now())
+        self.is_here() && self.shows_unsent(Instant::now())
     }
 
     pub fn is_started(&self) -> bool {
@@ -311,7 +311,7 @@ fn group_card<'a>(auto: bool, key: String, entries: Vec<&'a Entry>, no_room: &Ha
         watched: if series { 0.0 } else { first.watched_fraction() },
         played: entries.iter().all(|e| e.played),
         unsynced: !series && first.is_unsynced(),
-        unwatched: entries.iter().filter(|e| !e.played && e.state == State::Done).count(),
+        unwatched: entries.iter().filter(|e| !e.played && e.is_here()).count(),
         entries,
     }
 }
@@ -348,7 +348,7 @@ fn first_of<'a>(list: impl Iterator<Item = &'a Entry> + Clone, wanted: impl Fn(&
 /// The episode Play starts: one already started, else the first unwatched.
 pub fn next_of<'a>(list: impl IntoIterator<Item = &'a Entry, IntoIter: Clone>) -> Option<&'a Entry> {
     let list = list.into_iter();
-    let ready = || list.clone().filter(|e| e.state == State::Done);
+    let ready = || list.clone().filter(|e| e.is_here());
     ready().find(|e| e.is_started()).or_else(|| first_of(ready(), |e| !e.played)).or_else(|| first_of(ready(), |_| true))
 }
 
@@ -379,7 +379,7 @@ pub fn is_of(e: &Entry, id: &str) -> bool {
 pub fn next_in<'a>(list: &'a [Entry], id: &str, named: Option<&str>) -> Option<&'a Entry> {
     let of: Vec<&Entry> = list.iter().filter(|e| is_of(e, id)).collect();
     let from = named.and_then(|n| of.iter().position(|e| e.id == n)).map(|at| &of[at..]);
-    from.and_then(|on| on.iter().copied().find(|e| e.state == State::Done && !e.played)).or_else(|| next_of(of.iter().copied()))
+    from.and_then(|on| on.iter().copied().find(|e| e.is_here() && !e.played)).or_else(|| next_of(of.iter().copied()))
 }
 
 /// "Resume S1 · E3", or "Play" for a film.

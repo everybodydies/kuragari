@@ -370,6 +370,7 @@ export struct Episode {
     download-size: string,   // "1.4 GB", once done
     download-unsynced: bool, // once done: what was watched of it still has to sync
     download-newer: string,  // "Newer file on the server · 3.1 GB"
+    download-plays: bool,    // there is a copy: also the older one while a newer file downloads
     download-newer-comes: bool, // that one downloads by itself
     selected: bool,      // picked in select mode
     foreign: bool,       // only here, and downloaded by another account: not marked

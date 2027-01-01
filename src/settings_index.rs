@@ -158,7 +158,7 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::AUTO_DOWNLOAD, "Episodes in total", "The most unwatched episodes the Watching list auto-downloads, all series together.", "anilist simkl sync cap limit maximum show shows"),
     (section::AUTO_DOWNLOAD, "Continue with next season", "When a season on your Watching list runs out, the first episodes of the next one download too.", "anilist simkl sync sequel following"),
     (section::AUTO_DOWNLOAD, "Stop auto-download when deleting a series", "Deleting a whole series from Downloads turns off its auto-download too. Off: its next episodes download again.", "sync remove series show shows"),
-    (section::AUTO_DOWNLOAD, "Auto-download newer files", "When a file is replaced on your server, downloads the new one once it hasn't changed for 5 minutes, unless you've finished watching it. Your place is kept. The old copy is deleted first, so you can't watch it offline until the new one is there.", "replace update upgrade new version again"),
+    (section::AUTO_DOWNLOAD, "Auto-download newer files", "When a file is replaced on your server, downloads the new one once it hasn't changed for 5 minutes, unless you've finished watching it. Your place is kept. The old copy is deleted once the new one is there, so you can keep watching offline.", "replace update upgrade new version again"),
     (section::AUTO_DOWNLOAD, "Series", "The series that keep their next unwatched episodes downloaded as you watch.", "sync auto-downloaded shows"),
     // Tracking
     (section::TRACKING, "Simkl", "Marks episodes and movies as watched on Simkl when you finish them.", "tracking scrobble client id api app"),

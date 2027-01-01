@@ -370,12 +370,12 @@ pub(super) fn resume_ids(app: &AppRef, w: &AppWindow, ids: &[String]) {
 }
 
 /// Downloads the newer files the server has of these again. The ones there
-/// are go first; how far they were watched stays.
+/// stay until then if there is room; how far they were watched stays.
 pub(super) fn download_again(app: &AppRef, _: &AppWindow, ids: &[String]) {
     let Some(client) = app.jf() else { return };
     let (app, ids) = (app.clone(), ids.to_vec());
     app.rt.clone().spawn(async move {
-        // The old copy goes only while the server is there.
+        // The old copy may have to go first: only while the server is there.
         match tokio::time::timeout(SERVER_CHECK_TIMEOUT, client.me()).await {
             Ok(Ok(_)) => app.clone().on_ui(move |w| start_again(&app, w, &ids)),
             Ok(Err(e)) => app.clone().on_ui(move |w| crate::library::report(&app, w, "Couldn't download it again", &e)),
@@ -393,8 +393,10 @@ fn start_again(app: &AppRef, w: &AppWindow, ids: &[String]) {
     let again = list.download_again(&ids, &acct, &limits(), now_unix());
     let Some(text) = again_text(&again, room(), "computer", name_shown) else { return };
     let plain = again.is_plain();
-    if let Some(files) = again.files {
-        delete_files(app, files);
+    if !again.old.is_empty() {
+        if let Some(files) = again.files {
+            delete_files(app, files);
+        }
         save(app);
         refresh_ui(app, w);
         pump(app);
@@ -422,7 +424,20 @@ pub(super) async fn replace_next(app: &AppRef) {
     }
     save(app);
     let app2 = app.clone();
-    app.on_ui(move |w| refresh_ui(&app2, w));
+    app.on_ui(move |w| {
+        pump(&app2);
+        refresh_ui(&app2, w);
+    });
+}
+
+/// Deletes the copies of older files whose newer one is there by now.
+pub(super) fn let_go(app: &AppRef) {
+    if let Some(list) = downloads()
+        && let Some(files) = list.let_go(|e| list.plays(e))
+    {
+        save(app);
+        delete_files(app, files);
+    }
 }
 
 /// Gets what the server had not made yet when something was downloaded: intro

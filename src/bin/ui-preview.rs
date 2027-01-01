@@ -1123,6 +1123,8 @@ fn episodes(season: i32) -> Vec<Episode> {
             download_size: s(if season == 1 && (3..5).contains(&i) { "1.4 GB" } else { "" }),
             download_unsynced: season == 1 && i == 4,
             download_newer: if season == 1 && i == 3 { newer_file(newer_line()) } else { s("") },
+            // The one on its way still has the copy of its older file then.
+            download_plays: season == 1 && ((3..5).contains(&i) || i == 5 && std::env::var("PREVIEW_NEWER").is_ok()),
             download_newer_comes: newer_comes() && season == 1 && i == 3,
             ..Default::default()
         })
@@ -1490,6 +1492,7 @@ fn open_show(st: &AppState, saved: bool) {
                     download_size: s(if state == "done" { "124.8 GB · 120 Mbit/s" } else { "" }),
                     download_unsynced: state == "done",
                     download_progress: 0.4,
+                    download_plays: state == "done",
                     played: false,
                     ..eps[i % 4].clone()
                 }
