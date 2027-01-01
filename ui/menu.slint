@@ -100,7 +100,7 @@ export component MenuPanel inherits Rectangle {
         opacity: root.shown && !root.closing ? 1 : 0;
         animate opacity { duration: root.closing ? Theme.sheet-out : Theme.fade(Theme.menu-in); easing: root.closing ? ease-in : ease-out-quint; }
         border-radius: Theme.radius-panel;
-        background: Theme.glass-strong;
+        background: Theme.paper;
         border-width: 1px;
         border-color: Theme.hairline;
         drop-shadow-blur: 24px;

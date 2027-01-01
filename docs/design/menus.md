@@ -53,7 +53,7 @@ one (Home, Library, Details, the Calendar's week and month, Search's library res
 tabs, Discover and Browse), for a short menu (`ui/card-menu.slint`, one per screen; server
 side in `src/card_menu.rs`). It is the shared panel and rows of every
 pop-up menu (`MenuPanel` and `MenuRow` in `ui/menu.slint`):
-288 px on `glass-strong`, 12 px corners, hairline, soft shadow, 4 px inside
+288 px on `paper`, 12 px corners, hairline, soft shadow, 4 px inside
 it, 36 px rows with a 16 px icon and the action in 14 / 500 `text`. A menu
 that picks a value ticks the one that is set. The card's
 title heads it in 12 / 600 secondary, since the keyboard opens it away
@@ -106,7 +106,7 @@ list that needs narrowing.
   as tall as the field, 48 px (`large`). While a filter is on it turns
   `accent-soft` with an accent count badge. It is a Tab stop, with
   its tooltip under it, where the panel opens.
-- Panel: 340 to 380 px on `glass-strong`, 12 px corners, right edge on the
+- Panel: 340 to 380 px on `paper`, 12 px corners, right edge on the
   button's (left edge beside the search field). Groups stack with their
   title in 13 / 600 secondary; chips fill an even grid (2 to 4 across).
   "Sort by" carries a two-way switch for the direction in words ("Newest

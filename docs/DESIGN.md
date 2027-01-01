@@ -168,7 +168,7 @@ How a screen looks and moves, in both apps, is in its own file in `docs/design/`
 | Token | Value | Use |
 |---|---|---|
 | `bg` | `#070707` | Window and pages |
-| `paper` | `#0b0b0b` | Hover popups, sheets |
+| `paper` | `#0b0b0b` | Pop-up menus, sheets |
 | `surface` / `surface-raised` | `#101010` / `#141414` | Cards, secondary buttons, chips |
 | `tooltip` | `#1e1e1e` | Tooltips |
 | `text` | `#e6e6e6` | Primary text and icons |
@@ -350,7 +350,7 @@ books too, and "Partly in library" a half-filled circle.
 | `MediaCard` | Every poster and still, on every screen: status pill top left, watched tick (22 px) or count top right, time or score bottom left, progress (4 px, `accent-pressed`) along the bottom. A quiet Request button is always there on what can be requested and takes the brand fill on hover, but not on the AniList and Simkl pages or on their titles in Search (R and the menu there); Play comes on hover |
 | `CardMenu` | Right-click, the Menu key or Shift+F10 on any of them |
 | `ConfirmButtons` | A question before something is lost |
-| `MenuPanel`, `MenuRow` | Every pop-up menu and choice list: 12 px corners, `glass-strong`, 36 px rows in `text` (54 px when a long detail goes under the text), a tick on the choice that is set. The player's menus are the exception: 40 px rows, since they are read over moving video from further away |
+| `MenuPanel`, `MenuRow` | Every pop-up menu and choice list: 12 px corners, solid `paper`, 36 px rows in `text` (54 px when a long detail goes under the text), a tick on the choice that is set. The player's menus are the exception: 40 px rows, since they are read over moving video from further away |
 | `FilterTags` | The filters that are on, in the bar of every list with a Sort and filter button |
 
 ## Icons
