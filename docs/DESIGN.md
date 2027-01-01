@@ -358,7 +358,8 @@ books too, and "Partly in library" a half-filled circle.
 ## Icons
 
 Simple outline icons drawn as Slint `Path` elements (2 px stroke,
-rounded caps), so no icon font or image assets are needed.
+rounded caps), without an icon font. On a poster, a symbol is an SVG from
+`assets/symbols/`: smoother at its edges.
 
 ## Logo
 
