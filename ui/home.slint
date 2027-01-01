@@ -192,6 +192,10 @@ component HeroBanner inherits Rectangle {
                 }
                 z: self.on ? 1 : self.full ? 0 : 2;
                 opacity: self.on && self.born ? 1 : 0;
+                // Not drawn while hidden: each slide is as wide as the window. What isn't
+                // drawn stands still, so this also reads the artwork's size (never below 0):
+                // it has to be back at the start for the slide's next turn.
+                visible: self.opacity > 0.01 || art.transform-scale < 0;
                 animate opacity {
                     duration: self.on ? Theme.fade(900ms) : self.full ? 1ms : Theme.fade(Theme.arrive);
                     delay: self.on || !self.full ? 0ms : Theme.fade(900ms);
@@ -203,7 +207,7 @@ component HeroBanner inherits Rectangle {
                     background: @linear-gradient(160deg, #1c1c1c 0%, #0b0b0b 100%);
                 }
                 // The artwork fades up over the placeholder when it arrives.
-                Image {
+                art := Image {
                     width: parent.width;
                     height: parent.height;
                     // An episode's own picture, under "Hide spoilers".
@@ -284,6 +288,8 @@ component HeroBanner inherits Rectangle {
             alignment: end;
             spacing: 8px;
             opacity: self.on ? 1 : 0;
+            // `x` as with the artwork above: it moves while hidden too.
+            visible: self.opacity > 0.01 || self.x < 0px;
             animate opacity { duration: Theme.fade(self.on ? 600ms : 200ms); delay: self.on ? Theme.ms(400ms) : 0ms; easing: ease-out; }
             animate x { duration: self.on ? Theme.ms(600ms) : 1ms; delay: self.on ? Theme.ms(400ms) : 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 

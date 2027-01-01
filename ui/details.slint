@@ -416,6 +416,8 @@ export component DetailsScreen inherits Rectangle {
                     transform-scale: root.backdrop-in || Prefs.reduce-motion ? 1 : 1.05;
                     animate opacity { duration: root.backdrop-in ? Theme.fade(600ms) : 0ms; easing: ease-out; }
                     animate transform-scale { duration: root.backdrop-in ? Theme.ms(1100ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    // The size is read for the same reason as in HomeBanner's slides.
+                    visible: self.opacity > 0.01 || self.transform-scale < 0;
                     Image {
                         width: parent.width;
                         height: parent.height;
@@ -1313,11 +1315,13 @@ export component DetailsScreen inherits Rectangle {
         y: 0;
         height: Theme.top-bar-height + 8px;
         opacity: root.past-head && root.ready ? 1 : 0;
+        // `y` is read so the title goes back down while the bar is hidden.
+        visible: self.opacity > 0.01 || bar-title.y < 0px;
         animate opacity { duration: Theme.fast; easing: ease-out; }
         background: Theme.bg.with-alpha(0.94);
         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.hairline; }
         // The title hands off from the head: it rises 4 px as the bar fades in.
-        Text {
+        bar-title := Text {
             x: root.edge + 56px;
             y: root.past-head ? 16px : 20px;
             animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }

@@ -2,6 +2,7 @@
 // of cards (Arrival), and the placeholders they replace (Placeholders).
 
 import { Theme } from "theme.slint";
+import { Viewport } from "components.slint";
 
 // A state block (error, empty, no match) that fades in, and rises `rise`,
 // when it appears instead of popping.
@@ -65,6 +66,8 @@ export component Arrival inherits Rectangle {
     clip: root.late || root.leaving;
     animate height { duration: Theme.ms(root.late || root.leaving ? Theme.move : 0ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     opacity: root.settled && !root.leaving ? 1 : 0;
+    // A row that fades is drawn into a picture of its own, also below the window.
+    visible: self.opacity >= 1 || self.absolute-position.y < Viewport.height;
     animate opacity {
         duration: Theme.fade(root.leaving ? Theme.leave : Theme.arrive);
         delay: root.leaving ? 0ms : root.lag;

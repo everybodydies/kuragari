@@ -1572,7 +1572,13 @@ export component MediaCard inherits Rectangle {
     out property <length> art-height: wide ? self.width / 2 : self.width * 3 / 2;
     // The artwork's hover zoom right now (for the poster handoff).
     out property <float> art-zoom: zoom.transform-scale;
-    out property <bool> hovered: touch.has-hover || focused || (fs.has-focus && !root.arrow-focus);
+    // A step of the arrow keys works `focused` out anew for every card there is, and
+    // Slint draws all that reads it again, also where it stays the same. So the card
+    // reads this instead, which is set only where it changes.
+    property <bool> ringed: false;
+    init => { root.ringed = root.focused; }
+    changed focused => { root.ringed = root.focused; }
+    out property <bool> hovered: touch.has-hover || root.ringed || (fs.has-focus && !root.arrow-focus);
     // A title the library lacks, or has only some seasons of (Seerr), with a
     // Request button while there is something to request. "absent" is one
     // nobody can request here (no Seerr).
@@ -1624,6 +1630,7 @@ export component MediaCard inherits Rectangle {
             kind: root.art-kind;
             icon-size: root.wide ? 36px : 40px;
             opacity: root.card.has-image ? 0 : 1;
+            visible: self.opacity > 0.01;
             animate opacity { duration: 1ms; delay: root.card.has-image ? Theme.fade(Theme.move) : 0ms; }
         }
         // The artwork zooms inside a frame that stays put (not with
@@ -1727,7 +1734,7 @@ export component MediaCard inherits Rectangle {
         border-radius: root.radius + 4px;
         border-width: 2px;
         border-color: Theme.accent;
-        opacity: (root.focused && root.ring) || (fs.has-focus && !root.arrow-focus) ? 1 : 0;
+        opacity: (root.ringed && root.ring) || (fs.has-focus && !root.arrow-focus) ? 1 : 0;
         visible: self.opacity > 0.01;
         animate opacity { duration: Theme.fast; easing: ease-out; }
     }
@@ -1922,7 +1929,7 @@ export component MediaCard inherits Rectangle {
                     }
                     Text {
                         // Arrow-key focus: Enter opens elsewhere, so name the key.
-                        text: (root.focused || (fs.has-focus && root.r-requests)) && !touch.has-hover ? "Request · R" : "Request";
+                        text: (root.ringed || (fs.has-focus && root.r-requests)) && !touch.has-hover ? "Request · R" : "Request";
                         color: #ffffff;
                         font-size: Theme.size-caption;
                         font-weight: 600;
@@ -1942,31 +1949,59 @@ export component MediaCard inherits Rectangle {
         // Poster hover: the artwork stays in view (it zooms, above); a shade
         // rises from the bottom with a Watch / Resume button for things that
         // play. Series and folders just open on click.
-        if !root.wide && root.playable && !root.current && root.watch-button: hover-shade := Rectangle {
-            // Also while it fades, or Play would turn grey on its way out.
-            property <bool> can-start: root.can-start || (self.opacity > 0 && AppState.plays-here(root.card.id));
+        // Hidden, only what is drawn is off (`visible`), or each card would cost the
+        // graphics card another picture. The button stays for screen readers.
+        if !root.wide && root.playable && !root.current && root.watch-button: Rectangle {
             x: 0;
             y: 0;
             width: root.width;
             height: root.art-height;
-            border-radius: root.radius;
-            clip: true;
-            // Keyboard focus raises it too, like the Request button: the
-            // focused poster shows what Space does.
-            opacity: root.hovered ? 1 : 0;
-            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
-            Rectangle {
-                background: @linear-gradient(0deg, #000000d9 0%, #00000080 28%, #00000000 55%);
+            hover-shade := Rectangle {
+                // Also while it fades, or Play would turn grey on its way out.
+                property <bool> can-start: root.can-start || (self.opacity > 0 && AppState.plays-here(root.card.id));
+                border-radius: root.radius;
+                clip: true;
+                // Keyboard focus raises it too, like the Request button: the
+                // focused poster shows what Space does.
+                opacity: root.hovered ? 1 : 0;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                Rectangle {
+                    background: @linear-gradient(0deg, #000000d9 0%, #00000080 28%, #00000000 55%);
+                }
+                watch := Pressable {
+                    pressed: watch-touch.pressed && hover-shade.can-start;
+                    x: 10px;
+                    y: parent.height - self.height - 10px + (root.hovered ? 0px : Theme.travel(8px));
+                    animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    width: parent.width - 20px;
+                    height: 34px;
+                    border-radius: Theme.radius-control;
+                    background: !hover-shade.can-start ? Theme.glass-strong : watch-touch.pressed ? Theme.brand-pressed : watch-touch.has-hover ? Theme.brand-hover : Theme.brand;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        Rectangle {
+                            width: 14px;
+                            Icon { name: "play"; size: 14px; color: hover-shade.can-start ? #ffffff : Theme.text-tertiary; }
+                        }
+                        Text {
+                            text: (root.card.progress > 0 && !root.card.played ? "Resume · " + Format.started-percent(root.card.progress) + "%" : "Play")
+                                + (root.ringed && !touch.has-hover && root.play-key != "" && !(root.card.progress > 0 && !root.card.played) ? " · " + root.play-key : "");
+                            color: hover-shade.can-start ? #ffffff : Theme.text-tertiary;
+                            font-size: Theme.size-caption;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
             }
-            watch := Pressable {
-                pressed: watch-touch.pressed && hover-shade.can-start;
-                x: 10px;
-                y: parent.height - self.height - 10px + (root.hovered ? 0px : Theme.travel(8px));
-                animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                width: parent.width - 20px;
-                height: 34px;
-                border-radius: Theme.radius-control;
-                background: !hover-shade.can-start ? Theme.glass-strong : watch-touch.pressed ? Theme.brand-pressed : watch-touch.has-hover ? Theme.brand-hover : Theme.brand;
+            watch-touch := TouchArea {
+                x: watch.x;
+                y: watch.y;
+                width: watch.width;
+                height: watch.height;
+                mouse-cursor: pointer;
                 accessible-role: button;
                 accessible-enabled: hover-shade.can-start;
                 accessible-label: (root.card.progress > 0 && !root.card.played ? "Resume " : "Play ") + root.title;
@@ -1974,39 +2009,18 @@ export component MediaCard inherits Rectangle {
                     root.ctrl-click = false;
                     if hover-shade.can-start { root.play(); }
                 }
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-                    Rectangle {
-                        width: 14px;
-                        Icon { name: "play"; size: 14px; color: hover-shade.can-start ? #ffffff : Theme.text-tertiary; }
+                pointer-event(event) => {
+                    if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                        root.ctrl-click = event.modifiers.control || event.modifiers.meta;
+                        root.shift-click = event.modifiers.shift;
                     }
-                    Text {
-                        text: (root.card.progress > 0 && !root.card.played ? "Resume · " + Format.started-percent(root.card.progress) + "%" : "Play")
-                            + (root.focused && !touch.has-hover && root.play-key != "" && !(root.card.progress > 0 && !root.card.played) ? " · " + root.play-key : "");
-                        color: hover-shade.can-start ? #ffffff : Theme.text-tertiary;
-                        font-size: Theme.size-caption;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
+                    root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
-                watch-touch := PressArea {
-                    w: parent.width;
-                    h: parent.height;
-                    scale: parent.transform-scale;
-                    pointer-event(event) => {
-                        if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                            root.ctrl-click = event.modifiers.control || event.modifiers.meta;
-                            root.shift-click = event.modifiers.shift;
-                        }
-                        root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                    }
-                    // Greyed out, it is a part of the poster: its page opens.
-                    clicked => {
-                        if hover-shade.can-start { root.play(); } else { root.activated(); }
-                        root.ctrl-click = false;
-                        root.shift-click = false;
-                    }
+                // Greyed out, it is a part of the poster: its page opens.
+                clicked => {
+                    if hover-shade.can-start { root.play(); } else { root.activated(); }
+                    root.ctrl-click = false;
+                    root.shift-click = false;
                 }
             }
         }
@@ -2057,29 +2071,29 @@ export component MediaCard inherits Rectangle {
         }
 
         // Discover and Browse: titles on no list get Add to Planning, top
-        // right, on hover (and while it saves).
-        if !root.wide && root.card.list-add != "": plan-btn := Pressable {
-            pressed: plan-touch.pressed && !self.busy;
+        // right, on hover (and while it saves). Hidden as the Watch button is.
+        if !root.wide && root.card.list-add != "": plan-btn := Rectangle {
             property <bool> busy: root.card.list-add == "adding";
             x: root.width - self.width - 8px;
             y: 8px;
             width: 30px;
             height: 30px;
-            border-radius: self.width / 2;
-            opacity: root.hovered || self.busy ? 1 : 0;
-            animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
-            background: plan-touch.pressed ? Theme.brand-pressed : plan-touch.has-hover ? Theme.brand-hover : Theme.glass-strong;
-            border-width: plan-touch.has-hover ? 0px : 1px;
-            border-color: Theme.hairline;
             accessible-role: button;
             accessible-label: "Add " + root.card.title + " to Planning";
             accessible-action-default => { root.plan(); }
-            if !plan-btn.busy: Icon { name: "bookmark"; size: 16px; weight: 2px; color: #ffffff; }
-            if plan-btn.busy: Spinner { size: 14px; tint: #ffffff; }
-            plan-touch := PressArea {
-                w: plan-btn.width;
-                h: plan-btn.height;
-                scale: plan-btn.transform-scale;
+            Pressable {
+                pressed: plan-touch.pressed && !plan-btn.busy;
+                border-radius: self.width / 2;
+                opacity: root.hovered || plan-btn.busy ? 1 : 0;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+                background: plan-touch.pressed ? Theme.brand-pressed : plan-touch.has-hover ? Theme.brand-hover : Theme.glass-strong;
+                border-width: plan-touch.has-hover ? 0px : 1px;
+                border-color: Theme.hairline;
+                if !plan-btn.busy: Icon { name: "bookmark"; size: 16px; weight: 2px; color: #ffffff; }
+                if plan-btn.busy: Spinner { size: 14px; tint: #ffffff; }
+            }
+            plan-touch := TouchArea {
                 mouse-cursor: plan-btn.busy ? MouseCursor.default : MouseCursor.pointer;
                 pointer-event(event) => { root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
                 clicked => {
@@ -2294,13 +2308,16 @@ export component RowsInView inherits Rectangle {
 export component LongFade inherits Rectangle {
     in property <float> level: 1;
     in property <length> bleed: 32px;
-    property <length> above: -root.absolute-position.y;
+    // Only then does it follow the window: otherwise a page that fades in around it
+    // would be drawn anew for each step of its rise.
+    property <bool> fading: root.level < 1;
+    property <length> above: root.fading ? -root.absolute-position.y : 0px;
     part := Rectangle {
         x: -root.bleed;
-        y: Math.max(-root.bleed, root.above - root.bleed);
+        y: root.fading ? Math.max(-root.bleed, root.above - root.bleed) : 0px;
         width: root.width + 2 * root.bleed;
-        height: Math.max(0px, Math.min(root.height, root.above + Viewport.height) + root.bleed - self.y);
-        clip: root.level < 1;
+        height: root.fading ? Math.max(0px, Math.min(root.height, root.above + Viewport.height) + root.bleed - self.y) : root.height;
+        clip: root.fading;
         opacity: root.level;
         Rectangle {
             x: root.bleed;

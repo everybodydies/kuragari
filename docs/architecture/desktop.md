@@ -71,6 +71,17 @@ well, so it goes on the drawn part only, with the label and the touch area outsi
 (the download button of `EpisodeCard`). To measure: `PREVIEW_BENCH_OPEN` in
 `src/bin/ui-preview.rs`.
 
+Slint doesn't work out what isn't drawn, so an animated size or place on a hidden part
+stands still: shown again, it jumps or doesn't move at all. Its `visible` therefore reads
+that value too (`|| self.x < 0px`, which is never true; the slides of `HeroBanner`).
+Don't use an empty `changed` handler for it: that keeps the whole window drawing while
+another page is open.
+
+What is read while drawing is drawn again when it is set, also to the same value. Each card of
+a grid compares its place with `focus-index`, so every arrow key would draw all of them anew.
+A card copies the answer into a property of its own in a `changed` handler and draws with
+that, as it is only set when the answer changes (`ringed` in `MediaCard`).
+
 The pictures of the library, of My list and of a season are only held near the view and are
 loaded again before it gets back there (`src/library/near.rs`, with `posters.rs` and
 `stills.rs` beside it), so memory doesn't grow with them. Another grid that can get
