@@ -141,10 +141,11 @@ export component EpisodeCard inherits Rectangle {
     callback menu-requested(length, length, bool);
 
     height: art-h + 64px;
-    // Waiting for its turn in the wave, it costs nothing yet: a wide window has fifty,
-    // and drawing them all in the first frame holds the page up. One that has the
-    // keyboard would lose it.
-    visible: root.opacity > 0 || kf.has-focus;
+    // Waiting for its turn in the wave, it costs nothing until the grid says so: a wide
+    // window has fifty, and drawing them all in one frame holds the page up. One that
+    // has the keyboard would lose it.
+    in property <bool> warm: false;
+    visible: root.opacity > 0 || root.warm || kf.has-focus;
 
     Pressable {
         x: 0;
@@ -509,6 +510,8 @@ export component EpisodeCard inherits Rectangle {
         animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
         watched-pill := StatusPill { text: "Watched"; }
     }
+    // Nobody can mean a card that doesn't show yet.
+    TouchArea { visible: root.warm && root.opacity == 0; }
 }
 
 component EpisodeCardSkeleton inherits Rectangle {
@@ -566,6 +569,23 @@ export component EpisodeGrid inherits Rectangle {
     in property <length> start: 0px;
     property <bool> waved: false;
     property <duration> lead-now: root.waved ? 0ms : root.lead;
+    // Most cards of a wide window have their turn together, at the wave's end. Until then
+    // some more are drawn with each frame, still unseen, so that their turn is smooth.
+    property <int> warmed: 0;
+    property <int> to-warm: (view.last - Math.max(0, view.first) + 1) * root.cols;
+    property <duration> wave-at: 0ms;
+    property <duration> wave-step: 24ms;
+    Timer {
+        interval: 16ms;
+        running: root.settled && root.warmed < root.to-warm;
+        triggered => {
+            root.warmed = Math.max(root.warmed + 4, Math.floor(root.to-warm * ((animation-tick() - root.wave-at) / (root.lead-now + 6 * root.wave-step))));
+        }
+    }
+    changed settled => {
+        root.wave-at = animation-tick();
+        if !root.settled { root.warmed = 0; }
+    }
     // The page arrives again with its episodes already here.
     changed live => {
         if !root.live {
@@ -703,14 +723,15 @@ export component EpisodeGrid inherits Rectangle {
                 marked: i == root.mark;
             }
             if cell.built: EpisodeCard {
+                warm: i - Math.max(0, view.first) * root.cols < root.warmed;
                 stale: root.loading && root.switching;
                 marked: i == root.mark;
                 y: root.settled ? 0px : Theme.travel(8px);
                 width: root.card-w;
                 ep: ep;
                 opacity: root.settled && cell.here ? 1 : 0;
-                animate opacity { duration: root.settled && cell.here ? Theme.fade(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * 24ms) : 0ms; easing: ease-out; }
-                animate y { duration: root.settled ? Theme.ms(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * 24ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                animate opacity { duration: root.settled && cell.here ? Theme.fade(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * root.wave-step) : 0ms; easing: ease-out; }
+                animate y { duration: root.settled ? Theme.ms(Theme.arrive) : 0ms; delay: root.settled ? Theme.ms(root.lead-now + cell.step * root.wave-step) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                 got-focus => {
                     root.held = i;
                     root.held-id = ep.id;

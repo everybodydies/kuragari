@@ -374,26 +374,38 @@ pub(super) fn still_of(id: &str) -> Still {
     LIST.with_borrow(|l| l.stills.get(id).cloned()).unwrap_or_default()
 }
 
-/// Gives the episode `id` its still, or takes it away (`None`): only its card
-/// changes.
-pub(super) fn set_still(w: &AppWindow, id: &str, still: Option<slint::Image>) {
+/// Gives the episode `id` its still and the blurred copy of it, or takes them away
+/// (`None`): only its card changes.
+pub(super) fn set_still(w: &AppWindow, id: &str, still: Option<(slint::Image, slint::Image)>) {
     let has = still.is_some();
-    let still = still.unwrap_or_default();
-    // Only for "Hide spoilers": the many of a wide screen held the page up as it
-    // opened. `blur_stills` makes them when that is turned on.
-    let blurred = if has && crate::prefs::get().hide_spoilers { crate::images::blurred(&still) } else { Default::default() };
+    let (still, blurred) = still.unwrap_or_default();
     let put = |r: &mut Episode| (r.thumb, r.thumb_blurred, r.has_thumb) = (still.clone(), blurred.clone(), has);
     LIST.with_borrow_mut(|l| l.all.iter_mut().filter(|r| r.id == id).for_each(put));
     update_rows(&w.global::<AppState>().get_episodes(), |r| r.id == id, put);
 }
 
 /// "Hide spoilers" was turned on: the stills that are here already need their
-/// blurred copies, as `set_still` leaves them out without it.
-pub(crate) fn blur_stills(w: &AppWindow) {
+/// blurred copies, which `stills.rs` leaves out without it.
+pub(crate) fn blur_stills(app: &AppRef, w: &AppWindow) {
     let bare: Vec<(String, slint::Image)> =
         LIST.with_borrow(|l| l.all.iter().filter(|e| e.has_thumb && e.thumb_blurred.size().width == 0).map(|e| (e.id.to_string(), e.thumb.clone())).collect());
     for (id, still) in bare {
-        set_still(w, &id, Some(still));
+        let from = still_of(&id);
+        let Some(from) = from.url.or_else(|| Some(from.saved?.to_string_lossy().into_owned())) else {
+            // A download without a saved still, and the server is away.
+            let copy = crate::images::blurred(&still);
+            set_still(w, &id, Some((still, copy)));
+            continue;
+        };
+        let ui = w.as_weak();
+        let same = still.clone();
+        crate::images::blurred_later(&app.rt, &from, &same, move |blurred| {
+            if let Some(w) = ui.upgrade()
+                && episode_shown(&id).is_some_and(|e| e.has_thumb && e.thumb == still)
+            {
+                set_still(&w, &id, Some((still, blurred)));
+            }
+        });
     }
 }
 

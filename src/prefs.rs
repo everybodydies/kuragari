@@ -788,7 +788,7 @@ impl Effect {
             Effect::TitlePages => {
                 crate::titles::expire();
                 if new.hide_spoilers {
-                    crate::library::season::blur_stills(w);
+                    crate::library::season::blur_stills(app, w);
                 }
             }
             Effect::TrackersSwitched => crate::extras::trackers_switched(app, w),

@@ -29,6 +29,8 @@ const MEMORY_CACHE_BYTES: usize = 192 * 1024 * 1024;
 /// TMDB doesn't allow keeping its pictures for more than six months. Some room
 /// is left, as this is only checked at the start.
 const MAX_AGE: Duration = Duration::from_secs(150 * 24 * 60 * 60);
+/// Blurred copies kept in memory, about 9 kB each.
+const BLURRED_KEPT: usize = 2000;
 /// Parallel downloads.
 const MAX_IN_FLIGHT: usize = 8;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -74,6 +76,10 @@ thread_local! {
     static MEMORY: RefCell<MemoryCache> = RefCell::new(MemoryCache::new(MEMORY_CACHE_BYTES));
     /// URLs being fetched, with the callbacks waiting for them.
     static IN_FLIGHT: RefCell<HashMap<String, Vec<Waiter>>> = RefCell::new(HashMap::new());
+    /// Blurred copies by where their picture is from.
+    static BLURRED: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+    /// Who waits for the copies being made.
+    static BLURRING: RefCell<HashMap<u64, Box<dyn FnOnce(Image)>>> = RefCell::new(HashMap::new());
 }
 
 /// Least-recently-used cache of decoded images, capped by bytes.
@@ -318,6 +324,7 @@ impl ImageLoader {
     /// thread. Images already on screen stay until their page reloads.
     pub fn clear(&self) {
         MEMORY.with(|m| m.borrow_mut().clear());
+        BLURRED.with_borrow_mut(HashMap::clear);
         self.prune_disk(0);
     }
 
@@ -395,19 +402,62 @@ fn hex_digest(s: &str) -> String {
 /// smooths it back up), so it costs next to nothing to make and keep.
 /// Empty when the picture can't be read.
 pub fn blurred(img: &Image) -> Image {
+    pixels_of(img).and_then(blur).map(Image::from_rgba8).unwrap_or_default()
+}
+
+/// [`blurred`] off the UI thread, for many at once. The copy is kept by `from`, where
+/// the picture is from: `done` gets one that was made before right away. Call from the
+/// UI thread.
+pub fn blurred_later(rt: &tokio::runtime::Handle, from: &str, img: &Image, done: impl FnOnce(Image) + 'static) {
+    if let Some(copy) = BLURRED.with_borrow(|b| b.get(from).cloned()) {
+        return done(copy);
+    }
+    let Some(pixels) = pixels_of(img) else { return done(Image::default()) };
+    static TICKET: AtomicU64 = AtomicU64::new(0);
+    let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
+    BLURRING.with_borrow_mut(|b| b.insert(ticket, Box::new(done)));
+    let from = from.to_owned();
+    rt.spawn_blocking(move || {
+        let copy = blur(pixels);
+        let _ = slint::invoke_from_event_loop(move || {
+            let copy = copy.map(Image::from_rgba8).unwrap_or_default();
+            BLURRED.with_borrow_mut(|b| {
+                if b.len() >= BLURRED_KEPT {
+                    b.clear();
+                }
+                b.insert(from, copy.clone());
+            });
+            if let Some(done) = BLURRING.with_borrow_mut(|b| b.remove(&ticket)) {
+                done(copy);
+            }
+        });
+    });
+}
+
+/// The pixels as they are kept, without copying them.
+fn pixels_of(img: &Image) -> Option<Picture> {
+    img.to_rgb8().map(Picture::Opaque).or_else(|| img.to_rgba8().map(Picture::Clear))
+}
+
+fn blur(pixels: Picture) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
     const WIDTH: u32 = 64;
     const SIGMA: f32 = 3.5;
-    let Some(buf) = img.to_rgba8() else { return Image::default() };
-    let (w, h) = (buf.width(), buf.height());
-    let Some(view) = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, buf.as_bytes()) else {
-        return Image::default();
+    let buf = match pixels {
+        Picture::Clear(p) => p,
+        Picture::Opaque(p) => {
+            let mut buf = SharedPixelBuffer::new(p.width(), p.height());
+            buf.make_mut_slice().iter_mut().zip(p.as_slice()).for_each(|(to, p)| *to = Rgba8Pixel::new(p.r, p.g, p.b, 255));
+            buf
+        }
     };
+    let (w, h) = (buf.width(), buf.height());
+    let view = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, buf.as_bytes())?;
     if w == 0 || h == 0 {
-        return Image::default();
+        return None;
     }
     let height = (WIDTH as f32 * h as f32 / w as f32).round().clamp(1.0, 4.0 * WIDTH as f32) as u32;
     let small = image::imageops::blur(&image::imageops::thumbnail(&view, WIDTH, height), SIGMA);
-    Image::from_rgba8(SharedPixelBuffer::clone_from_slice(small.as_raw(), WIDTH, height))
+    Some(SharedPixelBuffer::clone_from_slice(small.as_raw(), WIDTH, height))
 }
 
 /// Accent colour taken from artwork, like a music app tinting itself to the
@@ -634,6 +684,16 @@ mod blur_tests {
         assert!(row[2].r < 10 && row[61].r > 245, "the sides keep their light");
         assert!(row[31].r > 80 && row[32].r < 175, "the edge is gone");
         assert!(row.iter().all(|p| p.a == 255));
+    }
+
+    #[test]
+    fn a_picture_without_transparency_blurs_the_same() {
+        let (w, h) = (320u32, 180u32);
+        let clear: Vec<u8> = (0..w * h).flat_map(|i| [(i % 251) as u8, (i / w) as u8, (i % 7) as u8 * 30, 255]).collect();
+        let opaque: Vec<u8> = clear.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let a = blurred(&Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&clear, w, h)));
+        let b = blurred(&Image::from_rgb8(SharedPixelBuffer::clone_from_slice(&opaque, w, h)));
+        assert_eq!(a.to_rgba8().unwrap().as_bytes(), b.to_rgba8().unwrap().as_bytes());
     }
 
     #[test]

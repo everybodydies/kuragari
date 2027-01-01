@@ -11,6 +11,8 @@ use super::*;
 use crate::images::NotLoaded;
 
 const AHEAD: Ahead = Ahead(40);
+/// So many saved stills are read on the UI thread, a few milliseconds each.
+const AT_ONCE: usize = 6;
 
 thread_local! {
     static STILLS: RefCell<Stills> = RefCell::new(Stills::default());
@@ -79,9 +81,9 @@ fn settle(app: &AppRef, w: &AppWindow) {
         STILLS.with_borrow_mut(|s| s.asked.remove(row.id.as_str()));
     }
     let load = AHEAD.load(&view);
-    let near: Vec<(usize, Episode)> =
-        nearest_first(load.start..load.end.min(count), &view).into_iter().filter_map(|i| Some((i, rows.row_data(i)?))).collect();
-    let ids: HashSet<String> = near.iter().map(|(_, e)| e.id.to_string()).collect();
+    let near: Vec<Episode> =
+        nearest_first(load.start..load.end.min(count), &view).into_iter().filter_map(|i| rows.row_data(i)).collect();
+    let ids: HashSet<String> = near.iter().map(|e| e.id.to_string()).collect();
     let wanted = STILLS.with_borrow_mut(|s| {
         s.failed.retain(|id| ids.contains(id));
         s.wanted.clone()
@@ -89,13 +91,13 @@ fn settle(app: &AppRef, w: &AppWindow) {
     if let Ok(mut wanted) = wanted.lock() {
         *wanted = ids;
     }
-    for (i, row) in near {
+    for (at, row) in near.into_iter().enumerate() {
         let id = row.id.to_string();
         let source = season::still_of(&id);
         if !row.has_thumb
             && let Some(path) = source.saved
         {
-            show_saved(app, w, id.clone(), path, view.contains(&i));
+            show_saved(app, w, id.clone(), path, at < AT_ONCE);
         }
         let Some(url) = source.url else { continue };
         let ask = STILLS.with_borrow_mut(|s| !s.failed.contains(&id) && s.asked.insert(id.clone(), url.clone()).is_none_or(|before| before != url));
@@ -110,7 +112,7 @@ fn settle(app: &AppRef, w: &AppWindow) {
                 return;
             }
             match img {
-                Ok(img) => season::set_still(&w, &id, Some(img)),
+                Ok(img) => give(&app2, &w, id, url, img),
                 Err(NotLoaded::Failed) => STILLS.with_borrow_mut(|s| {
                     s.asked.remove(&id);
                     s.failed.insert(id);
@@ -130,25 +132,48 @@ fn settle(app: &AppRef, w: &AppWindow) {
     }
 }
 
-/// Shows the still saved with a download: at once for a card on screen. The others
-/// are read off the UI thread, as reading many holds up scrolling.
+/// Shows the still saved with a download: at once for the first cards on screen. The
+/// others are read off the UI thread, as reading many holds up the page.
 fn show_saved(app: &AppRef, w: &AppWindow, id: String, path: PathBuf, now: bool) {
+    let from = path.to_string_lossy().into_owned();
     if now {
         if let Some(img) = crate::downloads::load_image(&path) {
-            season::set_still(w, &id, Some(img));
+            give(app, w, id, from, img);
         }
         return;
     }
-    let ui = app.ui.clone();
+    let app2 = app.clone();
     crate::images::load_saved(&app.rt, path, move |img| {
-        let Some(w) = ui.upgrade() else { return };
-        // The view has left it, or it has a still by now.
-        let wanted = STILLS.with_borrow(|s| is_wanted(&s.wanted, &id));
-        let bare = w.global::<AppState>().get_episodes().iter().any(|e| e.id == id && !e.has_thumb);
-        if wanted && bare {
-            season::set_still(&w, &id, Some(img));
+        let Some(w) = app2.ui.upgrade() else { return };
+        if waits(&w, &id, &from) {
+            give(&app2, &w, id, from, img);
         }
     });
+}
+
+/// Puts the still `img` on its card. With "Hide spoilers" its blurred copy comes first:
+/// making those of a whole season at once would freeze the page, and without one the
+/// card would be empty.
+fn give(app: &AppRef, w: &AppWindow, id: String, from: String, img: slint::Image) {
+    if !crate::prefs::get().hide_spoilers {
+        return season::set_still(w, &id, Some((img, slint::Image::default())));
+    }
+    let ui = app.ui.clone();
+    let still = img.clone();
+    crate::images::blurred_later(&app.rt, &from.clone(), &img, move |blurred| {
+        if let Some(w) = ui.upgrade()
+            && waits(&w, &id, &from)
+        {
+            season::set_still(&w, &id, Some((still, blurred)));
+        }
+    });
+}
+
+/// Whether the card of `id` still waits for the still from `from`: the view may have left
+/// it, or it may have another one by now.
+fn waits(w: &AppWindow, id: &str, from: &str) -> bool {
+    let (asked, wanted) = STILLS.with_borrow(|s| (s.asked.get(id).is_some_and(|url| url == from), is_wanted(&s.wanted, id)));
+    asked || (wanted && w.global::<AppState>().get_episodes().iter().any(|e| e.id == id && !e.has_thumb))
 }
 
 fn is_wanted(wanted: &Mutex<HashSet<String>>, id: &str) -> bool {

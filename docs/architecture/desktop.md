@@ -86,7 +86,8 @@ The pictures of the library, of My list and of a season are only held near the v
 loaded again before it gets back there (`src/library/near.rs`, with `posters.rs` and
 `stills.rs` beside it), so memory doesn't grow with them. Another grid that can get
 long should do the same: loading all of its pictures at once also stops the window
-while they arrive.
+while they arrive. So does reading many saved pictures or making many blurred copies on
+the UI thread: `images::load_saved` and `images::blurred_later` do it beside it.
 
 There is one grid for all libraries. When another library opens, the one that
 was open is set aside with its cards and its place, without posters (`LEFT` in
