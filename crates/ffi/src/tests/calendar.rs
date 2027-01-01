@@ -242,6 +242,7 @@ fn a_title_the_library_lacks_opens_its_own_page() {
         open,
         library_id: None,
         anilist: None,
+        season: None,
         requested: false,
         on_seerr: Vec::new(),
         number: None,

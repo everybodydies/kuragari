@@ -158,8 +158,10 @@ pub struct Entry {
     pub open: Open,
     /// The library series or movie, to merge entries of the same title.
     pub library_id: Option<String>,
-    /// Its AniList id, when AniList has it.
+    /// What it is on AniList, as AniList or the anime lists say.
     pub anilist: Option<u64>,
+    /// The season's number, where Jellyfin or Seerr brings it.
+    pub season: Option<u32>,
     /// Seerr has a request for it.
     pub requested: bool,
     /// What it is on Seerr, or can be, to find the request for an anime.
@@ -497,7 +499,7 @@ pub async fn found(basis: &Basis, raw: Raw, jf: Option<&jellyfin::Client>, days:
             any = true;
             let have: HashSet<String> = items.iter().map(|i| i.id.clone()).collect();
             items.extend(basis.upcoming.iter().filter(|i| !have.contains(&i.id)).cloned());
-            jellyfin_entries(c, lib, items)
+            jellyfin_entries(c, lib, basis.mapper.as_ref(), items)
         }
         (Some(Err(e)), _) => {
             failure("Jellyfin", e);
@@ -602,6 +604,11 @@ fn read_seasons<H: Host>(app: &Arc<H>, jf: jellyfin::Client) -> impl Future<Outp
 fn tell_seasons(entries: &mut [Entry], lib: Option<&LibraryIndex>, seasons: &crate::lists::LibraryIndex, mapper: Option<&animemap::Mapper>, fixes: &Fixes) {
     for e in entries.iter_mut().filter(|e| e.play_id.is_none()) {
         let (Some(anime), Some(show)) = (e.anilist, &e.library_id) else { continue };
+        // AniList can have a later part of a season on its own. The library
+        // that has files of the season is where the rest of it comes.
+        if e.season.is_some_and(|n| seasons.seasons.get(show).is_some_and(|there| there.contains(&n))) {
+            continue;
+        }
         // Matched by hand (Fix match).
         if fixes.titles_for(anime).iter().any(|(id, _)| id == show) {
             continue;
@@ -619,6 +626,9 @@ fn tell_seasons(entries: &mut [Entry], lib: Option<&LibraryIndex>, seasons: &cra
                 (e.open, e.library_id, e.marks) = (Open::Anime(anime), None, Marks::default());
                 if e.requested {
                     e.status = Status::Requested;
+                } else if e.kind != Kind::Movie {
+                    // Seerr can call the show available without this season.
+                    e.status = Status::Airing;
                 }
             }
         }
@@ -675,7 +685,7 @@ pub async fn basis(
         },
         async {
             match seerr {
-                Some(c) => Some(seerr_entries(c, lib_ref).await),
+                Some(c) => Some(seerr_entries(c, lib_ref, mapper.as_ref()).await),
                 None => None,
             }
         },
@@ -765,7 +775,7 @@ async fn jellyfin_items(c: &jellyfin::Client, start: Date, end: Date) -> anyhow:
     Ok(c.items(&q).await?.items)
 }
 
-fn jellyfin_entries(c: &jellyfin::Client, lib: Option<&LibraryIndex>, items: Vec<Item>) -> Vec<Entry> {
+fn jellyfin_entries(c: &jellyfin::Client, lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>, items: Vec<Item>) -> Vec<Entry> {
     let mut out = Vec::new();
     for it in items {
         let Some(date) = it.premiere_date.as_deref().and_then(day_of) else { continue };
@@ -787,6 +797,12 @@ fn jellyfin_entries(c: &jellyfin::Client, lib: Option<&LibraryIndex>, items: Vec
             Some(Finale { show, season: u32::try_from(it.parent_index_number?).ok()?, episode: u32::try_from(last).ok()? })
         };
         let on_tmdb = on_tmdb();
+        let season = it.parent_index_number.and_then(|n| u32::try_from(n).ok());
+        let anilist = || {
+            let id = |name| series?.provider_id(name)?.trim().parse().ok();
+            anime_of(mapper?, animemap::EpisodeQuery { tvdb_id: id("Tvdb"), tmdb_id: id("Tmdb"), season: season?, episode: number?, ..Default::default() })
+        };
+        let anilist = anilist();
         out.push(Entry {
             key: format!("jf:{}", it.id),
             date,
@@ -800,9 +816,10 @@ fn jellyfin_entries(c: &jellyfin::Client, lib: Option<&LibraryIndex>, items: Vec
             image,
             open: Open::Item { id: series_id.clone(), kind: "series" },
             library_id: Some(series_id),
-            anilist: None,
+            anilist,
+            season,
             requested: false,
-            on_seerr: Vec::new(),
+            on_seerr: anilist.zip(mapper).and_then(|(id, m)| season_on_seerr(m, u32::try_from(id).ok()?)).into_iter().collect(),
             number,
             on_tmdb,
             finale: false,
@@ -862,10 +879,7 @@ fn on_seerr(mapper: Option<&animemap::Mapper>, s: &ScheduledEpisode, movie: bool
         special = !movie && m.is_special(id);
         let films = m.movie_for_anilist(id).into_iter().flat_map(|r| r.tmdb);
         places.extend(films.map(|tmdb| OnSeerr { movie: true, tmdb: tmdb.into(), season: None }));
-        let show = m.series_for_anilist(id).filter(|_| !movie && !special);
-        // One that runs on into another season is in both.
-        let season = show.and_then(|r| r.tmdb_season).filter(|_| !m.spans_seasons(id));
-        places.extend(show.and_then(|r| r.tmdb).map(|tmdb| OnSeerr { movie: false, tmdb: tmdb.into(), season }));
+        places.extend(season_on_seerr(m, id).filter(|_| !movie));
     }
     if places.is_empty() && !special {
         // A later season has the name of its show there.
@@ -880,6 +894,21 @@ fn on_seerr(mapper: Option<&animemap::Mapper>, s: &ScheduledEpisode, movie: bool
     let not: Vec<OnSeerr> = requests.iter().filter(ruled_out).flat_map(|r| r.on_seerr.clone()).collect();
     places.retain(|p| !not.iter().any(|n| (n.movie, n.tmdb) == (p.movie, p.tmdb)));
     places
+}
+
+/// The season of a show that an anime is on Seerr. None for a special.
+fn season_on_seerr(mapper: &animemap::Mapper, anilist: u32) -> Option<OnSeerr> {
+    let show = mapper.series_for_anilist(anilist).filter(|_| !mapper.is_special(anilist))?;
+    // One that runs on into another season is in both.
+    let season = show.tmdb_season.filter(|_| !mapper.spans_seasons(anilist));
+    Some(OnSeerr { movie: false, tmdb: show.tmdb?.into(), season })
+}
+
+/// What an episode of Jellyfin's or Seerr's is on AniList, if its show is an
+/// anime, to tell whether the library has that season ([`tell_seasons`]).
+fn anime_of(mapper: &animemap::Mapper, mut episode: animemap::EpisodeQuery) -> Option<u64> {
+    episode.absolute_episode = (episode.season == 1).then_some(episode.episode);
+    mapper.resolve_episode(&episode).map(|t| t.anilist_id.into())
 }
 
 fn anilist_entries(lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>, schedule: &[ScheduledEpisode], requests: &[Entry]) -> Vec<Entry> {
@@ -908,6 +937,7 @@ fn anilist_entries(lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>
             open,
             library_id: series.map(|i| i.id.clone()),
             anilist: Some(s.media_id),
+            season: None,
             requested: false,
             on_seerr: on_seerr(mapper, s, movie, requests, &fixes),
             number: (!movie).then_some(s.episode),
@@ -996,7 +1026,7 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
 }
 
 /// Your Seerr requests on all their release dates.
-async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow::Result<Vec<Entry>> {
+async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>, mapper: Option<&animemap::Mapper>) -> anyhow::Result<Vec<Entry>> {
     let requests = c.requests(REQUESTS).await?;
     let in_library = |r: &seerr::MediaRequest| {
         lib.and_then(|l| l.by_tmdb(if r.media_type == seerr::MediaType::Movie { ItemKind::Movie } else { ItemKind::Series }, r.tmdb_id))
@@ -1051,6 +1081,10 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
             };
             // A show's next episode can be of a season nobody asked for.
             let asked = r.seasons.is_empty() || season.is_none_or(|n| r.seasons.contains(&n));
+            let anilist = || {
+                let numbering = animemap::Numbering::Tmdb;
+                anime_of(mapper?, animemap::EpisodeQuery { tmdb_id: r.tmdb_id.try_into().ok(), season: season?, episode: episode.unwrap_or(1), numbering, ..Default::default() })
+            };
             out.push(Entry {
                 key: format!("se:{}:{}:{date}", if movie { "m" } else { "t" }, r.tmdb_id),
                 date,
@@ -1068,7 +1102,8 @@ async fn seerr_entries(c: &seerr::Client, lib: Option<&LibraryIndex>) -> anyhow:
                 image: info.poster.clone(),
                 open,
                 library_id: item.map(|i| i.id.clone()),
-                anilist: None,
+                anilist: anilist(),
+                season,
                 requested: asked && !available,
                 on_seerr: vec![OnSeerr { movie, tmdb: r.tmdb_id, season }],
                 number: None,
@@ -1298,7 +1333,7 @@ mod tests {
             answer(&format!("/api/v1/movie/{id}"), json!({ "id": id, "title": "Film", "releaseDate": "2027-01-02" })).mount(&server).await;
         }
         let c = seerr::Client::new(&server.uri(), "key").unwrap();
-        let listed = seerr_entries(&c, None).await.unwrap();
+        let listed = seerr_entries(&c, None, None).await.unwrap();
         assert_eq!(listed.iter().map(|e| (e.key.as_str(), e.status)).collect::<Vec<_>>(), [("se:m:990002:2027-01-02", Status::Requested)]);
     }
 
@@ -1322,7 +1357,7 @@ mod tests {
             answer(&format!("/api/v1/tv/{id}"), json!({ "id": id, "name": "Show", "seasons": [], "nextEpisodeToAir": next })).mount(&server).await;
         }
         let c = seerr::Client::new(&server.uri(), "key").unwrap();
-        let mut listed = seerr_entries(&c, None).await.unwrap();
+        let mut listed = seerr_entries(&c, None, None).await.unwrap();
         listed.sort_by(|a, b| a.key.cmp(&b.key));
         assert_eq!(listed.iter().map(|e| e.status).collect::<Vec<_>>(), [Status::Airing, Status::Requested, Status::Requested, Status::Airing]);
         assert_eq!(listed[0].status_label(0), "New episode");
@@ -1354,7 +1389,7 @@ mod tests {
         let mut seen = Vec::new();
         for asked in [&[1][..], &[1, 2], &[2]] {
             let guard = answer("/api/v1/request", requests(asked)).mount_as_scoped(&server).await;
-            let mut listed: Vec<_> = seerr_entries(&c, None).await.unwrap().into_iter().map(|e| (e.date, e.detail)).collect();
+            let mut listed: Vec<_> = seerr_entries(&c, None, None).await.unwrap().into_iter().map(|e| (e.date, e.detail)).collect();
             listed.sort();
             seen.push(listed);
             drop(guard);
@@ -1379,6 +1414,7 @@ mod tests {
             open: Open::Title(String::new()),
             library_id: lib.map(Into::into),
             anilist: None,
+            season: None,
             requested: false,
             on_seerr: Vec::new(),
             number: None,
@@ -1722,6 +1758,72 @@ mod tests {
         let mut by_hand = Fixes::default();
         by_hand.set_anilist("s1", 1, Some(Choice::Use(Pick { id: 112, title: String::new(), note: String::new(), offset: 0, episodes: None })), None);
         assert_eq!(card(&one, &[season("s1", 1)], vec![], vec![], &by_hand), is(&here, Status::Airing));
+    }
+
+    /// AniList only brings the anime you follow. Of another one, Jellyfin and
+    /// Seerr can still have the next episode.
+    #[tokio::test]
+    async fn a_season_the_library_lacks_opens_its_own_page_without_anilist() {
+        use serde_json::json;
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let xml = r#"<anime-list>
+  <anime anidbid="11" tvdbid="1000" defaulttvdbseason="1" tmdbtv="990031" tmdbseason="1"/>
+  <anime anidbid="12" tvdbid="1000" defaulttvdbseason="2" tmdbtv="990031" tmdbseason="2"/>
+</anime-list>"#;
+        let json = r#"[{"type":"TV","anidb_id":11,"anilist_id":111},{"type":"TV","anidb_id":12,"anilist_id":112}]"#;
+        let mapper = animemap::Mapper::from_slices(json.as_bytes(), xml.as_bytes()).unwrap();
+        let server = MockServer::start().await;
+        let answer = |p: &str, body| Mock::given(path(p)).respond_with(ResponseTemplate::new(200).set_body_json(body));
+        let next = json!({ "seasonNumber": 2, "episodeNumber": 14, "airDate": "2027-01-02", "name": "" });
+        answer("/api/v1/tv/990031", json!({ "id": 990_031, "name": "Dusk", "seasons": [], "nextEpisodeToAir": next })).mount(&server).await;
+        let seerr = seerr::Client::new(&server.uri(), "key").unwrap();
+        let device = jellyfin::DeviceInfo { client: "Kuragari".into(), device: "test".into(), device_id: "test".into(), version: "0".into() };
+        let jf = jellyfin::Client::new(&server.uri(), device).unwrap();
+        let ids = [("Tvdb", "1000"), ("Tmdb", "990031")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+        let show = [Item { id: "s1".into(), kind: ItemKind::Series, provider_ids: ids.into(), ..Default::default() }];
+        let lib = LibraryIndex::new(show.to_vec());
+        let upcoming = Item {
+            id: "v1".into(),
+            kind: ItemKind::Episode,
+            series_id: Some("s1".into()),
+            series_name: Some("Dusk".into()),
+            parent_index_number: Some(2),
+            index_number: Some(14),
+            premiere_date: Some("2027-01-02T00:00:00Z".into()),
+            location_type: Some("Virtual".into()),
+            ..Default::default()
+        };
+        let (own, here) = (("al:112", "request"), ("s1", "series"));
+        // The seasons that are there and were asked for, and how far Seerr says the show has come.
+        let cases = [
+            (&[1][..], &[1][..], 4, own, [Status::Airing; 3]),
+            (&[1], &[1, 2], 4, own, [Status::Airing, Status::Requested, Status::Requested]),
+            (&[1], &[1, 2], 5, own, [Status::Airing; 3]),
+            (&[1, 2], &[1], 4, here, [Status::Airing; 3]),
+        ];
+        for (there, asked, media, opens, status) in cases {
+            let seasons: Vec<_> = there.iter().map(|n| Item { kind: ItemKind::Season, series_id: Some("s1".into()), index_number: Some(*n), ..Default::default() }).collect();
+            let mut known = crate::lists::LibraryIndex::build(&show, |_| None);
+            known.note_seasons(&show, &seasons);
+            // By its episodes the library lacks this part, also of a season it has.
+            known.held.insert("s1".into(), animemap::Held { there: [111].into(), missing: [112].into(), ..Default::default() });
+            let asked: Vec<_> = asked.iter().map(|n| json!({ "seasonNumber": n, "status": 2 })).collect();
+            let request = json!({ "results": [{ "id": 1, "type": "tv", "status": 2, "is4k": false, "seasons": asked,
+                "media": { "tmdbId": 990_031, "mediaType": "tv", "status": media } }] });
+            let guard = answer("/api/v1/request", request).mount_as_scoped(&server).await;
+            let from_seerr = seerr_entries(&seerr, Some(&lib), Some(&mapper)).await.unwrap();
+            drop(guard);
+            let from_jellyfin = jellyfin_entries(&jf, Some(&lib), Some(&mapper), vec![upcoming.clone()]);
+            let brought = [(from_jellyfin.clone(), vec![]), (vec![], from_seerr.clone()), (from_jellyfin, from_seerr)];
+            for ((jellyfin, seerr), status) in brought.into_iter().zip(status) {
+                let mut all = merge(jellyfin, vec![], seerr);
+                tell_seasons(&mut all, Some(&lib), &known, Some(&mapper), &Fixes::default());
+                assert_eq!(all.len(), 1, "one episode is one entry");
+                let (id, kind) = all[0].card();
+                assert_eq!((&*id, kind, all[0].status, &*all[0].detail), (opens.0, opens.1, status, "S2 · E14"), "{there:?} there, {asked:?} asked for");
+            }
+        }
     }
 
     #[test]

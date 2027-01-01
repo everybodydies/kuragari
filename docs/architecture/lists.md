@@ -38,7 +38,8 @@ show another one, as an anime of Simkl's opens AniList's page.
 
 The library is kept in two forms, here and in `anime_match` (the airing row, the
 Calendar, downloads). That one only knows the show: whoever has to know whether a season is
-there asks the one here, as the Calendar does (`LibraryIndex::show_with`). After ten minutes, or once something is known to have come or gone
+there asks the one here, as the Calendar does (`LibraryIndex::show_with`). It asks by
+AniList entry, which the anime lists know for an episode that Jellyfin or Seerr brings. After ten minutes, or once something is known to have come or gone
 (`library_mark::moved`), the next one who needs it asks the server
 whether anything changed (`library_mark`, `Client::library_changed`), and it is only read
 again if so, if the server can't tell (Jellyfin 10.10) or takes long, and once a day.
