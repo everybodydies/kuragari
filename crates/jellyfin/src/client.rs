@@ -17,6 +17,7 @@ use crate::models::{
     ImageType, Item, ItemKind, ItemsPage, MediaSegment, MediaSegmentPage, PublicSystemInfo, QueryFilters,
     Session, User, UserData,
 };
+use crate::on_its_way::OnItsWay;
 use crate::query::{DEFAULT_FIELDS, ItemsQuery, SortBy, SortOrder};
 use crate::written::Written;
 
@@ -53,6 +54,7 @@ pub struct Client {
     reach: Reach,
     written: Arc<Written>,
     pub(crate) memory: Arc<Memory>,
+    on_its_way: OnItsWay,
     /// It answers from `memory` alone.
     remembers: bool,
 }
@@ -288,6 +290,7 @@ impl Client {
             reach: Reach::default(),
             written: Arc::default(),
             memory: Arc::default(),
+            on_its_way: OnItsWay::default(),
             remembers: false,
         }
     }
@@ -428,6 +431,7 @@ impl Client {
             reach: self.reach.clone(),
             written: self.written.clone(),
             memory: Arc::default(),
+            on_its_way: OnItsWay::default(),
             remembers: false,
         }
     }
@@ -1080,8 +1084,26 @@ impl Client {
 
     /// `GET /Shows/{id}/Episodes`, for one season or (`None`) the whole series.
     pub async fn episodes(&self, series_id: &str, season_id: Option<&str>) -> Result<Vec<Item>> {
-        let page: ItemsPage = self.send_page(self.episodes_request(series_id, season_id)?).await?;
+        let rb = self.episodes_request(series_id, season_id)?;
+        let asking = key_of(&rb).filter(|_| !self.remembers).map(|key| self.on_its_way.begin(key));
+        let page: ItemsPage = self.send_page(rb).await?;
+        if let Some(asking) = asking {
+            asking.arrived();
+        }
         Ok(page.items)
+    }
+
+    /// [`episodes`](Self::episodes) for what goes along with a page that lists them:
+    /// if the server is being asked for the same ones, its answer to that does.
+    pub async fn episodes_along(&self, series_id: &str, season_id: Option<&str>) -> Result<Vec<Item>> {
+        if !self.remembers
+            && let Some(key) = key_of(&self.episodes_request(series_id, season_id)?)
+            && self.on_its_way.arrives(&key).await
+            && let Ok(episodes) = self.remembered().episodes(series_id, season_id).await
+        {
+            return Ok(episodes);
+        }
+        self.episodes(series_id, season_id).await
     }
 
     /// Whether [`episodes`](Self::episodes) of these is remembered.

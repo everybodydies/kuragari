@@ -1,5 +1,7 @@
 //! Request-shape tests against a wiremock server.
 
+use std::time::Duration;
+
 use jellyfin::{
     Client, DeviceInfo, Error, ExtraKind, ImageType, ItemFilter, ItemKind, ItemsQuery, PlayMethod, Session,
     SortBy, SortOrder,
@@ -1018,4 +1020,51 @@ async fn a_title_gone_from_the_server_is_forgotten() {
     client.item("m1").await.unwrap();
     assert!(matches!(client.item("m1").await, Err(Error::NotFound(_))));
     assert!(client.remembered().item("m1").await.is_err());
+}
+
+#[tokio::test]
+async fn a_season_on_its_way_is_not_asked_for_twice() {
+    let (server, client) = signed_in().await;
+    Mock::given(path("/Shows/s/Episodes"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(season(false)).set_delay(Duration::from_millis(200)))
+        .mount(&server)
+        .await;
+    Mock::given(path("/UserPlayedItems/e1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"Played": true})))
+        .mount(&server)
+        .await;
+    let along = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // Marked while the list is on its way, which doesn't know yet.
+        client.mark_played("e1").await.unwrap();
+        client.episodes_along("s", Some("s1")).await
+    };
+    let (page, along) = tokio::join!(client.episodes("s", Some("s1")), along);
+    assert!(!page.unwrap()[0].played());
+    assert!(along.unwrap()[0].played());
+    let lists = async || server.received_requests().await.unwrap().iter().filter(|r| r.url.path() == "/Shows/s/Episodes").count();
+    assert_eq!(lists().await, 1);
+
+    // Another season isn't that one, and one that is there already may be old.
+    client.episodes_along("s", Some("s2")).await.unwrap();
+    client.episodes_along("s", Some("s1")).await.unwrap();
+    assert_eq!(lists().await, 3);
+}
+
+#[tokio::test]
+async fn a_season_that_did_not_come_is_asked_for_again() {
+    let (server, client) = signed_in().await;
+    Mock::given(path("/Shows/s/Episodes"))
+        .respond_with(ResponseTemplate::new(404).set_delay(Duration::from_millis(100)))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/Shows/s/Episodes")).respond_with(ResponseTemplate::new(200).set_body_json(season(false))).mount(&server).await;
+    let along = async {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        client.episodes_along("s", None).await
+    };
+    let (page, along) = tokio::join!(client.episodes("s", None), along);
+    assert!(page.is_err());
+    assert_eq!(along.unwrap().len(), 1);
 }

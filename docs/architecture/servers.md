@@ -94,6 +94,10 @@ check too: one that is only slow is waited for. A page that
 nothing is known of isn't waited for once another request has failed (`away::unless_gone`):
 it says so, and asks again when the server is back.
 
+It also keeps the same list from being asked for twice at once: `Client::episodes_along`,
+for the ratings and lists on a show's page, waits for the page's own list of the season
+if that is on its way (`crates/jellyfin/src/on_its_way.rs`).
+
 - It is for showing only. Nothing may be decided, sent or saved by it: what changed elsewhere
   isn't in there. That is why `anime_match::library` gives the last library while the server
   is away, and `library_now`, which auto-download goes by, fails.

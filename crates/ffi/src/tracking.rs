@@ -492,7 +492,7 @@ impl Kuragari {
             async move {
                 let item = client.item(&id).await?;
                 let episodes = match &season {
-                    Some(season) if item.kind == ItemKind::Series => client.episodes(&id, Some(season)).await?,
+                    Some(season) if item.kind == ItemKind::Series => client.episodes_along(&id, Some(season)).await?,
                     _ => Vec::new(),
                 };
                 let first = core::Season::first_of(&episodes).cloned();

@@ -30,6 +30,7 @@ mod download;
 mod error;
 mod memory;
 pub mod models;
+mod on_its_way;
 mod playback;
 mod query;
 pub mod socket;

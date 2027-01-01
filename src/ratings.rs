@@ -30,6 +30,9 @@ use crate::{AppState, AppWindow, RateTarget};
 /// How long a downloaded season waits for the server's episode list.
 const LIST_WAIT: Duration = Duration::from_secs(4);
 
+/// Lets the page ask for the season's episodes first, so they are asked for once.
+const AFTER_PAGE: Duration = Duration::from_millis(30);
+
 /// Width of the offer card's poster (shown at 56 px, sharp on HiDPI).
 const OFFER_POSTER_W: u32 = 168;
 
@@ -255,7 +258,10 @@ pub fn load(app: &AppRef, w: &AppWindow, page: Page, item: &Item, season_id: Opt
             };
             let (first, season) = match (&season_id, app2.jf()) {
                 (Some(season), Some(jf)) if ask && item.kind == ItemKind::Series => {
-                    let eps = jf.episodes(&item.id, Some(season));
+                    let eps = async {
+                        tokio::time::sleep(AFTER_PAGE).await;
+                        jf.episodes_along(&item.id, Some(season)).await
+                    };
                     // An episode to go by needn't wait long for a better one.
                     let limit = if first.is_some() { LIST_WAIT } else { Duration::MAX };
                     match tokio::time::timeout(limit, eps).await {

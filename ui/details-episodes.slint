@@ -141,6 +141,10 @@ export component EpisodeCard inherits Rectangle {
     callback menu-requested(length, length, bool);
 
     height: art-h + 64px;
+    // Waiting for its turn in the wave, it costs nothing yet: a wide window has fifty,
+    // and drawing them all in the first frame holds the page up. One that has the
+    // keyboard would lose it.
+    visible: root.opacity > 0 || kf.has-focus;
 
     Pressable {
         x: 0;
