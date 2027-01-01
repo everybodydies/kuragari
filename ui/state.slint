@@ -1176,6 +1176,9 @@ export global AppState {
     // Moving to another episode: the video dips to dark until the next
     // file has loaded, and the title line fades through it.
     in property <bool> player-dip: false;
+    // Counts the episodes gone on to from another one, once they have loaded:
+    // each shows its name for a moment, without the controls.
+    in property <int> player-name-seq: 0;
 
     // Playback failed: shown in the player with Retry and Back.
     in property <string> player-error: "";        // "Couldn't start playback"

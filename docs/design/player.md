@@ -139,6 +139,7 @@ in [motion.md](motion.md).
 | Playback settings pages | The frame's height eases to the new page (200 ms, out quint); the rows change at once. The switch and the checks move as everywhere |
 | Ambient light | Fades in over 400 ms |
 | Episode to episode | Lights down, then up, inside the player: the last frame dips to black over 180 ms (ease-in) and the new episode comes up over 260 ms (ease-out) once it has loaded, the title and episode line fading out (140 ms) and back in with it. Next, previous and Up next all use it. Reduce motion: a 120 ms fade each way |
+| The next episode's name | The title and episode line stand there for 2 seconds from when the new episode comes up, whether the controls are up or not, then fade (240 ms). Without the controls they have a soft shadow in place of the scrim. They don't move while they go, as they would jump. Not after "Watch credits", which stays in the same episode, and not in Watch Together |
 | Player HUD | Fades in while dropping 8 px (jumps, above the seek bar, rise 8 px), out after 1.4 s (4 s for an undo offer), leaving faster (140 ms ease-in). The 2× badge stays for the whole hold. A new value while it's up swells it to 104 % and back (180 ms), and it opens or closes around the new words, which have their full width at once. The jump pill glides (240 ms, out quint) when it has to make room for something below it |
 
 ## iPhone

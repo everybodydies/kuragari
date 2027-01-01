@@ -14,7 +14,7 @@ pub(super) fn play_previous(app: &AppRef, w: &AppWindow) {
         return;
     }
     if let Some(id) = previous {
-        dip(w, true);
+        go_on(w);
         // From where it was left: N pressed by mistake is taken back with P.
         play(app, w, id, true);
     }
@@ -39,7 +39,7 @@ pub(super) fn play_next(app: &AppRef, w: &AppWindow) {
         return;
     }
     if let Some(id) = next {
-        dip(w, true);
+        go_on(w);
         // A started one goes on where it was left, as from its card.
         play(app, w, id, true);
     }
@@ -57,7 +57,7 @@ pub fn play_from_queue(app: &AppRef, w: &AppWindow, id: String) {
     if let Some(at) = at.filter(|at| *at != CardAt::Ended) {
         end_early(app, at);
     }
-    dip(w, true);
+    go_on(w);
     play(app, w, id, true);
 }
 
@@ -115,9 +115,32 @@ pub fn selected_track(mpv: &Mpv, kind: &str) -> Option<String> {
 /// through it; a 120 ms fade with Reduce motion on. The player panel draws
 /// the dark; this only says when.
 pub(super) fn dip(w: &AppWindow, on: bool) {
+    GOES_ON.set(false);
     let st = w.global::<AppState>();
     if st.get_player_dip() != on {
         st.set_player_dip(on);
+    }
+}
+
+thread_local! {
+    /// The dip is for another episode, and not for more of the same one.
+    static GOES_ON: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The dip to another episode.
+fn go_on(w: &AppWindow) {
+    dip(w, true);
+    GOES_ON.set(true);
+}
+
+/// The file has loaded: the dip ends, and another episode shows its name for
+/// a moment (`player-name-seq`).
+pub(super) fn arrive(w: &AppWindow) {
+    let goes_on = GOES_ON.get();
+    dip(w, false);
+    if goes_on {
+        let st = w.global::<AppState>();
+        st.set_player_name_seq(st.get_player_name_seq().wrapping_add(1));
     }
 }
 
@@ -263,7 +286,7 @@ pub(super) fn after_the_end(app: &AppRef, w: &AppWindow, next: Item, skipped: Op
         return;
     }
     clear_up_next(w);
-    dip(w, true);
+    go_on(w);
     play(app, w, next.id, true);
 }
 
@@ -333,7 +356,7 @@ pub(super) fn start_up_next(
                     end_early(&app2, at);
                 }
                 if app2.route() == Route::Player {
-                    dip(&w, true);
+                    go_on(&w);
                     play(&app2, &w, id, true);
                 }
             }

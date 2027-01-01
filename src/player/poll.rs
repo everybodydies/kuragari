@@ -553,7 +553,7 @@ fn on_file_loaded(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) {
     let Some((start, switching)) = start else { return };
     try_set(mpv, "start", "none");
     w.set_status_text("".into());
-    dip(w, false);
+    arrive(w);
 
     set_from_inside(&start);
     let heard = audio_file_to_play(app, &start);

@@ -88,7 +88,8 @@
 //! then), PREVIEW_CREDITS=1
 //! (player-upnext over the credits), PREVIEW_TRANSCODE=1
 //! (player-error offering "Try with transcoding"), PREVIEW_DIP=1 (player-loading
-//! in the dip to dark between episodes).
+//! in the dip to dark between episodes; =<ms>[,<load ms>]: from then on to the next
+//! one and its name, which PREVIEW_DIP_NAME=worst makes very long, on white).
 //! PREVIEW_REWATCH_ASK=seasons, one or worst asks "Start a rewatch?" on player
 //! (with ",<ms>" after it from then on).
 //! PREVIEW_SEASON=1 (or long) asks for the next season, on player-upnext and
@@ -5138,9 +5139,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if screen == "player-loading" {
                 app.set_status_text(s("Buffering…"));
                 // PREVIEW_DIP=1: the dip to dark between episodes, loading.
-                // PREVIEW_DIP=<ms>: dips at <ms> after start and comes back
-                // up 1 s later, with the next episode's titles.
-                match std::env::var("PREVIEW_DIP").ok().and_then(|v| v.parse::<u64>().ok()) {
+                // PREVIEW_DIP=<ms>[,<load ms>]: dips at <ms> after start and comes
+                // back up that much later (1 s), with the next episode's titles.
+                let dip = std::env::var("PREVIEW_DIP").unwrap_or_default();
+                let (at, load) = dip.split_once(',').unwrap_or((&dip, "1000"));
+                let load = load.parse().unwrap_or(1000);
+                let long = std::env::var("PREVIEW_DIP_NAME").as_deref() == Ok("worst");
+                match at.parse::<u64>().ok() {
                     None if std::env::var("PREVIEW_DIP").is_ok() => {
                         app.set_status_text(s("Loading…"));
                         st.set_player_dip(true);
@@ -5153,17 +5158,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             app.global::<AppState>().set_player_dip(true);
                             app.set_status_text(s("Loading…"));
                             let w = app.as_weak();
-                            slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
+                            slint::Timer::single_shot(std::time::Duration::from_millis(load * 2 / 3), move || {
                                 let Some(app) = w.upgrade() else { return };
-                                app.global::<AppState>().set_player_subtitle(s("S2 · E6 · Slack Tide"));
+                                app.global::<AppState>().set_player_subtitle(s(if long {
+                                    "S12 · E1024 · The One Where Everybody Finally Finds Out What Happened at the Lighthouse the Night the Ferry Didn't Come Back, and Why Nobody Ever Said a Word"
+                                } else {
+                                    "S2 · E6 · Slack Tide"
+                                }));
+                                let white = slint::Image::from_rgb8(slint::SharedPixelBuffer::clone_from_slice(&[255; 3 * 16 * 9], 16, 9));
+                                if long {
+                                    app.set_media_title(s("That Time I Got Reincarnated as a Slime and Had to Run a Bookshop at the End of the World: Visions of Coleus"));
+                                }
                                 app.global::<AppState>().set_player_safe_subtitle(s("S2 · E6"));
-                                app.set_video_frame(backdrop(5));
+                                app.set_video_frame(if long { white } else { backdrop(5) });
                             });
                             let w = app.as_weak();
-                            slint::Timer::single_shot(std::time::Duration::from_millis(1000), move || {
+                            slint::Timer::single_shot(std::time::Duration::from_millis(load), move || {
                                 let Some(app) = w.upgrade() else { return };
                                 app.set_status_text(s(""));
                                 app.global::<AppState>().set_player_dip(false);
+                                app.global::<AppState>().set_player_name_seq(1);
                             });
                         });
                     }

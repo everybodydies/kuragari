@@ -937,6 +937,43 @@ component TrackMenu inherits Rectangle {
     }
 }
 
+// A line of the title. `shade` is a soft shadow, for while it stands on the
+// video without the scrim.
+component TitleLine inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    in property <length> font-size;
+    in property <int> font-weight;
+    in property <float> shade;
+    height: line.preferred-height;
+    horizontal-stretch: 1;
+    if root.shade > 0: Rectangle {
+        opacity: root.shade;
+        for at in [
+            { x: -1px, y: 0px }, { x: 1px, y: 0px }, { x: 0px, y: -1px }, { x: 0px, y: 1px },
+            { x: -1px, y: 2px }, { x: 1px, y: 2px }, { x: 0px, y: 3px }, { x: -2px, y: 1px }, { x: 2px, y: 1px },
+        ]: Text {
+            x: at.x;
+            y: at.y;
+            width: root.width;
+            text: root.text;
+            color: #00000066; // own value: over the video, whatever the theme
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    line := Text {
+        width: root.width;
+        text: root.text;
+        color: root.ink;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        overflow: elide;
+    }
+}
+
 export component PlayerOverlay inherits Rectangle {
     in property <string> media-title;
     // A new episode: the old "Back to …" offer no longer applies.
@@ -1067,6 +1104,7 @@ export component PlayerOverlay inherits Rectangle {
     // The controls fade out under that panel: don't leave focus on one.
     changed held => {
         root.end-hold();
+        if root.held { root.naming = false; }
         if root.held && PlayerFocus.count > 0 {
             PlayerFocus.count = 0;
             root.release-focus();
@@ -1125,6 +1163,24 @@ export component PlayerOverlay inherits Rectangle {
     property <bool> compact: root.width < 780px;
     property <bool> chapter-buttons: AppState.chapters.length > 1 && root.width >= 620px;
     property <[float]> speeds: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+    // Another episode has begun: its name stands there for 2 seconds, whether
+    // the controls are up or not.
+    property <bool> naming: false;
+    property <int> name-seq: AppState.player-name-seq;
+    changed name-seq => {
+        root.naming = !root.held;
+        name-timer.running = true;
+        name-timer.restart();
+    }
+    name-timer := Timer {
+        interval: 2s;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.naming = false;
+        }
+    }
 
     // Track changes from Rust (A / S keys) show in the same HUD.
     property <int> rust-hud: AppState.player-hud-seq;
@@ -1563,6 +1619,7 @@ export component PlayerOverlay inherits Rectangle {
         } else {
             hide-timer.running = false;
             root.recently-active = false;
+            root.naming = false;
             // Left with a menu open: the next video starts without it.
             root.menu = 0;
             entry-timer.running = false;
@@ -1841,6 +1898,47 @@ export component PlayerOverlay inherits Rectangle {
         stats := StatsPanel { x: 0; y: 0; }
     }
 
+    // Title and episode line, beside the back button. They come and go with the
+    // controls, and stand there alone as another episode begins.
+    titles := VerticalLayout {
+        // The fade-in is the one out of the dip, below.
+        property <float> name: root.naming ? 1 : 0;
+        animate name { duration: root.naming ? 0ms : Theme.fade(Theme.move); easing: ease-out; }
+        property <float> shown: Math.max(overlay.opacity, self.name);
+        // Once it has stood there alone it only fades: moving with the
+        // controls, it would jump.
+        property <bool> stays: false;
+        changed name => { if self.name > 0 { self.stays = true; } else if self.shown <= 0 { self.stays = false; } }
+        changed shown => { if self.shown <= 0 { self.stays = false; } }
+        opacity: self.shown;
+        x: Theme.sp-5 + leave.width + 12px;
+        y: 20px + (self.stays ? 0px : overlay.top-drop);
+        width: root.width - self.x - Theme.sp-6 - group-pill.width - Theme.sp-4;
+        height: 48px;
+        alignment: center;
+        spacing: 2px;
+        // Fades out and back in through the episode dip, so the
+        // new title arrives with the new picture.
+        TitleLine {
+            text: root.media-title;
+            ink: Theme.on-art;
+            font-size: Theme.size-headline + 2px;
+            font-weight: 600;
+            shade: titles.name;
+            opacity: AppState.player-dip ? 0 : 1;
+            animate opacity { duration: Theme.fade(AppState.player-dip ? 140ms : 260ms); easing: ease-out; }
+        }
+        if root.episode-line != "": TitleLine {
+            text: root.episode-line;
+            ink: Theme.on-art-secondary;
+            font-size: Theme.size-caption;
+            font-weight: 500;
+            shade: titles.name;
+            opacity: AppState.player-dip ? 0 : 1;
+            animate opacity { duration: Theme.fade(AppState.player-dip ? 140ms : 260ms); easing: ease-out; }
+        }
+    }
+
     // Controls come up quickly and leave gently: in, they fade over 200 ms
     // while the top bar drops 8 px and the bottom row rises 12 px (out
     // quint); an idle hide fades over 320 ms as both halves ease back out.
@@ -1864,43 +1962,13 @@ export component PlayerOverlay inherits Rectangle {
             }
         ]
 
-        // Back button, title and episode line
-        HorizontalLayout {
-            y: 20px + overlay.top-drop;
+        // The title beside it is drawn before the controls.
+        leave := FloatingBack {
             x: Theme.sp-5;
-            width: parent.width - Theme.sp-5 - Theme.sp-6 - group-pill.width - Theme.sp-4;
-            height: 48px;
-            spacing: 12px;
-            FloatingBack {
-                y: (parent.height - self.height) / 2;
-                takes-mouse: PlayerFocus.takes-mouse;
-                changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
-                clicked => { AppState.stop-playback(); }
-            }
-            VerticalLayout {
-                alignment: center;
-                spacing: 2px;
-                // Fades out and back in through the episode dip, so the
-                // new title arrives with the new picture.
-                Text {
-                    text: root.media-title;
-                    color: Theme.on-art;
-                    font-size: Theme.size-headline + 2px;
-                    font-weight: 600;
-                    overflow: elide;
-                    opacity: AppState.player-dip ? 0 : 1;
-                    animate opacity { duration: Theme.fade(AppState.player-dip ? 140ms : 260ms); easing: ease-out; }
-                }
-                if root.episode-line != "": Text {
-                    text: root.episode-line;
-                    color: Theme.on-art-secondary;
-                    font-size: Theme.size-caption;
-                    font-weight: 500;
-                    overflow: elide;
-                    opacity: AppState.player-dip ? 0 : 1;
-                    animate opacity { duration: Theme.fade(AppState.player-dip ? 140ms : 260ms); easing: ease-out; }
-                }
-            }
+            y: 20px + overlay.top-drop + (48px - self.height) / 2;
+            takes-mouse: PlayerFocus.takes-mouse;
+            changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+            clicked => { AppState.stop-playback(); }
         }
 
         // Watch Together, top right
