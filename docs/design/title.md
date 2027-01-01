@@ -211,8 +211,8 @@ beside Back.
   Settings and Download Settings, each a sheet, and Fix Match. A collection has
   only the "…". How far a title is stands in Play itself, as in Apple's
   TV app.
-  It grows out of the card that was tapped and shows its picture until
-  the server has answered, and so does the page of a title from Seerr, AniList or Simkl. Home does so as the app starts, as it was last time.
+  It grows out of the card that was tapped and shows its picture, or for an
+  episode's own one the show's, until the server has answered, and so does the page of a title from Seerr, AniList or Simkl. Home does so as the app starts, as it was last time.
   From Home's banner it opens whole on Wi-Fi, and the
   banner's picture and logo stay: neither changes into another on the way.
   From Downloads it opens with what was kept, in the layout it has with the

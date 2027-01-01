@@ -714,6 +714,7 @@ impl Looks<'_> {
                 safe_subtitle: line,
                 image_url,
                 still: false,
+                backdrop_url: None,
                 progress: 0.0,
                 started: false,
                 played: false,

@@ -478,10 +478,11 @@ struct DetailsView: View {
         details.opened.map { app.look.hideSpoilers && !$0.played && details.progress == 0 } ?? false
     }
 
-    /// An episode's own picture, which its card had already, or the title's.
+    /// The show's, also for one of its episodes: that has its own picture in the
+    /// row of the season.
     private var backdrop: String? {
         guard let details else { return kept?.backdropUrl ?? local?.backdropUrl ?? kept?.posterUrl }
-        return (hides(details) ? nil : details.opened?.imageUrl) ?? details.backdropUrl ?? details.posterUrl ?? local?.backdropUrl
+        return details.backdropUrl ?? details.posterUrl ?? local?.backdropUrl
     }
 
     private func overview(_ details: Details) -> String {

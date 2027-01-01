@@ -56,6 +56,10 @@ pub struct Card {
     pub image_url: Option<String>,
     /// The image is an episode's own picture, which "Hide spoilers" blurs.
     pub still: bool,
+    /// Of an episode: its show's, small, or the show's poster. It is
+    /// behind the page the card opens until that has loaded.
+    #[uniffi(default = None)]
+    pub backdrop_url: Option<String>,
     /// How far it was watched, 0 to 1.
     pub progress: f32,
     /// It has a resume point, also if it was watched before, when `progress`
@@ -87,6 +91,7 @@ impl From<CardData> for Card {
             safe_subtitle: c.safe_subtitle,
             image_url: c.image_url,
             still: c.still,
+            backdrop_url: c.backdrop_url,
             progress: c.progress,
             started: c.started,
             played: c.played,
@@ -412,8 +417,6 @@ pub struct WaitingMark {
 pub struct Opened {
     pub id: String,
     pub overview: String,
-    /// Its own picture, as large as a backdrop.
-    pub image_url: Option<String>,
     pub played: bool,
 }
 
@@ -894,7 +897,6 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
             })
             .collect(),
         opened: opened.map(|o| Opened {
-            image_url: o.image_tag(ImageType::Primary).map(|tag| client.image_url(&o.id, ImageType::Primary, Some(BACKDROP_W), Some(tag))),
             played: o.played(),
             overview: o.overview.unwrap_or_default(),
             id: o.id,

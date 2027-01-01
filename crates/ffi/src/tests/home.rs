@@ -190,3 +190,31 @@ async fn the_last_home_is_there_after_a_restart_and_gone_after_signing_out() {
     app.sign_out().await.expect("sign out");
     assert!(store.cache_get_with_age("home.last.s1:u1").expect("store").is_none());
 }
+
+#[tokio::test]
+async fn an_episodes_card_knows_its_shows_backdrop() {
+    let (server, app) = signed_in().await;
+    let episode = json!({ "Id": "e1", "Name": "Undercurrent", "Type": "Episode", "SeriesId": "s", "SeriesName": "Meridian",
+        "ImageTags": { "Primary": "still" }, "ParentBackdropItemId": "s", "ParentBackdropImageTags": ["wall"] });
+    // This season has a backdrop of its own, and the other show none.
+    let season = json!({ "Id": "e2", "Name": "Ebb", "Type": "Episode", "SeriesId": "s", "SeriesPrimaryImageTag": "poster",
+        "ImageTags": { "Primary": "still" }, "ParentBackdropItemId": "s-2", "ParentBackdropImageTags": ["other"] });
+    let bare = json!({ "Id": "e3", "Name": "Flood", "Type": "Episode", "SeriesId": "t", "SeriesPrimaryImageTag": "poster",
+        "ImageTags": { "Primary": "still" } });
+    let film = json!({ "Id": "m1", "Name": "Tides", "Type": "Movie", "BackdropImageTags": ["sea"] });
+    Mock::given(path_regex("(?i)resume"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "Items": [episode, season, bare, film], "TotalRecordCount": 4 })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    films_and_shows(&server).await;
+    let rows = app.home(None).await.expect("home").rows;
+    let cards = &rows.iter().find(|r| r.key == "continue").expect("continue watching").cards;
+    assert!(cards[0].still);
+    assert!(cards[0].image_url.as_deref().is_some_and(|url| url.contains("/Items/e1/Images/Primary")));
+    let behind = |at: usize, what: &str| cards[at].backdrop_url.as_deref().is_some_and(|url| url.contains(what));
+    assert!(behind(0, "/Items/s/Images/Backdrop"));
+    assert!(behind(1, "/Items/s/Images/Primary"));
+    assert!(behind(2, "/Items/t/Images/Primary"));
+    assert_eq!(cards[3].backdrop_url, None);
+}

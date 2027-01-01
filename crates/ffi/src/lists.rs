@@ -296,6 +296,7 @@ pub(crate) fn list_card(r: &Row, look: Look, seerr: bool, favourite: impl Fn(&Li
             safe_subtitle: subtitle,
             image_url,
             still: false,
+            backdrop_url: None,
             progress: if !have || matches!(r.bucket, Bucket::Completed | Bucket::Planning) { 0.0 } else { r.fraction() },
             started: false,
             played: have && r.bucket == Bucket::Completed,

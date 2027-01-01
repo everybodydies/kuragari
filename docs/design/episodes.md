@@ -130,9 +130,10 @@ shows an episode on a page of its own, from the series page.
   "Start Rewatch", or "All Seasons" and "Only This Season", then "Just Play".
   Like the desktop's it only comes at the first episode of a finished show.
 - **An episode** opened from Home, Search or the Calendar is the show's page with
-  that episode at the top: its picture, its line under the title, its description,
-  and Play plays it, already before the page has loaded. The page doesn't scroll
-  to it and doesn't highlight it in the list.
+  that episode at the top: its line under the title, its description, and Play
+  plays it, already before the page has loaded. The background is the show's
+  picture, from wherever it is opened. The episode's own picture is in the row of
+  the season, which starts at it and has the frame there.
 - **The menu of a season**: a tap on the season's name on a show's page has the
   seasons, then "Request 4 Missing Seasons" if Seerr can get some. None of these has a row or
   button on the page, and what doesn't apply isn't in the menu; with one season

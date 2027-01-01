@@ -35,6 +35,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Title pages with seasons and episodes | Yes, every episode of a season | Yes, side by side from the next one, with the whole season as a list a tap away |
 | The first tap on an episode highlights it, the second plays it | Doesn't fit: pointing at an episode already highlights it, and one click plays | Yes, where they are side by side, also the downloaded ones. In the season's list one tap plays |
 | Details of a single episode | Yes, a page of its own, with the previous and next one a click away | Part: a sheet with its whole text and Play, from "Episode Details" in its menu |
+| An episode's page has the show's picture as its background | Yes, with the episode's own picture where the poster would be | Yes, with the episode's own picture in the row of its season, which starts at it |
 | Play from the start, although it was started | Yes, a button on the title's page, and in the menu of its cover, episode or download | Yes, in the "…" of a movie, and in the menu of its cover, episode or download |
 | Pages opened from Home's banner are there at once, loaded ahead unless over cellular | Yes | Yes, also those of the first cards in Continue Watching and Next Up, and pages that were open before |
 | Home is there at once as the app starts, as it was last, and refreshes | Yes | Yes |

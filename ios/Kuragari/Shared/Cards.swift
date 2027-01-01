@@ -415,6 +415,7 @@ struct CardView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.openPages) private var path
+    @Environment(\.displayScale) private var scale
 
     /// Set so in Settings. The rows whose cards play are those to go on with.
     private var playsOnTap: Bool { plays && app.look.continuePlays && card.canPlay }
@@ -422,8 +423,13 @@ struct CardView: View {
     private var title: String { hides ? card.safeTitle : card.title }
     private var subtitle: String { hides ? card.safeSubtitle : card.subtitle }
 
+    /// What its page opens with: of an episode with its own picture the show's, or
+    /// the one would change into the other on the way.
+    private var early: String? { card.still ? card.backdropUrl : card.imageUrl }
+    private var side: CGFloat { max(size.width, size.height) }
+
     private var route: Route {
-        let picture = card.still && hides ? nil : card.imageUrl.map { Route.Picture(address: $0, side: max(size.width, size.height)) }
+        let picture = early.map { Route.Picture(address: $0, side: side) }
         return Route(
             id: card.id, source: source, title: card.isNamedApart ? card.series : title, picture: picture,
             line: card.missing ? "" : hides ? card.safeSubtitle : card.line, keepsLine: card.goesOn, progress: card.early
@@ -433,6 +439,10 @@ struct CardView: View {
     var body: some View {
         tapped
             .buttonStyle(CardButtonStyle())
+            // The card doesn't show it, so it would only come once the page is open.
+            .task(id: card.still ? early : nil) {
+                if card.still, let early { _ = await ArtworkLoader.shared.image(early, pixels: Int(side * scale)) }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(([app.marked(card).spoken(title, subtitle), stand.label].filter { !$0.isEmpty } + (scores?.spoken ?? [])).joined(separator: ", "))
             .accessibilityHint(playsOnTap ? "Plays it" : "")

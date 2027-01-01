@@ -142,6 +142,7 @@ impl Desk {
             safe_title,
             safe_subtitle,
             still: episode && own.is_some(),
+            backdrop_url: if episode { saved_art(e, "backdrop.jpg").or_else(|| saved_art(e, "poster.jpg")) } else { None },
             image_url: own.or_else(|| saved_art(e, "backdrop.jpg")).or_else(|| self.poster(e)),
             progress: cards::resume_progress(&item),
             started: e.position_ticks > 0,

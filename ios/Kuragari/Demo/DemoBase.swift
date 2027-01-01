@@ -33,7 +33,7 @@ nonisolated class DemoBase: Kuragari, @unchecked Sendable {
             title: names[n % names.count],
             subtitle: wide ? (series ? "S2 · E\(n + 1) · 24 min left" : "1 h 12 min left") : series ? "2019–2024" : "2023",
             safeTitle: names[n % names.count], safeSubtitle: wide && series ? "S2 · E\(n + 1)" : "2023",
-            imageUrl: kind == .worst && n % 3 == 2 ? nil : "demo:\(n)", still: wide && series,
+            imageUrl: kind == .worst && n % 3 == 2 ? nil : "demo:\(n)", still: wide && series, backdropUrl: wide && series ? "demo:\(n)" : nil,
             progress: started ? 0.62 : 0, started: started, played: !wide && n % 5 == 1,
             unplayed: !wide && series ? (kind == .worst ? 1234 : 7) : 0, favourite: n % 4 == 0
         )

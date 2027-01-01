@@ -220,6 +220,7 @@ fn entry(e: &Entry, now: i64) -> CalendarEntry {
             safe_subtitle: e.shown_safely().into(),
             image_url: e.image.clone(),
             still: false,
+            backdrop_url: None,
             progress: e.marks.progress,
             started: e.marks.started,
             played: e.marks.played,

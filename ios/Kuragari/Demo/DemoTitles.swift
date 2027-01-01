@@ -72,7 +72,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
         guard text != "none" else { return [] }
         let episode = Card(
             id: "x12", kind: "episode", title: "Low Water", subtitle: "\(names[12 % names.count]) · S2 · E4", safeTitle: names[12 % names.count], safeSubtitle: "S2 · E4",
-            imageUrl: "demo:4", still: true, progress: 0, started: false, played: false, unplayed: 0, favourite: false, series: names[12 % names.count]
+            imageUrl: "demo:4", still: true, backdropUrl: "demo:12", progress: 0, started: false, played: false, unplayed: 0, favourite: false, series: names[12 % names.count]
         )
         return (0 ..< 4).map { card($0) } + [episode] + (4 ..< 8).map { card($0) }
     }
@@ -102,7 +102,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
             seasons: film ? [] : (1 ... (kind == .worst ? 40 : 4)).map { Season(id: "\($0)", name: "Season \($0)", number: Int32($0), played: seen || $0 == 1, unplayed: seen ? 0 : 3, behind: !seen && $0 > 2) },
             rewatch: seen ? [RewatchChoice(season: nil, name: "All seasons", detail: "48 episodes")] + (1 ... (kind == .worst ? 40 : 4)).map { RewatchChoice(season: "\($0)", name: "Season \($0)", detail: "12 episodes") } : [],
             rewatchLabel: again ? kind == .worst ? "Rewatching \(names[0]) · 3 of 1200" : "Rewatching · 3 of 28" : "",
-            initialSeason: film ? 0 : 1, opened: isEpisode ? Opened(id: "e4", overview: "The ferry runs late, and nobody on the pier will say why. Someone has been in the lighthouse.", imageUrl: "demo:4", played: false) : nil, items: [],
+            initialSeason: film ? 0 : 1, opened: isEpisode ? Opened(id: "e4", overview: "The ferry runs late, and nobody on the pier will say why. Someone has been in the lighthouse.", played: false) : nil, items: [],
             directors: kind == .empty ? "" : "Ada Marsh", writers: kind == .empty ? "" : "Ada Marsh, Tom Vale",
             cast: kind == .empty ? [] : (0 ..< (kind == .worst ? 24 : 9)).map { n in
                 let name = kind == .worst && n % 3 == 1 ? names[n % names.count] : ["Elena Marsh", "Jun Ito", "Mia Holt"][n % 3]

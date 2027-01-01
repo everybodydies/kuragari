@@ -29,6 +29,8 @@ pub struct CardData {
     pub image_url: Option<String>,
     /// The image is an episode's own picture, which "Hide spoilers" blurs.
     pub still: bool,
+    /// Of an episode: its show's, small, or the show's poster.
+    pub backdrop_url: Option<String>,
     pub progress: f32,
     /// It has a resume point, also if it was watched before, when `progress`
     /// is 0.
@@ -197,6 +199,7 @@ pub fn poster_card(client: &Client, item: &Item) -> CardData {
         safe_subtitle,
         still: item.kind == ItemKind::Episode && art.is_some_and(|(id, _)| id == item.id),
         image_url: art.map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(POSTER_W), Some(tag))),
+        backdrop_url: show_backdrop(client, item),
         progress: progress_of(item),
         started: item.resume_position_ticks() > 0,
         played: item.played(),
@@ -258,6 +261,15 @@ pub fn ago(day: crate::dates::Date, today: crate::dates::Date) -> String {
     }
 }
 
+/// What is behind an episode's page until that has loaded: its show's backdrop,
+/// or its poster if the item names none. Small, so it is there at once.
+fn show_backdrop(client: &Client, item: &Item) -> Option<String> {
+    let series = item.series_id.as_deref().filter(|_| item.kind == ItemKind::Episode)?;
+    // The server names the nearest one, which can be the season's.
+    let tag = item.parent_backdrop_image_tags.first().filter(|_| item.parent_backdrop_item_id.as_deref() == Some(series));
+    tag.map(|tag| client.image_url(series, ImageType::Backdrop, Some(THUMB_W), Some(tag))).or_else(|| hero_poster_url(client, item))
+}
+
 /// Wide card (16:9) for Continue Watching / Next Up. One that is watched
 /// again shows what is left of it, not that it was watched.
 pub fn wide_card(client: &Client, item: &Item) -> CardData {
@@ -285,6 +297,7 @@ pub fn wide_card(client: &Client, item: &Item) -> CardData {
         safe_subtitle,
         still: item.kind == ItemKind::Episode && art.is_some_and(|(_, id, _)| id == item.id),
         image_url: art.map(|(kind, id, tag)| client.image_url(id, kind, Some(THUMB_W), Some(tag))),
+        backdrop_url: show_backdrop(client, item),
         progress: resume_progress(item),
         started: item.resume_position_ticks() > 0,
         played: done_with(item),
