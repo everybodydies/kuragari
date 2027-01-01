@@ -1,13 +1,13 @@
 {
-  "originHash" : "75dcd5da0fd36ddefc8d65939d5609c6d97f0b1a7e689db477dd8095e255175b",
+  "originHash" : "e8a3e5b7df4f350e4eac11f963ead75899c8634545737e98a5a8933925632194",
   "pins" : [
     {
-      "identity" : "mpvui",
+      "identity" : "kuragari-player",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/LePips/MPVUI",
+      "location" : "https://github.com/everybodydies/kuragari-player",
       "state" : {
-        "revision" : "d449e596c2ba76f18db3954a2ecb218a1e981d41",
-        "version" : "0.14.0"
+        "revision" : "9729963e380b3215fc6f8866a05a43b0c6a4705c",
+        "version" : "0.14.0-kuragari.1"
       }
     }
   ],

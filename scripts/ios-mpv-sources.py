@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Packs the source code of the video player inside the iPhone app, which the
-GPL asks for: MPVUI at the version Xcode uses, with its patches and build
+GPL asks for: our copy of MPVUI at the version Xcode uses, with its patches and build
 scripts, the mpv, FFmpeg and other libraries it builds, and those it takes
 ready-made from MPVKit, with MPVKit's build scripts.
 
     scripts/ios-mpv-sources.py <output .tar>
 
-MPVUI's Build/Inputs.lock.json says what is in its build. When it takes another
+Its Build/Inputs.lock.json says what is in its build. When it takes another
 version of a ready-made library, this stops until PREBUILT below has it: look
 the version up in Sources/BuildScripts/XCFrameworkBuild/main.swift of MPVKit's
 repository.
@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RESOLVED = ROOT / "ios/Kuragari.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 
-# What MPVKit built, by the name and version in MPVUI's list: where the source
+# What MPVKit built, by the name and version in the player's list: where the source
 # is, and its commit or tag. MPVKit names a tag, except for libuavs3d and
 # libluajit, where it takes a branch: these are its newest commits on the day of
 # MPVKit's release.
@@ -57,10 +57,10 @@ BUILD_SHARED = ("https://github.com/mpvkit/BuildShared", "9a88248ae6e676be167535
 
 README = """The source code of the video player inside Kuragari for iPhone.
 
-MPVUI-*       the player, with its patches and build scripts
-              (Build/BUILD.md says how to build it)
-mpv, FFmpeg   what MPVUI builds, before its patches
-gnutls,       what MPVUI builds as it is
+kuragari-     the player, a copy of MPVUI with a newer FFmpeg, with its
+player-*      patches and build scripts (Build/BUILD.md says how to build it)
+mpv, FFmpeg   what the player builds, before its patches
+gnutls,       what the player builds as it is
 libtasn1
 *-build       MPVKit's scripts for the libraries it builds ahead of time
 the rest      those libraries, each with the parts it includes from others
@@ -128,17 +128,17 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     pins = json.loads(RESOLVED.read_text(encoding="utf-8"))["pins"]
-    mpvui = next(pin for pin in pins if pin["identity"] == "mpvui")
+    player = next(pin for pin in pins if pin["identity"] == "kuragari-player")
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
-        first = folder / f"MPVUI-{mpvui['state']['version']}.tar.gz"
-        download(archive_url(mpvui["location"], mpvui["state"]["revision"]), first)
+        first = folder / f"kuragari-player-{player['state']['version']}.tar.gz"
+        download(archive_url(player["location"], player["state"]["revision"]), first)
         with tarfile.open(first) as archive:
             member = next(m for m in archive if m.name.endswith("/Build/Inputs.lock.json"))
             lock = json.load(archive.extractfile(member))
         dependencies = lock["apple"]["dependencies"]
         libraries, scripts = prebuilt([d for d in dependencies if d["kind"] == "prebuilt-sdk"])
-        # The others are the source code itself, which MPVUI builds.
+        # The others are the source code itself, which the player builds.
         for dependency in dependencies:
             if dependency["kind"] != "prebuilt-sdk":
                 download(dependency["url"], folder / dependency["url"].rsplit("/", 1)[1])

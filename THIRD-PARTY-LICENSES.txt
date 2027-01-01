@@ -10947,13 +10947,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 The video player of the iPhone app
 --------------------------------------------------------------------------------
 
-The iPhone app contains MPVUI 0.14.0 with mpv, FFmpeg and the libraries listed
-here. Together they are used under the GNU GPL, version 3, the license Kuragari
-has itself: see the LICENSE file. Where a library offers a choice, it is used
-under the license that fits that one.
+The iPhone app contains kuragari-player 0.14.0-kuragari.1, which is MPVUI
+0.14.0 with a newer FFmpeg. In it are mpv, FFmpeg and the libraries listed here.
+Together they are used under the GNU GPL, version 3, the license Kuragari has
+itself: see the LICENSE file. Where a library offers a choice, it is used under
+the license that fits that one.
 
-The changes to mpv and FFmpeg are in MPVUI's Build/Patches. Those for Apple's
-video output are by Alex Kim, edde746 and Plezy, under the GNU LGPL, version
+The changes to mpv and FFmpeg are in kuragari-player's Build/Patches. Those for
+Apple's video output are by Alex Kim, edde746 and Plezy, under the GNU LGPL, version
 2.1 or later and version 3.
 
 Portions of this software are copyright (C) The FreeType Project
@@ -10963,9 +10964,10 @@ This software is based in part on the work of the Independent JPEG Group.
 
 The Apache License 2.0 is further up, with the Rust libraries.
 
-MPVUI 0.14.0 - MIT, its build scripts LGPL-3.0 - https://github.com/LePips/MPVUI
+kuragari-player 0.14.0-kuragari.1 - MIT, its build scripts LGPL-3.0 - https://github.com/everybodydies/kuragari-player
+MPVUI 0.14.0, which kuragari-player is a copy of - MIT, its build scripts LGPL-3.0 - https://github.com/LePips/MPVUI
 mpv 41f6a64506, changed by MPVUI - GPL-2.0-or-later, parts LGPL-2.1-or-later - https://github.com/mpv-player/mpv
-FFmpeg 946fcce07b, changed by MPVUI - GPL-3.0-or-later as built here, most files LGPL-2.1-or-later - https://github.com/FFmpeg/FFmpeg
+FFmpeg 588114abc9, changed by MPVUI and kuragari-player - GPL-3.0-or-later as built here, most files LGPL-2.1-or-later - https://github.com/FFmpeg/FFmpeg
 OpenSSL 3.3.5 - Apache-2.0 - https://github.com/openssl/openssl
 GMP - LGPL-3.0-or-later OR GPL-2.0-or-later - https://gmplib.org
 Nettle - LGPL-3.0-or-later OR GPL-2.0-or-later - https://git.lysator.liu.se/nettle/nettle

@@ -77,7 +77,7 @@ whoever gets the file must be able to get Kuragari's source code too.
    version from `Cargo.toml` and stops if the app contains paths of your Mac.
 3. While it is still a draft, `gh release upload v0.9.0 target/ios-ipa/*`. That is the app file, and the
    source code of mpv, FFmpeg and their libraries in it, which the GPL asks
-   for. After an update of MPVUI, `scripts/ios-mpv-sources.py` may ask you to
+   for. After an update of kuragari-player, `scripts/ios-mpv-sources.py` may ask you to
    look up new versions of the libraries first.
 4. Sign and publish the release on the same Mac.
 5. Only then, on `main`, run

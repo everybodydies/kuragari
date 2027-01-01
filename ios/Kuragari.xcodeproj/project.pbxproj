@@ -160,7 +160,7 @@
 			mainGroup = 0A0000000000000000000003;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				0A0000000000000000000012 /* XCRemoteSwiftPackageReference "MPVUI" */,
+				0A0000000000000000000012 /* XCRemoteSwiftPackageReference "kuragari-player" */,
 				0A0000000000000000000013 /* XCLocalSwiftPackageReference "KuragariKit" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -307,12 +307,12 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		0A0000000000000000000012 /* XCRemoteSwiftPackageReference "MPVUI" */ = {
+		0A0000000000000000000012 /* XCRemoteSwiftPackageReference "kuragari-player" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/LePips/MPVUI";
+			repositoryURL = "https://github.com/everybodydies/kuragari-player";
 			requirement = {
 				kind = exactVersion;
-				version = 0.14.0;
+				version = "0.14.0-kuragari.1";
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -320,7 +320,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		0A0000000000000000000014 /* MPVUI */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 0A0000000000000000000012 /* XCRemoteSwiftPackageReference "MPVUI" */;
+			package = 0A0000000000000000000012 /* XCRemoteSwiftPackageReference "kuragari-player" */;
 			productName = MPVUI;
 		};
 		0A0000000000000000000015 /* KuragariKit */ = {

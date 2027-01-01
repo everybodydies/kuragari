@@ -91,7 +91,8 @@ as the player is made before the server has answered.
 
 ## The app (`ios/`)
 
-The iOS app: SwiftUI on `crates/ffi`, with video by MPVUI (libmpv in a view). Run
+The iOS app: SwiftUI on `crates/ffi`, with video by MPVUI (libmpv in a view), which comes from
+[our copy of it](https://github.com/everybodydies/kuragari-player) with a newer FFmpeg. Run
 `scripts/ios-rust.sh` on a Mac, then open `ios/Kuragari.xcodeproj`. It writes the library
 and its Swift file into the package `ios/KuragariKit`; git ignores both, so run it again
 after changing Rust code. Your signing team goes in `ios/Config/Local.xcconfig`.

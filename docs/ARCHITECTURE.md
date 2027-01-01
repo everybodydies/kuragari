@@ -77,10 +77,10 @@ often by implementing a `Host`. What fits both apps goes in there, so a fix reac
 Kuragari is licensed under the GNU GPL, version 3 or later (`LICENSE`). Its
 libraries and font keep their own licenses, listed in
 `THIRD-PARTY-LICENSES.txt`. Run `scripts/licenses.sh` to write that list again
-after `Cargo.lock` or the iPhone app's MPVUI changes and before a release. It
+after `Cargo.lock` or the iPhone app's player changes and before a release. It
 stops at a license that isn't approved in `scripts/licenses.toml`. The part on
 the iPhone app's video player, `scripts/licenses-iphone-video.txt`, is written
-by hand; the script stops when it is about another version of MPVUI.
+by hand; the script stops when it is about another version of kuragari-player.
 
 Slint is used under GPL version 3. An app that isn't GPL, or one with extra
 terms such as the App Store's, would have to use Slint under its royalty-free
