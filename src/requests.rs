@@ -573,10 +573,11 @@ pub fn title_changed(app: &AppRef, media_type: MediaType, tmdb_id: u64) {
     crate::calendar::forget();
     let (Some(c), Ok(id)) = (seerr_client(), i32::try_from(tmdb_id)) else { return };
     let conn = LINK.generation();
+    let library = app.jf();
     let ask = async move {
         match media_type {
             MediaType::Movie => c.movie_details(tmdb_id).await.map(|d| (d.status, d.requested, Vec::new())),
-            MediaType::Tv => c.tv_details(tmdb_id).await.map(|d| (d.status, d.requested, d.seasons)),
+            MediaType::Tv => crate::lists::tv_with_library(&c, tmdb_id, library, None).await.map(|d| (d.status, d.requested, d.seasons)),
         }
     };
     let app2 = app.clone();
@@ -1130,12 +1131,13 @@ pub fn reload_sheet(app: &AppRef, w: &AppWindow, key: Key) {
     let st = w.global::<AppState>();
     let Some(c) = seerr_client().filter(|_| !st.get_seerr_sheet_loading() && !st.get_seerr_sheet_load_failed()) else { return };
     let app2 = app.clone();
+    let library = app.jf();
     let load = async move {
         let user = account(&c).await;
         Ok(match key.0 {
             MediaType::Movie => (Vec::new(), c.movie_details(key.1).await?.requests, user),
             MediaType::Tv => {
-                let d = c.tv_details(key.1).await?;
+                let d = crate::lists::tv_with_library(&c, key.1, library, None).await?;
                 (d.seasons, d.requests, user)
             }
         })
@@ -1282,7 +1284,7 @@ fn load_seasons(app: &AppRef, c: seerr::Client, generation: u64, id: u64, title:
     let (app2, app3, c2) = (app.clone(), app.clone(), c.clone());
     let entry2 = entry.clone();
     let load = async move {
-        let (details, user) = tokio::join!(c.tv_details(id), account(&c));
+        let (details, user) = tokio::join!(crate::lists::tv_with_library(&c, id, app3.jf(), None), account(&c));
         let details = details?;
         let wish = match &entry {
             Some(entry) => Sources::of(&app3, c).await.wish(entry, &details).await,

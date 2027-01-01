@@ -18,6 +18,13 @@ and `poster_url` for the TMDB image CDN. The key is sent as an
 `X-Api-Key` header marked sensitive, never in a URL. 403s for quota and
 missing permission are told apart.
 
+## Which seasons are missing
+
+Seerr only finds a season in the library when it next scans it, and until then calls it
+missing. So whatever offers a show's seasons reads them with `requests::tv_with_library`,
+which marks those the library has files of as there, also in part. It goes by the season's number, as
+Seerr's own scan does.
+
 ## Offering the next season
 
 `next_season` offers to request a show's next season near the end of the one

@@ -503,8 +503,8 @@ enum FromSeerr {
 }
 
 impl FromSeerr {
-    async fn read(c: &seerr::Client, t: Target) -> Result<FromSeerr, seerr::Error> {
-        Ok(if t.is_movie() { FromSeerr::Movie(c.movie_details(t.id()).await?) } else { FromSeerr::Tv(c.tv_details(t.id()).await?) })
+    async fn read(c: &seerr::Client, t: Target, library: Option<jellyfin::Client>) -> Result<FromSeerr, seerr::Error> {
+        Ok(if t.is_movie() { FromSeerr::Movie(c.movie_details(t.id()).await?) } else { FromSeerr::Tv(crate::lists::tv_with_library(c, t.id(), library, None).await?) })
     }
 
     fn standing(&self) -> (MediaStatus, bool) {
@@ -654,9 +654,9 @@ async fn on_simkl(t: Target) -> trackers::Result<Option<FromSimkl>> {
     }
 }
 
-async fn on_seerr(t: Option<Target>) -> Option<Result<FromSeerr, seerr::Error>> {
+async fn on_seerr(t: Option<Target>, library: Option<jellyfin::Client>) -> Option<Result<FromSeerr, seerr::Error>> {
     let c = crate::requests::seerr_client()?;
-    Some(FromSeerr::read(&c, t?).await)
+    Some(FromSeerr::read(&c, t?, library).await)
 }
 
 fn simkl_error(e: &trackers::Error) -> String {
@@ -696,7 +696,7 @@ async fn read(app: &AppRef, key: Key, anime: AnimeOn, stays: bool) -> Result<Ope
                 }
             }
             let target = target_of(page.0.catalog, page.0.anime_type.as_deref(), &page.0.ids);
-            let (seerr, ()) = tokio::join!(on_seerr(target), tell_seasons(app, &page, &mut library));
+            let (seerr, ()) = tokio::join!(on_seerr(target, app.jf()), tell_seasons(app, &page, &mut library));
             let mut kept = build(key, target, Some(page), seerr, library)?;
             // The next time it is opened AniList is asked again.
             kept.fresh &= anilist.is_none();
@@ -722,7 +722,7 @@ async fn read_tmdb(app: &AppRef, t: Target, anime: AnimeOn, stays: bool) -> Resu
             (Err(e), missed) => refused = Some((e, missed)),
         }
     }
-    let (page, seerr, mut library) = tokio::join!(on_simkl(t), on_seerr(Some(t)), crate::lists::library(app));
+    let (page, seerr, mut library) = tokio::join!(on_simkl(t), on_seerr(Some(t), app.jf()), crate::lists::library(app));
     let missed = page.is_err();
     let page = page.unwrap_or_else(|e| {
         log::warn!("simkl title page: {e}");

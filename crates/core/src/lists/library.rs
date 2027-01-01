@@ -1,6 +1,6 @@
 //! The library's series and movies by provider id.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -294,6 +294,19 @@ impl LibraryIndex {
         of_kind.map(|h| h.id.clone()).collect()
     }
 
+    /// The ids of the show with this TMDB id and of its copies. A copy can share
+    /// only its TVDB id, and be another show on TMDB.
+    pub fn ids_of_show(&self, tmdb: u64) -> Vec<String> {
+        let Ok(tmdb) = u32::try_from(tmdb) else { return Vec::new() };
+        let Some(first) = self.by_tmdb_tv.get(&tmdb) else { return Vec::new() };
+        // It can be a copy itself, of one that was listed before it.
+        let before = self.copies.iter().filter(|(_, copies)| copies.contains(first)).map(|(i, _)| i);
+        let of_all = std::iter::once(first).chain(before).flat_map(|i| std::iter::once(i).chain(self.copies.get(i).into_iter().flatten()));
+        let all: BTreeSet<&usize> = of_all.collect();
+        let ids = all.into_iter().filter_map(|i| self.hits.get(*i)).map(|h| &h.id);
+        ids.filter(|id| self.shows.get(*id).is_none_or(|(_, t)| t.is_none_or(|t| t == tmdb))).cloned().collect()
+    }
+
     pub fn hit(&self, i: Option<&usize>) -> Option<LibHit> {
         i.and_then(|&i| self.hits.get(i)).cloned()
     }
@@ -505,6 +518,21 @@ pub(super) async fn read_episodes(client: jellyfin::Client, series: String) -> R
     .await
 }
 
+/// The numbers of the seasons of a series there are files of, as the server has
+/// them now.
+pub(crate) async fn seasons_there(client: &jellyfin::Client, series: String) -> Result<HashSet<u32>, jellyfin::Error> {
+    let seasons = read_all(client, ItemsQuery {
+        parent_id: Some(series),
+        include_item_types: vec![ItemKind::Season],
+        without_missing: true,
+        fields: Some(Vec::new()),
+        enable_image_types: Vec::new(),
+        ..ItemsQuery::default()
+    })
+    .await?;
+    Ok(seasons.iter().filter_map(|s| u32::try_from(s.index_number?).ok()).collect())
+}
+
 fn library_key(client: &jellyfin::Client) -> String {
     let user = client.session().map(|s| s.user_id).unwrap_or_default();
     format!("{}|{user}", client.base_url())
@@ -661,5 +689,21 @@ mod tests {
         assert!(!idx.by_tmdb_tv.contains_key(&900), "movie and TV TMDB ids are kept apart");
         assert_eq!(idx.hit(idx.by_imdb.get("tt0000900")).map(|h| h.kind), Some("movie"));
         assert_eq!(idx.hit(idx.by_anilist.get(&110)).map(|h| h.id), Some("s1".into()));
+    }
+
+    #[test]
+    fn a_copy_that_is_another_show_on_tmdb_is_not_that_show() {
+        let items = [
+            item(ItemKind::Series, "s1", &[("Tvdb", "1000"), ("Tmdb", "5000")]),
+            item(ItemKind::Series, "s2", &[("Tvdb", "1000")]),
+            item(ItemKind::Series, "sequel", &[("Tvdb", "1000"), ("Tmdb", "6000")]),
+            item(ItemKind::Series, "s3", &[("Tmdb", "5000")]),
+        ];
+        let idx = LibraryIndex::build(&items, |_| None);
+        assert_eq!(idx.ids_of_show(5000), ["s1", "s2", "s3"]);
+        assert_eq!(idx.ids_of_show(6000), ["s2", "sequel"]);
+        assert_eq!(idx.ids_of_show(7), [""; 0]);
+        let first_without = [items[1].clone(), items[0].clone(), items[3].clone()];
+        assert_eq!(LibraryIndex::build(&first_without, |_| None).ids_of_show(5000), ["s2", "s1", "s3"]);
     }
 }

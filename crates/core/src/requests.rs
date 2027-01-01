@@ -6,13 +6,16 @@
 //! `"movie"` or `"tv"`: a movie and a show may share a number.
 
 
+use std::collections::HashSet;
+use std::time::Duration;
+
 use seerr::{
-    Client, Error, MediaStatus, MediaType, Quality, QualityChoices, SearchResult, SeasonInfo, Seasons, Status, User,
+    Client, Error, MediaStatus, MediaType, Quality, QualityChoices, SearchResult, SeasonInfo, Seasons, Status, TvDetails, User,
 };
 
 use crate::address::without_login;
 use crate::away::{label, server_away};
-use crate::lists::{LibraryIndex, Target, Wish, plain_name};
+use crate::lists::{LibHit, LibraryIndex, Target, Wish, library_for_search, plain_name, seasons_there};
 use crate::title_search::fold;
 
 /// Shorter searches aren't sent to Seerr.
@@ -385,6 +388,59 @@ pub fn seerr_name(name: &str, title: String) -> String {
 }
 
 // ----- Seasons to request --------------------------------------------------
+
+/// How long a show on Seerr waits for the library to say what it has of it.
+const LIBRARY_WAIT: Duration = Duration::from_secs(8);
+
+/// A show on Seerr, with the seasons that `library` has as there, also when
+/// Seerr hasn't found them yet: nobody is to request what they have.
+/// `series`: its id in the library, where that is known. `favourite`: see
+/// [`crate::lists::library_index`].
+pub async fn tv_with_library(
+    seerr: &Client,
+    tmdb: u64,
+    library: Option<jellyfin::Client>,
+    series: Option<String>,
+    favourite: impl Fn(&LibHit) -> bool + Send + 'static,
+) -> Result<TvDetails, Error> {
+    let mut tv = seerr.tv_details(tmdb).await?;
+    if let Some(library) = library.filter(|_| !tv.requestable_seasons().is_empty()) {
+        let read = seasons_in(&library, tmdb, series, favourite);
+        match tokio::time::timeout(LIBRARY_WAIT, read).await {
+            Ok(seasons) => mark_there(&mut tv, &seasons),
+            Err(_) => log::info!("the library didn't say in time which seasons of {tmdb} it has"),
+        }
+    }
+    Ok(tv)
+}
+
+/// The seasons of a show in the library, in any copy of it.
+async fn seasons_in(library: &jellyfin::Client, tmdb: u64, series: Option<String>, favourite: impl Fn(&LibHit) -> bool + Send + 'static) -> HashSet<u32> {
+    let mut ids = library_for_search(library.clone(), favourite).await.map(|index| index.ids_of_show(tmdb)).unwrap_or_default();
+    ids.extend(series.filter(|id| !ids.contains(id)).into_iter().collect::<Vec<_>>());
+    let mut seasons = HashSet::new();
+    for id in ids {
+        match seasons_there(library, id).await {
+            Ok(there) => seasons.extend(there),
+            Err(e) => log::warn!("seasons of a show on Seerr: {e}"),
+        }
+    }
+    seasons
+}
+
+/// Seerr goes by the number too when it looks for a season in the library, and
+/// takes no request either for one that is there in part.
+fn mark_there(tv: &mut TvDetails, library: &HashSet<u32>) {
+    let mut any = false;
+    for s in tv.seasons.iter_mut().filter(|s| s.season_number > 0 && s.is_requestable() && library.contains(&s.season_number)) {
+        s.status = MediaStatus::Available;
+        any = true;
+    }
+    if any && matches!(tv.status, MediaStatus::Unknown | MediaStatus::Deleted | MediaStatus::PartiallyAvailable) {
+        let all = tv.seasons.iter().filter(|s| s.season_number > 0).all(|s| s.status == MediaStatus::Available);
+        tv.status = if all { MediaStatus::Available } else { MediaStatus::PartiallyAvailable };
+    }
+}
 
 /// The button on a show's page that asks for its `n` missing seasons, empty
 /// when there are none.
@@ -897,6 +953,24 @@ mod tests {
             RestoreFailure::KeepSaved("Seerr can't be reached right now".into())
         );
         assert!(matches!(restore_failure(&Error::NotFound("x".into())), RestoreFailure::KeepSaved(_)));
+    }
+
+    #[test]
+    fn what_the_library_has_is_not_missing() {
+        use MediaStatus::{Available, Deleted, PartiallyAvailable, Pending, Unknown};
+        let after = |status, seasons: Vec<SeasonInfo>, library: &[u32]| {
+            let mut tv = TvDetails { status, seasons, ..Default::default() };
+            mark_there(&mut tv, &library.iter().copied().collect());
+            (tv.status, tv.requestable_seasons())
+        };
+        let four = || (0..=4).map(|n| season(n, Unknown, false)).collect::<Vec<_>>();
+        assert_eq!(after(Unknown, four(), &[0, 1, 2, 3, 4]), (Available, vec![]), "Seerr hasn't found the show");
+        assert_eq!(after(Unknown, four(), &[1, 2]), (PartiallyAvailable, vec![3, 4]));
+        assert_eq!(after(Unknown, four(), &[]), (Unknown, vec![1, 2, 3, 4]));
+        assert_eq!(after(Unknown, four(), &[0]), (Unknown, vec![1, 2, 3, 4]), "only specials");
+        assert_eq!(after(PartiallyAvailable, vec![season(1, Available, false), season(2, Unknown, false)], &[1, 2]), (Available, vec![]), "the rest came");
+        assert_eq!(after(Deleted, vec![season(1, Deleted, false)], &[1]), (Available, vec![]), "it is back");
+        assert_eq!(after(Pending, vec![season(1, Pending, true), season(2, Unknown, false)], &[1, 2]), (Pending, vec![]), "a request stands");
     }
 
     fn season(n: u32, status: MediaStatus, requested: bool) -> SeasonInfo {

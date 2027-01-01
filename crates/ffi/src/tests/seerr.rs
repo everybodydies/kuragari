@@ -447,6 +447,40 @@ async fn a_show_lists_what_is_missing_and_leads_to_the_library() {
     assert!(app.seerr().requested.is_empty());
 }
 
+/// The page of a show whose first `there` seasons are in the library, and its
+/// window to request it: of its four, Seerr hasn't found any there yet.
+async fn a_show_seerr_has_not_found(there: u32) -> (LibraryOnSeerr, SeerrTitle) {
+    let (jellyfin, app) = signed_in().await;
+    let show = json!({ "Id": "s9", "Name": "ALF", "Type": "Series", "ProviderIds": { "Tmdb": "1399" } });
+    let seasons: Vec<Value> = (1..=there).map(|n| json!({ "Id": format!("n{n}"), "Type": "Season", "SeriesId": "s9", "IndexNumber": n })).collect();
+    Mock::given(path("/Items"))
+        .and(wiremock::matchers::query_param("includeItemTypes", "Season"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "TotalRecordCount": there, "Items": seasons })))
+        .with_priority(1)
+        .mount(&jellyfin)
+        .await;
+    answer(&jellyfin, "GET", "/Items", json!({ "Items": [show], "TotalRecordCount": 1 })).await;
+    answer(&jellyfin, "GET", "/Items/s9", show).await;
+    let server = seerr_server().await;
+    let listed: Vec<Value> = (1..=4).map(|n| json!({ "airDate": "1986-09-22", "episodeCount": 25, "seasonNumber": n })).collect();
+    answer(&server, "GET", "/api/v1/tv/1399", json!({ "id": 1399, "name": "ALF", "seasons": listed })).await;
+    connect(&app, &server).await;
+    let on_page = app.library_on_seerr("s9".into()).await.unwrap().expect("on Seerr");
+    (on_page, app.seerr_title("tv:1399".into(), String::new(), None).await.expect("title"))
+}
+
+#[tokio::test]
+async fn seasons_the_library_has_are_not_missing_before_seerr_finds_them() {
+    let (on_page, title) = a_show_seerr_has_not_found(3).await;
+    assert_eq!(on_page.missing, "Request 1 missing season");
+    assert_eq!(title.seasons.iter().map(|s| s.can_request).collect::<Vec<_>>(), [false, false, false, true]);
+    assert_eq!((title.stand, title.library_id.as_deref()), (Stand::Partial, Some("s9")));
+
+    let (on_page, title) = a_show_seerr_has_not_found(4).await;
+    assert_eq!(on_page.missing, "");
+    assert_eq!((title.stand, title.can_request), (Stand::InLibrary, false));
+}
+
 #[tokio::test]
 async fn requests_are_listed_and_can_be_deleted() {
     let server = seerr_server().await;

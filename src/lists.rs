@@ -128,6 +128,17 @@ pub(crate) async fn library_for_search(client: jellyfin::Client) -> Option<Libra
     kuragari_core::lists::library_for_search(client, LibHit::is_favourite).await
 }
 
+/// A show on Seerr, with the seasons the library has as there. `series`: its id
+/// in the library, where that is known.
+pub(crate) async fn tv_with_library(
+    c: &seerr::Client,
+    tmdb: u64,
+    library: Option<jellyfin::Client>,
+    series: Option<String>,
+) -> Result<seerr::TvDetails, seerr::Error> {
+    kuragari_core::requests::tv_with_library(c, tmdb, library, series, LibHit::is_favourite).await
+}
+
 /// The library by provider id, for the pages of titles it lacks that don't
 /// come from AniList ([`crate::titles`]).
 #[derive(Default)]

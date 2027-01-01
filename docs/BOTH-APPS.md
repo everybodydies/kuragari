@@ -228,7 +228,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | "Requested" on an anime from your lists, Discover or Search only for the season that was requested | Yes | Yes |
 | Searching for a season or part by its own name finds the series under "Request" | Yes | Yes |
 | Search says how many titles it leaves out under "Request" for being in your library, with Show and Hide | Yes | Yes |
-| Missing seasons on a series' page | Yes | Yes, in the menu of the season's name |
+| Missing seasons on a series' page, without those in your library that Seerr hasn't found yet | Yes | Yes, in the menu of the season's name |
 | A title's window on Seerr, also for one in your library: request more of its seasons, and see who asked for the others. Approve, decline, retry or delete those requests, as far as your account may | Yes, with "Manage on Seerr" in the title's menu, and with "Requested" on the page of one you don't have | Yes, with "Manage on Seerr" in the "…" of the title's page, and with "Requested" on the page of one you don't have |
 | List of requests: approve, decline, retry, delete, and only your own | Yes | Yes |
 | How many requests wait for your answer | Yes, on Downloads in the rail, where the Requests tab is | Yes, on Home's Requests button |

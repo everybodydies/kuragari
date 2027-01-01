@@ -736,7 +736,7 @@ impl Kuragari {
             let (seerr, user) = inner.seerr_link.signed_in().ok_or_else(not_connected)?;
             let settled = inner.settled();
             let (title, qualities, me) =
-                tokio::join!(read(&seerr, media_type, tmdb_id), seerr.quality_choices(media_type), seerr.me());
+                tokio::join!(read(&seerr, inner.client().ok(), media_type, tmdb_id), seerr.quality_choices(media_type), seerr.me());
             // What the account may do can have changed since it signed in.
             let user = me.inspect_err(|e| log::warn!("seerr account: {e}")).ok().or(user);
             let title = title.map_err(|e| {
@@ -788,7 +788,9 @@ impl Kuragari {
                 let (kind, found) = match item.kind {
                     ItemKind::Series => {
                         let lacks = inner.seerr().shown.settings.in_library && user.is_none_or(User::can_request_tv);
-                        let read = seerr.tv_details(tmdb).await;
+                        // Only the count needs the library.
+                        let library = lacks.then(|| client.clone());
+                        let read = requests::tv_with_library(&seerr, tmdb, library, Some(item.id.clone()), |hit| hit.favourite).await;
                         ("tv", read.map(|tv| (if lacks { tv.requestable_seasons().len() } else { 0 }, tv.requests)))
                     }
                     // Only the count of what waits needs Seerr's answer.
@@ -1000,7 +1002,8 @@ struct Known {
     in_sonarr: bool,
 }
 
-async fn read(seerr: &Client, media_type: MediaType, id: u64) -> Result<Known, SeerrError> {
+/// `library`: to tell which seasons of a show are there.
+async fn read(seerr: &Client, library: Option<jellyfin::Client>, media_type: MediaType, id: u64) -> Result<Known, SeerrError> {
     let score = |s: Option<f64>| s.filter(|s| *s > 0.0).map(|s| format!("★ {s:.1}")).unwrap_or_default();
     let year = |y: Option<i32>| y.map(|y| y.to_string()).unwrap_or_default();
     let genres = |g: Vec<String>| g.into_iter().take(3).collect::<Vec<_>>().join(", ");
@@ -1027,7 +1030,7 @@ async fn read(seerr: &Client, media_type: MediaType, id: u64) -> Result<Known, S
             }
         }
         MediaType::Tv => {
-            let d = seerr.tv_details(id).await?;
+            let d = requests::tv_with_library(seerr, id, library, None, |hit| hit.favourite).await?;
             let count = match d.number_of_seasons {
                 None | Some(0) => String::new(),
                 Some(1) => "1 season".into(),

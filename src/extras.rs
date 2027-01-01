@@ -890,7 +890,9 @@ fn load_seerr_series(app: &AppRef, generation: u64, item: Item, tmdb: u64) {
     let Some(seerr) = crate::requests::seerr_client() else { return };
     again::begin(app, Part::SeriesSeerr);
     let app2 = app.clone();
-    app.spawn(async move { seerr.tv_details(tmdb).await }, move |w, result| {
+    let library = app.jf().filter(|_| crate::prefs::get().seerr_in_library);
+    let series = item.id.clone();
+    app.spawn(async move { crate::lists::tv_with_library(&seerr, tmdb, library, Some(series)).await }, move |w, result| {
         if !is_current(generation, w, &item.id) {
             return;
         }
@@ -993,7 +995,9 @@ pub fn refresh_missing_seasons(app: &AppRef, tmdb_id: i32) {
     let generation = GEN.load(Ordering::SeqCst);
     let id = o.id.clone();
     let tmdb = tmdb_id as u64;
-    app.spawn(async move { seerr.tv_details(tmdb).await }, move |w, result| {
+    let library = app.jf().filter(|_| crate::prefs::get().seerr_in_library);
+    let series = o.id;
+    app.spawn(async move { crate::lists::tv_with_library(&seerr, tmdb, library, Some(series)).await }, move |w, result| {
         if is_current(generation, w, &id)
             && let Ok(tv) = result
         {
