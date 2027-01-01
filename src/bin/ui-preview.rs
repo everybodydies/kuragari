@@ -80,6 +80,8 @@
 //! button of a part that moves (player-skip), and PREVIEW_PARTS_SET=3 as many on details-series.
 //! PREVIEW_SKIP_NAME="…" is the name of the part on the skip button.
 //! PREVIEW_SKIP_OLD=<ms> lets it leave after that long, as nobody pressed it.
+//! PREVIEW_CHAPTERS=numbered|worst (long and Japanese names) changes the player's chapters,
+//! PREVIEW_AT=<seconds> where it is; PgUp and PgDn step through them.
 //! Player: PREVIEW_SKIP_IN=3 (player-skip counting down), PREVIEW_SKIPPED=1
 //! (after an automatic skip; also on player-upnext), PREVIEW_SKIP_BACK=1 (with
 //! _IN, after another part was skipped; =<ms>: both skipped in a row from
@@ -3855,6 +3857,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Chapter { time: 2600.0, title: s("Ending") },
         Chapter { time: 2690.0, title: s("Preview") },
     ]));
+    let named = |list: &[(f32, &str)]| model(list.iter().map(|&(time, title)| Chapter { time, title: s(title) }).collect::<Vec<_>>());
+    match std::env::var("PREVIEW_CHAPTERS").as_deref() {
+        Ok("numbered") => st.set_chapters(named(&[(0.0, "Chapter 01"), (75.0, "Chapter 02"), (171.0, "Chapter 03"), (190.0, "Chapter 04")])),
+        Ok("worst") => st.set_chapters(named(&[
+            (0.0, "M"),
+            (171.0, "Previously, on the long and winding road to the harbour at the end of the world, told by those who stayed behind"),
+            (1700.0, "第3章 港の灯りと、遠い夏の約束"),
+        ])),
+        _ => {}
+    }
     st.set_volume(80.0);
     st.set_simkl(ServiceStatus { connected: false, busy: false, label: s("Not connected") });
     st.set_anilist(ServiceStatus { connected: false, busy: false, label: s("Not connected") });
@@ -5003,7 +5015,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.set_media_title(s("Meridian"));
             st.set_player_subtitle(s("S2 · E5 · Low Water"));
             app.set_duration(2712.0);
-            app.set_position(1645.0);
+            app.set_position(std::env::var("PREVIEW_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(1645.0));
             app.set_buffered(1890.0);
             app.set_paused(screen == "player-paused");
             st.set_has_next(true);
@@ -7138,6 +7150,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let app_w = app.as_weak();
         app.on_seek_absolute(move |t, _| app_w.unwrap().set_position(t));
+        // The chapter keys, on the made-up chapters.
+        let app_w = app.as_weak();
+        app.on_chapter_step(move |forward| {
+            let app = app_w.unwrap();
+            let pos = app.get_position();
+            let mut times = app.global::<AppState>().get_chapters().iter().map(|c| c.time).collect::<Vec<_>>().into_iter();
+            let to = if forward { times.find(|t| *t > pos + 0.5) } else { times.rfind(|t| *t < pos - 3.0) };
+            if let Some(t) = to {
+                app.set_position(t);
+            }
+            to.unwrap_or(-1.0)
+        });
+        let app_w = app.as_weak();
+        app.on_chapter_name(move |at| {
+            let chapters = app_w.unwrap().global::<AppState>().get_chapters();
+            chapters.iter().filter(|c| c.time <= at + 0.01).last().map_or(s(""), |c| c.title)
+        });
     }
     {
         let app_w = app.as_weak();

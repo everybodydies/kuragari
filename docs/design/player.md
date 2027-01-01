@@ -86,9 +86,11 @@ in [motion.md](motion.md).
   lists stack, or, in windows under 520 px high, sit side by side, narrower.
 - One HUD pill at a time for transient changes. Volume, speed and the
   audio and subtitle track show at the top centre; jumps show at the
-  bottom centre, 20 px over the controls: keyboard jumps as
-  "−10 s · 27:15", chapters by name, and after a jump of more than 30 s
-  "Back to 27:25 · U" for 4 s. `,` and `.` step one frame while paused and
+  bottom centre, 20 px over the controls. First what the jump was, in 600
+  ("−10 s", "50%", a chapter's name, which is cut when it is too long), beside it
+  in `text-secondary` where it landed. After a jump of more than 30 s the way
+  back stands apart behind a 1 px line for 4 s: the key `U` as a cap and "Back to
+  27:25". A click on the seek bar shows only that part. `,` and `.` step one frame while paused and
   need no words; while it plays the pill says "Pause to step by frame".
   The jump pill keeps that height with the
   controls hidden, and moves up over the seek bar's hover preview, a toast,
@@ -109,7 +111,7 @@ in [motion.md](motion.md).
   words naming the server, "Back" (Esc) and "Try again" (Enter; after a
   break-off "Try again from 27:25"); no other
   playback key acts while it shows. Buttons in the player carry no key
-  caps; the `?` sheet lists the keys. The panel
+  caps (the way back in the jump pill does); the `?` sheet lists the keys. The panel
   holds one lead action (primary, Enter) and one second choice (secondary)
   on the right, and at most one more way out apart on the left (ghost).
   When mpv couldn't open a server stream that wasn't already a transcode:
@@ -137,7 +139,7 @@ in [motion.md](motion.md).
 | Playback settings pages | The frame's height eases to the new page (200 ms, out quint); the rows change at once. The switch and the checks move as everywhere |
 | Ambient light | Fades in over 400 ms |
 | Episode to episode | Lights down, then up, inside the player: the last frame dips to black over 180 ms (ease-in) and the new episode comes up over 260 ms (ease-out) once it has loaded, the title and episode line fading out (140 ms) and back in with it. Next, previous and Up next all use it. Reduce motion: a 120 ms fade each way |
-| Player HUD | Fades in while dropping 8 px (jumps, above the seek bar, rise 8 px), out after 1.4 s (4 s for an undo offer), leaving faster (140 ms ease-in). The 2× badge stays for the whole hold. A new value while it's up swells it to 104 % and back (180 ms). The jump pill glides (240 ms, out quint) when it has to make room for something below it |
+| Player HUD | Fades in while dropping 8 px (jumps, above the seek bar, rise 8 px), out after 1.4 s (4 s for an undo offer), leaving faster (140 ms ease-in). The 2× badge stays for the whole hold. A new value while it's up swells it to 104 % and back (180 ms), and it opens or closes around the new words, which have their full width at once. The jump pill glides (240 ms, out quint) when it has to make room for something below it |
 
 ## iPhone
 
