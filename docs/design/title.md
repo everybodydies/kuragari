@@ -227,6 +227,9 @@ beside Back.
   episode's own one the show's, until the server has answered, and so does the page of a title from Seerr, AniList or Simkl. Home does so as the app starts, as it was last time.
   From Home's banner it opens whole on Wi-Fi, and the
   banner's picture and logo stay: neither changes into another on the way.
+  A logo that is still in memory is there from the first frame, wherever the page is
+  opened from. Another fades in where nothing stood, without the name first. Only
+  when it takes longer than 0.7 s, or there is none, the name shows.
   From Downloads it opens with what was kept, in the layout it has with the
   server: what only the server knows (quality, the buttons under Play) has its
   place until then, and closes up when there is no server. The bar's title fades in once the big one is gone.

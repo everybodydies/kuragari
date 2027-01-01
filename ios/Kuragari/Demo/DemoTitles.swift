@@ -118,7 +118,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
             id: isEpisode ? "s\(number)" : id, kind: film ? "movie" : "series", title: names[number % names.count], subtitle: "",
             meta: film ? "2023 · 1 h 52 min · ★ 7.9 · Drama" : "2019–2024 · 4 seasons · TV-14 · ★ 8.4 · Drama, Mystery",
             genres: film ? "Drama" : "Drama, Mystery",
-            overview: kind == .worst ? String(repeating: story + " ", count: 6) : story, posterUrl: nil, backdropUrl: "demo:\(number)", logoUrl: number % 4 == 1 ? "demo:logo" : nil,
+            overview: kind == .worst ? String(repeating: story + " ", count: 6) : story, posterUrl: nil, backdropUrl: "demo:\(number)", logoUrl: logo(number),
             played: seen, favourite: true, progress: isEpisode ? 0 : 0.62, progressLabel: film ? "42 min left" : isEpisode ? "S2 · E4 · Low Water" : "S2 · E5 · Undercurrent",
             safeProgressLabel: film ? "42 min left" : isEpisode ? "S2 · E4" : "S2 · E5", playLabel: film ? "Resume" : isEpisode ? "Play S2 · E4" : "Resume S2 · E5", canPlay: true, canRestart: film,
             seasons: film ? [] : (1 ... (kind == .worst ? 40 : 4)).map { Season(id: "\($0)", name: "Season \($0)", number: Int32($0), played: seen || $0 == 1, unplayed: seen ? 0 : 3, behind: !seen && $0 > 2) },

@@ -344,6 +344,9 @@ pub struct DownloadCard {
     pub title: String,
     pub subtitle: String,
     pub image_url: Option<String>,
+    /// As in [`Card`](crate::Card).
+    #[uniffi(default = None)]
+    pub logo_url: Option<String>,
     /// As in [`DownloadMark`], or "" once all is there.
     pub state: String,
     pub progress: f32,
@@ -1092,6 +1095,7 @@ impl Desk {
                         .iter()
                         .find_map(|e| saved_art(e, "poster.jpg"))
                         .or_else(|| own.iter().find_map(|e| served_poster(e, client.as_ref()))),
+                    logo_url: own.iter().find_map(|e| served_logo(e, client.as_ref())),
                     state: if held { "queued" } else { g.state }.into(),
                     progress: g.progress,
                     watched: g.watched,
@@ -1199,6 +1203,12 @@ fn saved_art(e: &Entry, name: &str) -> Option<String> {
 fn served_poster(e: &Entry, client: Option<&Client>) -> Option<String> {
     let (id, tag) = e.item.poster()?;
     Some(client?.image_url(id, ImageType::Primary, Some(POSTER_W), Some(tag)))
+}
+
+/// The title as a picture, which isn't downloaded: the iPhone still has it if
+/// it was shown before.
+fn served_logo(e: &Entry, client: Option<&Client>) -> Option<String> {
+    kuragari_core::cards::logo_url(client?, &e.item)
 }
 
 fn served_still(e: &Entry, client: Option<&Client>) -> Option<String> {

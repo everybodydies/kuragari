@@ -53,7 +53,7 @@ final class ListOpener {
         switch answer {
         case let .success(place):
             if let card = place.library {
-                route = Route(id: card.id, source: one.entry, title: card.title)
+                route = Route(id: card.id, source: one.entry, title: card.title, logo: card.logoUrl, logoIsOpen: true)
             } else if let seerr = place.seerr {
                 requested = SeerrPick(seerr, entry: one.entry)
             } else {

@@ -30,6 +30,9 @@ final class PagesAhead {
     @ObservationIgnored private var pages: [Key: Details] = [:]
     /// By season.
     @ObservationIgnored private var episodes: [Key: [Episode]] = [:]
+    /// The logos of all the pages there were in this session, also of those whose
+    /// rest is too old by now.
+    @ObservationIgnored private var logos: (session: Int, known: [String: String]) = (0, [:])
     @ObservationIgnored private var asking: [Key: Task<Details, any Error>] = [:]
     @ObservationIgnored private var keptWall: (key: Key, wall: Wall)?
     /// The session in which Library was opened. From then on it loads itself.
@@ -88,7 +91,14 @@ final class PagesAhead {
 
     func episodes(of season: String) -> [Episode]? { episodes[key(season)] }
 
-    func keep(_ page: Details, for key: Key) { Self.keep(page, for: key, in: &pages, now: self.key(key.id)) }
+    func logo(_ id: String) -> String? { logos.session == app?.session ? logos.known[id] : nil }
+
+    func keep(_ page: Details, for key: Key) {
+        Self.keep(page, for: key, in: &pages, now: self.key(key.id))
+        guard key.session == app?.session else { return }
+        if logos.session != key.session { logos = (key.session, [:]) }
+        logos.known[key.id] = page.logoUrl
+    }
 
     func keep(_ list: [Episode], for key: Key) { Self.keep(list, for: key, in: &episodes, now: self.key(key.id)) }
 

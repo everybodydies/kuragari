@@ -25,6 +25,9 @@ nonisolated class DemoBase: Kuragari, @unchecked Sendable {
             : ["Meridian", "The Long Dusk", "Foxglove", "Copper Sky", "Low Water", "Glasshouse"]
     }
 
+    /// As its page has it.
+    func logo(_ n: Int) -> String? { n % 4 == 1 ? "demo:logo" : nil }
+
     func card(_ n: Int, wide: Bool = false) -> Card {
         let series = n % 2 == 0
         let started = wide && n < 4
@@ -33,7 +36,7 @@ nonisolated class DemoBase: Kuragari, @unchecked Sendable {
             title: names[n % names.count],
             subtitle: wide ? (series ? "S2 · E\(n + 1) · 24 min left" : "1 h 12 min left") : series ? "2019–2024" : "2023",
             safeTitle: names[n % names.count], safeSubtitle: wide && series ? "S2 · E\(n + 1)" : "2023",
-            imageUrl: kind == .worst && n % 3 == 2 ? nil : "demo:\(n)", still: wide && series, backdropUrl: wide && series ? "demo:\(n)" : nil,
+            imageUrl: kind == .worst && n % 3 == 2 ? nil : "demo:\(n)", still: wide && series, backdropUrl: wide && series ? "demo:\(n)" : nil, logoUrl: logo(n),
             progress: started ? 0.62 : 0, started: started, played: !wide && n % 5 == 1,
             unplayed: !wide && series ? (kind == .worst ? 1234 : 7) : 0, favourite: n % 4 == 0
         )

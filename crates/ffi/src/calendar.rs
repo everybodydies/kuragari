@@ -212,6 +212,7 @@ fn entry(e: &Entry, now: i64) -> CalendarEntry {
             image_url: e.image.clone(),
             still: false,
             backdrop_url: None,
+            logo_url: None,
             progress: e.marks.progress,
             started: e.marks.started,
             played: e.marks.played,

@@ -398,7 +398,7 @@ struct DetailsView: View {
                 VStack(spacing: 6) {
                     // At the end of a place as high as any logo, so what is under
                     // it stays where it is when the logo comes in.
-                    TitleLogo(title: details?.title ?? kept?.title ?? route.title, address: details == nil ? route.logo : details?.logoUrl)
+                    TitleLogo(title: details?.title ?? kept?.title ?? route.title, address: details == nil ? earlyLogo : details?.logoUrl, isOpen: route.logoIsOpen && awaits)
                         .frame(minHeight: TitleLogo.room.height, alignment: .bottom)
                     // The episode that Play starts, or what is left of a film.
                     let safe = app.look.hideSpoilers
@@ -507,6 +507,10 @@ struct DetailsView: View {
         guard let details else { return kept?.backdropUrl ?? local?.backdropUrl ?? kept?.posterUrl }
         return details.backdropUrl ?? details.posterUrl ?? local?.backdropUrl
     }
+
+    /// Before the page is loaded. Asked for here and not as the page opens: the
+    /// logo has to be there the first time this is drawn, or it comes in late.
+    private var earlyLogo: String? { route.logo ?? app.ahead.logo(route.id) }
 
     private func overview(_ details: Details) -> String {
         guard let opened = details.opened, !hides(details), !opened.overview.isEmpty else { return details.overview }
@@ -1154,21 +1158,38 @@ extension View {
     }
 }
 
-/// The title as the picture it's known by, or in words.
+/// The title as the picture it's known by, or in words. One that is in memory is
+/// there from the start, and another fades in where nothing stood before.
 struct TitleLogo: View {
     let title: String
     let address: String?
+    /// Whether there is a picture isn't known yet.
+    var isOpen = false
 
+    @Environment(AppModel.self) private var app
     @Environment(\.displayScale) private var scale
     @State private var picture: UIImage?
+    /// The words show, and stay until the picture is there: it took too long or
+    /// couldn't be loaded, or there seemed to be none.
+    @State private var saysWords = false
+    @State private var tries = 0
+
+    private struct Wanted: Equatable {
+        var address: String?
+        var tries: Int
+    }
 
     static let room = CGSize(width: 280, height: 110)
     static func pixels(_ scale: CGFloat) -> Int { Int(room.width * scale) }
     private var pixels: Int { Self.pixels(scale) }
 
+    private var image: UIImage? { picture ?? address.flatMap { ArtworkLoader.shared.ready($0, pixels: pixels) } }
+    /// The words would only show for a moment before the picture.
+    private var waits: Bool { image == nil && (address != nil || isOpen) && !saysWords }
+
     var body: some View {
         ZStack(alignment: .bottom) {
-            if let picture = picture ?? address.flatMap({ ArtworkLoader.shared.ready($0, pixels: pixels) }) {
+            if let picture = image {
                 Image(uiImage: picture)
                     .resizable()
                     .scaledToFit()
@@ -1177,23 +1198,36 @@ struct TitleLogo: View {
                     .shadow(color: .white.opacity(0.25), radius: 6)
                     .shadow(color: .black.opacity(0.5), radius: 12)
                     // Once the words are gone: both at once can't be read.
-                    .transition(.opacity.animation(Theme.appear.delay(0.12)))
+                    .transition(.opacity.animation(Theme.appear.delay(saysWords ? 0.12 : 0)))
             } else {
                 Text(title)
                     .font(.largeTitle.bold())
                     .foregroundStyle(.white)
                     .minimumScaleFactor(0.7)
                     .lineLimit(4)
+                    .opacity(waits ? 0 : 1)
+                    .animation(Theme.appear, value: waits)
                     .transition(.opacity.animation(.easeOut(duration: 0.12)))
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isHeader)
-        .task(id: address) {
+        .onChange(of: app.reloads) {
+            // The page was loaded again: maybe the server has it now.
+            if address != nil, picture == nil { tries += 1 }
+        }
+        .task(id: Wanted(address: address, tries: tries)) {
             guard let address else { return picture = nil }
             let new = await ArtworkLoader.shared.image(address, pixels: pixels)
-            if !Task.isCancelled { withAnimation(Theme.appear) { picture = new } }
+            guard !Task.isCancelled else { return }
+            withAnimation(Theme.appear) { picture = new }
+            if new == nil { saysWords = true }
+        }
+        .task(id: waits) {
+            // On a slow line or without the server the title isn't left out for long.
+            if waits { try? await Task.sleep(for: .milliseconds(700)) }
+            if !Task.isCancelled, image == nil { saysWords = true }
         }
     }
 }

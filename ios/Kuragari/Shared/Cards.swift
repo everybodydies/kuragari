@@ -12,6 +12,8 @@ struct Route: Hashable {
     var picture: Picture?
     /// The title as a picture, if the card had it.
     var logo: String?
+    /// The card can't tell whether there is one.
+    var logoIsOpen = false
     /// The episode it's about: "S2 · E5 · Undercurrent".
     var line = ""
     /// Its page names an episode this doesn't know yet: a show that goes on.
@@ -436,6 +438,8 @@ struct CardView: View {
         let picture = early.map { Route.Picture(address: $0, side: side) }
         return Route(
             id: card.id, source: source, title: card.isNamedApart ? card.series : title, picture: picture,
+            // One on a list only has what the list says.
+            logo: card.logoUrl, logoIsOpen: scores != nil,
             line: card.missing ? "" : hides ? card.safeSubtitle : card.line, keepsLine: card.goesOn, progress: card.early
         )
     }

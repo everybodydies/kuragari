@@ -198,7 +198,7 @@ struct RequestsView: View {
             // Something else was opened meanwhile.
             guard pick == nil, page == nil, question == nil else { return }
             if let item {
-                page = Route(id: item, source: "request \(request.id)", title: request.title)
+                page = Route(id: item, source: "request \(request.id)", title: request.title, logoIsOpen: true)
             } else {
                 pick = SeerrPick(id: request.titleId, title: request.title, picture: request.posterUrl.map { Route.Picture(address: $0, side: 90) })
             }

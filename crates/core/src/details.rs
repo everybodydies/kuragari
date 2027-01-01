@@ -204,7 +204,12 @@ mod tests {
         let mut titled = fresh.clone();
         titled.parent_logo_item_id = Some("s".into());
         titled.parent_logo_image_tag = Some("l".into());
-        assert!(hero_from(&client, &titled).logo_url.unwrap().contains("/Items/s/Images/Logo?"));
+        let logo = hero_from(&client, &titled).logo_url;
+        assert!(logo.as_deref().unwrap().contains("/Items/s/Images/Logo?"));
+        // Its page opens with it, from any card.
+        for card in [wide_card(&client, &titled), poster_card(&client, &titled)] {
+            assert_eq!(card.logo_url, logo);
+        }
         let label = |ep: &Item| {
             let series = Item { kind: ItemKind::Series, ..Item::default() };
             details_text(&series, Some(ep)).safe_progress_label

@@ -835,7 +835,7 @@ async fn a_title_with_versions_is_found_under_each_and_shows_go_by_when_they_wer
 async fn pages_of_downloads_tell_of_them_without_the_server() {
     let mut t = Test::new().await;
     let film = json!({ "Id": "m1", "Name": "Meridian", "Type": "Movie", "ProductionYear": 2016, "RunTimeTicks": 6_000_000_000u64,
-        "Overview": "A line on a map.", "Genres": ["Drama"], "MediaSources": [source("m1")],
+        "Overview": "A line on a map.", "Genres": ["Drama"], "MediaSources": [source("m1")], "ImageTags": { "Logo": "l" },
         "People": [{ "Id": "p1", "Name": "Ada Vale", "Role": "Captain", "Type": "Actor" }, { "Id": "p2", "Name": "Ben Ro", "Type": "Director" }] });
     let show = json!({ "Id": "s", "Name": "Glasshouse", "Type": "Series", "Overview": "Nobody throws stones.", "Genres": ["Mystery"] });
     for (at, body) in [("/Items/m1", film), ("/Items/s", show)] {
@@ -850,6 +850,12 @@ async fn pages_of_downloads_tell_of_them_without_the_server() {
     t.relaunch(dir).await;
     drop(std::mem::replace(&mut t.server, MockServer::start().await));
     t.app.connection_changed(Link::Offline);
+
+    // Its page opens with the title as a picture, from Downloads and from Home.
+    let on_home = t.app.downloaded_home().into_iter().flat_map(|row| row.cards).find(|c| c.id == "m1").expect("on Home");
+    for logo in [t.app.downloads(None).films[0].logo_url.clone(), on_home.logo_url] {
+        assert!(logo.as_deref().is_some_and(|l| l.contains("/Items/m1/Images/Logo?")), "{logo:?}");
+    }
 
     let film = t.app.downloaded_title("m1".into()).expect("downloaded");
     assert_eq!((film.key.as_str(), film.series, film.season, film.title.as_str()), ("m1", false, None, "Meridian"));

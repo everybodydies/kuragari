@@ -409,7 +409,7 @@ struct MissingTitleView: View {
         if let window { asked = Asking(pick: window, title: seerr, season: season) }
     }
 
-    private func open(_ item: String) { route = Route(id: item, source: "missing \(item)", title: name, picture: early.picture) }
+    private func open(_ item: String) { route = Route(id: item, source: "missing \(item)", title: name, picture: early.picture, logoIsOpen: true) }
 
     // MARK: The buttons under it
 

@@ -40,6 +40,8 @@ pub struct CardData {
     pub still: bool,
     /// Of an episode: its show's, small, or the show's poster.
     pub backdrop_url: Option<String>,
+    /// The title as a picture, for its page to open with.
+    pub logo_url: Option<String>,
     pub progress: f32,
     /// It has a resume point, also if it was watched before, when `progress`
     /// is 0.
@@ -209,6 +211,7 @@ pub fn poster_card(client: &Client, item: &Item) -> CardData {
         still: item.kind == ItemKind::Episode && art.is_some_and(|(id, _)| id == item.id),
         image_url: art.map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(POSTER_W), Some(tag))),
         backdrop_url: show_backdrop(client, item),
+        logo_url: logo_url(client, item),
         progress: progress_of(item),
         started: item.resume_position_ticks() > 0,
         played: item.played(),
@@ -307,6 +310,7 @@ pub fn wide_card(client: &Client, item: &Item) -> CardData {
         still: item.kind == ItemKind::Episode && art.is_some_and(|(_, id, _)| id == item.id),
         image_url: art.map(|(kind, id, tag)| client.image_url(id, kind, Some(THUMB_W), Some(tag))),
         backdrop_url: show_backdrop(client, item),
+        logo_url: logo_url(client, item),
         progress: resume_progress(item),
         started: item.resume_position_ticks() > 0,
         played: done_with(item),

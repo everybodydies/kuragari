@@ -84,7 +84,7 @@ private struct EntryRow: View {
 
     private var route: Route {
         let picture = entry.card.imageUrl.map { Route.Picture(address: $0, side: CalendarEntry.poster.height) }
-        return Route(id: entry.card.id, source: entry.key, title: entry.card.title, picture: picture, line: entry.card.kind == "episode" ? detail : "", progress: entry.status != "airing" ? entry.card.early : nil)
+        return Route(id: entry.card.id, source: entry.key, title: entry.card.title, picture: picture, logoIsOpen: true, line: entry.card.kind == "episode" ? detail : "", progress: entry.status != "airing" ? entry.card.early : nil)
     }
 
     /// Without the name of an episode that wasn't started: Hide spoilers.

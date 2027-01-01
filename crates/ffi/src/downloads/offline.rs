@@ -14,7 +14,7 @@ use kuragari_core::people::crew;
 
 use super::run::Desk;
 use super::shelf::file_url;
-use super::{saved_art, served_poster};
+use super::{saved_art, served_logo, served_poster};
 use crate::about::{badges, own_facts};
 use crate::people::faces;
 use crate::{Card, Face, Fact, HomeRow, Kuragari};
@@ -145,6 +145,7 @@ impl Desk {
             still: episode && own.is_some(),
             backdrop_url: if episode { saved_art(e, "backdrop.jpg").or_else(|| saved_art(e, "poster.jpg")) } else { None },
             image_url: own.or_else(|| saved_art(e, "backdrop.jpg")).or_else(|| self.poster(e)),
+            logo_url: served_logo(e, self.client().as_ref()),
             progress: cards::resume_progress(&item),
             started: e.position_ticks > 0,
             played: cards::done_with(&item),
@@ -171,6 +172,7 @@ impl Desk {
             title,
             subtitle,
             image_url: entries.iter().find_map(|e| self.poster(e)),
+            logo_url: entries.iter().find_map(|e| served_logo(e, self.client().as_ref())),
             progress: if series || first.played { 0.0 } else { first.watched_fraction() },
             started: !series && first.is_started(),
             played: entries.iter().all(|e| e.played),
@@ -208,6 +210,7 @@ impl Desk {
                         safe_subtitle,
                         // The show's: a still could give something away.
                         image_url: self.poster(e),
+                        logo_url: served_logo(e, self.client().as_ref()),
                         progress: if e.played { 0.0 } else { e.watched_fraction() },
                         started: e.is_started(),
                         played: e.played,

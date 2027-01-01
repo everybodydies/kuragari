@@ -60,6 +60,9 @@ pub struct Card {
     /// behind the page the card opens until that has loaded.
     #[uniffi(default = None)]
     pub backdrop_url: Option<String>,
+    /// The title as a picture, if the server has one: its page opens with it.
+    #[uniffi(default = None)]
+    pub logo_url: Option<String>,
     /// How far it was watched, 0 to 1.
     pub progress: f32,
     /// It has a resume point, also if it was watched before, when `progress`
@@ -92,6 +95,7 @@ impl From<CardData> for Card {
             image_url: c.image_url,
             still: c.still,
             backdrop_url: c.backdrop_url,
+            logo_url: c.logo_url,
             progress: c.progress,
             started: c.started,
             played: c.played,

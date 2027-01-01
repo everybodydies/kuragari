@@ -160,7 +160,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
         return DownloadCard(
             key: "\(series ? "s" : "m")\(n)", series: series, title: names[n % names.count],
             subtitle: series ? (done ? "6 episodes · 8.1 GB" : "3 of 6 episodes") : done ? "2023 · 1.4 GB" : status,
-            imageUrl: kind == .worst && n % 3 == 2 ? nil : "demo:\(n)", state: done ? "" : state, progress: progress,
+            imageUrl: kind == .worst && n % 3 == 2 ? nil : "demo:\(n)", logoUrl: logo(n), state: done ? "" : state, progress: progress,
             watched: series ? 0 : 0.3, played: n == 6, unwatched: 3, next: series ? showDownloads(key: "s\(n)").next ?? downloadSettingsNow.watchingPerShow : 0, ids: ["c\(n)"],
             canPause: ["downloading", "queued", "no-space"].contains(state), canResume: ["paused", "failed"].contains(state),
             playId: series || done ? "e5" : nil, playLabel: series ? "Resume S1 · E5" : "Play", size: series ? "6 episodes (8.1 GB)" : "1.4 GB",

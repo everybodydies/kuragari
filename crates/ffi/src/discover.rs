@@ -702,6 +702,7 @@ impl Looks<'_> {
                 image_url,
                 still: false,
                 backdrop_url: None,
+                logo_url: None,
                 progress: 0.0,
                 started: false,
                 played: false,

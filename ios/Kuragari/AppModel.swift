@@ -405,7 +405,7 @@ final class AppModel {
         uncover()
         if let id {
             tab = .home
-            opened = Route(id: id, source: "news \(id)", title: title)
+            opened = Route(id: id, source: "news \(id)", title: title, logoIsOpen: true)
         } else {
             tab = downloads ? .downloads : .home
         }
