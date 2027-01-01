@@ -33,19 +33,35 @@ pub async fn of_show(show: &Item, seerr: Option<&seerr::Client>) -> Option<Strin
     crate::tracking::simkl_client()?;
     let today = dates::today();
     calendar::ask_months(months(today), WAIT).await;
-    let (last, airs) = next_finale(&calendar::ended(), tmdb, today)?;
-    let day = match seerr {
-        Some(seerr) => match seerr.season_episodes(tmdb, last.season).await {
-            Ok(listed) => day_on_tmdb(&listed, last.episode, airs)?,
-            Err(e) => {
-                log::info!("seerr: when a season ends: {e}");
-                note(&e);
-                airs
-            }
-        },
-        None => airs,
-    };
-    (day >= today).then(|| text(last, day, today))
+    let finales = finales(&calendar::ended(), tmdb, today);
+    let (last, day) = first_to_come(finales, seerr, today).await?;
+    Some(text(last, day, today))
+}
+
+/// The first of `finales` that hasn't aired before `today`, and its day.
+async fn first_to_come(finales: Vec<(Finale, Date)>, seerr: Option<&seerr::Client>, today: Date) -> Option<(Finale, Date)> {
+    for (last, airs) in finales {
+        let day = match seerr {
+            Some(seerr) => match seerr.season_episodes(last.show, last.season).await {
+                Ok(listed) => match day_on_tmdb(&listed, last.episode, airs) {
+                    Some(day) => day,
+                    // Yesterday's is only asked about in case it is today's.
+                    None if airs < today => continue,
+                    None => return None,
+                },
+                Err(e) => {
+                    log::info!("seerr: when a season ends: {e}");
+                    note(&e);
+                    airs
+                }
+            },
+            None => airs,
+        };
+        if day >= today {
+            return Some((last, day));
+        }
+    }
+    None
 }
 
 /// Puts the line among a show's details, in place of an older one. `label`: a
@@ -72,16 +88,19 @@ fn months(today: Date) -> BTreeSet<(i32, u32)> {
     ahead.chain([month(dates::plus_days(today, -1))]).collect()
 }
 
-/// The first episode of a show still to come that ends its season, and its
-/// day here.
-fn next_finale(months: &Months, show: u64, today: Date) -> Option<(Finale, Date)> {
+/// The episodes of a show that end a season, with their days here, soonest
+/// first. Yesterday's are among them: on TMDB it can be today's.
+fn finales(months: &Months, show: u64, today: Date) -> Vec<(Finale, Date)> {
+    let from = dates::plus_days(today, -1);
     let day = |airs: &Airs| match airs {
         Airs::At(at) => dates::at(*at).map(|t| t.date()),
         Airs::On(day) => Some(*day),
     };
     let all = months.values().flat_map(|m| &m.ends).filter(|(f, _)| f.show == show);
-    let coming = all.filter_map(|(f, airs)| Some((*f, day(airs)?))).filter(|(f, day)| *day >= today && calendar::ends(months, f));
-    coming.min_by_key(|(f, day)| (*day, f.season))
+    let coming = all.filter_map(|(f, airs)| Some((*f, day(airs)?))).filter(|(f, day)| *day >= from && calendar::ends(months, f));
+    let mut coming: Vec<_> = coming.collect();
+    coming.sort_by_key(|(f, day)| (*day, f.season));
+    coming
 }
 
 /// The day TMDB has for the last episode, or `airs` when it has none. `None`
@@ -97,7 +116,10 @@ fn day_on_tmdb(listed: &[EpisodeInfo], last: u32, airs: Date) -> Option<Date> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use trackers::simkl::SeasonEnds;
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn d(year: i32, month: u32, day: u32) -> Date {
         dates::date(year, month, day).unwrap()
@@ -121,12 +143,14 @@ mod tests {
             ((2027, 1), file(&[(ends(3, 8), d(2027, 1, 2)), (ends(4, 12), d(2027, 1, 26)), (other, d(2027, 1, 20))])),
             ((2027, 2), file(&[])),
         ]);
-        assert_eq!(next_finale(&months, 7, d(2027, 1, 2)), Some((ends(3, 8), d(2027, 1, 2))), "until the day is over");
-        assert_eq!(next_finale(&months, 7, d(2027, 1, 3)), Some((ends(4, 12), d(2027, 1, 26))));
-        assert_eq!(next_finale(&months, 7, d(2027, 1, 27)), None);
+        let (third, fourth) = ((ends(3, 8), d(2027, 1, 2)), (ends(4, 12), d(2027, 1, 26)));
+        assert_eq!(finales(&months, 7, d(2027, 1, 2)), [third, fourth]);
+        assert_eq!(finales(&months, 7, d(2027, 1, 3)), [third, fourth], "TMDB may have it a day later");
+        assert_eq!(finales(&months, 7, d(2027, 1, 4)), [fourth]);
+        assert_eq!(finales(&months, 7, d(2027, 1, 28)), []);
         // February has more of it.
         months.insert((2027, 2), SeasonEnds { latest: [((7, 4), 13)].into(), ..Default::default() });
-        assert_eq!(next_finale(&months, 7, d(2027, 1, 3)), None);
+        assert_eq!(finales(&months, 7, d(2027, 1, 4)), []);
     }
 
     #[test]
@@ -139,6 +163,30 @@ mod tests {
         assert_eq!(day_on_tmdb(&listed(&[None, None]), 2, simkl), Some(simkl));
         assert_eq!(day_on_tmdb(&listed(&[]), 2, simkl), Some(simkl));
         assert_eq!(day_on_tmdb(&listed(&[None, Some("2027-01-12"), None]), 2, simkl), None, "it goes on");
+    }
+
+    #[tokio::test]
+    async fn the_last_day_still_has_its_line() {
+        let server = MockServer::start().await;
+        let season = |n: u32, day: &str| {
+            let body = json!({ "episodes": [{ "episodeNumber": 1, "airDate": day }] });
+            Mock::given(path(format!("/api/v1/tv/7/season/{n}"))).respond_with(ResponseTemplate::new(200).set_body_json(body)).mount(&server)
+        };
+        season(3, "2027-01-02").await;
+        season(4, "2027-01-26").await;
+        let c = seerr::Client::new(&server.uri(), "k").unwrap();
+        // Simkl has both a day early.
+        let of = |season, day| (Finale { show: 7, season, episode: 1 }, day);
+        let simkl = || vec![of(3, d(2027, 1, 1)), of(4, d(2027, 1, 25))];
+        assert_eq!(first_to_come(simkl(), Some(&c), d(2027, 1, 2)).await, Some(of(3, d(2027, 1, 2))));
+        assert_eq!(first_to_come(simkl(), Some(&c), d(2027, 1, 3)).await, Some(of(4, d(2027, 1, 26))));
+        assert_eq!(first_to_come(simkl(), None, d(2027, 1, 2)).await, Some(of(4, d(2027, 1, 25))), "only Simkl's day");
+        // On TMDB the fifth has one more.
+        let body = json!({ "episodes": [{ "episodeNumber": 1, "airDate": "2027-01-01" }, { "episodeNumber": 2, "airDate": "2027-01-08" }] });
+        Mock::given(path("/api/v1/tv/7/season/5")).respond_with(ResponseTemplate::new(200).set_body_json(body)).mount(&server).await;
+        let simkl = || vec![of(5, d(2027, 1, 1)), of(4, d(2027, 1, 25))];
+        assert_eq!(first_to_come(simkl(), Some(&c), d(2027, 1, 2)).await, Some(of(4, d(2027, 1, 26))));
+        assert_eq!(first_to_come(simkl(), Some(&c), d(2027, 1, 1)).await, None, "it goes on");
     }
 
     #[test]

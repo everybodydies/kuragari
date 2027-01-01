@@ -269,6 +269,9 @@ fn set_status(app: &AppRef, w: &AppWindow, service: Service, connected: bool, bu
             crate::extras::trackers_switched(app, w);
         }
     }
+    if service == Service::Simkl && connected != was_connected {
+        crate::extras::simkl_switched(app, w);
+    }
     crate::titles::expire();
     crate::lists::services_changed(app, w);
     crate::prefs::home_sources_changed(w);

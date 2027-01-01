@@ -38,6 +38,8 @@ static GEN: AtomicU64 = AtomicU64::new(0);
 static LINES: LineLoads = LineLoads::new();
 /// Bumped whenever the people you follow are asked for, or go.
 static FRIENDS_GEN: AtomicU64 = AtomicU64::new(0);
+/// Bumped whenever it is asked when the season ends.
+static SEASON_END_GEN: AtomicU64 = AtomicU64::new(0);
 /// The people you follow on the page, with the AniList entry they are about
 /// and the sign-in they were asked with ([`crate::tracking::anilist_account`]).
 static FRIENDS: Mutex<Option<((u64, u64), Friends)>> = Mutex::new(None);
@@ -886,15 +888,27 @@ fn load_series_extras(app: &AppRef, w: &AppWindow, generation: u64, item: &Item,
     load_season_end(app, generation, item.clone());
 }
 
+/// Simkl was connected or disconnected: the open page asks again when the
+/// season ends.
+pub(crate) fn simkl_switched(app: &AppRef, w: &AppWindow) {
+    if let Some(o) = open()
+        && o.series
+        && w.global::<AppState>().get_details().id == o.id.as_str()
+    {
+        load_season_end(app, GEN.load(Ordering::SeqCst), *o.item);
+    }
+}
+
 /// When the season of a running show ends, from Simkl.
 fn load_season_end(app: &AppRef, generation: u64, item: Item) {
+    let round = SEASON_END_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     again::begin(app, Part::SeasonEnd);
     let app2 = app.clone();
     let show = item.clone();
     app.spawn(
         noting(async move { season_end::of_show(&show, crate::requests::seerr_client().as_ref()).await }),
         move |w, (ends, missed)| {
-            if !is_current(generation, w, &item.id) {
+            if SEASON_END_GEN.load(Ordering::SeqCst) != round || !is_current(generation, w, &item.id) {
                 return;
             }
             let whole = missed.is_none();
