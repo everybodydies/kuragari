@@ -273,6 +273,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Go on with the next season when one on those lists runs out | Yes, a setting, on by default | Yes, a setting, on by default |
 | Keep auto-download on when deleting a series | Yes, a setting | Yes, a setting |
 | Delete after watching, right away or after hours or days, also per series | Yes | Yes |
+| Delete all watched episodes of a series at once, while others aren't watched yet | Yes, in its menu in Downloads | Yes, in its menu in Downloads |
 | Keep a download while it plays again | Yes | Yes |
 | Delete when completed and rated, or ask without a tracking service | Yes | Yes |
 | Quality per series | Yes | Yes |

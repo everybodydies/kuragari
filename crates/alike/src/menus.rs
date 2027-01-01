@@ -509,8 +509,6 @@ const ONLY_IN: &[(&str, &str, &str)] = &[
     // "Edit entry" does both there.
     ("cover", "iPhone", "add to planning"),
     ("cover", "iPhone", "add to another list"),
-    // Nobody has decided yet whether the desktop gets it. The title's page has it.
-    ("cover", "iPhone", "open in"),
     // The desktop goes to Downloads for these, with "Show in Downloads".
     ("cover", "iPhone", "Pause"),
     ("cover", "iPhone", "Resume the download"),
@@ -521,8 +519,6 @@ const ONLY_IN: &[(&str, &str, &str)] = &[
     ("download", "iPhone", "download"),
     // On the iPhone a button over the list starts it.
     ("download", "desktop", "select"),
-    // Nobody has decided yet whether the iPhone gets it.
-    ("download", "desktop", "delete watched episodes"),
 ];
 
 /// What the entries of a menu do.

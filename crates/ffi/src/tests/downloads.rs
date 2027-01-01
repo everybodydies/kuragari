@@ -1590,6 +1590,22 @@ async fn a_deleted_show_stops_auto_downloading_and_undo_brings_both_back() {
 }
 
 #[tokio::test]
+async fn the_watched_episodes_of_a_show_can_go_by_themselves() {
+    let t = Test::new().await;
+    t.have("e1").await;
+    t.have("e2").await;
+    let list = &t.app.inner.downloads.get().expect("open").shelf.list;
+    let watched = || t.page().shows[0].watched_ids.clone();
+    assert!(watched().is_empty(), "none is watched");
+    list.with_entry("e1", |e| e.played = true);
+    assert_eq!(watched(), ["e1"]);
+    t.app.delete_downloads(watched(), false).expect("deleted");
+    assert_eq!(t.page().shows[0].ids, ["e2"]);
+    list.with_entry("e2", |e| e.played = true);
+    assert!(watched().is_empty(), "all are watched: Delete Downloads does it");
+}
+
+#[tokio::test]
 async fn the_last_few_go_once_the_show_has_ended_and_all_is_watched() {
     let t = Test::new().await;
     t.after_watching(AfterWatching::KeepLast { count: 2 });

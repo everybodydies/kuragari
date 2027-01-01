@@ -283,6 +283,7 @@ struct DownloadCardMenu: View {
         if card.series { AutoDownloadPicker(key: card.key, title: card.title, inMenu: true) }
         Section(card.sizeInMenu) {
             if !card.newer.isEmpty { AgainButton(ids: card.ids, isShow: card.series, comes: card.newerComes) }
+            if !card.watchedIds.isEmpty { DeleteButton("Delete Watched Episodes") { app.downloads.delete(card.watchedIds) } }
             DeleteButton(card.series ? "Delete Downloads" : "Delete Download") { app.downloads.delete(card.ids, shows: true) }
         }
     }

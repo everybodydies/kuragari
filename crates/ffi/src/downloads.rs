@@ -377,6 +377,9 @@ pub struct DownloadCard {
     /// Those are all watched, so they can only be marked unwatched.
     #[uniffi(default = false)]
     pub unmarks: bool,
+    /// A show's watched episodes, while others aren't watched yet.
+    #[uniffi(default = [])]
+    pub watched_ids: Vec<String>,
     /// Whether the show or film is a favourite. `None` while that can't be
     /// told or changed: see [`Kuragari::know_favourites`].
     #[uniffi(default = None)]
@@ -1089,6 +1092,11 @@ impl Desk {
                     started: next.is_some_and(Entry::is_started),
                     unmarks: !markable.is_empty() && markable.iter().all(|e| e.played),
                     markable: markable.iter().map(|e| e.id.clone()).collect(),
+                    watched_ids: if g.series && own.iter().any(|e| !e.played) {
+                        own.iter().filter(|e| e.played).map(|e| e.id.clone()).collect()
+                    } else {
+                        Vec::new()
+                    },
                     favourite: title.zip(client.as_ref()).filter(|_| self.offers_newer()).and_then(|(id, c)| kuragari_core::anime_match::favourite(c, id)),
                     can_pause: any(&[State::Queued, State::Downloading]),
                     can_resume: any(&[State::Paused, State::Failed]),

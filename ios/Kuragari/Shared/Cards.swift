@@ -507,7 +507,6 @@ struct PlayGlyph: View {
 
 /// A title's entry on a service.
 struct ListLink {
-    let service: String
     /// Puts it on the list of titles to watch, while it's on none.
     var add: (() -> Void)?
     /// Asks Seerr for it, while the library lacks it.
@@ -515,8 +514,6 @@ struct ListLink {
     /// Some of it was requested already.
     var isAsked = false
     let edit: () -> Void
-    /// Opens its page there.
-    let open: () -> Void
 }
 
 /// Asks Seerr for a title, in a menu.
@@ -539,7 +536,6 @@ struct ListButtons: View {
         } else {
             Button("Edit List Entry", systemImage: "pencil", action: link.edit)
         }
-        Button("Open in \(link.service)", systemImage: "arrow.up.right", action: link.open)
     }
 }
 

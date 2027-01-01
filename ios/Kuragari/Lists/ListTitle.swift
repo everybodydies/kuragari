@@ -9,7 +9,6 @@ final class ListOpener {
     fileprivate var found: FoundPick?
     /// The title to request.
     fileprivate var requested: SeerrPick?
-    fileprivate var web: WebPage?
     fileprivate var edited: EntryPick?
     /// The library has it after all.
     fileprivate var route: Route?
@@ -34,12 +33,10 @@ final class ListOpener {
         let stand = isAsked ? .requested : app.seerr.stand(of: one)
         let canRequest = one.card.isMissing && app.seerr.canRequest(stand, isFilm: isFilm || SeerrPick(one.card).isFilm)
         return ListLink(
-            service: one.service, add: one.canPlan ? { Task { try? await app.rust?.addToPlanning(entry: one.entry) } } : nil,
+            add: one.canPlan ? { Task { try? await app.rust?.addToPlanning(entry: one.entry) } } : nil,
             request: canRequest ? { [self] in request(one) } : nil, isAsked: stand.isAsked
         ) { [self] in
             edited = EntryPick(id: one.entry, title: one.card.title)
-        } open: { [self] in
-            web = WebPage(one.url)
         }
     }
 
@@ -82,7 +79,6 @@ private struct OpensListed: ViewModifier {
             .opens($opener.found)
             .opens($opener.route)
             .sheet(item: $opener.requested) { RequestSheet(pick: $0) }
-            .showsPage($opener.web)
             .editsEntry($opener.edited)
             .task(id: opener.asked?.entry) { await opener.findPlace(app) }
     }

@@ -165,7 +165,8 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
             canPause: ["downloading", "queued", "no-space"].contains(state), canResume: ["paused", "failed"].contains(state),
             playId: series || done ? "e5" : nil, playLabel: series ? "Resume S1 · E5" : "Play", size: series ? "6 episodes (8.1 GB)" : "1.4 GB",
             newer: !hasNewer ? "" : series ? (n == 0 ? "2 newer files" : "") : done ? "Newer file · 3.1 GB" : "",
-            unsynced: !series && done, started: series || done, markable: ["c\(n)"], unmarks: n == 6, favourite: kind == .offline ? nil : n % 3 == 0
+            unsynced: !series && done, started: series || done, markable: ["c\(n)"], unmarks: n == 6,
+            watchedIds: series && done && n != 6 && isHere("w\(n)") ? ["w\(n)"] : [], favourite: kind == .offline ? nil : n % 3 == 0
         )
     }
 

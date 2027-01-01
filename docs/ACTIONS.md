@@ -33,7 +33,7 @@ list, the download, and Delete last.
 | Mark Watched or Unwatched | Yes | No: it could be taken for the entry on the list. The title's page does it | Yes for a movie or an episode. No for a series: the row is a single date |
 | Add to or Remove from Favourites | Yes for a movie, series or collection | Yes | Yes |
 | Open Details | Yes in Continue Watching when a tap plays there (a setting). No elsewhere: a tap does it | No: a tap does it | No: a tap does it |
-| Request More, Add to Planning, Edit List Entry, Open in AniList or Simkl | No: they need the entry on the list | Yes | No: they need the entry on the list |
+| Request More, Add to Planning, Edit List Entry | No: they need the entry on the list | Yes | No: they need the entry on the list |
 | Remove from Continue Watching | Yes, only in that row | No: it isn't that row | No: it isn't that row |
 | Download, Pause, Resume, Try Again, Download Again, Delete Download | Yes for a movie or an episode | Yes for a movie | Yes for a movie or an episode |
 | Download All Episodes, and Pause, Resume, newer files or Delete for a series' downloads | Yes for a series | Yes for a series | Yes for a series |
@@ -46,7 +46,6 @@ Home's banner has no menu: its buttons and the title's page do the same.
 |---|---|---|---|
 | Request, Request More | Yes | Yes | Yes |
 | Add to Planning, Add to Another List, Edit List Entry | No: Seerr doesn't know the entry on the list | Yes | Edit List Entry for an anime. No for the others: it is on your list already, or a title from Seerr |
-| Open in AniList, MyAnimeList or Simkl | No: it is a title from Seerr | Yes | Yes for an anime |
 
 ### The page of a title you don't have
 
@@ -114,6 +113,7 @@ What is needed now and then. The buttons on the page do the rest.
 | Pause, Resume, Try Again | Yes | No: the row has a button | Yes, Pause and Resume |
 | Auto-download | Yes for a series | No: it is a choice of several | No: it is set for each series |
 | Download Again, newer files | Yes | No: rarely used | No: rarely used |
+| Delete Watched Episodes | Yes for a series, while others aren't watched | No: it deletes all of the series | No: a series' menu does it |
 | Delete | Yes | Yes | Yes |
 
 A button at the top pauses or resumes all downloads at once. On the iPhone it is a symbol of its own
@@ -229,8 +229,8 @@ What is set once, if ever. The buttons on the page do the rest.
 | Delete from server | Yes, if Jellyfin lets this account | Yes, all of it or a season, if Jellyfin lets this account |
 
 A cover's menu has no Fix match: it is needed rarely, and the page is a click away.
-Nor has it Open in, in both apps: a cover in the library doesn't know the title's
-pages on the services. An episode has none of its own there.
+Nor has it Open in, in both apps and also on Lists: the title's page and the list
+editor have it. An episode has no page of its own on the services.
 
 Delete from server is in no cover's menu, has no key or swipe and doesn't take
 several titles at once, in both apps: it can't be undone, so it is only where the
@@ -282,9 +282,5 @@ group) only the last card asks.
 
 ## Between the apps
 
-Other differences between the two menus of a series' downloads:
-
-- **Delete watched episodes** is only in the desktop
-  app. Open for the iPhone.
-- **Auto-download** in that menu can be set to anything on the iPhone, and only
-  turned off in the desktop app, whose series page has the whole choice.
+**Auto-download** in the menu of a series' downloads can be set to anything on the
+iPhone, and only turned off in the desktop app, whose series page has the whole choice.
