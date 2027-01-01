@@ -13,12 +13,22 @@ struct SettingsView: View {
     @State private var searches = false
     /// What was found on this page and isn't looked for any more.
     @State private var sought: String?
+    /// What the first page keeps clear at the bottom: from iOS 26 on its search
+    /// field is there.
+    @State private var foot: CGFloat = 0
+    /// How many of `pages` and `found` are in sight: none while another page is
+    /// open, which has no search field. Both for a moment as one takes the
+    /// other's place.
+    @State private var starts = 0
 
     var body: some View {
         NavigationStack {
             Group {
                 if isSearching { found } else { pages.environment(\.soughtSetting, sought) }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { foot = $0 }
+            .onAppear { starts += 1 }
+            .onDisappear { starts -= 1 }
             .dynamicTypeSize(textSize)
             .searchable(text: $search, isPresented: $searches, prompt: "Find a setting")
             .dynamicTypeSize(textSize.inField)
@@ -35,7 +45,7 @@ struct SettingsView: View {
         // Out here, as the page under the search is made anew.
         .onChange(of: search) { if isSearching { sought = nil } }
         .tint(Theme.accent)
-        .showsToasts()
+        .showsToasts(overFoot: starts > 0 ? foot : 0)
     }
 
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }

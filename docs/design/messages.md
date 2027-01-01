@@ -101,8 +101,8 @@ Errors and the answers to a change made by hand are sentences and keep the names
   items to your trackers"), and the newest word on how something stands ("Back
   online" ends "Still can't reach your server"). It has its whole time again,
   and comes to the front.
-- **Closing**: the button, Delete on the keyboard, or pulling it down by 45 px or
-  with a flick.
+- **Closing**: the button, Delete on the keyboard, or pulling it aside by 45 px
+  or with a flick, to the left or the right.
 - **One press, one toast**: the buttons and Delete of a toast that is new or has
   moved to another place wait 400 ms, so a double click doesn't also close or undo
   the next one. Holding Delete or Ctrl+Z acts once.
@@ -150,7 +150,7 @@ which has the focus. Enter or Esc closes it.
 | What | How |
 |---|---|
 | Offline strip | Fades in and rises 8 px (180 / 240 ms) when it appears; when the server is back it fades (140 ms, ease-in) while its height folds away (240 ms, out quint), so the page closes up instead of jumping. The title swaps to "Trying your server…" with a 110 ms cross-fade |
-| Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled, it follows the pointer and glides back. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
+| Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled aside, it follows the pointer and glides back, or goes on that way by 48 px as it leaves. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
 
 ## iPhone
 
@@ -173,7 +173,8 @@ which has the focus. Enter or Esc closes it.
   can't be reached, if something is downloaded (`LoadFailure`).
   A show's page says it once for itself and its episodes, and Try Again is for both.
 - **Messages** show over the tab bar, over the keyboard
-  while it is open, and in a sheet or the player at the top, for 3 seconds,
+  while it is open, and in a sheet or the player at the top. In Settings, which has no main
+  button at the bottom, they stay at the bottom too, over the search field and the keyboard. They show for 3 seconds,
   errors for 6. One with a button (Undo, Try Again) stays for 6, or 20 with
   VoiceOver or Switch Control on. They stack as on the desktop: up to three,
   those with a button in front, then the newest; the others show their edge
@@ -181,7 +182,8 @@ which has the focus. Enter or Esc closes it.
   the accent for what was done, a grey info sign for what only tells something
   ("Nothing here starts with X"), a red one for what failed. A change that fails
   says so in a message too, never in a window. A tap spreads them out for 6 seconds, another
-  closes them. A swipe towards their edge sends one away. A button that takes the place of
+  closes them. A swipe to either side sends one away, 48 pt further that way as it
+  fades; up or down does nothing. One whose time is up fades in place. A button that takes the place of
   another one waits 400 ms, so a double tap on Undo takes back one change. The time of one without
   a button runs only while it is in front and not spread out; that of a button
   always, since its change is carried out then. With VoiceOver or Switch Control

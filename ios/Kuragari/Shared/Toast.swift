@@ -225,8 +225,8 @@ private extension MessageSettings {
 }
 
 extension View {
-    /// Shows the messages at the top, under the bar with its buttons: in a
-    /// sheet its main button is at the bottom.
+    /// Shows the messages at the top, under the bar with its buttons: most
+    /// sheets have their main button at the bottom.
     /// `leaving`: this is about to close, and what is under it shows them.
     /// `beside`: how wide a panel at its right end is, which they stay clear of.
     func showsToasts(leaving: Bool = false, beside: CGFloat = 0) -> some View { modifier(ShowsToasts(leaving: leaving, beside: beside)) }
@@ -234,13 +234,20 @@ extension View {
     /// Shows them in the thumb's reach, over the tab bar
     /// and the card that takes `covered`.
     func showsToasts(overTabBar covered: CGFloat) -> some View { modifier(ShowsToasts(leaving: false, covered: covered)) }
+
+    /// Shows them at the bottom of a sheet that has no button there.
+    /// `foot`: how much of the bottom its page keeps clear, with a search field
+    /// there and the keyboard. 0 for only what the iPhone itself takes.
+    func showsToasts(overFoot foot: CGFloat) -> some View { modifier(ShowsToasts(leaving: false, foot: foot)) }
 }
 
 private struct ShowsToasts: ViewModifier {
     let leaving: Bool
     var beside: CGFloat = 0
-    /// `nil` at the top.
+    /// Over the tab bar and this much more.
     var covered: CGFloat?
+    /// Over this much of a sheet's bottom.
+    var foot: CGFloat?
 
     @Environment(AppModel.self) private var app
     @State private var place = UUID()
@@ -249,10 +256,12 @@ private struct ShowsToasts: ViewModifier {
 
     /// From the edge, or from the keyboard and the search field on it.
     private var bottom: CGFloat {
+        // Not the one less the other: the keyboard's changes before the field's.
+        if let foot { return max(foot, edge) + 8 }
         guard let covered else { return 0 }
         return edge > 100 ? 80 : TabBar.height(over: edge) + covered + app.toasts.lift + 8
     }
-    private var isLow: Bool { covered != nil }
+    private var isLow: Bool { covered != nil || foot != nil }
 
     func body(content: Content) -> some View {
         content.overlay(alignment: isLow ? .bottom : .top) {
@@ -261,8 +270,11 @@ private struct ShowsToasts: ViewModifier {
                 .padding(.bottom, bottom)
                 .padding(.trailing, beside)
                 .frame(maxHeight: .infinity, alignment: isLow ? .bottom : .top)
+                // `foot` is from the sheet's own edge.
+                .ignoresSafeArea(edges: foot == nil ? [] : .bottom)
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { edge = $0 }
                 .animation(Theme.move, value: app.toasts.lift)
+                .animation(Theme.move, value: foot.map { max($0, edge) })
         }
         .onAppear { if !leaving { app.toasts.open(place) } }
         .onDisappear { app.toasts.close(place) }
@@ -301,13 +313,13 @@ private struct ToastStack: View {
         ZStack(alignment: isLow ? .bottom : .top) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { depth, toast in
                 ToastView(
-                    toasts: toasts, toast: toast, isLow: isLow,
+                    toasts: toasts, toast: toast,
                     isCovered: depth > 0 && !isSpread, front: shown.first.flatMap { sizes[$0.id] }
                 ) { sizes[toast.id] = $0 }
                     .scaleEffect(isSpread ? 1 : 1 - 0.06 * CGFloat(depth), anchor: isLow ? .top : .bottom)
                     .offset(y: (isLow ? -1 : 1) * way(depth, isSpread: isSpread))
                     .zIndex(Double(-depth))
-                    .transition(reduceMotion || depth > 0 ? .opacity : .opacity.combined(with: .offset(y: isLow ? 12 : -12)))
+                    .transition(reduceMotion || depth > 0 ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: isLow ? 12 : -12)), removal: .opacity))
             }
         }
     }
@@ -322,7 +334,6 @@ private struct ToastStack: View {
 private struct ToastView: View {
     let toasts: Toasts
     let toast: Toasts.Toast
-    let isLow: Bool
     let isCovered: Bool
     /// The size of the front one, which those behind it take.
     let front: CGSize?
@@ -344,10 +355,14 @@ private struct ToastView: View {
                 ground
                     .contentShape(.rect(cornerRadius: 22))
                     .onTapGesture { toasts.spread(!toasts.isSpread) }
+                    // Before the tap, which would hold it back for its first 45 points.
+                    .highPriorityGesture(swipe)
                     .accessibilityHidden(true)
             }
+            // And from the button, which goes first: a thumb that slips a little on
+            // Undo still takes back.
             .gesture(swipe)
-            .offset(y: pull + gone)
+            .offset(x: pull + gone)
             .frame(maxWidth: 480)
             .padding(.horizontal, Theme.margin)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -401,19 +416,19 @@ private struct ToastView: View {
         }
     }
 
-    /// Towards its edge it goes. The other way it only gives a little.
+    /// To either side it goes.
     private var swipe: some Gesture {
         // Not by its own place, which moves with the finger.
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .updating($pull) { drag, pull, _ in
-                let way = drag.translation.height
-                pull = (way > 0) == isLow ? way : way / (1.5 + abs(way) / 20)
-            }
+            .updating($pull) { drag, pull, _ in pull = drag.translation.width }
             .onEnded { drag in
-                let way = isLow ? drag.translation.height : -drag.translation.height
-                let thrown = isLow ? drag.predictedEndTranslation.height : -drag.predictedEndTranslation.height
-                if way > 45 || (way > 0 && thrown > 90) {
-                    withAnimation(Theme.move) { gone = (isLow ? 1 : -1) * (reduceMotion ? way : max(way, 90)) }
+                let side: CGFloat = drag.translation.width < 0 ? -1 : 1
+                let way = side * drag.translation.width
+                let thrown = side * drag.predictedEndTranslation.width
+                // Up or down, also a little aslant, is no swipe aside.
+                guard way > abs(drag.translation.height) else { return }
+                if way > 45 || thrown > 90 {
+                    withAnimation(Theme.move) { gone = side * (reduceMotion ? way : way + 48) }
                     toasts.dismiss(toast.id)
                 }
             }

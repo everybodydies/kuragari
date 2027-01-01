@@ -32,7 +32,7 @@ component ToastCard inherits Rectangle {
     out property <length> own-width: Math.min(row.preferred-width, Math.min(560px, root.room));
     out property <length> own-height: Math.max(48px, row.preferred-height);
     out property <bool> focused: action-focus || close.has-focus;
-    out property <bool> pulling: drag.held && root.pulled > 0px;
+    out property <bool> pulling: drag.held && root.pulled != 0px;
     // Tells the stack its size.
     callback sized();
     callback leave-stack();
@@ -56,9 +56,13 @@ component ToastCard inherits Rectangle {
         }
     }
     property <bool> up: root.entered && !root.toast.leaving;
-    // Pulled down by the pointer. Far or fast enough, it goes.
+    // Pulled aside by the pointer, to the left below 0. Far or fast enough, it
+    // goes on that way and is gone.
     property <length> pulled: 0px;
     property <duration> pulled-at;
+    property <length> slide: root.pulled + (!root.toast.leaving || root.pulled == 0px ? 0px
+        : root.pulled > 0px ? Theme.travel(48px) : -Theme.travel(48px));
+    animate slide { duration: root.pulled != 0px && !root.toast.leaving ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
 
     // Its buttons and Delete wait a moment once it is in another place, or new:
     // the second press of a double click, or one that was meant for the toast
@@ -90,13 +94,13 @@ component ToastCard inherits Rectangle {
 
     // How far up it is: apart from `y`, since the stack it is measured in
     // changes its own height at once.
-    property <length> lift: (root.spread ? root.spread-up : root.toast.depth * 8px) - root.pulled
-        - (root.up || root.toast.depth > 0 ? 0px : Theme.travel(12px));
-    animate lift { duration: root.pulled > 0px && !root.toast.leaving ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
+    property <length> lift: (root.spread ? root.spread-up : root.toast.depth * 8px)
+        - (root.up || root.toast.depth > 0 || root.pulled != 0px ? 0px : Theme.travel(12px));
+    animate lift { duration: Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
 
     width: root.covered ? root.front-width - root.toast.depth * 24px : root.own-width;
     height: root.covered ? root.front-height : root.own-height;
-    x: (root.stack-width - self.width) / 2;
+    x: (root.stack-width - self.width) / 2 + root.slide;
     y: root.stack-height - self.height - root.lift;
     visible: self.opacity > 0.01;
     opacity: root.up ? 1 : 0;
@@ -125,12 +129,12 @@ component ToastCard inherits Rectangle {
         pointer-event(event) => {
             if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                 self.held = true;
-                self.from = self.mouse-y + root.y;
+                self.from = self.absolute-position.x + self.mouse-x;
                 root.pulled-at = animation-tick();
             } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
                 self.held = false;
                 let time = Math.max((animation-tick() - root.pulled-at) / 1ms, 1);
-                if root.pulled >= 45px || (root.pulled > 8px && root.pulled / 1px / time > 0.3) {
+                if Math.abs(root.pulled) >= 45px || (Math.abs(root.pulled) > 8px && Math.abs(root.pulled / 1px) / time > 0.3) {
                     AppState.toast-dismissed(root.toast.number);
                 } else {
                     root.pulled = 0px;
@@ -141,7 +145,7 @@ component ToastCard inherits Rectangle {
             }
         }
         moved => {
-            if self.held { root.pulled = Math.max(0px, self.mouse-y + root.y - self.from); }
+            if self.held { root.pulled = self.absolute-position.x + self.mouse-x - self.from; }
         }
     }
     keys := FocusScope {
