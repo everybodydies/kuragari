@@ -730,6 +730,8 @@ struct LoadFailure: View {
                     .buttonStyle(SecondaryButtonStyle(fills: false))
             }
         }
+        .onAppear { app.reach.pageFailed(true) }
+        .onDisappear { app.reach.pageFailed(false) }
     }
 }
 
@@ -756,7 +758,7 @@ extension AppModel {
         return card.kind == "series" ? downloads.show(card.id)?.card.playId : waits(card.id) ? nil : card.id
     }
 
-    fileprivate var hasDownloads: Bool { downloads.page?.marks.values.contains(where: \.isHere) == true }
+    var hasDownloads: Bool { downloads.page?.marks.values.contains(where: \.isHere) == true }
 }
 
 /// The filters leave nothing of a list.
@@ -788,31 +790,26 @@ struct SheetFailure: View {
     }
 }
 
-/// Something on a page couldn't be loaded, or a reload failed and what was
-/// there before still shows.
+/// A part of a page couldn't be loaded, or not what the user just picked. That
+/// somebody can't be reached is said by `AwayNotice`, once for all pages.
 struct StaleStrip: View {
     var title = "Couldn't refresh"
     /// Why, if there is more to say.
     var message = ""
-    /// What is downloaded plays without the server too.
-    var offersDownloads = false
-    /// It can be put away.
-    var close: (() -> Void)?
     let retry: () async -> Void
 
-    @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let isLarge = textSize.isAccessibilitySize
-        // Large text needs the whole width, so its buttons go under it.
+        // Large text needs the whole width, so the button goes under it.
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             words(isLarge).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
-            if isLarge { buttons } else { HStack(spacing: 0) { buttons }.labelStyle(.iconOnly) }
+            if isLarge { button } else { button.labelStyle(.iconOnly) }
         }
         .padding(.leading, 14)
-        // The buttons bring room of their own.
+        // The button brings room of its own.
         .padding(.trailing, isLarge ? 14 : 4)
         .padding(.vertical, 4)
         .background(Theme.raised, in: .rect(cornerRadius: Theme.radius))
@@ -830,17 +827,9 @@ struct StaleStrip: View {
         }
     }
 
-    @ViewBuilder private var buttons: some View {
-        if offersDownloads, let app, app.hasDownloads {
-            button("Open Downloads", "arrow.down.circle") { app.tab = .downloads }
-        }
-        button("Try Again", "arrow.clockwise") { Task { await retry() } }
-        if let close { button("Close", "xmark", action: close) }
-    }
-
-    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
+    private var button: some View {
+        Button { Task { await retry() } } label: {
+            Label("Try Again", systemImage: "arrow.clockwise")
                 .multilineTextAlignment(.leading)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
@@ -855,13 +844,14 @@ struct StaleStrip: View {
 /// itself then, so there is nothing to tap.
 struct WaitsLine: View {
     let text: String
+    var alignment = Alignment.center
 
     var body: some View {
         Text(text)
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
-            .frame(maxWidth: .infinity)
-            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: alignment)
+            .multilineTextAlignment(alignment == .center ? .center : .leading)
             .padding(.horizontal, Theme.margin)
     }
 }

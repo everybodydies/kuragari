@@ -5,7 +5,7 @@
 import { Theme } from "theme.slint";
 import { Prefs } from "prefs.slint";
 import { AppState, Screen } from "state.slint";
-import { FocusRing, Icon, IconButton, KeyFocus, OfflineStripState, Pressable, FloatingBack } from "components.slint";
+import { FocusRing, Icon, IconButton, KeyFocus, Pressable, FloatingBack } from "components.slint";
 import { HoverTip } from "tooltip.slint";
 import { SyncPlay, GroupState } from "watch-together.slint";
 
@@ -80,15 +80,8 @@ component RailItem inherits Rectangle {
     // Needs the server while offline: drawn faded, and a press does nothing.
     // It still takes the keyboard focus, as the tooltip says why.
     in property <bool> unavailable: false;
-    // The icon in a colour of its own (the amber offline marker) instead of
-    // the usual grey and white.
-    in property <bool> tinted: false;
-    in property <color> tint: Theme.text;
     // Lit like the selected item's icon without the pill (in a group).
     in property <bool> lit: false;
-    // The icon breathes while something runs (fade only; it holds still
-    // with "Reduce motion" on).
-    in property <bool> pulsing: false;
     // The tooltip's second line; and a fuller name for screen readers.
     in property <string> detail: "";
     in property <string> a11y-label: "";
@@ -129,19 +122,9 @@ component RailItem inherits Rectangle {
         x: 26px;
         name: root.icon;
         size: 20px;
-        color: root.tinted ? root.tint : root.selected || (root.hover && !root.unavailable) || root.lit ? Theme.text : Theme.text-secondary;
-        // The marker's breath is on its own layer (below): an animation can't
-        // follow a value that never stands still.
-        visible: !root.pulsing;
+        color: root.selected || (root.hover && !root.unavailable) || root.lit ? Theme.text : Theme.text-secondary;
         opacity: root.unavailable ? 0.4 : 1;
         animate opacity { duration: Theme.fade(Theme.appear); }
-    }
-    if root.pulsing: Icon {
-        x: 26px;
-        name: root.icon;
-        size: 20px;
-        color: root.tinted ? root.tint : Theme.text;
-        opacity: Prefs.reduce-motion ? 1 : 0.7 + 0.3 * Math.cos(animation-tick() / 1ms * 0.36deg);
     }
     touch := TouchArea {
         mouse-cursor: root.unavailable ? default : pointer;
@@ -176,47 +159,109 @@ component RailItem inherits Rectangle {
     @children
 }
 
+// The app's one notice that something can't be reached (src/sign.rs). Its sign
+// has a place in the rail, which opens and closes so that the items around it
+// don't jump. The text slides out to the right of it, over the page, by itself
+// or while the pointer or the keys are on it. A click tries again at once.
+component OfflineSign inherits Rectangle {
+    property <bool> shows: AppState.sign-shows;
+    property <bool> wanted: AppState.sign-open || (touch.has-hover && root.armed) || fs.has-focus;
+    // Held once it goes, so that it fades as it is instead of folding too.
+    property <bool> open;
+    changed wanted => { if root.shows { root.open = root.wanted; } }
+    changed shows => { if root.shows { root.open = root.wanted; } }
+    init => { root.open = root.shows && root.wanted; }
+    // As RailItem's: not for a pointer that rests here as the page comes back.
+    property <bool> armed: false;
+    Timer {
+        interval: 400ms; // own value: RailItem's
+        running: !root.armed;
+        triggered => { root.armed = true; }
+    }
+
+    height: root.shows ? 44px : 0px;
+    animate height { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+
+    box := Rectangle {
+        x: 12px;
+        // The icon stays where it is, whatever opens around it.
+        y: root.height - 22px - self.height / 2;
+        width: root.open ? lines.x + lines.preferred-width + 20px : root.width - 24px;
+        height: root.open ? 56px : 44px;
+        animate width, height { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+        clip: true;
+        visible: self.opacity > 0.01;
+        opacity: root.shows ? 1 : 0;
+        animate opacity { duration: Theme.fade(root.shows ? Theme.appear : Theme.leave); easing: ease-out; }
+        property <float> ground: root.open ? 1 : 0;
+        animate ground { duration: Theme.fade(root.open ? Theme.fast : Theme.move); easing: ease-out; }
+        border-radius: Theme.radius-card;
+        background: Theme.tooltip.with-alpha(self.ground);
+        border-width: 1px;
+        border-color: Theme.hairline.with-alpha(0.08 * self.ground);
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow-float.with-alpha(0.5 * self.ground);
+
+        accessible-role: button;
+        accessible-enabled: root.shows;
+        accessible-label: AppState.sign-title + ". " + AppState.sign-text;
+        accessible-description: "Try again";
+        accessible-action-default => { AppState.sign-clicked(); }
+
+        Icon {
+            x: 14px;
+            name: AppState.sign-tries ? "reload" : "offline";
+            size: 20px;
+            color: Theme.warning;
+            transform-rotation: !AppState.sign-tries || !box.visible || Prefs.reduce-motion ? 0deg : Math.mod(animation-tick() / 1ms, 900) / 900 * 360deg;
+        }
+        lines := VerticalLayout {
+            x: 48px;
+            width: self.preferred-width;
+            alignment: center;
+            spacing: 2px; // own value: two lines that read as one, as in a toast
+            opacity: root.open ? 1 : 0;
+            animate opacity { duration: Theme.fade(root.open ? Theme.appear : Theme.fast); easing: ease-out; }
+            Text {
+                text: AppState.sign-title;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 500;
+            }
+            Text {
+                text: AppState.sign-text;
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+            }
+        }
+        touch := TouchArea {
+            enabled: root.shows;
+            mouse-cursor: pointer;
+            clicked => { AppState.sign-clicked(); }
+        }
+        fs := KeyFocus {
+            // No stop for the keys while it isn't there.
+            enabled: root.shows;
+            fixed: true;
+            target-height: root.height;
+            activated => { AppState.sign-clicked(); }
+        }
+    }
+    if fs.has-focus && root.shows: FocusRing {
+        x: box.x - 3px;
+        y: box.y - 3px;
+        w: box.width;
+        h: box.height;
+    }
+}
+
 export component Rail inherits Rectangle {
     // Seanime's default: the rail never expands; names show as tooltips.
     width: Theme.rail-width;
     // The page's margin beside the rail: the fade ends with it, where the
     // content starts.
     in property <length> reach: 40px;
-
-    // The offline marker is made once the app first goes offline, then
-    // kept so it can fade out when the server is back.
-    property <bool> offline-seen: false;
-    property <bool> offline: AppState.offline;
-    changed offline => {
-        if offline { root.offline-seen = true; } else { OfflineStripState.leaving = true; }
-    }
-    // Home's strip follows home-offline, which can clear on its own.
-    property <bool> home-offline: AppState.home-offline;
-    changed home-offline => { if !home-offline { OfflineStripState.home-leaving = true; } }
-    // The pages' offline strips fold away over this, then unmount.
-    Timer {
-        interval: OfflineStripState.fold;
-        running: OfflineStripState.leaving;
-        triggered => { OfflineStripState.leaving = false; }
-    }
-    Timer {
-        interval: OfflineStripState.fold;
-        running: OfflineStripState.home-leaving;
-        triggered => { OfflineStripState.home-leaving = false; }
-    }
-    init => { if AppState.offline { root.offline-seen = true; } }
-    // "Try again": Home shows it running and Rust says how it went. A
-    // backstop clears it if no answer comes.
-    function reconnect() {
-        AppState.reconnecting = true;
-        AppState.go-home();
-        AppState.refresh-home();
-    }
-    Timer {
-        interval: 20s;
-        running: AppState.reconnecting;
-        triggered => { AppState.reconnecting = false; }
-    }
 
     // Library items sit 48 px apart (44 px tall plus spacing) below the
     // list's 4 px padding, which leaves room for the focus ring.
@@ -310,31 +355,8 @@ export component Rail inherits Rectangle {
         }
         // Takes only what the list leaves over (the list stretches first).
         Rectangle { vertical-stretch: 0.001; }
-        // Offline marker: says the app is showing what's downloaded, and
-        // tries the server again when clicked. Its slot opens (and closes)
-        // while it fades, so going offline or coming back is
-        // seen, not just a jump.
-        Rectangle {
-            clip: true;
-            height: AppState.offline ? 44px : 0px;
-            animate height { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-            if root.offline-seen: RailItem {
-                y: 0px;
-                height: 44px;
-                width: parent.width;
-                visible: self.opacity > 0.01;
-                opacity: AppState.offline ? 1 : 0;
-                animate opacity { duration: Theme.fade(AppState.offline ? Theme.appear : Theme.leave); easing: ease-out; }
-                icon: "offline";
-                tinted: true;
-                tint: Theme.warning;
-                pulsing: AppState.reconnecting;
-                text: "You're offline";
-                detail: AppState.reconnecting ? "Trying the server…" : "Your server can't be reached. Click to try again.";
-                a11y-label: AppState.reconnecting ? "Offline. Trying the server again" : "Offline. Your server can't be reached. Try again";
-                clicked => { root.reconnect(); }
-            }
-        }
+        // Above the page and the items below it, which its text covers.
+        OfflineSign { z: 1; }
         RailItem {
             icon: "group";
             text: "Watch Together";
@@ -351,7 +373,6 @@ export component Rail inherits Rectangle {
             }
         }
         downloads-item := RailItem {
-            // The offline marker above carries the offline icon.
             icon: "download";
             keys: ["Ctrl", "D"];
             text: AppState.downloads-active > 0 ? "Downloads (" + AppState.downloads-active + ")" : "Downloads";

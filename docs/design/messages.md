@@ -1,9 +1,40 @@
 # Messages, errors and offline
 
-Code: `ui/toasts.slint`, `src/toasts.rs`, `src/late.rs`, `src/notify.rs`, `ui/startup-error.slint`, `ios/Kuragari/Shared/Toast.swift`
+Code: `crates/core/src/sign.rs`, `ui/shell.slint` (`OfflineSign`), `src/sign.rs`, `src/late.rs`, `ui/toasts.slint`, `src/toasts.rs`, `src/notify.rs`, `ui/startup-error.slint`, `ios/Kuragari/Shared/AwayNotice.swift`, `ios/Kuragari/Shared/Toast.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
+
+## The one notice that something is away
+
+Both apps say in one place that something can't be reached, and nowhere else as long as a page
+still shows something (`kuragari_core::sign`). It is out of the page's way: no page moves for it.
+
+- It slides out with its text once Jellyfin, Seerr or a tracking service was away for 10 seconds,
+  so a short dropout goes unnoticed; after 2 when it was away as the app started. After 6 seconds
+  only its sign stays, the amber crossed-out waves, until all are back. Then it fades: nothing says
+  "Back online".
+- Once for each outage, not on every page. Another service that goes away later slides it out again,
+  with both names.
+- Nothing shows over a playing video. What went away meanwhile is said on leaving the player, if it
+  still is.
+- Pressing it tries them all again at once: the sign becomes a turning arrow and the text
+  "Trying again…", for 4 seconds or until they answer.
+- The title names who: "Jellyfin can't be reached", "Seerr and AniList can't be reached", "This
+  computer is offline" without any connection. Under it stands what that means: "Downloads still
+  play. What you watch syncs when it's back.", "What was loaded before still shows." without
+  downloads, or "Its titles are missing for now."
+- A page refreshed by hand that gets no answer slides it out at once. If the service is there
+  and something else is wrong, a message says what.
+
+A page says something itself only when
+
+- it has nothing to show: then it says why, with Try again;
+- titles of several services stand together, and some are missing: one grey line, "AniList's titles are
+  missing." or "Titles from Seerr and AniList are missing.", in Search under the results and in the
+  Calendar with today. Search adds what went wrong if it isn't that somebody is away, and Try again
+  when Kuragari doesn't try again by itself;
+- the rest of it waits for the server, or the sort, filter or next part just asked for didn't come.
 
 ## Desktop
 
@@ -29,24 +60,17 @@ address, and offer Try again. All four services say it in the same words
 (`kuragari_core::away`): "Seerr can't be reached. Check that the server is
 running and this computer is online.", "AniList can't be reached. Check that
 this computer is online." Their cards in Settings say "AniList can't be reached
-right now", with the dot in `warning` instead of `success`. When Seerr's rows
-are missing on Home, the amber strip says so under the others. Offline, rail items with nothing to show without the server (Watch Together, a library
+right now", with the dot in `warning` instead of `success`. Offline, rail items with nothing to show without the server (Watch Together, a library
 that wasn't open since the app was started, and the Calendar without AniList, MyAnimeList, Simkl
 or Seerr) fade to 40 %. As with a dimmed button, neither a click nor a key opens them, and the
-tooltip says "Needs Jellyfin", also with the keyboard focus. The page you are on stays. An amber
-offline icon opens in the rail above Watch Together (its slot grows over
-240 ms while it fades, and closes the same way when the server is back).
-It is a rail item like the others (press, tooltip with a second line).
-Clicking it, or Try again on the strip, tries the server: the icon
-breathes and the strip's button spins, then a toast says "Back online"
-or "Still can't reach Living Room" with its own Try again.
+tooltip says "Needs Jellyfin", also with the keyboard focus. The page you are on stays.
 
-One offline strip (`OfflineStrip`) is used everywhere it's needed (Home,
-Downloads, Search): amber icon, `warning` at 8 % with a 30 % border, "You're
-offline", one sentence, optional Try again. Its `title`, `busy-title` and
-`icon` (and the button's `action`) can be set for another amber notice of the same kind ("Couldn't
-refresh Home", "Download limit reached" with Change limit), and `open-room` makes it open its height as it appears; Try again checks the server in place. The promise is worded the
-same everywhere: "What you watch syncs when your server is back." The
+The notice's sign has a place in the rail above Watch Together, which opens over 240 ms and
+closes the same way. The text slides out to the right of it, over the page; the pointer or the
+keyboard focus on the sign brings it back. It never takes the focus itself.
+
+`NoticeStrip` is the amber line for something that holds downloads back ("Download limit reached"
+with Change limit): `warning` at 8 % with a 30 % border, one sentence and a button. The
 Library's offline state is its empty state with the icon in amber, for a library that
 wasn't open since the app was started. What is known already shows instead, with a grey line
 where the rest is missing ([title.md](title.md#loading), [library.md](library.md)).
@@ -58,10 +82,8 @@ instead (`RailCount`): 12 / 700 on a `warning` pill with the same ring, "99+"
 at most, and in words in the tooltip. The Requests tab then says "Requests · 3
 waiting" instead of how many there are.
 
-A page that still shows what it had waits 10 seconds before it says that it couldn't be
-loaded again, or before Home turns into the downloads: after a short dropout nothing
-comes and goes. At once answered are Try again, a changed filter, a part that was never there, a page with nothing to
-show and Home as the app starts.
+Home turns into the downloads only after the server was away for 10 seconds, so a short dropout
+changes nothing; as the app starts and after Try again at once.
 
 ### Toasts
 
@@ -98,8 +120,8 @@ Errors and the answers to a change made by hand are sentences and keep the names
   doesn't come back; an error does.
 - **The same thing is one toast** (`About`): the same words again, synced
   episodes and failed downloads, which are counted together ("Synced 5 watched
-  items to your trackers"), and the newest word on how something stands ("Back
-  online" ends "Still can't reach your server"). It has its whole time again,
+  items to your trackers"), and the newest word on how something stands
+  ("Nothing here starts with X"). It has its whole time again,
   and comes to the front.
 - **Closing**: the button, Delete on the keyboard, or pulling it aside by 45 px
   or with a flick, to the left or the right.
@@ -149,24 +171,20 @@ which has the focus. Enter or Esc closes it.
 
 | What | How |
 |---|---|
-| Offline strip | Fades in and rises 8 px (180 / 240 ms) when it appears; when the server is back it fades (140 ms, ease-in) while its height folds away (240 ms, out quint), so the page closes up instead of jumping. The title swaps to "Trying your server…" with a 110 ms cross-fade |
+| The offline notice | Its place in the rail opens and the panel grows out of the sign over 240 ms (out quint) while the words fade in; going back to the sign, the words fade first. When all are back it fades as it is (140 ms) while its place closes. While it tries, the arrow turns once in 900 ms. With Reduce motion it only fades |
 | Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled aside, it follows the pointer and glides back, or goes on that way by 48 px as it leaves. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
 
 ## iPhone
 
-- **A notice on a page** (`StaleStrip`), such as "This iPhone is offline" or
-  "Couldn't refresh", is one low strip: a yellow sign, what is wrong and a
-  smaller line that says why, and at the right its buttons as symbols, Open
-  Downloads (the tab's symbol), Try Again and, where the strip can be put away, Close. At the accessibility text
-  sizes the buttons go under the text and have their names. It waits as on the desktop
-  (`saysLate`), and a page never has two about the same thing: with several services
-  away, Search has one strip that names them all.
-  Where only a part is there, the heading says whose is missing (`ReachModel.missing`): "Jellyfin can't be
-  reached" with "Its titles are missing for now.", "Seerr and AniList can't be reached" with "Their
-  results are missing for now." One that answered with an error is "Couldn't load titles from
-  AniList" (in Search "Couldn't search AniList"), and the line below says why.
-  Which of the two it is comes from the load that failed (`away` beside `silent`), so the heading
-  doesn't change while it is there.
+- **The notice** (`AwayNotice`) is a glass panel over the tab bar, 16 pt from the sides, and shrinks to
+  a round sign over the search button. In Search it is over the field and the keyboard, and it stays above
+  Library's switch and the card of a finished season. Over a page that couldn't load and says why itself,
+  only the sign shows. Messages stand above it. A tap tries again
+  and brings the text back. It lies over the page, so nothing moves under a finger. With Reduce Motion the
+  panel and the sign fade into each other.
+- **A part of a page that didn't come** (`StaleStrip`), such as the next titles of a list or the
+  sort just picked, is one low strip where it would be: a yellow sign, what is wrong and a smaller line that says
+  why, and at the right Try Again as a symbol. At the accessibility text sizes that goes under the text and has its name.
 - **Downloads on a title's page or in a season** without the server have one small line instead,
   "Only your downloads show" with Try Again (`OnlyDownloadsLine`), as every one of them has it then.
 - **A page that couldn't load at all** offers Open Downloads under Try Again while the server

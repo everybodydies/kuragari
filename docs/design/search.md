@@ -44,19 +44,18 @@ Request section, no Show filter, and "Search your library" in the field.
   They are asked 500 ms after the last letter; the titles before dim to 45 %
   meanwhile, and with none yet a row of placeholders stands there. In
   one section, a service that takes 1.5 s longer than the other has its titles
-  added at the end. One that failed has a notice line under the heading with
-  Try again; offline both stay quiet. Titles that the library has are in them
+  added at the end. If one failed, a
+  grey line under all results says whose titles are missing, and why if it can be reached. Titles that the library has are in them
   too, with the "In library" pill: a wrong match must not hide a title. Those
   on the lists or under "Request" aren't in them again.
 - The order of the sections is the user's (Settings > Home and Discover >
   Search results). A grid with sections under it shows two rows and a button
   for the rest ("Show all 24", "Show more"); the last one reads on as it is
   scrolled. Whatever stands higher keeps a title that two sections have.
-- Offline, Search covers the finished downloads: the offline strip says so
-  above the results, the section is "In your downloads" and the field
+- Offline, Search covers the finished downloads: the section is "In your downloads" and the field
   says "Search your downloads". A show ("Series · 6 episodes") opens its
-  page on Downloaded; a movie or episode plays. The strip pushes the
-  results down as it opens and they follow it as it folds. The server is
+  page on Downloaded; a movie or episode plays. The grey line says that
+  Jellyfin's titles are missing. The server is
   still asked on each search, and its results take over once it answers.
 - Keys: `/` or Ctrl+F from anywhere; Down or Enter moves into the
   results, arrows move across the sections, E edits a title's list entry, Enter opens, Space or P plays,

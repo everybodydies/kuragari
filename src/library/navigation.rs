@@ -179,6 +179,8 @@ pub(super) fn reload_page(app: &AppRef, w: &AppWindow) {
     if loading {
         return;
     }
+    // Without an answer the page stays as it is, and something says so.
+    late::asked(About::Page);
     match app.route() {
         Route::Anime { id } => crate::lists::reload_anime(app, w, id),
         Route::Title { id } => crate::again::quietly(true, || crate::titles::start(app, w, &id)),

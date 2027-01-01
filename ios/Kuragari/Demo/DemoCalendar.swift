@@ -45,7 +45,7 @@ nonisolated class DemoCalendar: DemoTitles, @unchecked Sendable {
         return CalendarPage(
             weeks: weeks, today: Self.today, hasEarlier: kind != .empty && calendarWeeks.lowerBound > -9, hasLater: kind != .empty && !Self.isQuiet && calendarWeeks.upperBound < 16,
             endTitle: "That's everything with a date so far", endText: "Dates go up to 20 Jan 2027 on AniList and 4 Mar 2027 on Seerr. New ones show up here once they're known.",
-            failed: kind == .worst ? "Couldn't reach AniList just now, so its titles are missing." : "",
+            failed: kind == .worst ? "AniList's titles are missing." : "",
             missing: kind == .empty || ownApps ? ["AniList", "Seerr"] : [], filters: calendarFilters, hiding: hiding
         )
     }

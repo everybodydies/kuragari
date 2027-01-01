@@ -316,6 +316,34 @@ pub fn says_away(service: &str, text: &str) -> bool {
     text.strip_prefix(service).is_some_and(|t| t.starts_with(" can't be reached.") || t.starts_with(" is down right now."))
 }
 
+/// Whether `text`, which a page would show, only says that somebody is away:
+/// the app's one notice ([`crate::sign`]) says that.
+pub fn says_gone(text: &str) -> bool {
+    ["can't be reached", "couldn't be reached", "Couldn't reach", " is down right now", "until Jellyfin is back"].iter().any(|s| text.contains(s))
+}
+
+/// What went wrong with a page that is made from several answers.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Trouble {
+    /// Somebody can't be reached. The app's one notice says who.
+    pub gone: bool,
+    /// The rest, or "".
+    pub says: String,
+}
+
+impl Trouble {
+    pub fn add(&mut self, text: &str) {
+        if says_gone(text) {
+            self.gone = true;
+        } else if !text.is_empty() {
+            if !self.says.is_empty() {
+                self.says.push(' ');
+            }
+            self.says.push_str(text);
+        }
+    }
+}
+
 /// Whether what a load stopped at is that nobody is there to answer.
 pub fn is_away(e: &anyhow::Error) -> bool {
     e.chain().any(|e| {
@@ -491,10 +519,12 @@ mod tests {
         let phone = "this iPhone";
         for by_proxy in [true, false] {
             assert!(says_away("AniList", &service_away("AniList", by_proxy, phone)));
+            assert!(says_gone(&service_away("AniList", by_proxy, phone)) && says_gone(&server_away("Nas", by_proxy, phone)));
             assert!(says_away("AniList", &crate::again::goes_on(&service_away("AniList", by_proxy, phone))));
             assert!(!says_away("AniList", &server_away("Your Jellyfin server", by_proxy, phone)));
         }
-        assert!(!says_away("AniList", "AniList is busy right now. Try again in a minute."));
+        let busy = "AniList is busy right now. Try again in a minute.";
+        assert!(!says_away("AniList", busy) && !says_gone(busy));
         let jellyfin = |status| anyhow::Error::from(jellyfin::Error::Status { status, body: String::new() }).context("the library");
         assert!(is_away(&jellyfin(503)) && !is_away(&jellyfin(500)));
         assert!(is_away(&Arc::new(trackers::Error::Http { status: 503, message: String::new() }).into()));

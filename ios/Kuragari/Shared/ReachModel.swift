@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 /// Which of Jellyfin, Seerr, Simkl and AniList can't be reached, as the Rust
-/// side last said.
+/// side last said, and how the one notice about it looks (`AwayNotice`).
 @Observable
 final class ReachModel {
     private(set) var away: Set<Party> = []
@@ -12,11 +12,22 @@ final class ReachModel {
     /// Counts what came back, so pages ask at once for what they miss.
     private(set) var returns = 0
 
+    private(set) var sign = SignLook(shows: false, open: false, tries: false, offline: false, title: "", text: "", next: nil)
+    /// Pages on the screen that have nothing to show and say why themselves.
+    private(set) var failedPages = 0
+    /// There are downloads to play.
+    @ObservationIgnored var hasDownloads: () -> Bool = { false }
+
+    @ObservationIgnored private let awaySign = AwaySign()
+    @ObservationIgnored private var rust: Kuragari?
+    /// Until the notice looks different by itself.
+    @ObservationIgnored private var waiting: Task<Void, Never>?
     private var listening: Task<Void, Never>?
 
     /// Only the first call does anything.
     func start(_ rust: Kuragari) {
         guard listening == nil else { return }
+        self.rust = rust
         let (heard, listener) = AsyncStream.makeStream(of: Heard.self)
         listening = Task { [weak self] in
             for await one in heard { self?.hear(one) }
@@ -28,6 +39,44 @@ final class ReachModel {
         let back = !away.isSubset(of: heard.away) || heard.online && !online
         withAnimation(Theme.appear) { (away, online) = (heard.away, heard.online) }
         if back { returns += 1 }
+        awaySign.heard(away: Array(heard.away), online: heard.online)
+        look()
+    }
+
+    /// The player is open, or was left.
+    func plays(_ playing: Bool) {
+        awaySign.plays(playing: playing)
+        look()
+    }
+
+    /// One came or went.
+    func pageFailed(_ shows: Bool) { failedPages = max(failedPages + (shows ? 1 : -1), 0) }
+
+    /// A page that the user refreshed got no answer.
+    func asked() {
+        awaySign.asked()
+        look()
+    }
+
+    /// The notice was tapped. The pages load again once somebody is back.
+    func tryAgain() {
+        awaySign.tries()
+        look()
+        rust?.lookAgain()
+    }
+
+    private func look() {
+        let new = awaySign.look(device: "this \(UIDevice.current.model)", downloads: hasDownloads())
+        // Its words stay while it goes.
+        if new != sign { sign = new }
+        waiting?.cancel()
+        waiting = new.next.map { next in
+            Task { [weak self] in
+                // A little late rather than early: early, nothing would have changed.
+                guard (try? await Task.sleep(for: .seconds(next + 0.005))) != nil else { return }
+                self?.look()
+            }
+        }
     }
 }
 
@@ -45,18 +94,14 @@ extension AppModel {
     }
 }
 
-extension ReachModel {
-    /// What a strip says when only a part of a page is there: the heading names
-    /// `who` didn't answer. `what` of theirs is missing. `isAway`: they can't be
-    /// reached, as the load itself said, for `away` can be later. Otherwise
-    /// `why` says what is wrong. `are`: how it stands with them. `verb`: what was tried, up to the names.
-    func missing(_ who: [Party], isAway: Bool, _ what: String = "titles", are: String = "are missing for now", verb: String? = nil, why: String) -> (title: String, message: String) {
-        // The page is there, but it couldn't all be compared with the library.
-        guard !who.isEmpty else { return ("Not everything could be checked", why) }
-        let names = who.map(\.name).formatted(.list(type: .and))
-        guard online else { return ("This \(UIDevice.current.model) is offline", "\(what.prefix(1).uppercased() + what.dropFirst()) from \(names) \(are).") }
-        guard isAway else { return ("Couldn't \(verb ?? "load \(what) from") \(names)", why) }
-        return ("\(names) can't be reached", "\(who.count == 1 ? "Its" : "Their") \(what) \(are).")
+extension AppModel {
+    /// A page the user refreshed, which still shows what it had: says why there
+    /// is nothing newer. That somebody is away, the notice says. `nil` or "" if
+    /// all else is there.
+    func answerRefresh(_ problem: String?, isAway: Bool = false) {
+        if isAway { reach.asked() }
+        guard let problem, !problem.isEmpty else { return }
+        if !reach.online || saysGone(why: problem) { reach.asked() } else { toasts.say(problem, error: true, about: .latest("refresh")) }
     }
 }
 

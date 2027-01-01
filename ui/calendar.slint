@@ -530,7 +530,7 @@ component ViewSwitch inherits Rectangle {
 
 // A notice line in the bar: an icon, what happened, and the way out. It
 // fades in as the bar opens to make room for it.
-export component NoticeLine inherits Rectangle {
+component NoticeLine inherits Rectangle {
     in property <string> icon;
     in property <brush> icon-color: Theme.text-secondary;
     in property <string> text;
@@ -591,7 +591,7 @@ export component NoticeLine inherits Rectangle {
 // with the bar (out quint), and when the notice goes the line
 // fades out (ease-in) while its room closes, instead of vanishing
 // before the bar has shrunk. Stack slots in a layout with no spacing.
-export component NoticeSlot inherits Rectangle {
+component NoticeSlot inherits Rectangle {
     in property <bool> on;
     in property <string> icon;
     in property <brush> icon-color: Theme.text-secondary;
@@ -712,15 +712,31 @@ component EdgeBlock inherits Rectangle {
     }
 }
 
+// Whose titles are missing for now.
+component LacksLine inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.size-caption;
+    overflow: elide;
+    min-width: 0px;
+    property <bool> shown: false;
+    Timer {
+        interval: 1ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+}
+
 export component CalendarScreen inherits Rectangle {
     in property <length> edge: 48px;
     // The right padding, without the rail in it (as in Library).
     in property <length> end-edge: edge;
 
-    // The bar grows a line for each notice, so they stay in view.
+    // The bar grows a line for the notice, so it stays in view.
     property <bool> show-note: AppState.calendar-note != "";
-    property <bool> show-failed: AppState.calendar-failed != "" && !AppState.calendar-loading;
-    property <length> notices-h: (root.show-note ? 36px : 0px) + (root.show-failed ? 36px : 0px);
+    property <bool> lacks: AppState.calendar-failed != "";
+    property <length> notices-h: root.show-note ? 36px : 0px;
     property <length> bar-h: (root.narrow ? 108px : 72px) + root.notices-h + (root.narrow || (root.notices-h == 0 && !root.tag-line) ? 0px : 10px)
         + (!root.tag-line ? 0px : root.narrow ? TagRoom.line : TagRoom.line - 8px)
         + (root.weekdays ? 28px : 0px);
@@ -1114,17 +1130,26 @@ export component CalendarScreen inherits Rectangle {
                     letter-spacing: -0.3px;
                     vertical-alignment: center;
                 }
-                Text {
-                    text: AppState.calendar-title;
-                    color: root.titled ? Theme.text-secondary : Theme.text;
-                    font-family: root.titled ? Theme.font-text : Theme.font-display;
-                    font-size: root.titled ? Theme.size-headline : 20px;
-                    font-weight: root.titled ? 500 : 700;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: root.tagged && root.tags-beside ? 0 : 1;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: (root.tagged && root.tags-beside) || (root.lacks && !root.narrow) ? 0 : 1;
                     min-width: 80px;
-                    accessible-role: text;
+                    Text {
+                        text: AppState.calendar-title;
+                        color: root.titled ? Theme.text-secondary : Theme.text;
+                        font-family: root.titled ? Theme.font-text : Theme.font-display;
+                        font-size: root.titled ? Theme.size-headline : 20px;
+                        font-weight: root.titled ? 500 : 700;
+                        overflow: elide;
+                        accessible-role: text;
+                    }
+                    if root.lacks && root.narrow: LacksLine { text: AppState.calendar-failed; }
+                }
+                // Beside the date, where it moves nothing.
+                if root.lacks && !root.narrow: VerticalLayout {
+                    horizontal-stretch: root.tagged && root.tags-beside ? 0 : 1;
+                    alignment: center;
+                    LacksLine { text: "·  " + AppState.calendar-failed; }
                 }
                 if root.tagged && root.tags-beside: VerticalLayout {
                     horizontal-stretch: 1;
@@ -1232,7 +1257,7 @@ export component CalendarScreen inherits Rectangle {
                     more => { root.leave-bar(); root.menu-ask += 1; }
                 }
             }
-            // Notices: their slots open and close with the bar.
+            // The notice: its slot opens and closes with the bar.
             VerticalLayout {
                 spacing: 0px;
                 NoticeSlot {
@@ -1248,18 +1273,6 @@ export component CalendarScreen inherits Rectangle {
                     // until what's missing changes.
                     dismiss: "Not now";
                     dismissed => { AppState.calendar-key("dismiss-note"); }
-                }
-                // A source that didn't answer: its titles are missing for now.
-                NoticeSlot {
-                    fixed: true;
-                    on: root.show-failed;
-                    icon: "alert";
-                    icon-color: Theme.danger;
-                    text: AppState.calendar-failed;
-                    action: "Try again";
-                    act => { AppState.calendar-step(2); }
-                    dismiss: "Not now";
-                    dismissed => { AppState.calendar-key("dismiss-failed"); }
                 }
             }
         }

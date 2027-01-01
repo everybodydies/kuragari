@@ -200,6 +200,8 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
         listener.changed(away: isAway ? [.jellyfin, .seerr, .simkl, .aniList, .myAnimeList] : [], online: kind != .offline)
     }
 
+    override func lookAgain() {}
+
     /// Slow, with what was seen before: silent from the start.
     override func playsWithoutServer() -> Bool { kind == .slow && ProcessInfo.processInfo.arguments.contains("-demo-seen") }
 

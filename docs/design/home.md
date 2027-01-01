@@ -85,11 +85,8 @@ If Home can't load and there is nothing from before to show, it says
 "Couldn't load Home" with the reason (for example "Living Room can't be
 reached. Check that the server is running and this computer is online.")
 and a primary "Try again", instead of the empty-library message. If a
-reload fails while rows are on screen, they stay, under an amber
-"Couldn't refresh Home" strip with the reason, the time they were loaded
-("Showing what was loaded at 21:04.") and Try again: the same
-`OfflineStrip` with an alert icon and its own title. The same strip
-names a row that couldn't be read ("Couldn't refresh Continue Watching"):
+reload fails while rows are on screen, they stay, and nothing says so but
+[the one notice](messages.md#the-one-notice-that-something-is-away) if the server is away. If a row couldn't be read,
 that row keeps what it had. A row that has nothing left folds away over
 240 ms. The rows of a library have "See all ›", which opens the library.
 
@@ -103,8 +100,7 @@ downloaded to watch offline."), with Try again primary and a ghost
 "Open downloads", as in a library.
 
 Offline with downloads, Home is built from them, after the wait in
-[messages.md](messages.md#errors-and-offline): a thin amber "You're
-offline" strip with Try again, then Continue Watching (started and next
+[messages.md](messages.md#errors-and-offline): Continue Watching (started and next
 episodes), Downloaded shows and Downloaded movies. A card in Continue Watching
 does what Settings say, as with the server; its page is then
 [made from the download](downloads.md#a-title-opened-from-its-downloads). Of the

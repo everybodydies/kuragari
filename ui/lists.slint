@@ -17,7 +17,6 @@ import { SettingsSearch, SettingsSections, TextLink } from "settings-widgets.sli
 import { FocusTrack, Button, CardRow, CardSkeleton, Chip, ControlText, EmptyState, ErrorState, FocusRing, Icon, IconButton, KeyFocus, PosterGrid, PressArea, Pressable, ScrollIndicator, Skeleton, SkeletonGrid, SmoothScroll, Format, SectionHead } from "components.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { FilterTags, TagRoom } from "filter-tags.slint";
-import { NoticeSlot } from "calendar.slint";
 import { KeyHint } from "key-hint.slint";
 import { RingGrid, RingMoves, RingSpot } from "ring.slint";
 import { Arrival, Arrive, Placeholders } from "arrive.slint";
@@ -88,14 +87,8 @@ export component ListsScreen inherits Rectangle {
 
     // ----- Bar -----
     // A head row (title, summary, Refresh), the list chips with the
-    // Filter & sort menu beside them, and a notice line when matching had
-    // a problem. Its drawn height eases when the notice comes or goes.
+    // Filter & sort menu beside them. Its drawn height eases when it changes.
     property <bool> show-chips: AppState.list-tabs.length > 0 || root.first-load;
-    // Discover says why a row is missing in the same line.
-    property <string> note: root.discovering
-        ? (root.discover-loaded ? AppState.lists-discover-note : "")
-        : (root.failed ? "" : AppState.lists-note);
-    property <bool> show-note: root.note != "";
     // The filters that are on: beside the chips, or on their own line.
     property <bool> tagged: AppState.lists-filter-tokens.length > 0 && !root.discovering && !root.failed && !root.first-load && root.show-chips;
     property <length> tags-x: disc.x + disc.width + 16px;
@@ -108,7 +101,7 @@ export component ListsScreen inherits Rectangle {
         AppState.filter-toggled("lists", group, choice);
         root.scroll-to-top();
     }
-    property <length> bar-h: 72px + (root.show-chips ? 52px : 0px) + (root.show-note ? 36px : 0px) + (root.tagged && !root.tags-beside ? TagRoom.line : 0px);
+    property <length> bar-h: 72px + (root.show-chips ? 52px : 0px) + (root.tagged && !root.tags-beside ? TagRoom.line : 0px);
     property <length> bar-shown-h: root.bar-h;
     animate bar-shown-h { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -822,22 +815,6 @@ export component ListsScreen inherits Rectangle {
                 tokens: AppState.lists-filter-tokens;
                 removed(g, c) => { root.take-off(g, c); }
                 more => { root.leave-bar(); fm.open(); }
-            }
-
-            // Notices: their slots open and close with the bar.
-            VerticalLayout {
-                spacing: 0px;
-                NoticeSlot {
-                    fixed: true;
-                    on: root.show-note;
-                    // A refresh that failed (the old lists stay up), a
-                    // matching problem, or on Discover a row that couldn't load.
-                    icon: !root.discovering && AppState.lists-error != "" ? "alert" : "info";
-                    icon-color: !root.discovering && AppState.lists-error != "" ? Theme.danger : Theme.text-secondary;
-                    text: root.note;
-                    action: "Try again";
-                    act => { AppState.lists-refresh(); }
-                }
             }
         }
     }

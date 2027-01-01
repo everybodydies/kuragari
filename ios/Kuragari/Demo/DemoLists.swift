@@ -134,7 +134,7 @@ nonisolated class DemoLists: DemoTracking, @unchecked Sendable {
             inLibrary: some && listFilters.show != "missing" ? (0 ..< half).map { listCard($0, here: true) } : [],
             missing: some && listFilters.show != "have" ? (half ..< Int(tab.count)).map { listCard($0, here: false) } : [],
             total: tab.count, summary: "\(kind == .worst ? names[3] : "mika") on AniList and Simkl · \(half) of \(tab.count) in your library",
-            note: kind == .worst ? "Couldn't refresh your AniList. Showing what was loaded at 21:04. AniList can't be reached." : "",
+            note: kind == .worst ? "Couldn't refresh your AniList titles. They are from 21:04. AniList is busy right now. Kuragari keeps trying." : "",
             filters: listFilters, both: true
         )
     }

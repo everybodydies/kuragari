@@ -86,8 +86,6 @@ struct DetailsView: View {
     /// The server has no word on it now: what is kept shows without places for
     /// the rest.
     @State private var isAlone = false
-    /// It couldn't be loaded again, and that is said over what was there.
-    @State private var saysStale = false
     /// What is downloaded of a show.
     @State private var local: DownloadedShow?
     /// There was something, until its last download was deleted.
@@ -141,7 +139,7 @@ struct DetailsView: View {
             if showsBonus, !bonus.isEmpty { ExtrasRow(cards: bonus).transition(.opacity) }
             if let details, holdsTitles(details) {
                 if details.items.isEmpty, !details.rest.isEmpty {
-                    if saysRest, !(saysStale && isRefused) { WaitsLine(text: details.rest) }
+                    if saysRest, !isRefused { WaitsLine(text: details.rest) }
                 } else if details.items.isEmpty {
                     Text("Nothing in here yet.")
                         .font(.subheadline)
@@ -170,7 +168,6 @@ struct DetailsView: View {
                 ToolbarItem(placement: .topBarTrailing) { moreMenu(details) }
             }
         }
-        .saysLate(details != nil && problem != nil, $saysStale)
         .onChange(of: Stored(key: downloadsKey, changes: downloadsKey == nil && kept == nil ? 0 : app.downloads.changes), initial: true) {
             let (key, number) = (downloadsKey, kept?.season)
             // A film's says how far it is, too.
@@ -264,7 +261,7 @@ struct DetailsView: View {
     private var problem: String? { loading[.title]?.problem }
 
     /// The server is there and doesn't have the page, so its rest doesn't come.
-    private var isRefused: Bool { problem != nil && loading[.title]?.isOffline == false }
+    private var isRefused: Bool { problem != nil && loading[.title]?.isOffline == false && loading[.title]?.missed == nil }
 
     /// Try Again on the page's own strip.
     private func retry() async {
@@ -464,7 +461,7 @@ struct DetailsView: View {
                     // All a collection has is in the "…".
                     if details.map(holdsTitles) != true { actions(details) }
                     // It comes late: above, it would push Play away from a finger.
-                    if saysStale, let problem, details?.rest.isEmpty == true || isRefused {
+                    if details != nil, isRefused, let problem {
                         StaleStrip(message: problem, retry: retry).padding(.horizontal, -Theme.margin)
                     } else if let details, saysRest, !details.rest.isEmpty, !(holdsTitles(details) && details.items.isEmpty) {
                         WaitsLine(text: details.rest).padding(.horizontal, -Theme.margin).transition(.opacity)

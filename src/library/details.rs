@@ -302,6 +302,10 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                     load_details(app, w, page.clone(), season);
                 });
                 st.set_details_loading(false);
+                if remembered || result.as_ref().is_err_and(|e| e.is_away()) {
+                    late::page_gone(w);
+                }
+                late::heard(About::Page);
                 if remembered {
                     go_offline(w);
                     // The page that is there is as new, and stays quietly.

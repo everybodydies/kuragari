@@ -11,8 +11,8 @@ The user's lists on every service in one: reached from the rail's list icon
 (Ctrl+L) while one is connected; the icon stays lit in Browse and in the
 search. With one service connected it has that one's titles. Statuses have
 AniList's names. An anime on both is one card, as AniList has it; no mark says
-that the two differ. When one service doesn't answer, its notice line stands
-above the other's titles, and only when neither did is there an error panel. The
+that the two differ. When one service doesn't answer, the other's titles stand
+alone ([messages.md](messages.md) says what names it), and only when neither did is there an error panel. The
 first load waits for both, so titles don't push each other around. Discover
 joins both: anime rows from AniList, movies and shows from Simkl, in the order
 set in Settings > Home and Discover > Rows on Discover. With every row off, the links stay
@@ -33,9 +33,8 @@ far right the shared filter menu (src/filters.rs `lists_menu`): "Sort by"
 direction) and "Show"
 (Everything / In your library / Not in your library), with Simkl "Type" (All /
 Movies / Series / Anime) and with both services "From" (Both / AniList /
-Simkl), remembered between visits. Notice lines in the bar: a matching problem or a refresh that
-failed ("Couldn't refresh your AniList titles. They are from 21:04.") with
-Try again.
+Simkl), remembered between visits. A matching problem or a refresh that failed moves nothing
+here: [messages.md](messages.md) says when it is told.
 Keys: arrows walk one gliding focus ring over both grids, Enter opens a
 title (a missing one on its own page; it never requests), Space or P
 plays, R requests, Esc hides the ring, PageUp / PageDown and Home / End
@@ -102,8 +101,7 @@ brand on hover with the tooltip "Add to Planning"; it spins while saving,
 then goes, and the subtitle gains "On Planning". Loading shows two rows of
 poster skeletons with title bars; when For you can't be picked its place
 holds the "For you" head and a line saying to score or finish a few
-titles; a row AniList didn't answer is left out with a note in the bar's notice
-line (Try again).
+titles; a row AniList didn't answer is left out.
 
 Simkl's rows are ones that fit it: "Trending movies /
 shows / anime on Simkl" (its rules ask for its name there), "For you" (what the pages of the user's best

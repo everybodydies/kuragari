@@ -23,17 +23,13 @@ pub struct FoundTitles {
     /// The ids of those from Seerr that are among them, and so not to show
     /// there: this section is above that one.
     pub instead: Vec<String>,
-    /// Why there are none, or "".
-    pub error: String,
-    /// What is missing of them, or "".
-    pub note: String,
-    /// The services that failed. Without one, `note` is about a further page.
+    /// The services whose titles are missing.
     #[uniffi(default = [])]
     pub silent: Vec<Party>,
-    /// All of `silent` can't be reached. Otherwise one answered, but with an
-    /// error.
-    #[uniffi(default = false)]
-    pub away: bool,
+    /// What went wrong other than that a service can't be reached, or "". Also
+    /// with a further page.
+    #[uniffi(default = "")]
+    pub trouble: String,
     /// One service hasn't answered yet.
     /// [`crate::TrackingListener::lists_changed`] says when it has.
     pub waiting: bool,
@@ -106,8 +102,8 @@ impl TitleSearch {
         let on = self.inner.anime_on();
         let instead = requests.into_iter().filter(|(_, k)| s.has(on, k)).map(|(id, _)| id).collect();
         let mut picks: Vec<Pick> = s.visible(on).cloned().collect();
-        let (error, note) = if s.shown.is_empty() { Default::default() } else { s.trouble() };
-        let (silent, away) = (s.silent().into_iter().map(Party::from).collect(), s.is_away());
+        let trouble = if s.shown.is_empty() { String::new() } else { s.trouble() };
+        let silent = s.silent().into_iter().map(Party::from).collect();
         let late = *self.late();
         let waiting = late.is_some() || s.halves.iter().any(|h| h.said == Said::NotYet);
         let more = SERVICES.into_iter().any(|x| s.halves[at(x)].more && late != Some(x));
@@ -118,7 +114,7 @@ impl TitleSearch {
         drop(finds);
         self.inner.want_pages(picks.iter());
         let looks = self.inner.looks();
-        FoundTitles { titles: picks.iter().map(|p| looks.card(p)).collect(), instead, error, note, silent, away, waiting, more, again: again.map(Into::into) }
+        FoundTitles { titles: picks.iter().map(|p| looks.card(p)).collect(), instead, silent, trouble, waiting, more, again: again.map(Into::into) }
     }
 }
 

@@ -10,7 +10,7 @@ final class SeerrModel {
     private(set) var state: Seerr?
     private(set) var rows: [SeerrRow] = []
     /// Seerr's rows couldn't be loaded, and none are there from before.
-    private(set) var rowsFailed = false
+    private(set) var rowsProblem: String?
     /// Why they didn't load, if it can pass.
     private(set) var rowsMissed: Again?
     /// They have been asked for since they were wanted.
@@ -160,19 +160,19 @@ final class SeerrModel {
         let wanted = rowsWanted(app)
         guard let rust, wanted.shown else {
             withAnimation(Theme.move) { rows = [] }
-            rowsFailed = false
+            rowsProblem = nil
             (rowsLoaded, rowsMissed) = (nil, nil)
             return
         }
         if let rowsLoaded, !again, rowsMissed == nil, rowsLoaded.wanted == wanted, ContinuousClock.now - rowsLoaded.at < .seconds(15 * 60) { return }
         if let rowsLoaded, rowsLoaded.wanted.session != wanted.session { rows = [] }
         var new: SeerrRows?
-        var missed: Again?
+        var (missed, problem): (Again?, String?) = (nil, nil)
         do {
             new = try await rust.seerrRows()
             missed = new?.again
         } catch {
-            missed = error.again
+            (missed, problem) = (error.again, Self.message(of: error))
         }
         guard !Task.isCancelled, wanted == rowsWanted(app) else { return }
         withAnimation(Theme.move) {
@@ -181,9 +181,8 @@ final class SeerrModel {
                 let rows = missed == nil ? new.rows : Self.joined(self.rows, new.rows)
                 if rows != self.rows { self.rows = rows }
             }
-            rowsFailed = new == nil && rows.isEmpty
         }
-        rowsMissed = missed
+        (rowsMissed, rowsProblem) = (missed, problem)
         if new != nil { rowsLoaded = (.now, wanted) }
     }
 

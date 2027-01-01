@@ -7,6 +7,7 @@
 //! title (a request, a save) reaches them too (see [`super::picks`]).
 
 use slint::ModelRc;
+use kuragari_core::away::says_gone;
 use kuragari_core::lists::about::{self, About, relation_name, relation_rank};
 use kuragari_core::lists::parts::Part;
 use kuragari_core::lists::picks::Plan;
@@ -597,8 +598,8 @@ pub fn start(app: &AppRef, w: &AppWindow, id: u64) {
             }
             // Nothing shows but why, which may be another reason by now.
             Err(e) if !st.get_details_error().is_empty() => super::show_details_error(&st, &said(&e, missed)),
-            Err(e) if !by_itself => app3.toast(said(&e, missed), true),
-            Err(_) => {}
+            Err(e) if !by_itself && !says_gone(&e) => app3.toast(said(&e, missed), true),
+            Err(e) => late::page_failed(&app3, w, &said(&e, missed)),
         }
     });
     let app2 = app.clone();

@@ -61,6 +61,7 @@ pub mod server_delete;
 mod set_back;
 pub mod settings_file;
 pub mod settings_search;
+pub mod sign;
 pub mod skipping;
 pub mod skips;
 pub mod subtitles;

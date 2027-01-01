@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 
 use slint::ComponentHandle;
 
+use kuragari_core::away::says_gone;
+
 use crate::AppWindow;
+use crate::app::AppRef;
 
 /// The first try after a failure comes after 5 seconds.
 const WAIT: Duration = Duration::from_secs(10);
@@ -28,6 +31,8 @@ pub enum About {
     MyList,
     Discover,
     Requests,
+    /// The page of a title or a person.
+    Page,
 }
 
 type Say = Rc<dyn Fn(&AppWindow)>;
@@ -49,7 +54,8 @@ struct Notices {
 impl Notices {
     /// `say` if it is to be said now, or how long until then.
     fn fails(&mut self, about: About, now: Instant, say: Say) -> Result<Say, Duration> {
-        let asked = self.asked.remove(&about).is_some_and(|at| now - at < ASKED);
+        let asked = self.is_asked(about, now);
+        self.asked.remove(&about);
         let new = !self.wrong.contains_key(&about);
         let wrong = self.wrong.entry(about).or_insert_with(|| Wrong { since: now, waits: None });
         let said = !new && wrong.waits.is_none();
@@ -60,6 +66,10 @@ impl Notices {
         }
         wrong.waits = Some(say);
         Err(left)
+    }
+
+    fn is_asked(&self, about: About, now: Instant) -> bool {
+        self.asked.get(&about).is_some_and(|at| now - *at < ASKED)
     }
 
     fn take_due(&mut self, about: About, now: Instant) -> Option<Say> {
@@ -96,6 +106,51 @@ pub fn fails(w: &AppWindow, about: About, say: impl Fn(&AppWindow) + 'static) {
             });
         }
     }
+}
+
+/// It failed, and what was there still shows. That something is away is said
+/// by the side bar's one notice, and the rest only to a user who asked.
+pub fn failed(app: &AppRef, w: &AppWindow, about: About, text: &str) {
+    let asked = NOTICES.with_borrow_mut(|n| {
+        let asked = n.is_asked(about, Instant::now());
+        // What may still come of it has its wait.
+        let _ = n.fails(about, Instant::now(), Rc::new(|_| {}));
+        asked
+    });
+    if asked {
+        answer(app, w, text);
+    }
+}
+
+/// The answer to a refresh by hand that failed.
+pub fn answer(app: &AppRef, w: &AppWindow, text: &str) {
+    if says_gone(text) {
+        crate::sign::asked(w);
+    } else {
+        app.toast(text, true);
+    }
+}
+
+/// The page of a title or a person didn't come, for `text`. What is there
+/// stays, so that is only said to a user who asked for it again.
+pub fn page_failed(app: &AppRef, w: &AppWindow, text: &str) {
+    if is_asked(About::Page) {
+        heard(About::Page);
+        answer(app, w, text);
+    }
+}
+
+/// [`page_failed`] as the server can't be reached.
+pub fn page_gone(w: &AppWindow) {
+    if is_asked(About::Page) {
+        heard(About::Page);
+        crate::sign::asked(w);
+    }
+}
+
+/// Whether the user waits for how it goes.
+pub fn is_asked(about: About) -> bool {
+    NOTICES.with_borrow(|n| n.is_asked(about, Instant::now()))
 }
 
 /// Nothing is wrong, or the page is empty: what waits isn't said any more.

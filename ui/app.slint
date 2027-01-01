@@ -98,6 +98,11 @@ export component AppWindow inherits Window {
     // Pages run full-bleed under the slim icon rail (names show as tooltips).
     property <length> edge: Theme.rail-width + Theme.edge(self.width - Theme.rail-width);
 
+    // Anything that the notice in the side bar goes by changed.
+    property <int> reach: (AppState.offline ? 1 : 0) + (AppState.seerr-away && AppState.seerr-enabled ? 2 : 0) + (AppState.anilist-away ? 4 : 0)
+        + (AppState.simkl-away ? 8 : 0) + (AppState.mal-away ? 16 : 0) + (AppState.no-internet ? 32 : 0) + (root.in-player ? 64 : 0);
+    changed reach => { AppState.reach-changed(); }
+
     // Move keyboard focus to where it makes sense for the new screen.
     property <Screen> current-screen: AppState.screen;
     changed current-screen => {

@@ -9,7 +9,7 @@ import { Prefs } from "prefs.slint";
 import { AppState, Screen, DownloadGroup } from "state.slint";
 import { RingMoves } from "ring.slint";
 import { Prefs } from "prefs.slint";
-import { Button, Chip, ControlText, DownloadLine, EmptyState, FocusTrack, GridRing, Icon, LongFade, MediaCard, OfflineStrip, OfflineStripState, ProgressBar, ScrollIndicator, SelectMark, SmoothScroll, Format } from "components.slint";
+import { Button, Chip, ControlText, DownloadLine, EmptyState, FocusTrack, GridRing, Icon, LongFade, MediaCard, NoticeStrip, ProgressBar, ScrollIndicator, SelectMark, SmoothScroll, Format } from "components.slint";
 import { Arrive } from "arrive.slint";
 import { KeyHint } from "key-hint.slint";
 import { DownloadMenu, SelectChip, SelectionBar, SelectRoom } from "download-menu.slint";
@@ -542,47 +542,29 @@ export component DownloadsScreen inherits Rectangle {
 
 
 
-            // Kept for the strip's fold once the server is back. Try again
-            // checks the server from here; Downloads stays on screen.
-            if AppState.offline || OfflineStripState.leaving: OfflineStrip {
-                showing: AppState.offline;
-                open-room: true;
-                message: "Downloads play as usual and unfinished ones carry on. What you watch syncs when your server is back.";
-                can-retry: true;
-                busy: AppState.reconnecting;
-                retry => {
-                    AppState.reconnecting = true;
-                    AppState.refresh-home();
-                }
-            }
-
             // The space limit or a full disk holds downloads back. One notice at a time:
             // without a connection to use, that comes first.
-            if AppState.downloads-no-space > 0 && !root.on-requests && !AppState.offline && !OfflineStripState.leaving
-                && !(AppState.downloads-held && root.any-active): OfflineStrip {
+            if AppState.downloads-no-space > 0 && !root.on-requests
+                && !(AppState.downloads-held && root.any-active): NoticeStrip {
                 icon: "folder";
                 title: AppState.downloads-disk-full ? "Not enough free space" : "Space limit reached";
                 message: AppState.downloads-no-space-text;
-                open-room: true;
-                can-retry: !AppState.downloads-disk-full;
                 action: AppState.downloads-disk-full ? "" : "Change limit";
                 action-icon: "settings";
-                retry => {
+                act => {
                     SettingsSearch.open(SettingsSections.downloads, "Space limit");
                 }
             }
 
-            // The same strip, while "Don't download over cellular" holds
+            // The same, while "Don't download over cellular" holds
             // something back.
-            if AppState.downloads-held && root.any-active && !root.on-requests && !AppState.offline && !OfflineStripState.leaving: OfflineStrip {
+            if AppState.downloads-held && root.any-active && !root.on-requests: NoticeStrip {
                 title: "You're on cellular";
                 message: "Downloads wait for Wi-Fi or another connection, then carry on.";
                 icon: "clock";
-                open-room: true;
-                can-retry: true;
                 action: "Settings";
                 action-icon: "settings";
-                retry => {
+                act => {
                     SettingsSearch.open(SettingsSections.downloads, "Don't download over cellular");
                 }
             }

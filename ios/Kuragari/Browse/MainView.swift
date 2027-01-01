@@ -9,6 +9,8 @@ struct MainView: View {
     /// What the card above the tab bar covers of a page, which can scroll
     /// that much further.
     @State private var covered: CGFloat = 0
+    /// And the notice over that.
+    @State private var noticed: CGFloat = 0
 
     var body: some View {
         TabView(selection: Binding { app.tab } set: { app.tapped($0) }) {
@@ -23,6 +25,8 @@ struct MainView: View {
         .environment(\.coveredByCard, covered)
         .tint(Theme.accent)
         .overlay(alignment: .bottom) { FinishedCard(covered: $covered) }
+        .overlay { AwayNotice(height: $noticed, covered: covered) }
+        .onChange(of: app.playing != nil, initial: true) { app.reach.plays($1) }
         .fullScreenCover(
             isPresented: Binding(get: { app.playing != nil }, set: { if !$0 { app.playing = nil } }),
             onDismiss: {
@@ -49,7 +53,7 @@ struct MainView: View {
         } message: { question in
             Text(question.message)
         }
-        .showsToasts(overTabBar: covered)
+        .showsToasts(overTabBar: covered, notice: noticed)
     }
 }
 

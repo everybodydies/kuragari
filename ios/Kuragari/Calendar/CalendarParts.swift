@@ -4,6 +4,8 @@ import SwiftUI
 /// A day with what it brings.
 struct DayView: View {
     let day: CalendarDay
+    /// Whose titles are missing, or "".
+    var lacks = ""
     /// Filters leave something out.
     let hiding: Bool
     let zoom: Namespace.ID
@@ -16,8 +18,11 @@ struct DayView: View {
             Text(day.today ? "Today, \(day.label)" : day.label)
                 .font(.title3.bold())
                 .foregroundStyle(day.today ? Theme.accent : day.past ? Theme.secondary : Theme.text)
-                .padding(.bottom, 6)
+                .padding(.bottom, lacks.isEmpty ? 6 : 2)
                 .accessibilityAddTraits(.isHeader)
+            if !lacks.isEmpty {
+                Text(lacks).font(.footnote).foregroundStyle(Theme.secondary).padding(.bottom, 6).transition(.opacity)
+            }
             if day.entries.isEmpty {
                 Text(hiding ? "Nothing here matches" : "Nothing scheduled")
                     .foregroundStyle(Theme.secondary)
@@ -31,6 +36,8 @@ struct DayView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.margin)
+        // A line that comes as the day moves comes with it, not where it ends up.
+        .geometryGroup()
     }
 }
 

@@ -15,9 +15,9 @@ use trackers::simkl::{self, Catalog};
 use super::picks::{Matcher, Pick};
 use super::{ANILIST_NOT_CONNECTED, EntryId, Row, SIMKL_NOT_CONNECTED, Target, is_entry, is_movie, names, scores, tracker_error};
 use crate::again::{Again, Passes, said};
-use crate::away::says_away;
+use crate::away::says_gone;
 use crate::my_list::AnimeOn;
-use crate::title_search::{Answer, Answering, Match, Said, best, both, fold, missing_note, simkl_anime};
+use crate::title_search::{Answer, Answering, Match, Said, best, both, fold, simkl_anime};
 use crate::tracking::{self, Service};
 
 /// AniList's titles per page.
@@ -200,23 +200,15 @@ impl Search {
         SERVICES.into_iter().filter(|s| self.halves[at(*s)].said == Said::Failed).collect()
     }
 
-    /// Whether all of those can't be reached.
-    pub fn is_away(&self) -> bool {
-        let silent = self.silent();
-        !silent.is_empty() && silent.into_iter().all(|s| says_away(s.name(), &self.halves[at(s)].error))
-    }
-
-    /// The error in place of the grid, or the line over it.
-    pub fn trouble(&self) -> (String, String) {
-        let asked = || SERVICES.into_iter().map(|s| (s, &self.halves[at(s)])).filter(|(_, h)| h.said != Said::NotAsked);
-        if asked().all(|(_, h)| h.said == Said::Failed) {
-            return (asked().map(|(_, h)| h.error.as_str()).collect::<Vec<_>>().join(" "), String::new());
-        }
-        let note = |(s, h): (Service, &Half)| match h.said {
-            Said::Failed => missing_note(s, &h.error),
+    /// What went wrong, other than that a service can't be reached. Whose
+    /// titles are missing says [`Search::silent`].
+    pub fn trouble(&self) -> String {
+        let halves = SERVICES.into_iter().map(|s| (s, &self.halves[at(s)]));
+        let told = halves.filter(|(_, h)| !h.error.is_empty() && !says_gone(&h.error)).map(|(s, h)| match h.said {
+            Said::Failed => h.error.clone(),
             _ => format!("Couldn't load more from {}. {}", s.name(), h.error),
-        };
-        (String::new(), asked().filter(|(_, h)| !h.error.is_empty()).map(note).collect::<Vec<_>>().join(" "))
+        });
+        told.collect::<Vec<_>>().join(" ")
     }
 }
 
@@ -421,23 +413,23 @@ mod tests {
         assert_eq!(s.missed(), (vec![], None));
         s.take(Service::AniList, 2, Err(("AniList is busy right now. Try again in a minute.".into(), busy)));
         assert_eq!(s.missed(), (vec![(Service::AniList, 2)], busy));
-        assert!(s.trouble().1.contains("AniList is busy right now. Kuragari keeps trying."), "{:?}", s.trouble());
+        assert!(s.trouble().contains("AniList is busy right now. Kuragari keeps trying."), "{:?}", s.trouble());
         s.take(Service::AniList, 2, Ok((3, false)));
         assert_eq!(s.missed(), (vec![], None));
     }
 
     #[test]
-    fn one_silent_service_leaves_a_note_and_two_an_error() {
+    fn says_whose_titles_are_missing_and_what_else_went_wrong() {
         let mut s = Search { halves: [Half::new(Said::NotYet), Half::new(Said::NotYet)], ..Search::new() };
         s.take(Service::AniList, 1, Ok((3, true)));
         s.take(Service::Simkl, 1, Err(("Simkl can't be reached.".into(), None)));
-        assert_eq!(s.trouble(), (String::new(), "Titles from Simkl are missing. Simkl can't be reached.".into()));
-        assert!(s.silent() == [Service::Simkl] && s.is_away());
+        assert_eq!(s.trouble(), "");
+        assert!(s.silent() == [Service::Simkl]);
         s.take(Service::AniList, 2, Err(("AniList is busy.".into(), None)));
-        assert!(s.trouble().1.starts_with("Couldn't load more from AniList. AniList is busy."), "its first page still shows");
+        assert_eq!(s.trouble(), "Couldn't load more from AniList. AniList is busy.", "its first page still shows");
         assert!(!s.silent().contains(&Service::AniList));
         s.take(Service::AniList, 1, Err(("AniList is busy.".into(), None)));
-        assert_eq!(s.trouble(), ("AniList is busy. Simkl can't be reached.".into(), String::new()));
-        assert!(!s.is_away(), "one of them answered");
+        assert_eq!(s.trouble(), "AniList is busy.");
+        assert!(s.silent().contains(&Service::AniList));
     }
 }

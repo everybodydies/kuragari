@@ -87,6 +87,7 @@ mod ring;
 mod row_choices;
 mod search_choices;
 mod server_delete;
+mod sign;
 mod syncplay;
 mod title_menu;
 mod titles;
@@ -223,6 +224,15 @@ fn run() -> anyhow::Result<()> {
     title_menu::init(&window);
     bonus::init(&app, &window);
     internet::init(&app, &window);
+    {
+        let app = app.clone();
+        sign::init(&window, downloads::has_downloads, move || {
+            internet::look(&app);
+            downloads::look_again();
+            requests::look_again();
+            kuragari_core::tracking::look_again();
+        });
+    }
     person::init(&app, &window);
     airing::init(&app);
     calendar::init(&app, &window);

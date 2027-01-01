@@ -16,7 +16,7 @@ use super::picks::{Matcher, Pick};
 use super::{ANILIST_NOT_CONNECTED, Bucket, EntryId, Kind, Row, SIMKL_NOT_CONNECTED, scores, tracker_error};
 use crate::again::{Again, said};
 use crate::arrange::Arrangement;
-use crate::away::says_away;
+use crate::away::{Trouble, says_away};
 use crate::discover_rows;
 use crate::tracking::{self, Host, Service};
 
@@ -150,7 +150,7 @@ fn links(now: (Season, i32)) -> Vec<(String, String)> {
 /// One service's rows.
 pub struct Fetched {
     pub summary: String,
-    /// What to say of `missing`, see [`Fetched::arrived`].
+    /// What to say of `missing`, unless the service is `away`, see [`Fetched::arrived`].
     pub note: String,
     /// Shown in place of For you when it couldn't be picked.
     pub for_you: String,
@@ -195,7 +195,7 @@ impl Fetched {
             self.rows = merged(old.rows, self.rows, &self.missing);
         }
         self.note = match service {
-            _ if self.missing.is_empty() => String::new(),
+            _ if self.missing.is_empty() || self.away => String::new(),
             Service::Simkl => said("Part of Discover didn't load. Refresh to try again.", missed),
             _ => said("Part of Discover couldn't be loaded or is from before. Refresh to try again.", missed),
         };
@@ -345,9 +345,7 @@ pub fn refresh() {
 pub struct Shown<'a> {
     pub rows: Vec<ShownRow<'a>>,
     pub summary: String,
-    pub note: String,
-    /// The services whose rows didn't all load.
-    pub silent: Vec<Service>,
+    pub trouble: Trouble,
     /// See [`Fetched::for_you`].
     pub for_you: String,
     /// Why there is no row at all, or "".
@@ -356,16 +354,23 @@ pub struct Shown<'a> {
 
 /// What shows of the rows in the user's order, without those that are off.
 /// `loaded` has every service in use, `None` for one whose rows aren't there.
-/// `waits`: whether such a service is asked again by itself.
-pub fn shown<'a>(arrangement: &Arrangement, loaded: &[(Service, Option<&'a Fetched>)], waits: impl Fn(Service) -> bool) -> Shown<'a> {
+/// `error`: why the last load of a service's rows, or of its lists before them, failed, or "".
+pub fn shown<'a>(arrangement: &Arrangement, loaded: &[(Service, Option<&'a Fetched>)], error: impl Fn(Service) -> String) -> Shown<'a> {
     let services: Vec<Service> = loaded.iter().map(|l| l.0).collect();
     let both = services.len() > 1;
     let mut on = discover_rows::ordered(arrangement, &services);
     on.retain(|r| arrangement.shows(r.key));
     let mut rows: Vec<(usize, ShownRow)> = Vec::new();
-    let (mut summary, mut note, mut for_you) = (String::new(), String::new(), String::new());
+    let (mut summary, mut trouble, mut for_you) = (String::new(), Trouble::default(), String::new());
     for &(service, fetched) in loaded {
-        let Some(f) = fetched else { continue };
+        let error = error(service);
+        let Some(f) = fetched else {
+            if !error.is_empty() {
+                // It has no rows to say it in.
+                trouble.add(&format!("{}'s part of Discover didn't load. {error}", service.name()));
+            }
+            continue;
+        };
         for r in &f.rows {
             let Some(at) = on.iter().position(|o| o.key == r.key) else { continue };
             let name = on[at].title;
@@ -379,9 +384,8 @@ pub fn shown<'a>(arrangement: &Arrangement, loaded: &[(Service, Option<&'a Fetch
         if summary.is_empty() {
             summary.clone_from(&f.summary);
         }
-        if note.is_empty() {
-            note.clone_from(&f.note);
-        }
+        trouble.gone |= f.away && !f.missing.is_empty();
+        trouble.add(if error.is_empty() { &f.note } else { &error });
         if !both && on.iter().any(|r| matches!(r.key, discover_rows::ANILIST_FOR_YOU | discover_rows::SIMKL_FOR_YOU)) {
             for_you.clone_from(&f.for_you);
         }
@@ -394,15 +398,9 @@ pub fn shown<'a>(arrangement: &Arrangement, loaded: &[(Service, Option<&'a Fetch
     };
     if both {
         summary = "Movies, series and anime".into();
-        // A service that didn't answer has no rows to say it in.
-        if let Some((silent, _)) = loaded.iter().find(|l| l.1.is_none()) {
-            let then = if waits(*silent) { "Kuragari keeps trying." } else { "Refresh to try again." };
-            note = format!("{}'s part of Discover didn't load. {then}", silent.name());
-        }
     }
     rows.sort_by_key(|r| r.0);
-    let silent = loaded.iter().filter(|(_, f)| f.is_none_or(|f| !f.note.is_empty())).map(|l| l.0).collect();
-    Shown { rows: rows.into_iter().map(|r| r.1).collect(), summary, note, silent, for_you, none }
+    Shown { rows: rows.into_iter().map(|r| r.1).collect(), summary, trouble, for_you, none }
 }
 
 #[cfg(test)]
@@ -436,6 +434,16 @@ mod tests {
         let f = fetched(vec![row(top, &[3]), row(soon, &[])], vec![soon]).arrived(Service::Simkl, &Asked::default(), Some(old), None);
         assert_eq!(shown(&f), [(soon, vec![2]), (top, vec![3])]);
         assert!(f.note.ends_with("Refresh to try again."), "{}", f.note);
+
+        let all = |f: &Fetched, other: &str| {
+            let loaded = [(Service::AniList, None), (Service::Simkl, Some(f))];
+            super::shown(&Arrangement::default(), &loaded, |s| if s == Service::AniList { other.into() } else { String::new() }).trouble
+        };
+        assert_eq!(all(&f, "AniList can't be reached."), Trouble { gone: true, says: f.note.clone() });
+        assert_eq!(all(&Fetched { note: String::new(), away: true, rows: vec![], missing: vec![soon], ..fetched(vec![], vec![]) }, "AniList is busy."), Trouble {
+            gone: true,
+            says: "AniList's part of Discover didn't load. AniList is busy.".into()
+        });
 
         let wanted = Asked::missed_by(Some(&f));
         assert!(wanted.has(soon) && !wanted.has(top) && !wanted.is_all());

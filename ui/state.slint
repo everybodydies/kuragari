@@ -459,6 +459,14 @@ export struct FilterGroup {
     note: string,            // beside the title: "2 selected"
 }
 
+// What Search's results lack.
+export struct SearchLacks {
+    // "", or whose titles are missing and why.
+    text: string,
+    // It isn't asked for again by itself.
+    again: bool,
+}
+
 // What AniList or Simkl, or both, have for a search (src/lists/search.rs).
 export struct FindSection {
     place: string,      // the services it asks, "" for none
@@ -466,8 +474,8 @@ export struct FindSection {
     loading: bool,      // a service is still to answer
     refreshing: bool,   // the titles are of the search before
     more: bool,
-    error: string,      // no service answered
-    note: string,       // one of them didn't
+    silent: string,     // the services that didn't answer: "AniList,Simkl"
+    trouble: string,    // why, if they can be reached
 }
 
 export struct SeerrResult {
@@ -706,10 +714,6 @@ export global AppState {
     in property <string> home-error: "";
     // Reloading while Home already shows rows (F5, coming back to Home).
     in property <bool> home-refreshing: false;
-    // A reload failed while Home had rows: they stay, and Home says so
-    // ("Showing what was loaded at 21:04"). Empty when the last load worked.
-    in property <string> home-stale: "";
-    in property <string> home-stale-title: "";
     // Rows created while this is true fade in and rise as they arrive (the
     // first load, and rows that turn up later, like Airing this week). False
     // for a reload that only replaces rows already on screen.
@@ -728,7 +732,6 @@ export global AppState {
     in-out property <int> home-view-changes: 0;    // counts changes of which rows, or their order
     // Rows that load on their own, after Home: still on their way.
     in property <bool> discover-loading: false;
-    in property <bool> discover-missing: false;   // Seerr's rows couldn't be loaded, and none show
     in property <bool> airing-loading: false;
     in property <bool> home-some-hidden: false;    // at least one row is turned off
     // Placeholders for the first rows: stills across, or 0 for posters.
@@ -741,7 +744,6 @@ export global AppState {
     in property <int> library-openings: 0; // counts up when a library opens, not when Back shows it again
     in property <string> current-library-id: ""; // highlights the open library in the top bar
     callback refresh-home();
-    callback retry-discover();
 
     // ----- Library grid -----
     in property <string> library-title: "";
@@ -788,10 +790,7 @@ export global AppState {
     in property <bool> library-shows-only: false; // nothing in it plays by itself
     // The last change couldn't load: the grid still shows the results from
     // before it, and library-error says why.
-    in property <string> library-stale-title: "Couldn't apply that change";
     in property <bool> library-stale: false;
-    // It has been so for a while, or the user waits for it: time to say so.
-    in property <bool> library-stale-said: false;
     callback library-load-more();
     // A letter was pressed over the grid: goes to the first title with it.
     // False when the key isn't one, or the library isn't sorted by title.
@@ -1018,7 +1017,7 @@ export global AppState {
     // Why a source is missing: "Connect AniList and Seerr in Settings to see airing anime and your requests."
     in property <string> calendar-note: "";
     in property <string> calendar-note-service: "";   // the one it names first: "AniList" or "Seerr"
-    // A connected source that didn't answer: "Couldn't reach Seerr just now, so its titles are missing."
+    // A connected source that didn't answer: "Seerr's titles are missing"
     in property <string> calendar-failed: "";
     in property <string> calendar-error: "";        // nothing could load at all
     in property <[FilterGroup]> calendar-filters: [];
@@ -1064,7 +1063,6 @@ export global AppState {
     // Always two: AniList and Simkl, or both in the first and nothing in the second.
     in property <[FindSection]> finds: [{}, {}];
     callback find-load-more(int);               // which of the two
-    callback find-retry(int);
     callback search(string);                    // called as the user types (Rust debounces)
     // Why a source failed ("" = it didn't); results stay empty then.
     in property <string> search-library-error: "";
@@ -1074,6 +1072,8 @@ export global AppState {
     // The server went away: list matching downloads, without asking it.
     callback search-went-offline();
     callback search-retry();
+    // Whose titles are missing: the library's error, search-offline, Seerr's error and finds.
+    pure callback search-lacks(string, bool, string, FindSection, FindSection) -> SearchLacks;
     // Where results come from (library or requests) and movie or show.
     in property <[FilterGroup]> search-filters: [];
     in property <int> search-filter-active: 0;
@@ -1237,8 +1237,16 @@ export global AppState {
     in property <bool> no-internet: false;
     callback look-for-internet();
     out property <string> needs-internet: "This computer is offline";
-    // "Try again" while offline is running; Rust clears it when Home answers.
-    in-out property <bool> reconnecting: false;
+    // The one notice that something can't be reached (src/sign.rs): its sign in
+    // the side bar, the sign with its text, and whether it tries again.
+    in property <bool> sign-shows: false;
+    in property <bool> sign-open: false;
+    in property <bool> sign-tries: false;
+    in property <string> sign-title: "";
+    in property <string> sign-text: "";
+    callback sign-clicked();
+    // One of the services went away or came back, or the player opened or closed.
+    callback reach-changed();
     // Home is showing what's downloaded because the server can't be reached.
     in property <bool> home-offline: false;
     // Shows and movies, as cards.
@@ -1383,7 +1391,6 @@ export global AppState {
     in property <string> lists-error: "";        // why the lists couldn't load
     in property <string> lists-error-fix: "";    // the service to connect again in Settings, if that is what it takes
     in property <string> lists-summary: "";      // "mia on AniList · 9 of 12 in your library"
-    in property <string> lists-note: "";         // a matching problem, "" when none
     in property <[Card]> lists-have: [];         // the open list's titles in the library
     in property <[Card]> lists-missing: [];      // kind "request": status "missing" | "requesting" | "requested" | "absent" (Seerr off)
     callback lists-changed();                    // tab, filter or sort changed
@@ -1396,7 +1403,6 @@ export global AppState {
     in property <bool> lists-discover-loading: false;
     in property <string> lists-discover-error: "";
     in property <string> lists-discover-summary: ""; // "Fall 2026 season"
-    in property <string> lists-discover-note: "";    // why a row is missing, "" when none
     in property <[DiscoverRow]> lists-discover: [];  // This season, Trending, For you, ...
     in property <[DiscoverLink]> lists-discover-links: []; // the seasons around this one, Top rated, ...
     in property <string> lists-discover-none: "";    // loaded, but no row shows: why

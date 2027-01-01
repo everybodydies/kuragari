@@ -112,6 +112,11 @@ pub fn said(message: &str, missed: Option<Again>) -> String {
     if missed.is_none() { message.to_owned() } else { goes_on(message) }
 }
 
+/// Whether `message` says that, so there is nothing for the user to do.
+pub fn goes_on_itself(message: &str) -> bool {
+    message.contains("Kuragari keeps trying.")
+}
+
 /// [`said`] for something that is asked for again.
 pub fn goes_on(message: &str) -> String {
     if message.is_empty() {
@@ -306,6 +311,7 @@ mod tests {
         assert_eq!(said("Nas can't be reached.", down().again()), "Nas can't be reached. Kuragari keeps trying.");
         assert_eq!(goes_on(&said(busy, limited(None).again())), "AniList is busy right now. Kuragari keeps trying.");
         assert_eq!(said(busy, None), busy);
+        assert!(goes_on_itself(&said(busy, down().again())) && !goes_on_itself(busy));
         assert_eq!(said("", down().again()), "");
     }
 

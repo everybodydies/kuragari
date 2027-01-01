@@ -185,6 +185,16 @@ const OWN: &[(&str, &str, &str)] = &[
         "a message, as round as a pill on one line",
     ),
     (
+        "Shared/AwayNotice.swift",
+        "cornerRadius: 22",
+        "half its sign, which is round, and the same as a message's",
+    ),
+    (
+        "Shared/AwayNotice.swift",
+        ".system(size: 17",
+        "the sign is as big with every text size, or it would outgrow its circle",
+    ),
+    (
         "Browse/LetterStrip.swift",
         ".system(size: 11",
         "all letters have to fit beside the posters",

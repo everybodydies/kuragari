@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use kuragari_core::again::{self, said};
 use kuragari_core::anime_match;
-use kuragari_core::away::says_away;
 use kuragari_core::errors::log_failure;
 use kuragari_core::lists::{
     self as core, BUCKETS, Bucket, EntryId, Kind, LibHit, Listed, LoadError, Look, Of, OneList, Row, Source, Sources, Target, Wanted, bubble, card_subtitle,
@@ -22,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::seerr::{failed, season_id};
 use crate::tracking::RESTORE_WAIT;
-use crate::{Again, Card, Error, Inner, Kuragari, Party, Result};
+use crate::{Again, Card, Error, Inner, Kuragari, Result};
 
 const FILTERS_KEY: &str = "my_list.filters";
 /// How long loaded lists show again without asking the service. Changes the
@@ -124,15 +123,11 @@ pub struct MyList {
     pub total: u32,
     /// "mika on AniList and Simkl · 9 of 12 in your library"
     pub summary: String,
-    /// What couldn't be read or matched, or "".
+    /// What couldn't be read or matched, or "". Not that a service can't be
+    /// reached: then `gone`.
     pub note: String,
-    /// Whose titles that is about, if they couldn't be read.
-    #[uniffi(default = [])]
-    pub silent: Vec<Party>,
-    /// All of `silent` can't be reached. Otherwise one answered, but with an
-    /// error.
     #[uniffi(default = false)]
-    pub away: bool,
+    pub gone: bool,
     /// It can pass, so [`Kuragari::open_my_list`] is worth calling again.
     #[uniffi(default = None)]
     pub again: Option<Again>,
@@ -225,10 +220,9 @@ impl Desk {
         self.shelves[at(service)].missed
     }
 
-    /// They couldn't be read, as it can't be reached. Not for MyAnimeList's
-    /// with AniList's name: AniList may well be there.
-    pub(crate) fn is_away(&self, service: Service) -> bool {
-        says_away(service.name(), &self.shelves[at(service)].error)
+    /// Why the last load of them failed, or "".
+    pub(crate) fn error(&self, service: Service) -> &str {
+        &self.shelves[at(service)].error
     }
 
     /// The user's name there.
@@ -790,7 +784,7 @@ fn page(
     seerr: bool,
     favourite: impl Fn(&LibHit) -> bool,
 ) -> MyList {
-    let OneList { rows: all, summary, note, silent, away } = list;
+    let OneList { rows: all, summary, trouble } = list;
     let bucket = |key: &str| BUCKETS.into_iter().find(|b| b.key() == key);
     let count = |b: Bucket| all.iter().filter(|r| r.bucket == b).count();
     // One to open is always there.
@@ -816,9 +810,8 @@ fn page(
         missing: cards(false),
         total: small(total),
         summary,
-        note,
-        silent: silent.into_iter().map(Party::from).collect(),
-        away,
+        note: trouble.says,
+        gone: trouble.gone,
         again: None,
         filters,
         both,

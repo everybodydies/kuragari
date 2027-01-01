@@ -352,29 +352,6 @@ export component RequestsTab inherits VerticalLayout {
         animate level { duration: root.first-load ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
         col := VerticalLayout {
             spacing: 4px;
-            // Reading it again failed: what was there stays.
-            if AppState.requests-error != "" && AppState.requests-list.length > 0: HorizontalLayout {
-                padding-bottom: 8px;
-                spacing: 12px;
-                Text {
-                    horizontal-stretch: 1;
-                    text: "This may be out of date. " + AppState.requests-error;
-                    color: Theme.danger;
-                    font-size: Theme.size-caption;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Button {
-                        text: "Try again";
-                        icon: "reload";
-                        compact: true;
-                        clicked => { AppState.requests-refresh(); }
-                    }
-                }
-            }
-
             if AppState.requests-list.length == 0 && !AppState.requests-loading: Arrive {
                 full-height: state.preferred-height;
                 state := VerticalLayout {

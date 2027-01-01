@@ -3039,43 +3039,22 @@ export component ErrorState inherits EmptyState {
     }
 }
 
-// Holds an OfflineStrip mounted for its exit after the server is back
-// (the shell sets it for the strip's fold).
-export global OfflineStripState {
-    in-out property <bool> leaving: false;
-    // The same for Home's, which follows what Home shows.
-    in-out property <bool> home-leaving: false;
-    // A little longer than the fold (Theme.move).
-    out property <duration> fold: Theme.move + 40ms; // own value: a frame or two past the fold it waits for
-}
-
-// The one amber notice strip (Home, Downloads): amber icon on a faint
-// amber ground, one sentence, and optionally Try again, which spins while
-// the app tries the server. It fades in and rises 8 px when it appears.
-// By default it is the "You're offline" strip; `title` and `icon` make it
-// another notice of the same kind ("Couldn't refresh Home"). With
-// `open-room` it also opens its height when it appears mid-page, so the
-// content below eases down instead of jumping. When the server is back,
-// set `showing` false and keep it mounted for `OfflineStrip.exit`
-//: it fades and folds its height away.
-export component OfflineStrip inherits Rectangle {
+// An amber strip over a page whose work waits for the user (Downloads): what
+// holds it back, one sentence, and a button to where that can be changed. It
+// fades in and rises 8 px when it appears, and opens its room, so the content
+// below eases down instead of jumping. That something can't be reached is the
+// side bar's notice (OfflineSign in shell.slint), not a strip.
+export component NoticeStrip inherits Rectangle {
+    in property <string> title;
     in property <string> message;
-    in property <bool> can-retry: false;
-    in property <bool> busy: false;
-    in property <string> title: "You're offline";
-    in property <string> busy-title: "Trying your server…";
-    in property <string> icon: "offline";
-    in property <bool> open-room: false;
-    in property <bool> showing: true;
-    // Room below it, which opens and folds with it.
-    in property <length> gap: 0px;
-    // The button, for a notice with something else to do than try again.
-    in property <string> action: "Try again";
-    in property <string> action-icon: "reload";
-    callback retry();
-    height: !root.showing || (root.open-room && !root.settled) ? 0px : body.preferred-height + root.gap;
-    clip: root.open-room || !root.showing;
-    animate height { duration: !root.showing ? Theme.ms(Theme.move) : Theme.ms(root.open-room ? Theme.move : 0ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    in property <string> icon: "alert";
+    // "" for none.
+    in property <string> action;
+    in property <string> action-icon;
+    callback act();
+    height: root.settled ? body.preferred-height : 0px;
+    clip: true;
+    animate height { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
     property <bool> settled: false;
     Timer {
         interval: 1ms;
@@ -3085,9 +3064,9 @@ export component OfflineStrip inherits Rectangle {
     body := Rectangle {
         y: root.settled ? 0px : Theme.travel(8px);
         height: self.preferred-height;
-        opacity: root.settled && root.showing ? 1 : 0;
-        animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-        animate opacity { duration: Theme.fade(root.showing ? Theme.appear : Theme.leave); easing: root.showing ? ease-out : ease-in; }
+        opacity: root.settled ? 1 : 0;
+        animate y { duration: Theme.ms(Theme.move); easing: ease-out-quint; }
+        animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
         border-radius: Theme.radius-card;
         background: Theme.warning.with-alpha(0.08);
         border-width: 1px;
@@ -3106,32 +3085,12 @@ export component OfflineStrip inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 2px;
-                // The title swaps by a quick cross-fade, in step with the
-                // button's spinner.
-                Rectangle {
-                    height: title-off.preferred-height;
-                    title-off := Text {
-                        x: 0;
-                        width: parent.width;
-                        text: root.title;
-                        overflow: elide;
-                        color: Theme.text;
-                        font-size: Theme.size-body;
-                        font-weight: 600;
-                        opacity: root.busy ? 0 : 1;
-                        animate opacity { duration: Theme.fast; easing: ease-out; }
-                    }
-                    Text {
-                        x: 0;
-                        width: parent.width;
-                        text: root.busy-title;
-                        overflow: elide;
-                        color: Theme.text;
-                        font-size: Theme.size-body;
-                        font-weight: 600;
-                        opacity: root.busy ? 1 : 0;
-                        animate opacity { duration: Theme.fast; easing: ease-out; }
-                    }
+                Text {
+                    text: root.title;
+                    overflow: elide;
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    font-weight: 600;
                 }
                 Text {
                     text: root.message;
@@ -3140,14 +3099,13 @@ export component OfflineStrip inherits Rectangle {
                     wrap: word-wrap;
                 }
             }
-            if root.can-retry || root.action != "": VerticalLayout {
+            if root.action != "": VerticalLayout {
                 alignment: center;
                 Button {
                     compact: true;
                     icon: root.action-icon;
-                    text: root.busy ? "Trying…" : root.action;
-                    busy: root.busy;
-                    clicked => { root.retry(); }
+                    text: root.action;
+                    clicked => { root.act(); }
                 }
             }
         }

@@ -28,6 +28,7 @@ use trackers::simkl::{self, Catalog, Linked, LookupKind, TitlePage};
 
 use crate::again::{self, Part};
 use crate::app::{AppRef, Route, model, update_rows};
+use crate::late;
 use crate::library::{CardData, THIS_DEVICE, ToCard, load_card_images, load_details_image};
 use crate::everywhere::Seasons;
 use crate::extras::Face;
@@ -1100,7 +1101,10 @@ pub fn start(app: &AppRef, w: &AppWindow, id: &str) {
                 store(*page);
                 render(&app3, w, &id, there);
             }
-            Err(e) if there => log::info!("the rest of a title's page: {e}"),
+            Err(e) if there => {
+                log::info!("the rest of a title's page: {e}");
+                late::page_failed(&app3, w, &said(&e, missed));
+            }
             Err(e) => {
                 st.set_details_loading(false);
                 crate::lists::show_details_error(&st, &said(&e, missed));

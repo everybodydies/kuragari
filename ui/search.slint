@@ -8,14 +8,14 @@
 import { Theme } from "theme.slint";
 import { KeyLayout } from "key-cap.slint";
 import { Placeholders } from "arrive.slint";
-import { AppState, FindSection, Screen, SeerrResult } from "state.slint";
+import { AppState, FindSection, Screen, SearchLacks, SeerrResult } from "state.slint";
+import { TextLink } from "settings-widgets.slint";
 import { RingGrid, RingMoves, RingSpot } from "ring.slint";
 import { Prefs } from "prefs.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { CardMenu } from "card-menu.slint";
 import { KeyHint } from "key-hint.slint";
-import { NoticeSlot } from "calendar.slint";
-import { FocusTrack, Button, CardRow, EmptyState, ErrorState, FocusRing, GridRing, Handoff, Icon, IconButton, KeyFocus, LoadingMore, LongFade, MediaCard, PosterGrid, OfflineStrip, ScrollIndicator, SmoothScroll, SectionTitle, SkeletonGrid, Spinner, TextField, Format, SectionHead } from "components.slint";
+import { FocusTrack, Button, CardRow, EmptyState, ErrorState, FocusRing, GridRing, Handoff, Icon, IconButton, KeyFocus, LoadingMore, LongFade, MediaCard, PosterGrid, ScrollIndicator, SmoothScroll, SectionTitle, SkeletonGrid, Spinner, TextField, Format, SectionHead } from "components.slint";
 
 // Fades in once when it appears (a state block swapping in as the query
 // settles). Fade only, no rise: this happens on every search.
@@ -79,48 +79,6 @@ component RecentRow inherits Rectangle {
         activated => { root.run(); }
     }
     if fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
-}
-
-// A results section whose source failed: its title, why, and Try again.
-component SourceError inherits VerticalLayout {
-    in property <string> title;
-    in property <string> message;
-    callback retry();
-    spacing: 12px;
-    SectionTitle { text: root.title; }
-    Rectangle {
-        height: row.preferred-height;
-        border-radius: Theme.radius-card;
-        background: Theme.surface;
-        border-width: 1px;
-        border-color: Theme.hairline;
-        row := HorizontalLayout {
-            padding: 14px;
-            padding-left: 16px;
-            spacing: 12px;
-            Rectangle {
-                width: 20px;
-                Icon { name: "alert"; size: 20px; color: Theme.danger; }
-            }
-            Text {
-                horizontal-stretch: 1;
-                text: root.message;
-                color: Theme.text;
-                font-size: Theme.size-body;
-                vertical-alignment: center;
-                wrap: word-wrap;
-            }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    compact: true;
-                    icon: "reload";
-                    text: "Try again";
-                    clicked => { root.retry(); }
-                }
-            }
-        }
-    }
 }
 
 // Seerr results as the same request cards Home and collections use, with
@@ -220,20 +178,22 @@ export component SearchScreen inherits Rectangle {
     property <bool> lib-failed: AppState.search-library-error != "";
     // Connected, and not turned off in Settings > Seerr.
     property <bool> seerr-on: AppState.seerr-enabled && Prefs.seerr-in-search;
-    // Offline it is no news that Seerr didn't answer either.
-    property <bool> seerr-failed: root.seerr-on && !AppState.search-offline && AppState.search-seerr-error != "";
+    property <bool> seerr-failed: root.seerr-on && AppState.search-seerr-error != "";
+    // Whose titles are missing. Not while they may still come.
+    property <string> lacks: root.lacking.text;
+    property <SearchLacks> lacking: !root.has-query || root.busy || root.find-loading ? { text: "", again: false }
+        : AppState.search-lacks(AppState.search-library-error, AppState.search-offline, root.seerr-failed ? AppState.search-seerr-error : "", AppState.finds[0], AppState.finds[1]);
     // It has only titles that the library's results have too.
     property <bool> seerr-hidden: root.seerr-on && AppState.search-hidden-note != "";
     // Every source failed: one error for the page.
     property <bool> all-failed: has-query && !AppState.search-busy && lib-failed && (!root.seerr-on || seerr-failed)
         && !root.find-loading && root.find-n == 0 && root.own-n == 0;
     // Offline the downloads are the answer: nobody waits for Seerr then.
-    property <length> source-error-h;
     property <bool> busy: AppState.search-busy || (root.seerr-on && AppState.search-seerr-busy && !AppState.search-offline);
     property <bool> nothing-shown: has-query && !root.busy
-        && !lib-failed && !seerr-failed
+        && !root.all-failed
         && AppState.search-library.length == 0
-        && !root.find-loading && !root.find-failed && root.find-n == 0
+        && !root.find-loading && root.find-n == 0
         && root.own-n == 0
         && (!root.seerr-on || (AppState.search-seerr.length == 0 && !root.seerr-hidden));
     // Nothing came back, but the filters may be what's in the way.
@@ -402,11 +362,6 @@ export component SearchScreen inherits Rectangle {
     property <int> find-n: AppState.finds[0].items.length + AppState.finds[1].items.length;
     property <string> find-where: AppState.finds[0].place + (AppState.finds[1].place != "" ? " and " + AppState.finds[1].place : "");
     property <bool> find-loading: root.has-query && (AppState.finds[0].loading || AppState.finds[1].loading);
-    property <bool> find-failed: root.has-query && (root.has-failed(AppState.finds[0]) || root.has-failed(AppState.finds[1]));
-    // Offline it is no news that they didn't answer either.
-    pure function has-failed(f: FindSection) -> bool {
-        return f.place != "" && !AppState.search-offline && f.error != "" && f.items.length == 0;
-    }
     property <int> lib-cols: 1;
     property <int> seerr-cols: 1;
     property <int> find-cols: Math.max(1, Math.floor((root.width - root.edge - root.end-edge + Theme.card-gap) / (root.min-card + Theme.card-gap)));
@@ -591,31 +546,9 @@ export component SearchScreen inherits Rectangle {
         content-height: col.preferred-height;
         flicked => { root.maybe-load-more(); }
 
-        // Offline: what search covers, with a way to try the server again.
-        // Always there, closed while online, so it opens and folds from
-        // where it is; the results below follow its height.
-        strip := OfflineStrip {
-            // With the gap under it, which closes along with it.
-            property <length> room: self.height + Math.min(32px, self.height);
-            x: root.edge;
-            y: Theme.top-bar-height + 96px;
-            width: root.width - root.edge - root.end-edge;
-            visible: self.height > 0px;
-            showing: root.downloads-only;
-            open-room: true;
-            message: "Search covers your downloads for now. What you watch syncs when your server is back.";
-            can-retry: true;
-            busy: AppState.reconnecting;
-            retry => {
-                AppState.reconnecting = true;
-                AppState.refresh-home();
-            }
-        }
-
         Placeholders {
             x: root.edge;
-            // Under the message about the one source that failed, if any.
-            y: col.padding-top + (root.has-query && !root.all-failed && (root.lib-failed || root.seerr-failed) ? root.source-error-h + root.section-gap : 0px);
+            y: col.padding-top;
             width: root.width - root.edge - root.end-edge;
             loading: root.waiting;
             SkeletonGrid {
@@ -628,7 +561,7 @@ export component SearchScreen inherits Rectangle {
             width: root.width;
             padding-left: root.edge;
             padding-right: root.end-edge;
-            padding-top: Theme.top-bar-height + 96px + strip.room;
+            padding-top: Theme.top-bar-height + 96px;
             padding-bottom: 56px;
 
             all := VerticalLayout {
@@ -661,19 +594,6 @@ export component SearchScreen inherits Rectangle {
                                 changed cols => { root.lib-cols = self.cols; }
                                 changed card-height => { root.lib-card-h = self.card-height; }
                                 changed top => { root.lib-y = self.top; }
-                            }
-                        }
-                    }
-                    // One source failed: say so where its results would be.
-                    if key == "library" && root.has-query && !root.all-failed && root.lib-failed: Settle {
-                        changed height => { root.source-error-h = self.height - root.section-gap; }
-                        init => { root.source-error-h = self.height - root.section-gap; }
-                        VerticalLayout {
-                            padding-bottom: root.section-gap;
-                            SourceError {
-                                title: "In your library";
-                                message: AppState.search-library-error;
-                                retry => { AppState.search-retry(); }
                             }
                         }
                     }
@@ -713,18 +633,6 @@ export component SearchScreen inherits Rectangle {
                         changed query => { own-row.to-start(); }
                     }
 
-                    if key == "request" && root.has-query && !root.all-failed && root.seerr-failed: Settle {
-                        changed height => { root.source-error-h = self.height - root.section-gap; }
-                        init => { root.source-error-h = self.height - root.section-gap; }
-                        VerticalLayout {
-                            padding-bottom: root.section-gap;
-                            SourceError {
-                                title: "Request";
-                                message: AppState.search-seerr-error;
-                                retry => { AppState.search-retry(); }
-                            }
-                        }
-                    }
                     if key == "request" && root.seerr-on && (root.seerr-n > 0 || root.seerr-hidden || (root.seerr-late && root.lib-n + root.own-n + root.find-n > 0)): seerr-sec := Settle {
                         VerticalLayout {
                             padding-bottom: root.section-gap;
@@ -810,21 +718,15 @@ export component SearchScreen inherits Rectangle {
 
                     // What AniList and Simkl have.
                     if root.is-find(key) && !root.waiting && !root.all-failed && root.has-query
-                        && (section.f.items.length > 0 || section.f.loading || root.has-failed(section.f)): find-sec := Settle {
+                        && (section.f.items.length > 0 || section.f.loading): find-sec := Settle {
                         property <int> slot: root.slot-of(key);
                         property <int> n: section.f.items.length;
                         property <bool> last: root.find-last == self.slot;
-                        property <bool> failed: root.has-failed(section.f);
                         // As many as its rows show.
                         property <int> room: root.find-rows[self.slot] * root.find-cols;
                         VerticalLayout {
                             padding-bottom: root.section-gap;
-                            if find-sec.failed: SourceError {
-                                title: "On " + section.f.place;
-                                message: section.f.error;
-                                retry => { AppState.find-retry(find-sec.slot); }
-                            }
-                            if !find-sec.failed: HorizontalLayout {
+                            HorizontalLayout {
                                 alignment: start;
                                 padding-bottom: Theme.sp-4;
                                 spacing: Theme.sp-3;
@@ -836,18 +738,6 @@ export component SearchScreen inherits Rectangle {
                                     visible: self.opacity > 0.01;
                                     animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
                                     Spinner { size: 16px; tint: Theme.text-secondary; }
-                                }
-                            }
-                            // One service didn't answer: the other's titles stand under this.
-                            if section.f.note != "" && find-sec.n > 0 && !AppState.search-offline: VerticalLayout {
-                                padding-bottom: Theme.sp-4;
-                                NoticeSlot {
-                                    on: true;
-                                    icon: "alert";
-                                    icon-color: Theme.warning;
-                                    text: section.f.note;
-                                    action: "Try again";
-                                    act => { AppState.find-retry(find-sec.slot); }
                                 }
                             }
                             if find-sec.n == 0 && section.f.loading: SkeletonGrid {
@@ -911,6 +801,26 @@ export component SearchScreen inherits Rectangle {
                                 LoadingMore { showing: section.f.loading && !section.f.refreshing; }
                             }
                         }
+                    }
+                }
+            }
+            // Where the missing titles would be.
+            if root.lacks != "" && !root.waiting && !root.nothing-shown && !root.all-failed: Settle {
+                HorizontalLayout {
+                    spacing: Theme.sp-3;
+                    alignment: start;
+                    Text {
+                        max-width: Math.max(0px, col.width - root.edge - root.end-edge - (root.lacking.again ? 100px : 0px));
+                        text: root.lacks;
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-body;
+                        horizontal-alignment: left;
+                        wrap: word-wrap;
+                    }
+                    if root.lacking.again: TextLink {
+                        text: "Try again";
+                        font-size: Theme.size-body;
+                        clicked => { AppState.search-retry(); }
                     }
                 }
             }
@@ -991,9 +901,16 @@ export component SearchScreen inherits Rectangle {
                         width: Math.min(460px, col.width - root.edge - root.end-edge);
                         icon: "search";
                         title: "No matches for “" + AppState.search-text + "”";
-                        message: AppState.search-offline
-                            ? "Only what's downloaded can be searched until your server is back."
-                            : "Check the spelling or try a shorter title.";
+                        message: root.lacks != "" ? root.lacks : "Check the spelling or try a shorter title.";
+                        if root.lacking.again: HorizontalLayout {
+                            alignment: center;
+                            padding-top: Theme.sp-2;
+                            Button {
+                                text: "Try again";
+                                kind: "secondary";
+                                clicked => { AppState.search-retry(); }
+                            }
+                        }
                     }
                 }
             }
@@ -1005,7 +922,7 @@ export component SearchScreen inherits Rectangle {
                         width: Math.min(460px, col.width - root.edge - root.end-edge);
                         icon: "filter";
                         title: "No matches for “" + AppState.search-text + "” with these filters";
-                        message: "Clear the filters to search everything.";
+                        message: "Clear the filters to search everything." + (root.lacks != "" ? " " + root.lacks : "");
                         HorizontalLayout {
                             alignment: center;
                             padding-top: 8px;

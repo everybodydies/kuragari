@@ -132,6 +132,7 @@ final class AppModel {
         deletes.app = self
         together.app = self
         ahead.app = self
+        reach.hasDownloads = { [weak self] in self?.hasDownloads == true }
     }
 
     /// Opens the database and signs back in to the saved account. Until the

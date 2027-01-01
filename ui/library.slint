@@ -3,7 +3,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, Screen } from "state.slint";
-import { FocusTrack, Button, EmptyState, ErrorState, Icon, LongFade, OfflineStripState, PosterGrid, RestLine, ScrollIndicator, SmoothScroll, SkeletonGrid, Spinner } from "components.slint";
+import { FocusTrack, Button, EmptyState, ErrorState, Icon, LongFade, PosterGrid, RestLine, ScrollIndicator, SmoothScroll, SkeletonGrid, Spinner } from "components.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { KeyHint } from "key-hint.slint";
 import { RingMoves } from "ring.slint";
@@ -55,7 +55,7 @@ export component LibraryScreen inherits Rectangle {
     // The grid shows an error in its place: nothing to sort.
     property <bool> blocked: AppState.library-error != "" && AppState.library-items.length == 0 && !AppState.library-loading;
 
-    property <bool> stale: AppState.library-stale && AppState.library-stale-said && AppState.library-error != "";
+    property <bool> stale: AppState.library-stale && AppState.library-error != "";
     property <bool> stale-leaving: false;
     property <string> stale-why;
     changed stale => {
@@ -63,7 +63,7 @@ export component LibraryScreen inherits Rectangle {
         root.stale-leaving = !root.stale;
     }
     Timer {
-        interval: OfflineStripState.fold;
+        interval: Theme.move + 40ms; // own value: a frame or two past the fold it waits for
         running: root.stale-leaving;
         triggered => { root.stale-leaving = false; }
     }
@@ -364,7 +364,7 @@ export component LibraryScreen inherits Rectangle {
                 gone: !root.stale;
                 full-height: strip.preferred-height;
                 rise: 6px;
-                // Home's "Couldn't refresh" look: amber, a lead and the
+                // As NoticeStrip: amber, a lead and the
                 // reason under it, no wider than reads in one glance.
                 HorizontalLayout {
                     alignment: start;
@@ -389,7 +389,7 @@ export component LibraryScreen inherits Rectangle {
                                 alignment: center;
                                 spacing: 2px;
                                 Text {
-                                    text: AppState.library-stale-title;
+                                    text: "Couldn't apply that change";
                                     color: Theme.text;
                                     font-size: Theme.size-body;
                                     font-weight: 600;

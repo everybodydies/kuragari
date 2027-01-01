@@ -22,6 +22,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use crate::again::{self, Part};
 use crate::app::{AppRef, Route, model, update_rows};
+use crate::late::{self, About};
 use crate::library::{CardData, ToCard, load_card_images};
 use crate::{AppState, AppWindow, Card, CastMember, PersonInfo};
 
@@ -177,6 +178,10 @@ pub fn load(app: &AppRef, w: &AppWindow, id: String, name: String, via: Option<V
                 }
             });
             st.set_person_loading(false);
+            if remembered || titles.as_ref().is_err_and(|e| e.is_away()) {
+                late::page_gone(w);
+            }
+            late::heard(About::Page);
             let titles = match titles {
                 Ok(t) => t,
                 // Offline: the page that is there stays, quietly.

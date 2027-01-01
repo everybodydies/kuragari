@@ -56,16 +56,15 @@ pub struct Pick {
 }
 
 /// Asks Seerr for the rows' titles, and `jf` for those that are in the
-/// library. `None` when Seerr answered nothing.
-pub async fn fetch(seerr: &seerr::Client, jf: Option<&jellyfin::Client>) -> Option<Found> {
+/// library. An error when Seerr answered nothing.
+pub async fn fetch(seerr: &seerr::Client, jf: Option<&jellyfin::Client>) -> Result<Found, seerr::Error> {
     let get = async |list| {
         seerr
             .discover(list, 1)
             .await
             .map(|p| p.results)
             .inspect_err(note)
-            .map_err(|e| log::warn!("seerr discover {list:?}: {e}"))
-            .ok()
+            .inspect_err(|e| log::warn!("seerr discover {list:?}: {e}"))
     };
     let (trending, movies, tv, soon_movies, soon_tv) = tokio::join!(
         get(Discover::Trending),
@@ -74,15 +73,25 @@ pub async fn fetch(seerr: &seerr::Client, jf: Option<&jellyfin::Client>) -> Opti
         get(Discover::UpcomingMovies),
         get(Discover::UpcomingTv),
     );
+    let (trending, failed) = match trending {
+        Ok(found) => (Some(found), None),
+        Err(e) => (None, Some(e)),
+    };
+    let (movies, tv, soon_movies, soon_tv) = (movies.ok(), tv.ok(), soon_movies.ok(), soon_tv.ok());
     let lists = Lists { trending, popular: pair(movies, tv), soon: pair(soon_movies, soon_tv) };
-    if lists.trending.is_none() && lists.popular.is_none() && lists.soon.is_none() {
-        return None;
+    if let Some(e) = failed.filter(|_| lists.popular.is_none() && lists.soon.is_none()) {
+        return Err(e);
     }
     let library = match jf {
         Some(jf) => on_server(jf, &lists).await,
         None => HashMap::new(),
     };
-    Some(Found { lists, library })
+    Ok(Found { lists, library })
+}
+
+/// Why none of them came.
+pub fn trouble(e: &seerr::Error) -> &'static str {
+    if e.is_away() { "Seerr can't be reached." } else { "Couldn't load what's on Seerr." }
 }
 
 /// The rows to show, without empty ones. `held`: requests Seerr doesn't

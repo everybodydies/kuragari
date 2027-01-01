@@ -7,7 +7,7 @@ import { Prefs } from "prefs.slint";
 import { SettingsSearch, SettingsSections } from "settings-widgets.slint";
 import { CardMenu } from "card-menu.slint";
 import { KeyHint } from "key-hint.slint";
-import { ArtPlaceholder, Button, CardRow, CardSkeleton, EmptyState, ErrorState, FocusRing, FocusTrack, Icon, KeyFocus, OfflineStrip, OfflineStripState, ProgressBar, ScrollIndicator, Skeleton, SmoothScroll, Spinner } from "components.slint";
+import { ArtPlaceholder, Button, CardRow, CardSkeleton, EmptyState, ErrorState, FocusRing, FocusTrack, Icon, KeyFocus, ProgressBar, ScrollIndicator, Skeleton, SmoothScroll, Spinner } from "components.slint";
 import { HoverTip } from "tooltip.slint";
 
 // A Home reload swaps the banner's slides (set_heroes in src/library/home.rs):
@@ -705,26 +705,6 @@ export component HomeScreen inherits Rectangle {
     }
 
     property <length> gap: Theme.sp-5;
-    // What the notice says, kept while it folds away.
-    property <bool> stale: AppState.home-stale != "" && !AppState.home-offline;
-    property <bool> stale-leaving: false;
-    property <string> stale-text: AppState.home-stale;
-    property <string> stale-title: AppState.home-stale-title;
-    property <string> stale-now: AppState.home-stale;
-    changed stale-now => {
-        if root.stale-now != "" {
-            root.stale-text = root.stale-now;
-            root.stale-title = AppState.home-stale-title;
-        }
-    }
-    property <string> stale-row: AppState.home-stale-title;
-    changed stale-row => { if root.stale-now != "" { root.stale-title = root.stale-row; } }
-    changed stale => { root.stale-leaving = !root.stale; }
-    Timer {
-        interval: OfflineStripState.fold;
-        running: root.stale-leaving;
-        triggered => { root.stale-leaving = false; }
-    }
 
     flick := SmoothScroll {
         active: AppState.screen == Screen.home;
@@ -739,8 +719,7 @@ export component HomeScreen inherits Rectangle {
 
         col := VerticalLayout {
             width: root.width;
-            // Each block brings the 24 px below it (`gap`), so a notice that
-            // folds away takes its own along.
+            // Each block brings the 24 px below it (`gap`).
             padding-bottom: 56px - root.gap;
             padding-top: root.hero-on ? 0px : Theme.top-bar-height + 16px;
 
@@ -757,42 +736,6 @@ export component HomeScreen inherits Rectangle {
                     focus-button: root.kb && root.focus-row < 0 ? root.focus-col : -1;
                     // Out of view (scrolled more than half past it): hold the slide.
                     paused: flick.content-y < -root.hero-height / 2;
-                }
-            }
-            // Offline: Home is made of the downloads; say so, with a way
-            // to try the server again.
-            // Kept for the strip's fold once the server is back.
-            if (AppState.home-offline || OfflineStripState.home-leaving) && AppState.home-view.length > 0: HorizontalLayout {
-                padding-left: root.edge;
-                padding-right: root.end-edge;
-                OfflineStrip {
-                    showing: AppState.home-offline;
-                    gap: root.gap;
-                    message: "Showing what's downloaded. What you watch syncs when your server is back.";
-                    can-retry: true;
-                    busy: AppState.reconnecting;
-                    retry => {
-                        AppState.reconnecting = true;
-                        AppState.refresh-home();
-                    }
-                }
-            }
-            // A reload failed: the rows below stay, marked as possibly out of
-            // date, with a way to try again. Kept for its fold, too.
-            if (root.stale || root.stale-leaving) && !AppState.home-offline && (AppState.home-view.length > 0 || root.hero-on): HorizontalLayout {
-                padding-left: root.edge;
-                padding-right: root.end-edge;
-                OfflineStrip {
-                    icon: "alert";
-                    title: root.stale-title;
-                    busy-title: "Refreshing Home…";
-                    message: root.stale-text;
-                    showing: root.stale;
-                    gap: root.gap;
-                    can-retry: true;
-                    busy: AppState.home-refreshing;
-                    open-room: true;
-                    retry => { AppState.refresh-home(); }
                 }
             }
             for row[i] in AppState.home-view: arrive := Arrival {
@@ -853,23 +796,6 @@ export component HomeScreen inherits Rectangle {
                     }
                 }
             }
-            // Seerr's rows, which come last unless they were moved. Offline,
-            // the strip above says enough.
-            if AppState.discover-missing && !AppState.offline && AppState.home-view.length > 0: HorizontalLayout {
-                padding-left: root.edge;
-                padding-right: root.end-edge;
-                OfflineStrip {
-                    icon: "alert";
-                    title: "Couldn't load what's on Seerr";
-                    busy-title: "Asking Seerr…";
-                    message: AppState.seerr-away ? "Seerr can't be reached right now. Kuragari keeps trying." : "The rest of Home is up to date.";
-                    can-retry: true;
-                    busy: AppState.discover-loading;
-                    gap: root.gap;
-                    open-room: true;
-                    retry => { AppState.retry-discover(); }
-                }
-            }
             // Couldn't load and nothing to show from before: say so, with a
             // way to try again, instead of "nothing on your server".
             if !root.hero-on && AppState.home-view.length == 0 && AppState.home-error != "": Arrive {
@@ -914,11 +840,8 @@ export component HomeScreen inherits Rectangle {
                             kind: AppState.offline ? "primary" : "secondary";
                             text: AppState.offline ? "Try again" : "Refresh";
                             icon: "reload";
-                            busy: AppState.offline && AppState.reconnecting;
-                            clicked => {
-                                if AppState.offline { AppState.reconnecting = true; }
-                                AppState.refresh-home();
-                            }
+                            busy: AppState.offline && AppState.home-refreshing;
+                            clicked => { AppState.refresh-home(); }
                         }
                         if AppState.offline: Button {
                             kind: "ghost";

@@ -13,7 +13,6 @@ use std::time::Duration;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::my_list::AnimeOn;
-use crate::tracking::Service;
 
 /// A title or query as it is compared: lowercase, without accents and
 /// apostrophes, other punctuation as spaces. "Pokémon: Mewtwo's Return" is
@@ -126,11 +125,6 @@ pub async fn both<T>(mut a: Answering<T>, mut b: Answering<T>) -> (Answer<T>, An
             Err(_) => (Answer::Late(a), Answer::Here(first)),
         },
     }
-}
-
-/// The line over the results when only one service answered.
-pub fn missing_note(service: Service, error: &str) -> String {
-    format!("Titles from {} are missing. {error}", service.name())
 }
 
 #[cfg(test)]

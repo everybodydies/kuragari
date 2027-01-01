@@ -58,7 +58,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Download from a poster's menu | Yes: movies, episodes and all of a series | Yes: movies, episodes and all of a series |
 | A menu on every poster and episode: play, mark watched, favourite, download | Yes, by right-click or the Menu key | Yes, by holding it; episodes in a list can be swiped too |
 | Home, an open library, title or person and the Calendar load again by themselves when you watch or mark something on another device, or once offline progress has synced | Yes, and when a notification for new episodes comes; after a pause on the other device once the window comes to the front | Yes; after a pause on the other device once the app is opened again |
-| A Home row that can't be loaded stays as it was, with a strip that says so | Yes | Yes |
+| A Home row that can't be loaded stays as it was | Yes | Yes |
 | Load a page again by hand | Yes, with `F5`, on Home, libraries, the Calendar, Lists and Requests | Yes, by pulling it down; on a title's or person's page that closes it, and they load again by themselves |
 | Banner on Home moves on by itself | Yes, every 8 seconds | Yes, every 8 seconds; not while a finger is on it or the page moves, with Reduce Motion, VoiceOver or Switch Control |
 | Remove from Continue Watching | Yes | Yes |
@@ -80,14 +80,14 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | The page shows what it has and loads the rest by itself, when the service says or after growing pauses | Yes, on every page and in the list editor and request sheet | Yes, on every page and in the list editor and request sheet |
 | Home without a connection | Yes, made of all downloads that can play, whatever the filters on the Downloads page hide | Yes, made of the downloads, when the app starts without one; a Home that was loaded before stays |
 | Search without a connection | Yes, in the downloads | Yes, in the downloads |
-| Notices when the Jellyfin server goes away while the app is open | Yes, with "You're offline" in the rail | Yes, with a strip on Home |
+| One notice when Jellyfin, Seerr or a tracking service can't be reached, which shrinks to a small sign; pressing it tries again | Yes, in the side bar | Yes, above the tab bar |
+| A grey line in Search and the Calendar says whose titles are missing | Yes | Yes |
 | While Jellyfin is away, titles, seasons and library lists that were loaded since the app was started open again, and other titles with what is known of them; Play is dimmed for what isn't downloaded | Yes | Yes |
 | Lists from AniList, MyAnimeList and Simkl and the pages from Seerr keep loading while only Jellyfin is away | Yes | Yes |
 | Play on a page that was open when the server went away starts the downloaded episode | Yes, the one its button names if it is downloaded | Yes, the next one of the downloaded |
 | Request and all that goes through Seerr is dimmed while it is away, and a web trailer without internet | Yes | Yes |
 | Settings say when Seerr or a tracking service can't be reached, and when it is back | Yes, with an amber dot | Yes, with a warning sign |
 | Once a service is back, open pages load what they miss at once, and waiting updates to the tracking services are sent | Yes | Yes |
-| Home says when Seerr's rows couldn't be loaded | Yes | Yes |
 | A page that still shows what it had says only after 10 seconds that it couldn't be refreshed | Yes | Yes |
 | The Calendar's notice about what is missing can be closed | Yes | Yes, and it scrolls away |
 

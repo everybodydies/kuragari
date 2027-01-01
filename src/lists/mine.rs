@@ -109,6 +109,6 @@ pub(super) fn showing(app: &AppRef) -> Option<Showing> {
         let waiting = crate::tracking::waiting_count(&app.store, service.tracked());
         sources.push(Source { service: service.tracked(), listed, error: lists.error(), waiting });
     }
-    let OneList { rows, summary, note, .. } = one_list(sources, service::with_menu(|m| from(m)), service::anime_on())?;
-    Some(Showing { rows, summary, note })
+    let OneList { rows, summary, trouble } = one_list(sources, service::with_menu(|m| from(m)), service::anime_on())?;
+    Some(Showing { rows, summary, trouble })
 }

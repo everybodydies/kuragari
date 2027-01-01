@@ -25,7 +25,7 @@ pub(crate) use kuragari_core::calendar::Marks;
 use kuragari_core::calendar::{
     self as core, Basis, Entry, Kind, Open, Picks, adopt_marks, ask, basis, end_words, failed_note, found, known, read_marks, Status, unreachable_message, within,
 };
-use kuragari_core::again::{Again, Passes, noting, said};
+use kuragari_core::again::{Passes, noting, said};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::again::{self, Part};
@@ -66,8 +66,6 @@ struct State {
     basis: Option<(Arc<Basis>, Instant)>,
     /// Sources that didn't answer for some loaded weeks.
     failed: Vec<&'static str>,
-    /// They are asked again by themselves.
-    missed: Option<Again>,
     /// All of it is being loaded: further weeks wait for that.
     opening: bool,
     /// The day that is marked as today on the screen.
@@ -90,9 +88,6 @@ static REREAD: AtomicU64 = AtomicU64::new(0);
 thread_local! {
     /// The weeks (their Mondays) whose posters are loaded or on their way.
     static POSTERS: RefCell<HashSet<i32>> = RefCell::new(HashSet::new());
-    /// Who didn't answer when that notice was closed. It stays closed until
-    /// all have, or someone else doesn't.
-    static CLOSED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
 
 fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
@@ -108,7 +103,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     }
     let month = app.store.get::<bool>(MONTH_KEY).ok().flatten().unwrap_or(false);
     if let Ok(mut g) = STATE.lock() {
-        *g = Some(State { menu, timeline: Timeline::new(month), entries: Vec::new(), basis: None, failed: Vec::new(), missed: None, opening: false, today: today_id() });
+        *g = Some(State { menu, timeline: Timeline::new(month), entries: Vec::new(), basis: None, failed: Vec::new(), opening: false, today: today_id() });
     }
     show_menu(w, true);
 
@@ -291,11 +286,6 @@ fn key(app: &AppRef, w: &AppWindow, what: &str) -> bool {
             st.set_calendar_note(SharedString::new());
             true
         }
-        "dismiss-failed" => {
-            CLOSED.with_borrow_mut(|c| *c = with_state(|s| s.failed.clone()).unwrap_or_default());
-            st.set_calendar_failed(SharedString::new());
-            true
-        }
         "clear" if focused.is_some() => {
             clear_focus(w);
             true
@@ -352,7 +342,6 @@ pub fn forget() {
         s.basis = None;
         s.entries.clear();
         s.failed.clear();
-        s.missed = None;
         s.timeline.clear();
         s.opening = false;
     });
@@ -393,7 +382,6 @@ fn reload(w: &AppWindow) {
     if w.global::<AppState>().get_calendar_loading() {
         return;
     }
-    CLOSED.take();
     late::asked(About::Calendar);
     core::forget_all();
     changed();
@@ -496,9 +484,6 @@ fn load(app: &AppRef, w: &AppWindow) {
         st.set_calendar_error("".into());
         st.set_calendar_loading(true);
     }
-    if !have {
-        CLOSED.take();
-    }
     if !have && !by_itself {
         show::clear();
         st.set_calendar_empty(false);
@@ -543,6 +528,9 @@ fn load(app: &AppRef, w: &AppWindow) {
                 st.set_calendar_loading(false);
                 with_state(|s| s.opening = false);
                 show_note(&app, w, &missing);
+                if !failed.is_empty() && late::is_asked(About::Calendar) {
+                    crate::sign::asked(w);
+                }
                 let same = |s: &mut State| {
                     let Some(new) = &entries else { return true };
                     let (new, old) = (within(new.clone(), &days), within(s.entries.clone(), &days));
@@ -593,7 +581,6 @@ fn load(app: &AppRef, w: &AppWindow) {
                     let days = days.start.max(monday(known.0))..days.end.min(monday(known.1) + 7);
                     s.entries = within(entries, &days);
                     s.failed = failed;
-                    s.missed = missed;
                     s.basis = Some((basis, Instant::now()));
                     let counts = s.counts(&days);
                     let first = s.timeline.weeks.is_empty();
@@ -664,7 +651,6 @@ fn load_more(app: &AppRef) {
                     // the whole of it is asked for again.
                     again::begin(&app2, Part::Calendar);
                     again::settle(&app2, Part::Calendar, missed, load);
-                    with_state(|s| s.missed = missed);
                 }
                 let behind = found.behind || marks_moved() != marks;
                 with_state(|s| {
@@ -822,13 +808,7 @@ fn fill(app: &AppRef, w: &AppWindow, keep: bool) {
 
 /// The line about the sources that didn't answer.
 fn show_failed(w: &AppWindow, s: &State) {
-    let closed = CLOSED.with_borrow_mut(|c| {
-        if s.failed.iter().any(|f| !c.contains(f)) || s.failed.is_empty() {
-            c.clear();
-        }
-        !c.is_empty()
-    });
-    let text = if closed { String::new() } else { said(&failed_note(&s.failed), s.missed) };
+    let text = failed_note(&s.failed).trim_end_matches('.').to_owned();
     late::text(w, About::Calendar, text, |w, text| w.global::<AppState>().set_calendar_failed(text.into()));
 }
 

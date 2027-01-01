@@ -15,25 +15,6 @@ extension View {
     }
 }
 
-extension View {
-    /// Sets `says` once a page that still shows what it had `isWrong` for 10 seconds:
-    /// after a short dropout the next try is quicker, and no strip comes and
-    /// goes. Whoever asked by hand hears at once: set `says` to `isWrong` after
-    /// that load. What is missing as the page first `shows` something was never
-    /// there, and is said at once too.
-    func saysLate(_ isWrong: Bool, shows: Bool = true, _ says: Binding<Bool>) -> some View {
-        task(id: isWrong) {
-            guard isWrong else {
-                says.wrappedValue = false
-                return
-            }
-            guard !says.wrappedValue, (try? await Task.sleep(for: .seconds(10))) != nil else { return }
-            withAnimation(Theme.appear) { says.wrappedValue = true }
-        }
-        .onChange(of: shows) { if shows, isWrong { says.wrappedValue = true } }
-    }
-}
-
 extension Error {
     /// How to ask again for what ended in this, if it can pass.
     var again: Again? {

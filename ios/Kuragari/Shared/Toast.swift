@@ -232,8 +232,9 @@ extension View {
     func showsToasts(leaving: Bool = false, beside: CGFloat = 0) -> some View { modifier(ShowsToasts(leaving: leaving, beside: beside)) }
 
     /// Shows them in the thumb's reach, over the tab bar
-    /// and the card that takes `covered`.
-    func showsToasts(overTabBar covered: CGFloat) -> some View { modifier(ShowsToasts(leaving: false, covered: covered)) }
+    /// and the card that takes `covered`, and over the `notice`, which is above
+    /// the keyboard too.
+    func showsToasts(overTabBar covered: CGFloat, notice: CGFloat) -> some View { modifier(ShowsToasts(leaving: false, covered: covered, notice: notice)) }
 
     /// Shows them at the bottom of a sheet that has no button there.
     /// `foot`: how much of the bottom its page keeps clear, with a search field
@@ -246,6 +247,7 @@ private struct ShowsToasts: ViewModifier {
     var beside: CGFloat = 0
     /// Over the tab bar and this much more.
     var covered: CGFloat?
+    var notice: CGFloat = 0
     /// Over this much of a sheet's bottom.
     var foot: CGFloat?
 
@@ -259,7 +261,7 @@ private struct ShowsToasts: ViewModifier {
         // Not the one less the other: the keyboard's changes before the field's.
         if let foot { return max(foot, edge) + 8 }
         guard let covered else { return 0 }
-        return edge > 100 ? 80 : TabBar.height(over: edge) + covered + app.toasts.lift + 8
+        return notice + (edge > 100 ? 80 : TabBar.height(over: edge) + covered + app.toasts.lift + 8)
     }
     private var isLow: Bool { covered != nil || foot != nil }
 
@@ -274,6 +276,7 @@ private struct ShowsToasts: ViewModifier {
                 .ignoresSafeArea(edges: foot == nil ? [] : .bottom)
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { edge = $0 }
                 .animation(Theme.move, value: app.toasts.lift)
+                .animation(Theme.move, value: notice)
                 .animation(Theme.move, value: foot.map { max($0, edge) })
         }
         .onAppear { if !leaving { app.toasts.open(place) } }

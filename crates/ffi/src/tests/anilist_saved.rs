@@ -64,8 +64,8 @@ async fn one_start() {
     let after = if start == "first" || start == "down" { "Saved" } else { "New" };
     assert_eq!(titles(&app), Some(vec![after.into()]));
     if start == "down" {
-        let note = app.my_list(None).unwrap().note;
-        assert!(note.contains("Couldn't refresh your AniList titles. They are from before."), "{note}");
+        let list = app.my_list(None).unwrap();
+        assert!(list.gone || list.note.contains("Couldn't refresh your AniList titles. They are from before."), "{}", list.note);
     }
 }
 

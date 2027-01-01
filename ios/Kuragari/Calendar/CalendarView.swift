@@ -50,25 +50,8 @@ struct CalendarView: View {
     /// Room under the last row, so that today gets to the top even with
     /// little after it.
     @State private var spare: CGFloat = 0
-    /// Room that what is wrong leaves above the list when it goes to today's
-    /// row. It closes smoothly, or the days would jump up.
-    @State private var gap: CGFloat = 0
-    @State private var saysWrong = false
-    /// The one that shows, with today.
-    @State private var notice: Notice?
-    /// The one that was closed. It stays so until all is there, or something else
-    /// is wrong.
-    @State private var closed: Notice?
-
-    private struct Notice: Equatable {
-        /// Who didn't answer. Empty when nothing could be loaded again.
-        var who: [Party] = []
-        var isAway = false
-        let why: String
-
-        /// Closing one is meant for both, away or not.
-        func isLike(_ other: Notice?) -> Bool { who == other?.who && why == other?.why }
-    }
+    /// Whose titles are missing, as it stands under today.
+    @State private var lacks = ""
 
     private struct Leaving {
         let number: Int
@@ -110,8 +93,6 @@ struct CalendarView: View {
         /// Where each day starts and the last row ends, from the first row on.
         var starts: [Int32: CGFloat] = [:]
         var end: CGFloat?
-        /// How high what is wrong is above the list, with its room.
-        var strip: CGFloat = 0
         /// How much of the list the screen shows.
         var view: CGFloat = 0
 
@@ -162,37 +143,17 @@ struct CalendarView: View {
         return (week?.days.first { $0.id == day } ?? week?.days.first)?.month
     }
 
-    private var wrong: Notice? {
-        if let problem = loading.problem { return page == nil ? nil : Notice(why: problem) }
-        guard let page, !page.failed.isEmpty else { return nil }
-        return Notice(who: page.silent, isAway: page.away, why: page.failed)
+    /// Says under today whose titles are missing, or that none are any more.
+    /// While that would move the days on the screen it waits, unless the list
+    /// `moves` anyway or nobody sees it. What was missing and came moves them too,
+    /// so then the line can go as well.
+    private func tell(moves: Bool = false) {
+        guard let page, page.failed != lacks else { return }
+        // Not laid out, it is above the screen or below it.
+        let at = sight.tops[lists]?[page.today] ?? ((place ?? page.today) < page.today ? .infinity : -.infinity)
+        guard moves || at > (page.failed.isEmpty ? -40 : sight.view) else { return }
+        withAnimation(sight.comes ? nil : Theme.appear) { lacks = page.failed }
     }
-
-    private func strip(_ notice: Notice) -> some View {
-        let says: (title: String, message: String) = notice.who.isEmpty ? ("Couldn't refresh", notice.why) : app.reach.missing(notice.who, isAway: notice.isAway, why: "They are missing for now.")
-        return StaleStrip(title: says.title, message: says.message, close: {
-            closed = notice
-            withAnimation(Theme.appear) { self.notice = nil }
-        }) {
-            await load(again: true)
-        }
-        .transition(.opacity)
-    }
-
-    /// Puts what is wrong with today, or takes it away. Not while that is above
-    /// the screen: the days on it would move.
-    private func tell() {
-        guard let today = page?.today else { return }
-        let new = saysWrong && wrong?.isLike(closed) != true ? wrong : nil
-        guard new != notice, !hasToday || (place ?? today) <= today && (sight.tops[lists]?[today] ?? 0) > -40 else { return }
-        withAnimation(hasToday && sight.comes ? nil : Theme.appear) { notice = new }
-    }
-
-    /// The list has a row for today, where it says what is wrong. Without one,
-    /// that is above the list.
-    private var hasToday: Bool { page.map { hasToday($0, agenda) } ?? false }
-
-    private func hasToday(_ page: CalendarPage, _ agenda: [AgendaItem]) -> Bool { !isEmpty(page) && agenda.contains { $0.id == page.today } }
 
     /// There is nothing in it, and won't be by scrolling either.
     private var isEmpty: Bool { page.map(isEmpty) ?? false }
@@ -215,11 +176,6 @@ struct CalendarView: View {
                     }
                     .transition(.opacity.animation(Theme.appear))
                     Divider()
-                    if !hasToday, let notice {
-                        strip(notice).padding(.top, Self.top)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sight.strip = $0 }
-                    }
-                    Color.clear.frame(height: gap)
                     ZStack {
                         // Known by its number, so the one that leaves stays as it is.
                         ForEach([leaving?.number, lists].compactMap(\.self), id: \.self) { number in
@@ -272,13 +228,10 @@ struct CalendarView: View {
         .task(id: wanted) { await load() }
         .keepsTrying(loading.missed) { await load() }
         .keepsTrying(loadingLater.missed) { await loadLater() }
-        .saysLate(wrong != nil, shows: page != nil, $saysWrong)
-        .onChange(of: wrong) { _, wrong in
-            if wrong == nil { closed = nil }
-            tell()
-        }
-        .onChange(of: saysWrong) { tell() }
+        .onChange(of: page?.failed) { tell() }
         .onChange(of: place) { tell() }
+        // Another tab shows.
+        .onDisappear { tell(moves: true) }
         .task {
             // "In 40 min" goes on, and midnight comes.
             while !Task.isCancelled {
@@ -307,12 +260,7 @@ struct CalendarView: View {
                         Group {
                             switch item {
                             case let .day(day):
-                                VStack(alignment: .leading, spacing: 16) {
-                                    // It goes away with the list. At the very top, above
-                                    // the days gone by, nobody would see it.
-                                    if item.id == page.today, let notice { strip(notice) }
-                                    DayView(day: day, hiding: page.hiding, zoom: zoom, opener: opener) { open($0) }
-                                }
+                                DayView(day: day, lacks: day.today ? lacks : "", hiding: page.hiding, zoom: zoom, opener: opener) { open($0) }
                             case let .week(week): QuietWeek(week: week)
                             }
                         }
@@ -390,10 +338,9 @@ struct CalendarView: View {
             }
         }
         .pullsToRefresh {
-            closed = nil
             await load(again: true)
-            saysWrong = wrong != nil
-            tell()
+            if loading.problem != nil { app.answerRefresh(loading.problem) } else if self.page?.failed.isEmpty == false { app.reach.asked() }
+            tell(moves: true)
             // As the spinner leaves, iOS would put the list back at the day it
             // holds, for one frame in the middle of the way up.
             if sight.bound == nil, leaving == nil { top = ScrollPosition(idType: Int32.self) }
@@ -596,7 +543,7 @@ struct CalendarView: View {
         } failed: { _ in
             goal = nil
             // The day that was tapped doesn't come, and nothing else moves.
-            if day != nil, let problem = loading.problem { app.toasts.say(problem, error: true) }
+            if day != nil { app.answerRefresh(loading.problem) }
             // It may have thrown out further weeks that were on their way.
             loads += 1
         }
@@ -648,13 +595,8 @@ struct CalendarView: View {
         if let day { sight.isAtToday = day == new.today }
         // Its week may not be loaded yet.
         let follows = page != nil && sight.isAtToday && sight.aim != new.today && sight.bound != new.today && new.weeks.contains { $0.has(new.today) }
-        // What is wrong goes from the list to above it, or back. Fading with a
-        // list, it would show twice.
-        let hadToday = hasToday, hasTodayNow = hasToday(new, rows)
-        let switches = notice != nil && page != nil && hasTodayNow != hadToday && (loading.problem != nil || !new.failed.isEmpty)
         // Weeks that come in by scrolling can bring today too: that list stays.
-        let isNew = page == nil || day != nil || switches && isEmpty(new) != isEmpty || !above && rows.titles(before: place) != agenda.titles(before: place)
-        let moves = switches && isNew
+        let isNew = page == nil || day != nil || !above && rows.titles(before: place) != agenda.titles(before: place)
         // A reload in the middle of a jump ends that, and fades in.
         if isNew, day == nil, leaving != nil {
             jumps += 1
@@ -662,8 +604,7 @@ struct CalendarView: View {
         }
         // The same again right after a new one doesn't change how that comes.
         if isNew || !sight.comes {
-            fading.leaves = leaving == nil && !moves
-            fading.comes = leaving == nil && !(moves && hasTodayNow)
+            (fading.leaves, fading.comes) = (leaving == nil, leaving == nil)
         }
         // A new list fades in as a whole, without its rows moving into place.
         withAnimation(isNew || above || sight.comes ? nil : Theme.appear) {
@@ -671,11 +612,8 @@ struct CalendarView: View {
                 page = new
                 agenda = rows
             }
-            // What was missing is there again, and today isn't any more: told
-            // later, that would flash above the list.
-            if hadToday, !hasTodayNow, loading.problem == nil, new.failed.isEmpty { notice = nil }
-            if switches, !isNew, hasTodayNow { closeGap() } else if isNew { gap = 0 }
             if isNew {
+                lacks = new.failed
                 lists += 1
                 (sight.scrolls, sight.starts, sight.end, sight.held, sight.came) = (false, [:], nil, .now, .now)
             }
@@ -691,16 +629,6 @@ struct CalendarView: View {
         }
         // It may be a row that is only there now, and needs its room.
         if follows, !isNew { followToday() }
-    }
-
-    /// What is wrong is in today's row now. Its place above the list stays for
-    /// a moment, until the list stands or scrolls.
-    private func closeGap() {
-        gap = sight.strip
-        Task {
-            try? await Task.sleep(for: .milliseconds(50))
-            withAnimation(reduceMotion ? nil : Theme.move) { gap = 0 }
-        }
     }
 
     /// Goes from the day that was today to the one that is.

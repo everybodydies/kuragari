@@ -363,10 +363,9 @@ pub(super) fn leave_account(app: &AppRef, w: &AppWindow) {
     crate::favourites::clear();
     let st = w.global::<AppState>();
     st.set_home_rows(model(Vec::new()));
-    st.set_home_stale(SharedString::new());
     // Its cards open items of the account that just left.
     crate::discover::clear(w);
-    HOME_LOADED_AT.with(|t| t.borrow_mut().clear());
+    HOME_LOADED.set(false);
     super::last_home::forget(app);
     super::ahead::forget();
     kuragari_core::next_season::forget(app);

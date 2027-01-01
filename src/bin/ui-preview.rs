@@ -3,7 +3,7 @@
 //! Usage: ui-preview [screen] [WIDTHxHEIGHT]
 //!
 //! Screens: signin, signin-error, signin-busy, signin-quick-connect (its code; -off, -asking, -expired), home, home-loading, home-empty,
-//! home-error, home-stale, home-nextup, home-new,
+//! home-error, home-nextup, home-new,
 //! library, library-loading, details, details-series, details-episode, details-episode-page, details-loading,
 //! search, search-empty, search-none, search-seerr-busy (nothing yet, Seerr still asked), search-offline, search-offline-empty,
 //! search-offline-none, search-offline-worst (awkward titles), settings, settings-pin,
@@ -130,7 +130,8 @@
 //!
 //! Home and Settings: PREVIEW_HOME_ROWS=<order>[/<hidden>] arranges Home's rows.
 //! PREVIEW_NO_SEERR=1 and PREVIEW_NO_ANILIST=1 leave those unconnected. PREVIEW_SEERR_AWAY=1 has
-//! Seerr connected but away, PREVIEW_NO_INTERNET=1 this computer offline.
+//! Seerr connected but away, PREVIEW_NO_INTERNET=1 this computer offline, PREVIEW_NO_DOWNLOADS=1
+//! nothing downloaded for the notice to name.
 //! PREVIEW_DRAG=<x>,<y>,<x2>,<y2>,<ms>[,<hold>] drags.
 //! PREVIEW_SHORTCUTS=1 opens the keyboard shortcuts over any screen.
 //! PREVIEW_SETTINGS_TAB=<name or number> opens a section, PREVIEW_SETTINGS_SEARCH=<text> types
@@ -142,7 +143,7 @@
 //! PREVIEW_PACKAGED=1 for a copy from a package manager. PREVIEW_CHECK=none|offline|<version>
 //! is what "Check now" finds.
 //! PREVIEW_OUTPUT_MISSING=1 has the picked audio output unplugged.
-//! Search: PREVIEW_FIND=loading|refreshing|error|note|many|worst|more is how AniList and Simkl
+//! Search: PREVIEW_FIND=loading|refreshing|error|note|refused|many|worst|more is how AniList and Simkl
 //! answer (on search-lists), PREVIEW_MERGED=1 puts both in one section,
 //! PREVIEW_ORDER=simkl,library orders the sections, PREVIEW_RECENT=1 has recent searches.
 //! Calendar: PREVIEW_CALENDAR_FOCUS=<day of December>,<entry> puts the keyboard ring there.
@@ -222,6 +223,10 @@ mod reflow;
 
 #[path = "../ring.rs"]
 mod ring;
+
+#[path = "../sign.rs"]
+#[allow(dead_code)]
+mod sign;
 
 #[path = "../card_blocks.rs"]
 mod card_blocks;
@@ -2608,10 +2613,6 @@ fn mock_calendar(app: &AppWindow, month: bool, open: bool) {
                 st.set_calendar_note(SharedString::new());
                 return true;
             }
-            "dismiss-failed" => {
-                st.set_calendar_failed(SharedString::new());
-                return true;
-            }
             "open" | "play" => None,
             dir => with_calendar(|c| {
                 let to = c.timeline.move_focus(focus, dir, today)?;
@@ -3342,10 +3343,9 @@ fn search_own(n: usize, worst: bool) -> Vec<Card> {
 }
 
 /// AniList's and Simkl's titles in Search: "", "loading", "refreshing",
-/// "error", "note", "more", "many" or "worst". With PREVIEW_MERGED they share
+/// "error", "note", "refused", "more", "many" or "worst". With PREVIEW_MERGED they share
 /// a section.
 fn set_find(app: &AppWindow, state: &str) {
-    let down = "Simkl can't be reached. Check that this computer is online.";
     let split = std::env::var("PREVIEW_MERGED").is_err();
     app.global::<Prefs>().set_search_split(split);
     let st = app.global::<AppState>();
@@ -3372,8 +3372,12 @@ fn set_find(app: &AppWindow, state: &str) {
             loading: matches!(state, "loading" | "refreshing"),
             refreshing: state == "refreshing",
             more: state == "more",
-            error: s(if state == "error" { if place == "AniList" { "AniList can't be reached. Check that this computer is online." } else { down } } else { "" }),
-            note: s(&if state == "note" { format!("Titles from Simkl are missing. {down}") } else { String::new() }),
+            silent: s(&match state {
+                "error" => place.replace(" and ", ","),
+                "note" => "Simkl".to_owned(),
+                _ => String::new(),
+            }),
+            trouble: s(if state == "refused" && place.starts_with("AniList") { "Couldn't load more from AniList. AniList answered with an error (500)." } else { "" }),
         }
     };
     let finds = if split { vec![find("AniList", 0), find("Simkl", 30)] } else { vec![find("AniList and Simkl", 0), FindSection::default()] };
@@ -4281,10 +4285,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 HomeRow { key: s("latest:lib-shows"), title: s("Recently Added in Shows"), wide: false, cards: model(show_cards(20)), ..Default::default() },
             ]));
         }
-        "home-stale" => {
-            st.set_home_stale_title(s("Couldn't refresh Home"));
-            st.set_home_stale(s("The server can't be reached. Showing what was loaded at 21:04."));
-        }
         "home-empty" => {
             st.set_has_hero(false);
             st.set_home_rows(model(Vec::new()));
@@ -4316,7 +4316,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             screen_enum = Screen::Library;
             st.set_library_has_more(false);
             st.set_library_stale(true);
-            st.set_library_stale_said(true);
             st.set_library_error(s("Living Room can't be reached. Check that the server is running and this computer is online."));
         }
         "library-end" => {
@@ -4587,7 +4586,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 st.set_search_library_error(s("Couldn't search your library: Living Room can't be reached."));
             }
-            st.set_search_seerr_error(s("Couldn't search Seerr: couldn't reach the server."));
+            st.set_search_seerr_error(s("Couldn't search Seerr: it can't be reached. Kuragari keeps trying."));
         }
         "search-empty" => {
             screen_enum = Screen::Search;
@@ -4676,11 +4675,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if screen == "calendar-lacking" {
                 st.set_calendar_lacking(true);
-                st.set_calendar_failed(s("Couldn't reach Jellyfin or Seerr just now, so their titles are missing."));
+                st.set_calendar_failed(s("Titles from Jellyfin and Seerr are missing"));
             }
             if screen == "calendar-note" {
                 st.set_calendar_note(s("Connect Seerr in Settings > Seerr to see your requests."));
-                st.set_calendar_failed(s("Couldn't reach AniList just now, so its titles are missing."));
+                st.set_calendar_failed(s("AniList's titles are missing"));
             }
         }
         "downloads-empty" => {
@@ -4795,7 +4794,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             c.status = s("absent");
                             m.set_row_data(i, c);
                         }
-                        st.set_lists_note(s("Some series may be listed as not in your library because Kuragari couldn't check them all. Series with an AniList link on your server are matched."));
                     }
                     if screen.starts_with("lists-discover") {
                         st.set_lists_discovering(true);
@@ -4833,10 +4831,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             st.set_lists_tab(1);
                             set_my_list(&st, 1);
                         }
-                        "mylist-down" => {
-                            st.set_lists_error(s("Simkl can't be reached. Check that this computer is online."));
-                            st.set_lists_note(s("Couldn't refresh your Simkl titles. They are from 14:10. A change of yours goes there when it answers again."));
-                        }
+                        "mylist-down" => st.set_simkl_away(true),
                         "mylist-discover" => {
                             st.set_lists_discovering(true);
                             set_my_discover(&st);
@@ -7309,7 +7304,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         st.set_seerr(away("Seerr"));
         st.set_seerr_away(true);
         st.set_discover_rows(model(Vec::new()));
-        st.set_discover_missing(true);
         home_rows::arrange(&app, &arrangement.borrow(), &mock_libraries());
     }
 
@@ -7565,6 +7559,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         bench_open(&app, kind);
     }
 
+    sign::init(&app, || std::env::var_os("PREVIEW_NO_DOWNLOADS").is_none(), || ());
     app.run()?;
     Ok(())
 }

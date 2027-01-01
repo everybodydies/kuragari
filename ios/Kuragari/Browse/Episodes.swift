@@ -326,7 +326,6 @@ struct ShowEpisodes: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var model = SeasonsModel()
-    @State private var saysStale = false
 
     private var key: String { show?.id ?? local?.card.key ?? "" }
 
@@ -352,13 +351,7 @@ struct ShowEpisodes: View {
             }
             if let shown {
                 // Unless the page says the same already.
-                if let problem = model.problem, !(pageFailed && (shown.isWhole || show == nil)) {
-                    if !shown.isWhole {
-                        OnlyDownloadsLine { await load() }
-                    } else if saysStale {
-                        StaleStrip(message: problem) { await load() }
-                    }
-                }
+                if model.problem != nil, !shown.isWhole, !(pageFailed && show == nil) { OnlyDownloadsLine { await load() } }
                 EpisodeStrip(episodes: shown.episodes, id: \.id, at: next(in: shown.episodes)) { episode, frame in
                     EpisodeLine(shown: episode, show: key, marked: frame.isOn, frame: frame)
                 }
@@ -377,14 +370,13 @@ struct ShowEpisodes: View {
                 EpisodeStripSkeleton()
             }
         }
-        // They move as one when the page's strip above goes. Otherwise the pictures
+        // They move as one when the page's line above goes. Otherwise the pictures
         // slide over the season's name, as their own answer comes at the same time.
         .geometryGroup()
         // Before the page is drawn, so what is there doesn't come in late.
         .onAppear { model.open(season, app) }
         .task(id: SeasonWanted(season: season, changes: app.changes)) { await load() }
         .keepsTrying(model.missed, for: season) { await model.load(season, of: key, app, quietly: true) }
-        .saysLate(model.problem != nil, $saysStale)
         .onChange(of: retries) { if model.problem != nil { Task { await load() } } }
     }
 
@@ -475,7 +467,6 @@ struct SeasonView: View {
     @State private var changed: (seasons: [Season], next: String?, deletes: Bool)?
     /// Asks for that.
     @State private var showLoading = Loading()
-    @State private var saysStale = false
     /// Until the page is left.
     @State private var filters = EpisodeFilters()
     /// The list whose place was gone to.
@@ -581,7 +572,6 @@ struct SeasonView: View {
         .onDisappear { isInFront = false }
         .task(id: SeasonWanted(season: season, changes: app.changes)) { await model.load(season, of: route.show, app) }
         .keepsTrying(model.missed, for: season) { await model.load(season, of: route.show, app, quietly: true) }
-        .saysLate(problem != nil, $saysStale)
         // Whether something is left to watch before a season, and all of them
         // once the server is back.
         .onChange(of: app.changes) { Task { await loadShow() } }
@@ -594,14 +584,9 @@ struct SeasonView: View {
     private func rows(_ list: [ShownEpisode], of shown: SeasonList?) -> some View {
         List(selection: $picked) {
             if let shown {
-                if let problem {
-                    if !shown.isWhole {
-                        OnlyDownloadsLine { await load() }
-                            .padding(.horizontal, -Theme.margin).plainRow().selectionDisabled()
-                    } else if saysStale {
-                        StaleStrip(message: problem) { await load() }
-                            .padding(.horizontal, -Theme.margin).plainRow().selectionDisabled()
-                    }
+                if problem != nil, !shown.isWhole {
+                    OnlyDownloadsLine { await load() }
+                        .padding(.horizontal, -Theme.margin).plainRow().selectionDisabled()
                 }
                 ForEach(list, id: \.id) { episode in
                     EpisodeLine(shown: episode, show: route.show, marked: episode.id == route.opened)
@@ -622,7 +607,7 @@ struct SeasonView: View {
         .scrollContentBackground(.hidden)
         .pullsToRefresh {
             await load()
-            withAnimation(Theme.appear) { saysStale = problem != nil }
+            if shown != nil { app.answerRefresh(problem) }
         }
         .clearsFinishedCard()
     }

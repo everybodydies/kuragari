@@ -78,7 +78,9 @@ downloads wait for the server too), `kuragari_core::seerr_link`
 for Seerr, `kuragari_core::tracking` for Simkl and AniList (`News::Away`). When
 one is back, everything that waits is asked for at once: `again::hurry` on the
 desktop, `ReachModel.returns` on the iPhone. Only a service that had too many
-requests keeps its pause. `crates/ffi/src/reach.rs` tells Swift which of the
+requests keeps its pause. What the apps say about it is one notice for all of them: when it shows and its words are
+`kuragari_core::sign`'s, which each app tells what it hears (`src/sign.rs`, `AwaySign` in `crates/ffi/src/reach.rs`).
+`crates/ffi/src/reach.rs` tells Swift which of the
 four are away. On the desktop `src/internet.rs` finds out whether there is any internet
 at all; on the iPhone the system says so.
 

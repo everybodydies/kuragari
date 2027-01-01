@@ -114,12 +114,3 @@ struct SeerrHomeRow: View {
         }
     }
 }
-
-/// In the place of Seerr's rows on Home.
-struct SeerrRowsFailure: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        StaleStrip(title: "Couldn't load what's on Seerr") { await app.seerr.loadRows(app, again: true) }
-    }
-}

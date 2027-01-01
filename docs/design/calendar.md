@@ -31,8 +31,8 @@ show's next episode is there too, as "Requested" only if its season was requeste
   inside the bar so they never scroll
   away: a missing connection ("Connect Seerr in Settings > Seerr...")
   with Settings and Not now (it stays away until what's missing
-  changes), and a source that failed with Try again and Not now (it stays
-  away until all have answered, or another one fails). The arrows, Today, Week, Month and the menu
+  changes). Whose titles are missing stands in grey beside the date, or under it in a narrow
+  window: "AniList's titles are missing". The arrows, Today, Week, Month and the menu
   have tooltips with their keys. The menu's slot keeps its widest width,
   so a count badge never pushes the arrows.
 - Week: one band per day under a hairline, with nothing between the weeks:
@@ -107,7 +107,6 @@ show's next episode is there too, as "Requested" only if its season was requeste
   come with a button above it. A jump scrolls there, at most a screen far: the
   days there push the ones that show away, in the direction they lie. Today and the filter are at the top right. There is no month grid: its cells would be too
   small to read or tap.
-  What couldn't be loaded is said by a strip with today, so it scrolls away with the
-  list. Close puts it away until all is there again or something else fails. It comes and goes only
-  while today is at the top or below it, so the days never move under the finger.
+  Whose titles are missing stands small and grey under today's date. It comes with a new list, or while today is
+  out of sight below or another tab shows, so the days never move under the finger.
   Asked for again by itself, a list keeps its place and length while there is nothing new.

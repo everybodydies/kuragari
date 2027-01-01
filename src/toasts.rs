@@ -240,7 +240,7 @@ impl<A, C> Toasts<A, C> {
 /// `new` takes the place of `old`: about the same thing, or the same words.
 fn same<A, C>(old: &Toast<A, C>, new: &Toast<A, C>) -> bool {
     match (&old.about, &new.about) {
-        // Also an error: "Back online" ends "Can't reach the server".
+        // Also an error: what holds now ends what held before.
         (Some(a), Some(b)) => a.what == b.what && old.undo.is_some() == new.undo.is_some(),
         (None, None) => old.button.is_none() && new.button.is_none() && old.kind == new.kind && old.message == new.message,
         _ => false,

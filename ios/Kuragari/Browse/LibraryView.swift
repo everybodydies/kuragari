@@ -43,7 +43,6 @@ struct LibraryView: View {
     @State private var loading = Loading()
     /// The next page.
     @State private var loadingMore = Loading()
-    @State private var saysStale = false
     @State private var loadingChoices = Loading()
     /// These stay as they were left while a library shows.
     @State private var lists = MyListModel()
@@ -107,7 +106,6 @@ struct LibraryView: View {
 
     private var asked: Listing { Listing(library: chosen, filters: filters) }
     private var isStale: Bool { cards != nil && listing != asked }
-    private var isWrong: Bool { cards != nil && loading.problem != nil }
 
     private var wanted: Wanted { Wanted(library: chosen, filters: filters, changes: app.changes) }
 
@@ -205,7 +203,6 @@ struct LibraryView: View {
         .task(id: more) { if more.nearEnd, !more.waits, await laidOut() { await loadMore() } }
         // My list and Discover do so themselves.
         .keepsTrying(part == .library ? loading.missed : nil) { await reload(quietly: true) }
-        .saysLate(isWrong, $saysStale)
         .keepsTrying(part == .library ? loadingMore.missed : nil) { loadingMore.clear() }
         .keepsTrying(part == .library ? loadingChoices.missed : nil) { await loadChoices() }
         .task(id: Asks(library: chosen?.id, loaded: cards != nil)) { await loadChoices() }
@@ -315,7 +312,7 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Others were asked for, and didn't come.
-                if saysStale || isStale, let problem = loading.problem, cards != nil { StaleStrip(message: problem) { await reload() } }
+                if isStale, let problem = loading.problem, cards != nil { StaleStrip(message: problem) { await reload() } }
                 if let cards {
                     CardGrid(cards: cards, zoom: zoom, filters: listing.map { String(describing: $0.filters) }, places: posterPlaces)
                         .dims(isStale, then: Theme.move)
@@ -355,7 +352,7 @@ struct LibraryView: View {
         .overlay { placeholder }
         .pullsToRefresh {
             await reload()
-            withAnimation(Theme.appear) { saysStale = isWrong }
+            if cards != nil, !isStale { app.answerRefresh(loading.problem) }
         }
         .keepsPlace(in: Wanted(library: chosen, filters: filters, changes: 0), kept: places[.library])
     }

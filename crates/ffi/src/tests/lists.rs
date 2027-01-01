@@ -50,7 +50,7 @@ fn rows() -> Vec<Row> {
 }
 
 fn shown(open: Option<&str>, filters: ListFilters, seerr: bool) -> MyList {
-    let list = OneList { rows: rows(), summary: Summary { of: vec![(Service::AniList, "mika".into())] }, note: String::new(), silent: Vec::new(), away: false };
+    let list = OneList { rows: rows(), summary: Summary { of: vec![(Service::AniList, "mika".into())] }, trouble: Default::default() };
     page(list, open, filters, true, seerr, |hit| hit.favourite)
 }
 

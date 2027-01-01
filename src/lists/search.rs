@@ -223,7 +223,7 @@ fn load(app: &AppRef, w: &AppWindow, slot: Slot, next: bool, wait: Duration) {
         f.loading = true;
         if !next {
             f.refreshing = f.items.row_count() > 0;
-            f.error = SharedString::new();
+            (f.silent, f.trouble) = Default::default();
         }
     });
     fetch(app, slot, Wanted { text, next, pages, by_itself: false }, wait);
@@ -421,23 +421,28 @@ fn match_later(app: &AppRef, slot: Slot) {
     });
 }
 
+/// "AniList,Simkl", as `crate::sign::search_lacks` reads it.
+fn names(services: &[Tracked]) -> String {
+    services.iter().map(|s| s.name()).collect::<Vec<_>>().join(",")
+}
+
 /// Puts the titles and what went wrong on the screen.
 fn render(app: &AppRef, w: &AppWindow, slot: Slot) {
     let on = crate::prefs::get().anime_on;
     let (own, beside) = (shelf::shown(), beside(w, slot));
     let seerr = w.global::<AppState>().get_seerr_enabled();
-    let (items, datas, visible, (error, note)) = slot.with(|s| {
+    let (items, datas, visible, (silent, trouble)) = slot.with(|s| {
         (s.own, s.beside) = (own, beside);
         let visible: Vec<Pick> = s.visible(on).cloned().collect();
         let (items, datas) = cards(&visible, seerr);
-        (items, datas, visible, if s.shown.is_empty() { Default::default() } else { s.trouble() })
+        (items, datas, visible, if s.shown.is_empty() { Default::default() } else { (names(&s.silent()), s.trouble()) })
     });
     set_cards(&slot.shown(w).items, items, |m| slot.change(w, |f| f.items = m));
     slot.change(w, |f| {
         // While a first page is on its way they are about the search before.
         let first = f.refreshing || (f.loading && f.items.row_count() == 0);
-        let (error, note) = if first { Default::default() } else { (error, note) };
-        (f.error, f.note) = (error.into(), note.into());
+        let (silent, trouble) = if first { Default::default() } else { (silent, trouble) };
+        (f.silent, f.trouble) = (silent.into(), trouble.into());
     });
     load_card_images(app, &datas, models);
     picks::want_pages(app, &visible);
@@ -542,15 +547,11 @@ pub(super) fn clear(w: &AppWindow) {
 
 pub(super) fn init(app: &AppRef, w: &AppWindow) {
     let st = w.global::<AppState>();
-    let run = |next: bool| {
-        let app = app.clone();
-        move |slot: i32| {
-            let slot = SLOTS.into_iter().find(|s| i32::try_from(s.0) == Ok(slot));
-            if let (Some(w), Some(slot)) = (app.ui.upgrade(), slot) {
-                load(&app, &w, slot, next, Duration::ZERO);
-            }
+    let app = app.clone();
+    st.on_find_load_more(move |slot| {
+        let slot = SLOTS.into_iter().find(|s| i32::try_from(s.0) == Ok(slot));
+        if let (Some(w), Some(slot)) = (app.ui.upgrade(), slot) {
+            load(&app, &w, slot, true, Duration::ZERO);
         }
-    };
-    st.on_find_load_more(run(true));
-    st.on_find_retry(run(false));
+    });
 }

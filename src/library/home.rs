@@ -1,7 +1,6 @@
 //! The Home screen: the hero, its rows and the library list.
 
 use kuragari_core::again::{Passes, note, noting, said};
-use kuragari_core::dates;
 use kuragari_core::home::{OnHome, Unsent, go_on_with, keep_missing};
 
 use super::*;
@@ -30,50 +29,21 @@ const FAVOURITES_TITLE: &str = "Favourites";
 /// How long a card that goes takes to fade out.
 const FADE: Duration = Duration::from_millis(160);
 
-/// What Home says when some of its rows didn't load: the strip's title and
-/// message.
-fn missing_text(missing: &[(String, String)], e: &jellyfin::Error) -> (String, String) {
+/// Why some of Home's rows didn't load.
+fn missing_text(missing: &[(String, String)], e: &jellyfin::Error) -> String {
     let what = match missing {
         [(_, one)] => one.clone(),
         [(_, one), (_, other)] => format!("{one} and {other}"),
         _ => format!("{} rows", missing.len()),
     };
-    (format!("Couldn't load {what}"), format!("{}. The rest of Home is up to date.", capitalize(&friendly(e))))
+    format!("Couldn't load {what}: {}.", friendly(e))
 }
 
-/// The strip over rows that may be out of date.
-fn say_stale(w: &AppWindow, title: &str, message: &str) {
-    let st = w.global::<AppState>();
-    st.set_home_stale_title(title.into());
-    st.set_home_stale(message.into());
-}
-
-fn say_not_refreshed(w: &AppWindow, e: &jellyfin::Error) {
-    let at = HOME_LOADED_AT.with(|t| t.borrow().clone());
-    let when = if at.is_empty() { "earlier".to_string() } else { at };
-    say_stale(w, "Couldn't refresh Home", &format!("{}. Showing what was loaded {when}.", capitalize(&friendly(e))));
-}
-
-/// Home shows what is downloaded. `retried`: the user asked the server again.
-fn go_offline_home(app: &AppRef, w: &AppWindow, retried: bool) {
+/// Home shows what is downloaded.
+fn go_offline_home(app: &AppRef, w: &AppWindow) {
     errors::go_offline(w);
     late::answered(About::Home);
-    w.global::<AppState>().set_home_stale(SharedString::new());
     crate::downloads::show_offline_home(app, w);
-    if retried {
-        let server = w.global::<AppState>().get_server_name();
-        let server = if server.is_empty() { "your server".to_string() } else { server.to_string() };
-        app.toast_latest_with_action(
-            errors::CONNECTION,
-            format!("Still can't reach {server}"),
-            crate::app::ToastKind::Error,
-            "Try again",
-            |app, w| {
-                w.global::<AppState>().set_reconnecting(true);
-                load_home(app, w);
-            },
-        );
-    }
 }
 
 /// `row` without the cards that are fading out.
@@ -108,8 +78,8 @@ pub(super) fn home_models(w: &AppWindow) -> Vec<ModelRc<Card>> {
 }
 
 thread_local! {
-    /// When Home last loaded ("at 21:04"), for the strip a failed reload shows.
-    pub(super) static HOME_LOADED_AT: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// Home was loaded, now or before the last start.
+    pub(super) static HOME_LOADED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What Home's rows and banner were made of.
     pub(super) static SENT: std::cell::RefCell<OnHome> = std::cell::RefCell::default();
     /// The libraries couldn't be loaded: they are asked for again once Home is.
@@ -270,43 +240,39 @@ pub fn load_home(app: &AppRef, w: &AppWindow) {
                 st.set_home_enter(st.get_home_loading() || !home_showing(&st));
                 st.set_home_loading(false);
                 st.set_home_refreshing(false);
-                // "Try again" while offline: say how it went.
-                let retried = st.get_reconnecting();
-                st.set_reconnecting(false);
                 let data = match result {
                     Ok(d) => {
                         st.set_home_error("".into());
                         if d.why.is_none() {
                             late::answered(About::Home);
-                            st.set_home_stale("".into());
                         }
-                        HOME_LOADED_AT.with(|t| *t.borrow_mut() = format!("at {}", dates::clock(dates::now())));
+                        HOME_LOADED.set(true);
                         d
                     }
                     Err(e) => {
                         // Offline: Home shows what's downloaded instead. What
                         // it has goes on showing for a while, unless the user asked.
                         if e.is_away() && crate::downloads::has_downloads() {
+                            if late::is_asked(About::Home) {
+                                crate::sign::asked(w);
+                            }
                             if home_showing(&st) && !st.get_home_offline() {
                                 crate::downloads::ask_server();
                                 let (app, since) = (app.clone(), Instant::now());
                                 late::fails(w, About::Home, move |w| {
                                     // It may be back since, though Home's last try got no answer.
-                                    if since.elapsed() > Duration::from_secs(1) && crate::downloads::server_answers() {
-                                        say_not_refreshed(w, &e);
-                                    } else {
-                                        go_offline_home(&app, w, retried);
+                                    if since.elapsed() <= Duration::from_secs(1) || !crate::downloads::server_answers() {
+                                        go_offline_home(&app, w);
                                     }
                                 });
                             } else {
-                                go_offline_home(&app, w, retried);
+                                go_offline_home(&app, w);
                             }
                             return;
                         }
                         // With nothing on screen, Home shows the error itself
                         // instead of an "empty server" message.
-                        // Rows can be loaded and all turned off: a strip over
-                        // nothing wouldn't show.
+                        // Rows can be loaded and all turned off.
                         let drawn = st.get_home_view().row_count() > 0
                             || (st.get_has_hero() && crate::prefs::get().show_hero);
                         if !home_showing(&st) || !drawn {
@@ -315,9 +281,8 @@ pub fn load_home(app: &AppRef, w: &AppWindow) {
                             // Seerr's rows stay away from an error.
                             crate::prefs::arrange_home(w);
                         } else if !matches!(e, jellyfin::Error::Unauthorized) {
-                            // Rows on screen: they stay, and a strip over them
-                            // says they may be out of date, with Try again.
-                            late::fails(w, About::Home, move |w| say_not_refreshed(w, &e));
+                            // The rows on screen stay.
+                            late::failed(&app, w, About::Home, &format!("Couldn't refresh Home: {}.", friendly(&e)));
                             return;
                         }
                         // The page says it; only an expired sign-in is left to act on.
@@ -330,8 +295,6 @@ pub fn load_home(app: &AppRef, w: &AppWindow) {
                 if st.get_offline() {
                     st.set_offline(false);
                     back_online(&app, w);
-                    // Said once; a "Synced…" toast may follow it.
-                    app.toast_latest(errors::CONNECTION, "Back online", crate::app::ToastKind::Success);
                     crate::downloads::wake_sync();
                     crate::tracking::jellyfin_reachable(&app);
                 } else if LIBRARIES_FAILED.take() {
@@ -341,12 +304,12 @@ pub fn load_home(app: &AppRef, w: &AppWindow) {
                 let was_offline = st.get_home_offline();
                 st.set_home_offline(false);
                 if let Some(e) = &data.why {
-                    let (title, message) = missing_text(&data.missing, e);
+                    let text = missing_text(&data.missing, e);
                     // Nothing older stands in for what is missing.
-                    if was_offline || st.get_home_enter() {
+                    if (was_offline || st.get_home_enter()) && !kuragari_core::away::says_gone(&text) {
                         late::asked(About::Home);
                     }
-                    late::fails(w, About::Home, move |w| say_stale(w, &title, &message));
+                    late::failed(&app, w, About::Home, &text);
                 }
                 SENT.with_borrow_mut(|sent| {
                     let old = std::mem::replace(sent, data.sent);
@@ -408,7 +371,7 @@ pub(super) fn home_row((key, title, wide, cards): &RowData) -> HomeRow {
 fn home_showing(st: &AppState) -> bool {
     st.get_home_rows().row_count() > 0
         || st.get_has_hero()
-        || (st.get_home_view().row_count() > 0 && HOME_LOADED_AT.with(|t| !t.borrow().is_empty()))
+        || (st.get_home_view().row_count() > 0 && HOME_LOADED.get())
 }
 
 impl crate::reflow::Keyed for Card {
@@ -806,13 +769,11 @@ mod tests {
     fn a_row_that_didnt_load_is_named() {
         let row = |title: &str| (title.to_string(), title.to_string());
         let down = jellyfin::Error::Status { status: 502, body: "<html>".into() };
-        let one = missing_text(&[row(NEXT_UP_TITLE)], &down);
-        assert_eq!(one.0, "Couldn't load Next Up");
-        assert_eq!(one.1, "The server can't be reached. The rest of Home is up to date.");
+        assert_eq!(missing_text(&[row(NEXT_UP_TITLE)], &down), "Couldn't load Next Up: the server can't be reached.");
         let both = missing_text(&[row(CONTINUE_TITLE), row(NEXT_UP_TITLE)], &down);
-        assert_eq!(both.0, "Couldn't load Continue Watching and Next Up");
+        assert!(both.starts_with("Couldn't load Continue Watching and Next Up: "));
         let more = missing_text(&[row("a"), row("b"), row("c")], &down);
-        assert_eq!(more.0, "Couldn't load 3 rows");
+        assert!(more.starts_with("Couldn't load 3 rows: "));
     }
 
     #[test]

@@ -23,8 +23,6 @@ struct HomeView: View {
     /// may be taken back.
     @State private var loaded: Home?
     @State private var loading = Loading()
-    @State private var saysStale = false
-    @State private var saysSeerr = false
     /// What is downloaded, in the place of a Home that can't be loaded.
     @State private var downloaded: [HomeRow] = []
     @State private var path = NavigationPath()
@@ -82,7 +80,7 @@ struct HomeView: View {
                     await load()
                     await seerr
                     await week
-                    withAnimation(Theme.appear) { (saysStale, saysSeerr) = (isWrong, seerrFailed) }
+                    answerRefresh()
                 }
                 .keepsPlace()
             }
@@ -132,15 +130,13 @@ struct HomeView: View {
         }
         .task(id: app.changes) { await load() }
         .keepsTrying(loading.missed) { await load() }
-        // The strip said that Home may be out of date. What it misses is
-        // asked for already, and closing the player loads it too.
+        // Home may be out of date by then. What it misses is asked for
+        // already, and closing the player loads it too.
         .onChange(of: serverIsAway || !app.reach.online) { _, away in
             if !away, app.playing == nil, loading.problem == nil, loading.missed == nil { Task { await load() } }
         }
         .keepsTrying(loadingAiring.missed) { await loadAiring() }
         .keepsTrying(app.seerr.rowsMissed) { await app.seerr.loadRows(app) }
-        .saysLate(isWrong, shows: home != nil, $saysStale)
-        .saysLate(seerrFailed, $saysSeerr)
         .task(id: SeerrWanted(rows: app.seerr.rowsWanted(app), changes: app.changes)) {
             await app.seerr.loadRows(app)
         }
@@ -244,24 +240,11 @@ struct HomeView: View {
                 .foregroundStyle(Theme.secondary)
                 .padding(.horizontal, Theme.margin)
         }
-        // Home from before the app was started doesn't wait to say so.
-        let says = saysStale || lastAt != nil
-        if says, isAway {
-            StaleStrip(title: awayTitle, message: lastAt == nil ? "This page may be out of date." : "\(staleTitle).", offersDownloads: true, retry: load)
-                .transition(.opacity)
-        } else if says, let problem = loading.problem {
-            StaleStrip(title: staleTitle, message: problem, offersDownloads: true, retry: load)
-        } else if says, home.kept {
-            StaleStrip(title: staleTitle, message: "Some rows couldn't be loaded and may be out of date.", retry: load)
-                .transition(.opacity)
-        }
         ForEach(app.homeSettings.rows.filter(\.shown), id: \.key) { choice in
             if choice.seerr {
                 if let row = app.seerr.rows.first(where: { $0.key == choice.key }) {
                     SeerrHomeRow(row: row, leads: row.key == firstOfSeerr, zoom: zoom)
                         .transition(.opacity)
-                } else if saysSeerr, seerrFailed, choice.key == firstOfSeerr {
-                    SeerrRowsFailure().transition(.opacity)
                 }
             } else if choice.lists {
                 if app.canShow(choice) {
@@ -281,10 +264,9 @@ struct HomeView: View {
     /// Without the server: what can be watched all the same.
     @ViewBuilder private func downloads(room: GeometryProxy) -> some View {
         Color.clear.frame(height: room.safeAreaInsets.top)
+        // The server is there, but has no Home.
         if let problem = loading.problem, !isAway {
             StaleStrip(title: "Only your downloads show", message: problem, retry: load)
-        } else {
-            StaleStrip(title: awayTitle, message: "Only your downloads show.", retry: load)
         }
         ForEach(downloaded, id: \.key) { CardRow(row: $0, zoom: zoom) }
     }
@@ -335,10 +317,15 @@ struct HomeView: View {
         }
     }
 
-    /// What shows may be out of date.
-    private var isWrong: Bool { home.map { isAway || loading.problem != nil || $0.kept } == true }
-    /// Without the server, the strip at the top says enough.
-    private var seerrFailed: Bool { home != nil && app.seerr.rowsFailed && !isAway }
+    /// Home was refreshed by hand: says what of it didn't come.
+    private func answerRefresh() {
+        if isAway { return app.reach.asked() }
+        // Without Home, the page says why itself.
+        guard let home else { return }
+        app.answerRefresh(app.seerr.rowsProblem)
+        // The server's own counts more.
+        app.answerRefresh(loading.problem ?? (home.kept ? "Some of Home's rows couldn't be loaded." : nil))
+    }
 
     private var serverIsAway: Bool { app.reach.away.contains(.jellyfin) }
 
@@ -346,21 +333,7 @@ struct HomeView: View {
     /// whether the server is away can take longer.
     private var isAway: Bool { serverIsAway || !app.reach.online || loading.isOffline }
 
-    /// Short, as the strip's text has little room beside its buttons.
-    private var awayTitle: String {
-        guard app.reach.online else { return "This \(UIDevice.current.model) is offline" }
-        return "\(account.serverName.isEmpty ? "Your server" : account.serverName) can't be reached"
-    }
-
     private var serverName: String { account.serverName.isEmpty ? "your server" : account.serverName }
-
-    /// Says since when, if what shows is from before the app was started.
-    private var staleTitle: String {
-        guard let lastAt else { return "Couldn't refresh" }
-        let time = lastAt.formatted(date: .omitted, time: .shortened)
-        if Calendar.current.isDateInToday(lastAt) { return "Not refreshed since \(time)" }
-        return "Not refreshed since \(lastAt.formatted(.dateTime.day().month(.abbreviated).year().locale(.words))) at \(time)"
-    }
 
     /// What is there before the server answers.
     private func showFirst() {

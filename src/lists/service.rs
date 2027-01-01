@@ -234,7 +234,6 @@ pub(super) fn blank(w: &AppWindow) {
     st.set_lists_total(0);
     st.set_lists_summary(SharedString::new());
     late::over(About::MyList);
-    st.set_lists_note(SharedString::new());
 }
 
 /// Forgets what `service` loaded.

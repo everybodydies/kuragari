@@ -116,15 +116,29 @@ struct SearchView: View {
 
     private func cards(_ titles: TitleSearchModel) -> [ListCard] { names(titles).isEmpty ? [] : titles.found?.titles.titles ?? [] }
 
-    /// Why there is nothing from the services. Without the server, that the
-    /// downloads were searched says enough.
-    private func trouble(_ titles: TitleSearchModel) -> String? {
-        guard !names(titles).isEmpty, !isOffline else { return nil }
-        if let failed = titles.failed, failed.words == words { return failed.why }
-        guard let found = titles.found, found.words == words else { return nil }
-        // One of them may have answered, with nothing.
-        let why = found.titles.error.isEmpty ? found.titles.note : found.titles.error
-        return why.isEmpty ? nil : why
+    /// Whose titles are missing and what else went wrong, or "", and whether
+    /// the user has to ask again.
+    private var lacks: (text: String, again: Bool) {
+        var (who, whys): ([Party], [String]) = ([], [])
+        if let problem = loading.problem, found == nil || isOffline { (who, whys) = ([.jellyfin], [problem]) }
+        if asksSeerr, let problem = loadingOthers.problem, others == nil {
+            who.append(.seerr)
+            whys.append(problem)
+        }
+        for titles in catalogues where !names(titles).isEmpty {
+            if let failed = titles.failed, failed.words == words {
+                who += TrackingService.all.filter { names(titles).contains($0.name) }.map(\.party)
+                whys.append(failed.why)
+            } else if let found = titles.found, found.words == words {
+                who += found.titles.silent
+                whys.append(found.titles.trouble)
+            }
+        }
+        // That somebody can't be reached, the app's notice says.
+        whys = whys.filter { !$0.isEmpty && !saysGone(why: $0) }
+        let order: [Party] = [.jellyfin, .seerr, .aniList, .simkl, .myAnimeList]
+        let text = ([missingTitles(who: order.filter(who.contains))] + whys.unique(by: \.self)).filter { !$0.isEmpty }.joined(separator: " ")
+        return (text, whys.contains { !goesOnItself(why: $0) })
     }
 
     private var isEmpty: Bool { missing.isEmpty && hidden.isEmpty && own.isEmpty && catalogues.allSatisfy { cards($0).isEmpty } && found?.cards.isEmpty != false }
@@ -217,8 +231,15 @@ struct SearchView: View {
             if !words.isEmpty, !isEmpty || !isDone || !failsAltogether {
                 VStack(alignment: .leading, spacing: 28) {
                     ForEach(sections, id: \.key) { one in
-                        if failures.count > 1, failures.first?.key == one.key { strip(failures, retry: searchAll) }
                         section(one.key)
+                    }
+                    // Last, and only once all have answered: it moves nothing.
+                    if isDone, !isEmpty, !lacks.text.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            WaitsLine(text: lacks.text, alignment: .leading)
+                            if lacks.again { retry.padding(.horizontal, Theme.margin) }
+                        }
+                        .transition(.opacity)
                     }
                 }
                 .padding(.top, 8)
@@ -319,63 +340,7 @@ struct SearchView: View {
         kinds.contains { $0.key == kind } && !kind.isEmpty ? cards.filter { $0.kind == kind } : cards
     }
 
-    private var libraryTitle: String { found == nil ? "Couldn't search" : isOffline ? "Only your downloads were searched" : "Couldn't refresh" }
-
-    private struct Failure {
-        let key: String
-        /// Whose results are missing. Empty when only what comes after, or the
-        /// newest, is.
-        let who: [Party]
-        /// They can't be reached.
-        let isAway: Bool
-        let why: String
-    }
-
-    /// The sections that a strip is about, in their order. With several there
-    /// is one for all of them. When only the downloads were searched, that says enough.
-    private var failures: [Failure] {
-        sections.compactMap { section in
-            switch section.key {
-            case "library": return isEmpty ? nil : loading.problem.map { Failure(key: section.key, who: found == nil ? [.jellyfin] : [], isAway: loading.isOffline, why: $0) }
-            case "lists": return nil
-            case "request":
-                guard !isOffline, missing.isEmpty, hidden.isEmpty else { return nil }
-                return loadingOthers.problem.map { Failure(key: section.key, who: [.seerr], isAway: loadingOthers.isOffline, why: $0) }
-            default:
-                guard let titles = catalogues.first(where: { $0.section == section.key }) else { return nil }
-                if !cards(titles).isEmpty, let note = titles.found?.titles.note { return note.isEmpty || isOffline ? nil : Failure(key: section.key, who: silent(titles), isAway: isAway(titles), why: note) }
-                return trouble(titles).map { Failure(key: section.key, who: silent(titles), isAway: isAway(titles), why: $0) }
-            }
-        }
-    }
-
-    /// Those that didn't answer. One that failed as a whole doesn't say which.
-    private func silent(_ titles: TitleSearchModel) -> [Party] {
-        guard titles.failed?.words == words else { return titles.found?.titles.silent ?? [] }
-        return TrackingService.all.filter { names(titles).contains($0.name) }.map(\.party)
-    }
-
-    private func isAway(_ titles: TitleSearchModel) -> Bool { titles.failed?.words != words && titles.found?.titles.away == true }
-
-    private func strip(_ failures: [Failure], retry: @escaping () async -> Void) -> some View {
-        // Said once, for all that it is true of.
-        let keepsTrying = " Kuragari keeps trying."
-        let whys = failures.map { $0.why.replacingOccurrences(of: keepsTrying, with: "") }.unique(by: \.self).joined(separator: " ")
-        let who = failures.flatMap(\.who).unique(by: \.name)
-        let why = failures.contains { $0.why.hasSuffix(keepsTrying) } ? whys + keepsTrying : whys
-        let says = app.reach.missing(who, isAway: failures.allSatisfy { $0.who.isEmpty || $0.isAway }, "results", verb: "search", why: why)
-        let title = !who.isEmpty ? says.title : failures.first?.key == "library" ? libraryTitle : "Couldn't load more"
-        // For some of them there is more to say than that all is missing.
-        return StaleStrip(title: title, message: failures.contains(where: \.who.isEmpty) ? why : says.message, retry: retry)
-    }
-
-    /// The strip about one section, if no other has one.
-    @ViewBuilder private func strip(for key: String, retry: @escaping () async -> Void) -> some View {
-        if failures.count == 1, let failure = failures.first, failure.key == key { strip([failure], retry: retry) }
-    }
-
     @ViewBuilder private var library: some View {
-        if failures.count < 2, let problem = loading.problem, !isEmpty { StaleStrip(title: libraryTitle, message: problem, retry: search) }
         if let found, !found.cards.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 // Not only once they have found something, or the posters would move.
@@ -417,7 +382,6 @@ struct SearchView: View {
         if !all.isEmpty, let found = titles.found {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeading(title: name)
-                strip(for: key) { await titles.again(wanted(titles), app) { requestable } }
                 PosterGrid(items: all, id: \.entry, limit: limit(key, name: name, of: titles)) { one, size in
                     ListTitleCard(one: one, size: size, source: "\(key) \(one.entry)", zoom: zoom, tall: true, opener: opener)
                 }
@@ -427,8 +391,6 @@ struct SearchView: View {
             }
             .dims(found.words != words)
             .transition(.opacity)
-        } else if trouble(titles) != nil {
-            strip(for: key) { await titles.again(wanted(titles), app) { requestable } }
         } else if showsBlocks(key) {
             waiting(name, hasMore: sections.last?.key != key)
         }
@@ -449,8 +411,6 @@ struct SearchView: View {
             }
             .dims(others?.words != words)
             .transition(.opacity)
-        } else if loadingOthers.problem != nil {
-            strip(for: "request") { await searchSeerr() }
         } else if showsBlocks("request") {
             waiting("Request")
         }
@@ -471,8 +431,7 @@ struct SearchView: View {
                 await searchAll()
             }
         } else if found != nil, isDone {
-            // With a problem in the page, that says enough.
-            if (loadingOthers.problem == nil || !asksSeerr) && catalogues.allSatisfy({ trouble($0) == nil }) { nothing }
+            nothing
         }
     }
 
@@ -481,11 +440,20 @@ struct SearchView: View {
         (asksSeerr ? ["Seerr"] : []) + services
     }
 
+    private var retry: some View {
+        Button { Task { await searchAll() } } label: {
+            Text("Try Again").font(.subheadline).frame(minHeight: 44).contentShape(.rect)
+        }
+        .foregroundStyle(Theme.accent)
+    }
+
     private var nothing: some View {
         ContentUnavailableView {
             Label("No Results for “\(words)”", systemImage: "magnifyingglass")
         } description: {
-            Text("Check the spelling or try a new search.")
+            Text(lacks.text.isEmpty ? "Check the spelling or try a new search." : lacks.text)
+        } actions: {
+            if lacks.again { retry }
         }
     }
 
@@ -634,7 +602,7 @@ private struct CatalogueSearch: View {
     /// sections have all there is so far.
     private var more: More {
         let found = titles.found.flatMap { $0.words == wanted.words ? $0.titles : nil }
-        return More(nearEnd: nearEnd, count: found?.titles.count ?? 0, ready: found.map { $0.more && !$0.waiting && $0.error.isEmpty } ?? false)
+        return More(nearEnd: nearEnd, count: found?.titles.count ?? 0, ready: found.map { $0.more && !$0.waiting } ?? false)
     }
 
     var body: some View {

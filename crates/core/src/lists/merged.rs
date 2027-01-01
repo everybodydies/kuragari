@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use trackers::simkl::Catalog;
 
 use super::{EntryId, Kind, Row, Summary};
-use crate::away::says_away;
+use crate::away::Trouble;
 use crate::match_fixes;
 use crate::my_list::{AnimeOn, SimklAnime, linked};
 use crate::tracking::Service;
@@ -52,12 +52,12 @@ fn complete(row: &mut Row, simkl: Row) {
     }
 }
 
-/// What the bar says of a service that didn't answer. `at`: when its titles
+/// What is said of a service that answered with an error. `at`: when its titles
 /// are from, if they show. `waiting`: changes kept for it.
 fn silent(service: Service, error: &str, at: Option<&str>, waiting: usize) -> String {
     let name = service.name();
     let shown = match at {
-        Some(at) => format!("Couldn't refresh your {name} titles. They are from {at}."),
+        Some(at) => format!("Couldn't refresh your {name} titles. They are from {at}. {error}"),
         None => format!("Your {name} titles are missing. {error}"),
     };
     match waiting {
@@ -96,12 +96,8 @@ pub struct Source {
 pub struct OneList {
     pub rows: Vec<Row>,
     pub summary: Summary,
-    /// What couldn't be read or matched, or "".
-    pub note: String,
-    /// The services whose titles couldn't be read.
-    pub silent: Vec<Service>,
-    /// All of them can't be reached. Otherwise one answered, but with an error.
-    pub away: bool,
+    /// What couldn't be read or matched.
+    pub trouble: Trouble,
 }
 
 /// My list out of `sources`. `from`: only this service's titles. `None` when
@@ -110,23 +106,19 @@ pub fn one_list(sources: Vec<Source>, from: Option<Service>, anime: AnimeOn) -> 
     if sources.iter().all(|s| s.listed.is_none()) {
         return None;
     }
-    let (mut anilist, mut simkl, mut of, mut notes, mut gone) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let mut away = true;
+    let (mut anilist, mut simkl, mut of, mut trouble) = (Vec::new(), Vec::new(), Vec::new(), Trouble::default());
     for Source { service, listed, error, waiting } in sources {
         // The anime lists are AniList's, MyAnimeList's, or both in one.
         let alone = service == Service::AniList && anime.mal && !anime.anilist;
         let named = if alone { Service::MyAnimeList } else { service };
         if !error.is_empty() {
-            gone.push(named);
-            // The error can name either of them.
-            away &= says_away(service.name(), &error) || says_away(named.name(), &error);
-            notes.push(silent(named, &error, listed.as_ref().map(|l| l.at.as_str()), waiting));
+            trouble.add(&silent(named, &error, listed.as_ref().map(|l| l.at.as_str()), waiting));
         }
         // One that is picked but couldn't be read has an empty list, and the
         // note says why.
         let Some(listed) = listed else { continue };
-        if error.is_empty() && !listed.note.is_empty() && notes.is_empty() {
-            notes.push(listed.note);
+        if error.is_empty() && trouble.says.is_empty() {
+            trouble.add(&listed.note);
         }
         if from.is_some_and(|f| f != service) {
             continue;
@@ -146,7 +138,7 @@ pub fn one_list(sources: Vec<Source>, from: Option<Service>, anime: AnimeOn) -> 
             }
         }
     }
-    Some(OneList { rows: merge(anilist, simkl), summary: Summary { of }, note: notes.join(" "), away: away && !gone.is_empty(), silent: gone })
+    Some(OneList { rows: merge(anilist, simkl), summary: Summary { of }, trouble })
 }
 
 #[cfg(test)]
@@ -201,11 +193,11 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_says_who_is_silent() {
-        assert_eq!(silent(Service::Simkl, "", Some("14:10"), 0), "Couldn't refresh your Simkl titles. They are from 14:10.");
+    fn says_whose_titles_are_old_or_missing() {
+        assert_eq!(silent(Service::Simkl, "Busy.", Some("14:10"), 0), "Couldn't refresh your Simkl titles. They are from 14:10. Busy.");
         assert_eq!(
-            silent(Service::Simkl, "Simkl can't be reached.", None, 1),
-            "Your Simkl titles are missing. Simkl can't be reached. A change of yours goes there when it answers again."
+            silent(Service::Simkl, "Simkl is busy.", None, 1),
+            "Your Simkl titles are missing. Simkl is busy. A change of yours goes there when it answers again."
         );
     }
 
@@ -224,14 +216,15 @@ mod tests {
         assert_eq!(alone.summary.of, [(Service::MyAnimeList, "mika".to_owned())]);
         let down = source(Service::AniList, Some(vec![anilist(1, Bucket::Watching)]), "down");
         let alone = one_list(vec![down], None, AnimeOn { anilist: false, simkl: false, ..AnimeOn::TOGETHER }).unwrap();
-        assert_eq!(alone.note, "Couldn't refresh your MyAnimeList titles. They are from 14:10.");
-        assert_eq!(list.note, "Some weren't checked. Your Simkl titles are missing. Simkl can't be reached.");
-        assert_eq!((list.silent, alone.silent), (vec![Service::Simkl], vec![Service::MyAnimeList]));
-        assert_eq!((list.away, alone.away), (true, false));
+        assert_eq!(alone.trouble, Trouble { gone: false, says: "Couldn't refresh your MyAnimeList titles. They are from 14:10. down".into() });
+        assert_eq!(list.trouble, Trouble { gone: true, says: "Some weren't checked.".into() }, "the app's notice says that Simkl is away");
+        let busy = source(Service::AniList, Some(vec![anilist(1, Bucket::Watching)]), "AniList is busy.");
+        let both = one_list(vec![busy, source(Service::Simkl, None, "Simkl can't be reached.")], None, AnimeOn::TOGETHER).unwrap();
+        assert_eq!(both.trouble, Trouble { gone: true, says: "Couldn't refresh your AniList titles. They are from 14:10. AniList is busy.".into() });
         assert!(one_list(vec![source(Service::Simkl, None, "down")], None, AnimeOn::TOGETHER).is_none());
         // Picked, but it couldn't be read.
         let list = one_list(vec![up(), source(Service::Simkl, None, "down")], Some(Service::Simkl), AnimeOn::TOGETHER).unwrap();
-        assert!(list.rows.is_empty() && !list.note.is_empty());
+        assert!(list.rows.is_empty() && !list.trouble.says.is_empty());
     }
 
     #[test]

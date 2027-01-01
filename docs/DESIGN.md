@@ -180,7 +180,7 @@ How a screen looks and moves, in both apps, is in its own file in `docs/design/`
 | `accent-soft` | `#6152df33` | Selected chip fill, Watched pill |
 | hairlines | white at 5 to 8 % | Card and panel edges |
 | `danger` / `success` | `#fca5a5` / `#86efac` | Errors / success toasts |
-| `warning` | `#fcd34d` | Offline and waiting: the rail's offline item, the offline strip on Home, a Watch Together group that waits |
+| `warning` | `#fcd34d` | Offline and waiting: the offline notice, a Watch Together group that waits |
 
 ## Typography
 

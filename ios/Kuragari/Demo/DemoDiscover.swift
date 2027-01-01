@@ -32,7 +32,7 @@ nonisolated class DemoDiscover: DemoLists, @unchecked Sendable {
                     cards: (0 ..< 12).map { foundCard(row.service == "AniList" ? 60 * at + 3 * $0 + 1 : 60 * at + 3 * $0) }
                 )
             },
-            note: kind == .worst ? "Couldn't load Simkl. Simkl can't be reached. Check that this iPhone is online." : "", forYou: "",
+            note: "", gone: kind == .worst, forYou: "",
             none: rows.isEmpty ? "Every row is turned off." : ""
         )
     }
@@ -170,20 +170,20 @@ nonisolated class DemoDiscover: DemoLists, @unchecked Sendable {
             default: Array(all)
             }
         }
-        return DemoSearch(empty: kind == .empty, down: section == "services" ? ["AniList", "Simkl"] : [section == "simkl" ? "Simkl" : "AniList"], wait: answer) { numbers($0).map(self.foundCard) }
+        return DemoSearch(empty: kind == .empty, down: section == "services" ? [.aniList, .simkl] : [section == "simkl" ? .simkl : .aniList], wait: answer) { numbers($0).map(self.foundCard) }
     }
 }
 
 private nonisolated final class DemoSearch: TitleSearch, @unchecked Sendable {
     private let empty: Bool
     /// The services that don't answer when it fails.
-    private let down: [String]
+    private let down: [Party]
     private let wait: () async throws -> Void
     private let cards: (Int) -> [ListCard]
     private var pages = 0
-    private var error = ""
+    private var fails = false
 
-    init(empty: Bool, down: [String], wait: @escaping () async throws -> Void, cards: @escaping (Int) -> [ListCard]) {
+    init(empty: Bool, down: [Party], wait: @escaping () async throws -> Void, cards: @escaping (Int) -> [ListCard]) {
         (self.empty, self.down, self.wait, self.cards) = (empty, down, wait, cards)
         super.init(noHandle: NoHandle())
     }
@@ -195,12 +195,12 @@ private nonisolated final class DemoSearch: TitleSearch, @unchecked Sendable {
             try await wait()
             pages += 1
         } catch {
-            self.error = down.map { "\($0) can't be reached." }.joined(separator: " ")
+            fails = true
         }
     }
 
     override func found(request: [SeerrCard]) -> FoundTitles {
-        FoundTitles(titles: empty ? [] : (0 ..< pages).flatMap { cards($0 + 1) }, instead: [], error: error, note: "", waiting: false, more: !empty && error.isEmpty && pages < 3)
+        FoundTitles(titles: empty ? [] : (0 ..< pages).flatMap { cards($0 + 1) }, instead: [], silent: fails ? down : [], waiting: false, more: !empty && !fails && pages < 3)
     }
 }
 #endif

@@ -620,7 +620,7 @@ impl Kuragari {
             let settled = inner.settled();
             let (found, missed) = again::noting(kuragari_core::discover::fetch(&seerr, jf.as_ref())).await;
             let found = found
-                .ok_or_else(|| Error::Failed { message: "Seerr didn't answer.".into(), offline: true, again: missed.map(Into::into) })?;
+                .map_err(|e| Error::Failed { message: kuragari_core::discover::trouble(&e).into(), offline: e.is_away(), again: missed.map(Into::into) })?;
             let today = kuragari_core::dates::today();
             // What is requested here is in `Seerr::requested`.
             let rows = kuragari_core::discover::rows(found, today, &Held::new());

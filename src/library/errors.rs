@@ -27,9 +27,6 @@ pub fn report(app: &AppRef, w: &AppWindow, what: &str, e: &jellyfin::Error) {
     }
 }
 
-/// What the toasts about reaching the server are about.
-pub(super) const CONNECTION: &str = "connection";
-
 /// A page got no answer from the server. If that was only the page, the
 /// watcher ends offline mode again.
 pub(crate) fn go_offline(w: &AppWindow) {
@@ -66,10 +63,9 @@ pub(crate) fn leave_offline(app: &AppRef, w: &AppWindow) {
     st.set_offline(false);
     crate::downloads::name_next_here(w);
     back_online(app, w);
-    app.toast_latest(CONNECTION, "Back online", crate::app::ToastKind::Success);
     crate::downloads::wake_sync();
     crate::tracking::jellyfin_reachable(app);
-    // Home still shows the downloads and the offline strip.
+    // Home still shows the downloads.
     if st.get_home_offline() {
         load_home(app, w);
     }

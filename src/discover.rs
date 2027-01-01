@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use kuragari_core::again::noting;
-use kuragari_core::discover::{TTL, fetch, rows};
+use kuragari_core::discover::{TTL, fetch, rows, trouble};
 pub(crate) use kuragari_core::requests::parse_id;
 use seerr::{MediaStatus, MediaType, SearchResult};
 use slint::{ComponentHandle, Model, ModelRc};
@@ -56,19 +56,14 @@ pub fn load(app: &AppRef, w: &AppWindow, force: bool) {
             again::settle(&app2, Part::HomeSeerr, missed, |app, w| load(app, w, true));
             w.global::<AppState>().set_discover_loading(false);
             // Everything failed (Seerr down, say): keep what is on screen.
-            let Some(found) = found else {
-                let st = w.global::<AppState>();
-                if st.get_discover_rows().row_count() == 0 {
-                    late::fails(w, About::HomeSeerr, |w| w.global::<AppState>().set_discover_missing(true));
-                }
-                late::heard(About::HomeSeerr);
-                return;
+            let found = match found {
+                Ok(found) => found,
+                Err(e) => return late::failed(&app2, w, About::HomeSeerr, trouble(&e)),
             };
             let today = kuragari_core::dates::today();
             let rows = crate::requests::with_held(|held| rows(found, today, held));
             let st = w.global::<AppState>();
             late::answered(About::HomeSeerr);
-            st.set_discover_missing(false);
             // New rows settle in under the library's; fresh ones for rows
             // already on screen swap in place.
             st.set_home_enter(st.get_discover_rows().row_count() == 0);
@@ -105,7 +100,6 @@ pub fn clear(w: &AppWindow) {
     }
     let st = w.global::<AppState>();
     st.set_discover_loading(false);
-    st.set_discover_missing(false);
     if st.get_discover_rows().row_count() > 0 {
         st.set_discover_rows(model(Vec::new()));
         crate::prefs::arrange_home(w);

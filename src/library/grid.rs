@@ -710,7 +710,6 @@ fn fresh(w: &AppWindow) {
     let st = w.global::<AppState>();
     late::answered(About::Grid);
     st.set_library_stale(false);
-    st.set_library_stale_said(false);
     st.set_library_rest("".into());
 }
 
@@ -800,6 +799,9 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
             move |w, ((result, remembered), missed)| {
                 if !is_current(&GEN.library, generation) {
                     return;
+                }
+                if (remembered || result.as_ref().is_err_and(|e| e.is_away())) && late::is_asked(About::Grid) {
+                    crate::sign::asked(w);
                 }
                 let missed = if remembered { missed.or(jellyfin::Error::NotRemembered.again()) } else { missed };
                 // As its Try again would, which knows what to load.
@@ -908,7 +910,6 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                 lib.behind |= first;
                                 jump = lib.jump.take();
                                 changed = lib.applied.as_ref() != Some(&lib.menu.save());
-                                st.set_library_stale_title(if changed { "Couldn't apply that change" } else { "Couldn't refresh this library" }.into());
                                 if refresh && let Some(applied) = lib.applied.clone() {
                                     lib.attempted = Some(lib.menu.save());
                                     lib.menu.restore(&applied);
@@ -954,6 +955,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                             // of the grid; a later page keeps what's shown and
                             // offers to try again under it. A new order or filter
                             // that failed keeps the earlier results, marked stale.
+                            let message = said(&library_error_text(&e, &st.get_server_name(), THIS_DEVICE), missed);
                             if stale {
                                 // A later page of the earlier results failed
                                 // under the change's banner: the banner (and
@@ -961,18 +963,16 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                 // from the start) stays as it is; paging
                                 // stops there.
                                 st.set_library_has_more(false);
+                            } else if refresh && !changed {
+                                late::failed(&app, w, About::Grid, &message);
+                                // What shows is what the menu says.
+                                st.set_library_stale(false);
+                                st.set_library_has_more(has_more);
                             } else {
                                 st.set_library_stale(refresh);
-                                if refresh {
-                                    if changed {
-                                        late::asked(About::Grid);
-                                    }
-                                    late::fails(w, About::Grid, |w| w.global::<AppState>().set_library_stale_said(true));
-                                }
-                                let message = library_error_text(&e, &st.get_server_name(), THIS_DEVICE);
                                 // It isn't away any more, or nothing is there to say it under.
                                 st.set_library_rest("".into());
-                                st.set_library_error(said(&message, missed).into());
+                                st.set_library_error(message.into());
                                 st.set_library_has_more(has_more);
                             }
                         }

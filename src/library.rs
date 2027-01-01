@@ -204,10 +204,6 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         late::asked(About::HomeSeerr);
         load_home(app, w)
     });
-    on!(on_retry_discover, |app, w| {
-        late::asked(About::HomeSeerr);
-        crate::discover::load(app, w, true)
-    });
     on!(on_open_library, |app, w, id| {
         let name = library_name(w, &id);
         visit_library(app, w, id.to_string(), name);

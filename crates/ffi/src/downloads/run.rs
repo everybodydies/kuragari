@@ -399,6 +399,11 @@ impl Desk {
         self.shelf.server_wake.notify_one();
     }
 
+    /// Looks now whether the server is back. Nothing if it isn't away.
+    pub(crate) fn look_again(&self) {
+        self.shelf.server_wake.notify_one();
+    }
+
     /// Has [`Desk::watch_server`] look when any request to the server fails.
     pub(super) async fn follow_server(self) {
         loop {

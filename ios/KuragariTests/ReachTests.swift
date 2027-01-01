@@ -39,20 +39,34 @@ struct ReachTests {
         #expect(tracking.summary(away: [.simkl, .aniList]) == "Connected to MyAnimeList. Simkl and AniList can't be reached right now")
     }
 
-    @Test func aStripNamesWhoseTitlesAreMissing() async throws {
+    @Test func theNoticeSaysOnceWhoIsAway() async throws {
         let (server, reach) = (Teller(.usual), ReachModel())
         reach.start(server)
-        // What was just loaded knows it first.
-        #expect(reach.missing([.jellyfin], isAway: true, why: "") == ("Jellyfin can't be reached", "Its titles are missing for now."))
-        let both = reach.missing([.jellyfin, .aniList], isAway: true, "results", why: "")
-        #expect(both == ("Jellyfin and AniList can't be reached", "Their results are missing for now."))
-        // One of them answered, but with an error.
-        #expect(reach.missing([.seerr, .aniList], isAway: false, "results", verb: "search", why: "Busy.") == ("Couldn't search Seerr and AniList", "Busy."))
-        #expect(reach.missing([.simkl], isAway: false, why: "Busy.") == ("Couldn't load titles from Simkl", "Busy."))
-        #expect(reach.missing([], isAway: false, why: "Not all.") == ("Not everything could be checked", "Not all."))
-        server.tell([], online: false)
-        try await eventually("it is offline") { !reach.online }
-        #expect(reach.missing([.simkl], isAway: true, why: "").title.hasSuffix("is offline"))
+        server.tell([.seerr, .aniList])
+        try await eventually("it slides out") { reach.sign.shows && reach.sign.open }
+        #expect(reach.sign.title == "Seerr and AniList can't be reached")
+        #expect(reach.sign.text == "Their titles are missing for now.")
+        try await eventually("only its sign stays") { reach.sign.shows && !reach.sign.open }
+        reach.tryAgain()
+        #expect(reach.sign.open && reach.sign.tries)
+        reach.plays(true)
+        #expect(!reach.sign.shows)
+        reach.plays(false)
+        server.tell([])
+        try await eventually("they are back") { reach.away.isEmpty }
+        #expect(!reach.sign.shows)
+    }
+
+    @Test func aRefreshByHandIsAnswered() async throws {
+        let (server, app) = (Teller(.usual), AppModel())
+        app.reach.start(server)
+        app.answerRefresh(nil)
+        app.answerRefresh("AniList is busy right now.")
+        #expect(app.toasts.shown.map(\.message) == ["AniList is busy right now."])
+        app.answerRefresh("Your server can't be reached.")
+        #expect(app.toasts.shown.count == 1)
+        server.tell([.jellyfin])
+        try await eventually("the notice says it at once", within: .seconds(1)) { app.reach.sign.open }
     }
 
     @Test func theConnectionOfTheiPhoneIsOneOfThem() async throws {

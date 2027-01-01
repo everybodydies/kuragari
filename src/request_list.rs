@@ -205,7 +205,7 @@ fn load(app: &AppRef, w: &AppWindow, more: bool) {
                     if st.get_requests_list().row_count() == 0 {
                         st.set_requests_error(message.into());
                     } else {
-                        late::text(w, About::Requests, message, |w, text| w.global::<AppState>().set_requests_error(text.into()));
+                        late::failed(&app2, w, About::Requests, &message);
                     }
                 }
                 render(&app2, w);

@@ -479,7 +479,7 @@ fn show_answer(app: &AppRef, w: &AppWindow, asked: Query, result: Result<(Vec<Pi
         // F5 failed: what shows is still the answer to the same question.
         Err(e) if !next && with(|b| b.shown.as_ref() == Some(&asked)).unwrap_or(false) => {
             if !by_itself {
-                app.toast(format!("Couldn't refresh this page. {e}"), true);
+                crate::late::answer(app, w, &format!("Couldn't refresh this page. {e}"));
             }
         }
         Err(e) => {

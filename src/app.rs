@@ -373,24 +373,11 @@ impl App {
         self.show_toast(Toast { group, about, told: Some(told), ..plain(message, ToastKind::Success) });
     }
 
-    /// A toast about how things stand with `what` now ("Back online"): it
+    /// A toast about how things stand with `what` now: it
     /// takes the place of the one that said how they stood before, also of an
     /// error.
     pub fn toast_latest(self: &Arc<Self>, what: &str, message: impl Into<String>, kind: ToastKind) {
         self.show_toast(Toast { about: Some(About::latest(what)), ..plain(message, kind) });
-    }
-
-    /// [`App::toast_latest`] with a button, as in [`App::toast_with_action`].
-    pub fn toast_latest_with_action(
-        self: &Arc<Self>,
-        what: &str,
-        message: impl Into<String>,
-        kind: ToastKind,
-        label: &str,
-        action: impl Fn(&AppRef, &AppWindow) + Send + 'static,
-    ) {
-        let toast = with_button(message, kind, label, Box::new(action), None);
-        self.show_toast(Toast { about: Some(About::latest(what)), ..toast });
     }
 
     /// Says which downloads failed, together with those that did just before.

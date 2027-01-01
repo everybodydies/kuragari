@@ -134,20 +134,22 @@ pub(super) fn render(app: &AppRef, w: &AppWindow) {
     for s in &services {
         place(*s).promised.store(on_the_way(*s), Ordering::SeqCst);
     }
-    let all = rows::shown(&arrangement, &loaded, |silent| Service::ALL.into_iter().any(|s| s.tracked() == silent && on_the_way(s)));
+    let all = rows::shown(&arrangement, &loaded, |failed| {
+        let Some(s) = services.iter().find(|s| s.tracked() == failed) else { return String::new() };
+        let own = place(*s).error.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // Without its lists, its rows aren't asked for.
+        if own.is_empty() && !s.lists().loaded() { s.lists().error() } else { own }
+    });
     let mut art = Vec::new();
     let shown = all.rows.iter().map(|r| {
         let (cards, datas) = cards(r.picks.iter().copied(), seerr);
         art.extend(datas);
         DiscoverRow { title: r.title.as_str().into(), more: r.more.into(), service: r.service.name().into(), cards: model(cards) }
     });
-    if !all.note.is_empty() && st.get_lists_discover().row_count() == 0 {
-        // What is missing was never there.
-        late::asked(About::Discover);
-    }
+    let new = st.get_lists_discover().row_count() == 0;
     st.set_lists_discover(model(shown.collect()));
     st.set_lists_discover_summary(all.summary.into());
-    late::text(w, About::Discover, all.note, |w, note| w.global::<AppState>().set_lists_discover_note(note.into()));
+    super::say_trouble(app, w, About::Discover, &all.trouble, new);
     if !services.iter().any(|s| place(*s).busy() || on_the_way(*s)) {
         late::heard(About::Discover);
     }
@@ -274,9 +276,7 @@ fn load(app: &AppRef, w: &AppWindow, service: Service, view: ListView, wanted: A
                 let had_rows = place.rows.lock().is_ok_and(|r| r.is_some());
                 place.set_error(e.clone());
                 if had_rows {
-                    if !by_itself {
-                        app2.toast(e, true);
-                    }
+                    late::failed(&app2, w, About::Discover, &e);
                 } else {
                     // The other service's rows waited for these.
                     render(&app2, w);
@@ -405,7 +405,6 @@ pub(super) fn blank(w: &AppWindow) {
     st.set_lists_discover_links(model(Vec::new()));
     st.set_lists_discover_summary(SharedString::new());
     late::over(About::Discover);
-    st.set_lists_discover_note(SharedString::new());
     st.set_lists_discover_for_you(SharedString::new());
     st.set_lists_discover_none(SharedString::new());
     show_loading(w);

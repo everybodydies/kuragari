@@ -14,7 +14,7 @@ use kuragari_core::lists::EntryId;
 use kuragari_core::{anime_match, tracking};
 use serde::{Deserialize, Serialize};
 
-use crate::{Again, Card, Error, Inner, Kuragari, Party, Result};
+use crate::{Again, Card, Error, Inner, Kuragari, Result};
 
 const FILTERS_KEY: &str = "calendar.filters";
 /// Opening the Calendar again within this only reads what was watched.
@@ -102,15 +102,8 @@ pub struct CalendarPage {
     /// What stands where the dates end.
     pub end_title: String,
     pub end_text: String,
-    /// Which source didn't answer, as a sentence, or "".
+    /// Whose titles are missing, as a sentence, or "".
     pub failed: String,
-    /// Those that didn't.
-    #[uniffi(default = [])]
-    pub silent: Vec<Party>,
-    /// All of `silent` can't be reached. Otherwise one answered, but with an
-    /// error.
-    #[uniffi(default = false)]
-    pub away: bool,
     /// Something is missing that a load may get later.
     #[uniffi(default = None)]
     pub again: Option<Again>,
@@ -158,8 +151,6 @@ struct Loaded {
     known: (i32, i32),
     entries: Vec<Entry>,
     failed: Vec<&'static str>,
-    /// Those of them that answered, but with an error.
-    erred: Vec<&'static str>,
     /// Those that weeks which came in later lack.
     holes: Vec<&'static str>,
     /// What was missed can pass.
@@ -324,9 +315,7 @@ impl Loaded {
             has_later: self.next(false).is_some(),
             end_title,
             end_text,
-            failed: said(&core::failed_note(&self.failed), self.missed),
-            silent: self.failed.iter().filter_map(|name| Party::named(name)).collect(),
-            away: !self.failed.is_empty() && self.erred.is_empty(),
+            failed: core::failed_note(&self.failed),
             again: self.missed.map(Into::into),
             missing,
             filters: filters.clone(),
@@ -441,7 +430,6 @@ impl Inner {
         let mut failed = basis.failed.clone();
         let silent = found.failed;
         failed.extend(&silent);
-        let erred = [&basis.erred[..], &found.erred].concat();
         failed.sort_unstable();
         failed.dedup();
         self.still_signed_in(&failed).await?;
@@ -469,10 +457,10 @@ impl Inner {
                 if entries.is_empty() && !failed.is_empty() && desk.loaded.as_ref().is_some_and(|l| !l.days.contains(&day)) {
                     return Err(unreachable(&failed, missed));
                 }
-                desk.loaded = Some(Loaded { basis, at: Instant::now(), sources, days, known, entries, failed, erred, holes: Vec::new(), missed, hearts: HashMap::new() });
+                desk.loaded = Some(Loaded { basis, at: Instant::now(), sources, days, known, entries, failed, holes: Vec::new(), missed, hearts: HashMap::new() });
                 return Ok(());
             };
-            (l.basis, l.at, l.known, l.erred, l.missed) = (basis, Instant::now(), known, erred, missed);
+            (l.basis, l.at, l.known, l.missed) = (basis, Instant::now(), known, missed);
         }
         // Of the weeks that weren't asked for too.
         if failed.contains(&"Jellyfin") { Ok(()) } else { self.read_watched().await }
@@ -504,7 +492,6 @@ impl Inner {
             if let Some(new) = missed {
                 loaded.missed = Some(loaded.missed.map_or(new, |old| old.and(new)));
             }
-            loaded.erred.extend(found.erred);
             loaded.holes.extend(&found.failed);
             for f in found.failed {
                 if !loaded.failed.contains(&f) {

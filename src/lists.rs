@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use kuragari_core::again::{note, noting, said};
+use kuragari_core::away::Trouble;
 use kuragari_core::lists::*;
 use slint::{ComponentHandle, Model, SharedString};
 use trackers::anilist::ListStatus;
@@ -282,14 +283,31 @@ fn request_status(r: &Row, seerr: bool) -> &'static str {
 struct Showing {
     rows: Vec<Row>,
     summary: Summary,
-    /// A line for the bar: what couldn't be read or matched.
-    note: String,
+    /// What couldn't be read or matched.
+    trouble: Trouble,
+}
+
+/// What couldn't be read or matched, if anything. `new`: nothing older
+/// stands in for what is missing.
+fn say_trouble(app: &AppRef, w: &AppWindow, about: About, trouble: &Trouble, new: bool) {
+    if *trouble == Trouble::default() {
+        return late::over(about);
+    }
+    if trouble.gone && late::is_asked(about) {
+        crate::sign::asked(w);
+    }
+    if !trouble.says.is_empty() {
+        if new {
+            late::asked(about);
+        }
+        late::failed(app, w, about, &trouble.says);
+    }
 }
 
 /// Shows what was loaded, keeping the chosen list by name.
 fn render(app: &AppRef, w: &AppWindow) {
     let st = w.global::<AppState>();
-    let Some(Showing { rows: all, summary, note }) = mine::showing(app) else { return };
+    let Some(Showing { rows: all, summary, trouble }) = mine::showing(app) else { return };
 
     let count = |b: Bucket| all.iter().filter(|r| r.bucket == b).count();
     // Empty lists get no chip, but Watching always has one so the page has a tab.
@@ -327,11 +345,7 @@ fn render(app: &AppRef, w: &AppWindow) {
     st.set_lists_total(i32::try_from(total).unwrap_or(i32::MAX));
     st.set_lists_only(only.map_or("", Kind::plural).into());
     st.set_lists_summary(summary.line(have.len(), rows.len()).into());
-    if !note.is_empty() && old_tabs.row_count() == 0 {
-        // What is missing was never there.
-        late::asked(About::MyList);
-    }
-    late::text(w, About::MyList, note, |w, note| w.global::<AppState>().set_lists_note(note.into()));
+    say_trouble(app, w, About::MyList, &trouble, old_tabs.row_count() == 0);
     if !services().into_iter().any(|s| s.lists().loading()) {
         late::heard(About::MyList);
     }
@@ -527,8 +541,6 @@ fn load(app: &AppRef, w: &AppWindow, service: Service, force: bool) {
             }
         });
         service.set_loading(w, false);
-        // Nobody waits for it: the page says what went wrong once it is opened.
-        let quietly = by_itself || lists.take_ahead();
         match result {
             Ok(f) => {
                 service.set_error(w, "");
@@ -550,13 +562,8 @@ fn load(app: &AppRef, w: &AppWindow, service: Service, force: bool) {
                 let e = said(&e, missed);
                 service.set_error(w, &e);
                 if lists.state.lock().is_ok_and(|s| s.is_some()) {
-                    // The old lists stay up: the bar says they are from
-                    // before (its line has Try again), the toast says why.
-                    refresh(&app2, w, service);
-                    if !quietly {
-                        app2.toast(e, true);
-                    }
-                    return;
+                    // The old lists stay up.
+                    return refresh(&app2, w, service);
                 }
                 if service == Service::AniList {
                     // It can fail before they had a chance to show.

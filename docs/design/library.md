@@ -27,8 +27,8 @@ Filters that leave nothing say "Nothing here matches" and name them
 last pick that is alone in its group) beside "Clear filters". Clearing
 several filters at once offers them back in a toast ("Filters cleared",
 Undo). A sort or filter change that fails is taken back: the bar returns
-to the picks the posters still show, and an amber strip (Home's stale
-look, at most 720 px wide) says "Couldn't apply that change" over "These
+to the picks the posters still show, and an amber strip (at most
+720 px wide) says "Couldn't apply that change" over "These
 are the earlier results." and the reason, with Try again, which applies
 the change again. Over a full-page error the menu button dims to 40 % and
 doesn't open. The button's badge counts picks, one per token.
@@ -69,7 +69,7 @@ loaded, and the list ends with "More titles show when Jellyfin is back." in
 | Library to a letter, or to the end | Glides there like the wheel (260 ms); past two and a half windows it glides only the last one, as on every page, with the ring already in place. If the titles take more than 180 ms to load, the posters dim to 45 % until then |
 | Library to library | Same screen, so the grid and title replay the page entrance: fade in and rise 20 px, 400 ms out quint |
 | Library refresh | A sort or filter change dims the posters to 45 %; when the new set lands, posters that were already shown stay where they are and un-dim (180 ms) while only new ones arrive in the short wave. A new filter token opens its slot (240 ms, out quint) and fades in from 90 %; a token taken off fades (140 ms, ease-in) while its slot closes (240 ms, out quint), and only then leaves, so the ones after it slide over. A change that leaves nothing fades the dimmed posters out (140 ms, ease-in) before the no-match state arrives; Browse does so too before a season or filter that keeps none of them. After 400 ms of loading, a 14 px spinner fades in (180 ms) in place of the menu button's chevron. On a library switch the new library opens at its top, or where it was left (what is new then comes in without dimming the posters), and the name and count rise 20 px with the grid |
-| Library states | Error, empty and no-match blocks fade in (180 ms) and rise 8 px (240 ms); a block that appears above or under posters (the stale strip, "Couldn't load more") opens its slot over 240 ms before fading in, so the grid never drops in one frame; the load-more row keeps its 40 px while there is more, so its spinner fades in without pushing |
+| Library states | Error, empty and no-match blocks fade in (180 ms) and rise 8 px (240 ms); a block that appears above or under posters (the strip of a failed change, "Couldn't load more") opens its slot over 240 ms before fading in, so the grid never drops in one frame; the load-more row keeps its 40 px while there is more, so its spinner fades in without pushing |
 
 ## iPhone
 
