@@ -38,7 +38,7 @@ use jellyfin::{ImageType, Item, ItemKind, ItemsQuery, SortBy, SortOrder};
 use trackers::anilist::ScheduledEpisode;
 use trackers::simkl::{Finale, SeasonEnds};
 
-use crate::again::{keep, note, note_unanswered, noting};
+use crate::again::{Passes, keep, note, note_unanswered, noting};
 use crate::anime_match::LibraryIndex;
 use crate::lists::{LibHit, SeasonAt, names, plain_name};
 use crate::request_list::note_title;
@@ -356,9 +356,18 @@ pub struct Basis {
     pub upcoming: Vec<Item>,
     /// The Seerr requests on all their dates.
     pub seerr: Vec<Entry>,
+    /// Those are from an earlier time, as Seerr didn't answer.
+    pub seerr_kept: bool,
     /// The first and last date each source has anything on.
     pub spans: Vec<(&'static str, Date, Date)>,
     pub failed: Vec<&'static str>,
+}
+
+impl Basis {
+    /// Whether Seerr is connected and said something just now.
+    pub fn has_seerr(&self, seerr: &Option<seerr::Client>) -> bool {
+        seerr.is_some() && !self.seerr_kept && !self.failed.contains(&"Seerr")
+    }
 }
 
 /// Days `days` on their own, for what was loaded with a day either side.
@@ -616,12 +625,14 @@ fn tell_seasons(entries: &mut [Entry], lib: Option<&LibraryIndex>, seasons: &cra
     }
 }
 
-/// Asks for what every week needs.
+/// Asks for what every week needs. While Seerr can't be reached, its requests
+/// stay as they are in `before`, what was known of the same Seerr.
 pub async fn basis(
     app: &Arc<impl Host>,
     jf: &Option<jellyfin::Client>,
     anilist: &Option<trackers::anilist::Client>,
     seerr: &Option<seerr::Client>,
+    before: Option<Arc<Basis>>,
 ) -> Arc<Basis> {
     let lib = async {
         match jf {
@@ -689,6 +700,17 @@ pub async fn basis(
     let last_upcoming = upcoming.iter().filter_map(|i| i.premiere_date.as_deref().and_then(day_of)).max();
     take("AniList", al_span);
     take("Jellyfin", jf_span.map(|r| r.map(|span| widen(span, last_upcoming))));
+    let mut seerr_kept = false;
+    let seerr = seerr.map(|r| {
+        r.or_else(|e| {
+            // One that turns the app away is no reason to go on showing them.
+            let Some(before) = before.filter(|b| !b.seerr.is_empty() && e.again().is_some()) else { return Err(e) };
+            log::info!("calendar: Seerr's requests stay as they were: {e}");
+            note(&e);
+            seerr_kept = true;
+            Ok(before.seerr.clone())
+        })
+    });
     let (seerr, seerr_span) = match seerr {
         Some(Ok(entries)) => {
             let dates = || entries.iter().map(|e| e.date);
@@ -702,7 +724,7 @@ pub async fn basis(
     // Sorted first: one service can fail at several of these.
     failed.sort_unstable();
     failed.dedup();
-    Arc::new(Basis { lib, seasons, read, mapper, upcoming, seerr, spans, failed })
+    Arc::new(Basis { lib, seasons, read, mapper, upcoming, seerr, seerr_kept, spans, failed })
 }
 
 fn widen(span: Option<(Date, Date)>, day: Option<Date>) -> Option<(Date, Date)> {

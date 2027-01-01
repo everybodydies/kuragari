@@ -13,7 +13,7 @@ use crate::tests::{answer, fresh, launch, posted, signed_in};
 
 /// Remembers what the app was told.
 #[derive(Default)]
-struct Ear {
+pub(crate) struct Ear {
     now: Mutex<Option<Seerr>>,
     said: Mutex<Vec<(String, bool, Option<SeerrOffer>)>>,
     over: Mutex<Vec<u64>>,
@@ -58,7 +58,7 @@ async fn until(what: &str, done: impl AsyncFn() -> bool) {
     }
 }
 
-async fn seerr_server() -> MockServer {
+pub(crate) async fn seerr_server() -> MockServer {
     // One of its own: a shared one goes on answering once it is dropped.
     let server = MockServer::builder().listener(std::net::TcpListener::bind("127.0.0.1:0").unwrap()).start().await;
     is_there(&server).await;
@@ -78,7 +78,7 @@ async fn takes_requests(server: &MockServer) {
         .await;
 }
 
-async fn connect(app: &Arc<Kuragari>, server: &MockServer) -> Arc<Ear> {
+pub(crate) async fn connect(app: &Arc<Kuragari>, server: &MockServer) -> Arc<Ear> {
     let ear = Arc::new(Ear::default());
     app.start_seerr(ear.clone()).expect("start");
     app.connect_seerr(server.uri(), " key ".into());

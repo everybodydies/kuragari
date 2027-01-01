@@ -88,6 +88,8 @@ struct DetailsView: View {
     /// The server has no word on it now: what is kept shows without places for
     /// the rest.
     @State private var isAlone = false
+    /// There was a line under the title, which keeps its place from then on.
+    @State private var hadLine = false
     /// What is downloaded of a show.
     @State private var local: DownloadedShow?
     /// There was something, until its last download was deleted.
@@ -427,8 +429,10 @@ struct DetailsView: View {
                         }
                         .font(.headline)
                         .foregroundStyle(.white)
-                    } else if awaits, route.keepsLine || (route.progress ?? 0) > 0 || local != nil {
-                        // Its place, so Play doesn't move when it comes.
+                        .onAppear { hadLine = true }
+                    } else if hadLine || awaits && (route.keepsLine || (route.progress ?? 0) > 0 || local != nil) {
+                        // Its place, so Play doesn't move when it comes. Nor when it
+                        // goes: after a mark, what is next may not be known.
                         Text(" ").font(.headline).accessibilityHidden(true)
                     }
                     // One line for what was kept and for the server's word, or both
@@ -1087,7 +1091,9 @@ struct DetailsView: View {
         let asked = isSeen ? details?.id ?? kept?.key ?? route.id : route.id
         let key = app.ahead.key(asked)
         // An answer that it isn't there can take long.
-        if details == nil, rust.serverIsAway() { await standIn(asked, rust) }
+        if rust.serverIsAway() {
+            if details == nil { await standIn(asked, rust) } else { await goOn(rust) }
+        }
         let silent = details == nil ? app.whenSilent { await standIn(asked, rust) } : nil
         defer { silent?.cancel() }
         await loading.load(app, animation: Theme.move) { rust in
@@ -1099,7 +1105,10 @@ struct DetailsView: View {
                     new = try await rust.details(id: asked)
                 }
             } catch {
-                if error.isOffline { await remember(asked, rust) }
+                if error.isOffline {
+                    await remember(asked, rust)
+                    await goOn(rust)
+                }
                 throw error
             }
             app.ahead.keep(new, for: key)
@@ -1146,6 +1155,18 @@ struct DetailsView: View {
             isAlone = true
             if kept == nil { kept = rust.downloadedTitle(id: route.id) }
         }
+    }
+
+    /// A mark that waits for the server can change which episode of the show is
+    /// next: takes that one from what is known, and leaves the rest as it is.
+    private func goOn(_ rust: Kuragari) async {
+        guard let show = details, show.kind == "series", show.opened == nil, let known = await rust.rememberedDetails(id: show.id) else { return }
+        guard !Task.isCancelled, known.opened == nil, known.nextEpisode != nil, var new = details, new.id == known.id, new.opened == nil,
+              new.nextEpisode != known.nextEpisode else { return }
+        (new.nextEpisode, new.playLabel, new.canPlay, new.canRestart) = (known.nextEpisode, known.playLabel, known.canPlay, known.canRestart)
+        (new.progress, new.progressLabel, new.safeProgressLabel) = (known.progress, known.progressLabel, known.safeProgressLabel)
+        (new.badges, new.versions) = (known.badges, known.versions)
+        withAnimation(Theme.appear) { details = new }
     }
 
     /// Without the server, the page as it was when it said something last. What

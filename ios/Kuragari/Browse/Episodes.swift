@@ -371,8 +371,6 @@ struct ShowEpisodes: View {
                 }
             }
             if let shown {
-                // Unless the page says the same already.
-                if model.problem != nil, !shown.isWhole, !(pageFailed && show == nil) { OnlyDownloadsLine { await load() } }
                 EpisodeStrip(episodes: shown.episodes, id: \.id, at: next(in: shown.episodes)) { episode, frame in
                     EpisodeLine(shown: episode, show: key, marked: frame.isOn, frame: frame)
                 }
@@ -383,6 +381,9 @@ struct ShowEpisodes: View {
                 .allowsHitTesting(shown.season == season)
                 .transition(.opacity)
                 if shown.episodes.isEmpty, shown.season == season { NoEpisodes() }
+                // Under them, as it can come later than they do and they stay
+                // where they are. Not if the page says the same already.
+                if model.problem != nil, !shown.isWhole, !(pageFailed && show == nil) { OnlyDownloadsLine { await load() } }
             } else if model.waits {
                 WaitsLine(text: restWaits()).transition(.opacity)
             } else if let problem = model.problem {

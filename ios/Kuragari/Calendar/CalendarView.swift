@@ -339,7 +339,7 @@ struct CalendarView: View {
         }
         .pullsToRefresh {
             await load(again: true)
-            if loading.problem != nil { app.answerRefresh(loading.problem) } else if self.page?.failed.isEmpty == false { app.reach.asked() }
+            if loading.problem != nil { app.answerRefresh(loading.problem) } else if let page = self.page, !page.failed.isEmpty || page.again != nil { app.reach.asked() }
             tell(moves: true)
             // As the spinner leaves, iOS would put the list back at the day it
             // holds, for one frame in the middle of the way up.

@@ -408,11 +408,12 @@ impl Inner {
     /// Loads the weeks around `day`, in place of what is loaded. If that has
     /// the day, the same weeks again, so a list that shows them stays put.
     async fn load_calendar(self: &Arc<Self>, day: i32, again: bool, sources: Sources) -> Result<()> {
-        let (generation, shown) = {
+        let (generation, shown, before) = {
             let mut desk = self.calendar();
             desk.generation += 1;
             let shown = desk.loaded.as_ref().map(|l| l.days.clone());
-            (desk.generation, shown.filter(|d| d.contains(&day) && d.len() <= RELOAD_DAYS))
+            let before = desk.loaded.as_ref().filter(|l| l.sources.seerr == sources.seerr).map(|l| l.basis.clone());
+            (desk.generation, shown.filter(|d| d.contains(&day) && d.len() <= RELOAD_DAYS), before)
         };
         let client = self.client()?;
         if again {
@@ -423,7 +424,7 @@ impl Inner {
         let from = monday(day) - 7;
         let days = shown.unwrap_or(from..from + 7 * (CHUNK + 1));
         let ((basis, found), missed) = noting(async {
-            let (basis, raw) = tokio::join!(core::basis(self, &jellyfin, &anilist, &seerr), core::ask(&jellyfin, &anilist, &days));
+            let (basis, raw) = tokio::join!(core::basis(self, &jellyfin, &anilist, &seerr, before), core::ask(&jellyfin, &anilist, &days));
             let found = core::found(&basis, raw, jellyfin.as_ref(), &days, hearts).await;
             (basis, found)
         })
@@ -434,7 +435,7 @@ impl Inner {
         failed.sort_unstable();
         failed.dedup();
         self.still_signed_in(&failed).await?;
-        let any = found.any || seerr.is_some() && !basis.failed.contains(&"Seerr");
+        let any = found.any || basis.has_seerr(&seerr);
         if !any {
             return Err(unreachable(&failed, missed));
         }

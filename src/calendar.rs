@@ -503,12 +503,13 @@ fn load(app: &AppRef, w: &AppWindow) {
     let app2 = app.clone();
     let asked = days.clone();
     let marks = marks_moved();
+    let before = with_state(|s| s.basis.as_ref().map(|(b, _)| b.clone())).flatten();
     app.spawn(
         noting(async move {
-            let (basis, raw) = tokio::join!(basis(&app2, &jf, &anilist, &seerr), ask(&jf, &anilist, &asked));
+            let (basis, raw) = tokio::join!(basis(&app2, &jf, &anilist, &seerr, before), ask(&jf, &anilist, &asked));
             let found = found(&basis, raw, jf.as_ref(), &asked, HEARTS).await;
             // Here Seerr alone is enough: its requests came with the rest.
-            let any = found.any && (jf.is_some() || anilist.is_some()) || seerr.is_some() && !basis.failed.contains(&"Seerr");
+            let any = found.any && (jf.is_some() || anilist.is_some()) || basis.has_seerr(&seerr);
             let mut failed = basis.failed.clone();
             failed.extend(found.failed);
             failed.sort_unstable();
@@ -528,7 +529,7 @@ fn load(app: &AppRef, w: &AppWindow) {
                 st.set_calendar_loading(false);
                 with_state(|s| s.opening = false);
                 show_note(&app, w, &missing);
-                if !failed.is_empty() && late::is_asked(About::Calendar) {
+                if (!failed.is_empty() || missed.is_some()) && late::is_asked(About::Calendar) {
                     crate::sign::asked(w);
                 }
                 let same = |s: &mut State| {

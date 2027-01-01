@@ -216,10 +216,8 @@ pub fn words(look: &Look, device: &str, downloads: bool) -> (String, String) {
             _ => "Jellyfin is back",
         };
         format!("Downloads still play. What you watch syncs when {back}.")
-    } else if jellyfin {
-        "What was loaded before still shows.".into()
     } else {
-        format!("{} titles are missing for now.", if look.away.len() == 1 { "Its" } else { "Their" })
+        "What was loaded before still shows.".into()
     };
     (title, text)
 }
@@ -431,8 +429,8 @@ mod tests {
         assert_eq!(says(&[Jellyfin], true), two("Jellyfin can't be reached", "Downloads still play. What you watch syncs when it's back."));
         assert_eq!(says(&[Jellyfin], false).1, "What was loaded before still shows.");
         assert_eq!(says(&[Jellyfin, Seerr], true), two("Jellyfin and Seerr can't be reached", "Downloads still play. What you watch syncs when Jellyfin is back."));
-        assert_eq!(says(&[Seerr], true), two("Seerr can't be reached", "Its titles are missing for now."));
-        assert_eq!(says(&[Seerr, AniList, Simkl], true), two("Seerr, AniList and Simkl can't be reached", "Their titles are missing for now."));
+        assert_eq!(says(&[Seerr], true), two("Seerr can't be reached", "What was loaded before still shows."));
+        assert_eq!(says(&[Seerr, AniList, Simkl], true), two("Seerr, AniList and Simkl can't be reached", "What was loaded before still shows."));
         assert_eq!(says(&Party::ALL, true).0, "Jellyfin and 4 others can't be reached");
         let offline = Look { offline: true, ..Look::default() };
         assert_eq!(words(&offline, "this computer", true), two("This computer is offline", "Downloads still play. What you watch syncs when you're back online."));

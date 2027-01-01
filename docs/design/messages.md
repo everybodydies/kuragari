@@ -22,8 +22,8 @@ still shows something (`kuragari_core::sign`). It is out of the page's way: no p
   "Trying again…", for 4 seconds or until they answer.
 - The title names who: "Jellyfin can't be reached", "Seerr and AniList can't be reached", "This
   computer is offline" without any connection. Under it stands what that means: "Downloads still
-  play. What you watch syncs when it's back.", "What was loaded before still shows." without
-  downloads, or "Its titles are missing for now."
+  play. What you watch syncs when it's back.", or "What was loaded before still shows." without
+  downloads and while Jellyfin is there.
 - A page refreshed by hand that gets no answer slides it out at once. If the service is there
   and something else is wrong, a message says what.
 
@@ -187,6 +187,7 @@ which has the focus. Enter or Esc closes it.
   why, and at the right Try Again as a symbol. At the accessibility text sizes that goes under the text and has its name.
 - **Downloads on a title's page or in a season** without the server have one small line instead,
   "Only your downloads show" with Try Again (`OnlyDownloadsLine`), as every one of them has it then.
+  On a show's page it is under the episodes, as it can come after them and nothing may move then.
 - **A page that couldn't load at all** offers Open Downloads under Try Again while the server
   can't be reached, if something is downloaded (`LoadFailure`).
   A show's page says it once for itself and its episodes, and Try Again is for both.

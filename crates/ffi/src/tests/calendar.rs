@@ -1,11 +1,14 @@
 //! The Calendar against a stand-in Jellyfin server. AniList isn't connected
 //! here; how its episodes join in is tested in `kuragari_core::calendar`.
 
+use std::sync::atomic::AtomicU16;
+
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path, query_param, query_param_contains};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 use super::*;
+use crate::seerr::tests::{connect, seerr_server};
 use crate::tests::{answer, signed_in};
 
 fn day(id: i32) -> String {
@@ -262,4 +265,32 @@ fn a_week_in_two_months_names_each_days_own() {
     let months: Vec<_> = weeks[0].days.iter().map(|d| d.month.as_str()).collect();
     assert_eq!(months[..4], ["December 2026"; 4]);
     assert_eq!(months[4..], ["January 2027"; 3]);
+}
+
+#[tokio::test]
+async fn what_seerr_has_stays_while_it_is_away() {
+    let (server, app) = signed_in().await;
+    let now = today();
+    airs(&server, vec![(now, episode("new", "a", now, false))]).await;
+    let seerr = seerr_server().await;
+    answer(&seerr, "GET", "/api/v1/movie/7", json!({ "id": 7, "title": "Later", "releaseDate": day(now + 3) })).await;
+    let film = json!({ "id": 1, "status": 2, "type": "movie", "media": { "id": 1, "tmdbId": 7, "mediaType": "movie", "status": 3 } });
+    let (says, list) = (Arc::new(AtomicU16::new(200)), json!({ "results": [film] }));
+    let now_says = says.clone();
+    let respond = move |_: &Request| ResponseTemplate::new(now_says.load(Ordering::SeqCst)).set_body_json(&list);
+    Mock::given(method("GET")).and(path("/api/v1/request")).respond_with(respond).mount(&seerr).await;
+    connect(&app, &seerr).await;
+
+    let before = page(&app, app.open_calendar(None, false).await);
+    assert_eq!(shown(&before).iter().map(|(d, _)| *d).collect::<Vec<_>>(), [now, now + 3], "{before:?}");
+    // Pulled while it is away: they are all there, and it is asked again.
+    says.store(503, Ordering::SeqCst);
+    let c = page(&app, app.open_calendar(None, true).await);
+    assert_eq!(shown(&c), shown(&before));
+    assert!(c.failed.is_empty() && c.again.is_some(), "{c:?}");
+    // It turns the app away: nothing to wait for.
+    says.store(403, Ordering::SeqCst);
+    let c = page(&app, app.open_calendar(None, true).await);
+    assert_eq!(shown(&c).iter().map(|(d, _)| *d).collect::<Vec<_>>(), [now]);
+    assert_eq!((c.failed.as_str(), c.again), ("Seerr's titles are missing.", None));
 }

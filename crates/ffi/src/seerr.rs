@@ -1784,4 +1784,4 @@ impl Inner {
 
 #[cfg(test)]
 #[path = "tests/seerr.rs"]
-mod tests;
+pub(crate) mod tests;

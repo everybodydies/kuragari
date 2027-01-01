@@ -59,10 +59,33 @@ pub async fn still_next(client: &Client, series: &str, next: Option<Item>, marks
     if was && !client.is_remembered() || !next.played() {
         return Ok(Some(next));
     }
-    let mut eps = client.episodes(series, None).await?;
+    let mut eps = match client.episodes(series, None).await {
+        // A page only asks for the seasons that are looked at.
+        Err(jellyfin::Error::NotRemembered) => return next_in_seasons(client, series, &next, marks).await,
+        eps => eps?,
+    };
     eps.iter_mut().for_each(marks);
     let after = neighbours(&eps, &next.id, None).1.into_iter().find(|e| !e.played());
     Ok(after.or_else(|| first_to_play(eps).filter(|e| !e.played())))
+}
+
+/// The first episode after `watched` that isn't, from the seasons that are
+/// remembered. `None` where one between them isn't: the next may be in there.
+async fn next_in_seasons(client: &Client, series: &str, watched: &Item, marks: impl Fn(&mut Item)) -> jellyfin::Result<Option<Item>> {
+    let Some(own) = watched.season_id.as_deref().filter(|_| !is_special(watched)) else { return Ok(None) };
+    let seasons = client.seasons(series).await?;
+    for season in seasons.iter().skip_while(|s| s.id != own).filter(|s| s.index_number != Some(0)) {
+        let mut eps = match client.episodes(series, Some(&season.id)).await {
+            Err(jellyfin::Error::NotRemembered) if season.played() => continue,
+            eps => eps?,
+        };
+        eps.iter_mut().for_each(&marks);
+        let eps = if season.id == own { neighbours(&eps, &watched.id, None).1 } else { eps };
+        if let Some(next) = eps.into_iter().find(|e| has_file(e) && !e.played()) {
+            return Ok(Some(next));
+        }
+    }
+    Ok(None)
 }
 
 /// Where a show starts that the server names no next episode of: the first one

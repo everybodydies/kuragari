@@ -116,6 +116,42 @@ async fn an_episode_watched_since_isnt_the_next_one() {
     assert_eq!(app.remembered_details("s".into()).await.expect("remembered").next_episode, None);
 }
 
+/// A page only asks for the seasons that are looked at, never for all episodes.
+#[tokio::test]
+async fn the_next_one_is_found_in_the_seasons_that_were_opened() {
+    let (server, app) = signed_in().await;
+    answer(&server, "GET", "/Items/s", json!({ "Id": "s", "Name": "Dark", "Type": "Series" })).await;
+    let season = |id, number| json!({ "Id": id, "Name": id, "Type": "Season", "IndexNumber": number, "SeriesId": "s" });
+    answer(&server, "GET", "/Shows/s/Seasons", json!({ "Items": [season("a", 1), season("b", 2), season("c", 3)] })).await;
+    let episode = |id: &str, season: &str, number, at| {
+        json!({ "Id": id, "Name": id, "Type": "Episode", "IndexNumber": at, "ParentIndexNumber": number, "SeriesId": "s", "SeasonId": season,
+            "UserData": { "Played": false } })
+    };
+    let (e1, e2, e3, e4) = (episode("e1", "a", 1, 1), episode("e2", "a", 1, 2), episode("e3", "b", 2, 1), episode("e4", "c", 3, 1));
+    for (id, episodes) in [("a", json!([e1, e2])), ("b", json!([e3])), ("c", json!([e4]))] {
+        wiremock::Mock::given(wiremock::matchers::path("/Shows/s/Episodes"))
+            .and(wiremock::matchers::query_param("seasonId", id))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({ "Items": episodes })))
+            .mount(&server)
+            .await;
+    }
+    answer(&server, "GET", "/Shows/NextUp", json!({ "Items": [e1] })).await;
+    for id in ["e1", "e2", "e3"] {
+        answer(&server, "POST", &format!("/UserPlayedItems/{id}"), json!({ "Played": true })).await;
+    }
+    app.details("s".into()).await.expect("details");
+    for season in ["a", "b"] {
+        app.episodes("s".into(), season.into()).await.expect("episodes");
+    }
+    let client = app.inner.client().expect("client");
+    // After the last, the next is in a season that was never opened.
+    for (watched, next) in [("e1", Some("e2")), ("e2", Some("e3")), ("e3", None)] {
+        client.mark_played(watched).await.expect("marked");
+        let page = app.remembered_details("s".into()).await.expect("remembered");
+        assert_eq!(page.next_episode.as_deref(), next, "after {watched}");
+    }
+}
+
 #[tokio::test]
 async fn a_film_opened_before_still_has_its_extras() {
     let (server, app) = signed_in().await;

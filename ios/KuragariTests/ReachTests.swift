@@ -45,7 +45,7 @@ struct ReachTests {
         server.tell([.seerr, .aniList])
         try await eventually("it slides out") { reach.sign.shows && reach.sign.open }
         #expect(reach.sign.title == "Seerr and AniList can't be reached")
-        #expect(reach.sign.text == "Their titles are missing for now.")
+        #expect(reach.sign.text == "What was loaded before still shows.")
         try await eventually("only its sign stays") { reach.sign.shows && !reach.sign.open }
         reach.tryAgain()
         #expect(reach.sign.open && reach.sign.tries)
