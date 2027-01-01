@@ -188,3 +188,11 @@ struct BarGap: ToolbarContent {
         if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
     }
 }
+
+extension View {
+    /// The blur under the bar stays while it has no title. Without one iOS takes it
+    /// away, and what was scrolled under the bar shows through.
+    @ViewBuilder func barGround(stays: Bool) -> some View {
+        if #available(iOS 26, *) { scrollEdgeEffectStyle(stays ? .hard : .automatic, for: .top) } else { self }
+    }
+}

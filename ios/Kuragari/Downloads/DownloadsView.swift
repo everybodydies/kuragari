@@ -9,6 +9,12 @@ struct DownloadsView: View {
     @State private var mode = EditMode.inactive
     @State private var picked: Set<String> = []
     @AppStorage("downloads.posters") private var showsPosters = true
+    /// What the bar says. iOS cuts the page's name to the room of the words that
+    /// were there ("Dow…"), so as picking ends, these fade and leave none first.
+    private enum Bar { case page, words, nothing }
+    @State private var bar = Bar.page
+    /// The words of what was picked, for as long as they fade.
+    @State private var words = ""
 
     /// What the favourites are read again for.
     private struct Known: Equatable {
@@ -17,6 +23,10 @@ struct DownloadsView: View {
     }
 
     private var page: DownloadsPage? { app.downloads.page }
+    private var picks: Bool { mode == .active }
+    /// The bar keeps its buttons until the words over them have faded: other ones
+    /// would push the words aside.
+    private var keepsWords: Bool { !picks && bar == .words }
     private var cards: [DownloadCard] { (page?.shows ?? []) + (page?.films ?? []) }
 
     var body: some View {
@@ -33,6 +43,7 @@ struct DownloadsView: View {
                     list.transition(.opacity)
                 }
             }
+            .barGround(stays: bar == .nothing)
             .background(Theme.background)
             .overlay {
                 if app.downloads.isBroken {
@@ -51,14 +62,36 @@ struct DownloadsView: View {
                     )
                 }
             }
-            .navigationTitle(mode == .active ? SelectDownloads.title(picked.count) : "Downloads")
-            .toolbarTitleDisplayMode(mode == .active ? .inline : .inlineLarge)
+            .navigationTitle(picks || bar != .page ? "" : "Downloads")
+            .toolbarTitleDisplayMode(picks || bar != .page ? .inline : .inlineLarge)
+            .onChange(of: picks ? SelectDownloads.title(picked.count) : nil) { _, new in if let new { words = new } }
+            .task(id: picks) {
+                if picks { bar = .words }
+                guard !picks, bar != .page else { return }
+                try? await Task.sleep(for: .milliseconds(150))
+                if !Task.isCancelled { withAnimation(Theme.move) { bar = .nothing } }
+                // Until the buttons have changed. Sooner, the name would stand under
+                // Select All's glass, and a second, small one beside it.
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { withAnimation(Theme.move) { bar = .page } }
+            }
             .clearsFinishedCard()
             .toolbar {
+                if picks || keepsWords {
+                    ToolbarItem(placement: .principal) {
+                        Text(picks ? SelectDownloads.title(picked.count) : words)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .opacity(picks ? 1 : 0)
+                            .animation(.easeOut(duration: 0.12), value: picks)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
                 // A swipe on a row makes the mode `.transient`, which counts as editing.
                 // Both stay while the filters hide everything: the open menu
                 // would go back to its top when its place changes.
-                if let page, mode != .active, page.hiding || !cards.isEmpty {
+                if let page, !picks, !keepsWords, page.hiding || !cards.isEmpty {
                     // On its own, as it is about all downloads and not the list.
                     if let queue = page.wholeQueue {
                         ToolbarItem(placement: .topBarTrailing) { QueueButton(pauses: queue.pauses, ids: queue.ids) }
@@ -79,7 +112,7 @@ struct DownloadsView: View {
                     }
                 }
             }
-            .modifier(SelectDownloads(mode: $mode, picked: $picked, all: cards.map(\.key), actions: actions))
+            .modifier(SelectDownloads(mode: $mode, picked: $picked, all: cards.map(\.key), actions: actions, keepsTop: keepsWords))
             .opensTitles(zoom: zoom)
         }
         .task(id: Known(changes: app.changes, isEmpty: page?.marks.isEmpty != false)) {

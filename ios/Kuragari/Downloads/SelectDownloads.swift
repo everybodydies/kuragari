@@ -7,6 +7,8 @@ struct SelectDownloads: ViewModifier {
     /// The rows on screen that can be picked, from top to bottom.
     let all: [String]
     let actions: Actions
+    /// Picking is over, but the buttons at the top stay as they are for now.
+    var keepsTop = false
 
     /// What the list offers for the rows picked.
     struct Actions {
@@ -40,7 +42,11 @@ struct SelectDownloads: ViewModifier {
     /// shorter, and one scrolled to its end would jump.
     @State private var keepsBar = false
 
+    /// All were picked as picking ended.
+    @State private var hadAll = false
+
     private var isOn: Bool { mode == .active }
+    private var hasAll: Bool { picked.count == all.count }
 
     func body(content: Content) -> some View {
         content
@@ -48,10 +54,11 @@ struct SelectDownloads: ViewModifier {
             .tint(isOn ? Theme.brand : Theme.accent)
             .environment(\.editMode, $mode)
             .toolbar {
-                if isOn {
+                if isOn || keepsTop {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button(picked.count == all.count ? "Deselect All" : "Select All") {
-                            picked = picked.count == all.count ? [] : Set(all)
+                        Button((isOn ? hasAll : hadAll) ? "Deselect All" : "Select All") {
+                            guard isOn else { return }
+                            picked = hasAll ? [] : Set(all)
                         }
                         .tint(.primary)
                     }
@@ -89,6 +96,7 @@ struct SelectDownloads: ViewModifier {
                 picked.formIntersection(all)
                 if all.isEmpty { leave() }
             }
+            .onChange(of: isOn ? hasAll : nil) { _, new in if let new { hadAll = new } }
             .onChange(of: isOn) {
                 app.downloads.isSelecting = isOn
                 if !isOn { picked = [] }
