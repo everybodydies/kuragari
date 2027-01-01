@@ -408,6 +408,8 @@ const OTHER_WORDS: &[(&str, &str)] = &[
 ];
 /// What a menu says beside its entries, and in the question that follows one.
 const NO_ENTRY: &[&str] = &[
+    // The end of "Pause Downloads".
+    "Downloads",
     "Your copy is deleted first",
     "Downloads by itself soon. Your copy is deleted first",
     "Cancel",
@@ -475,5 +477,157 @@ fn actions_md_knows_every_entry() {
     none(
         wrong,
         "An entry that docs/ACTIONS.md doesn't name. Add it there, and at each similar place in\nboth apps, or write there why it doesn't fit.",
+    );
+}
+
+/// What an entry does, where its name isn't the same everywhere. The first that fits counts;
+/// an entry that fits none goes by its own name.
+const DOES: &[(&str, &str)] = &[
+    ("Play", r"^(play|resume|resume from)$"),
+    ("Mark watched up to here", r"^mark watched up to here$"),
+    ("Mark watched", r"^mark\b|^(episodes|watched|unwatched)$"),
+    ("Add to favourites", r" favourites$"),
+    (
+        "Open details",
+        r"^(open|open details|episode details|show all episodes)$",
+    ),
+    ("Request", r"^request( more)?$"),
+    ("Edit the entry on the list", r"^edit( list entry)?$"),
+    ("Pause", r"^pause\b"),
+    ("Resume the download", r"^(resume downloads?|try again)$"),
+    ("Download again", r"^download (again|newer files?)$"),
+    ("Auto-download", r"auto-download$|^number$"),
+    (
+        "Delete download",
+        r"^delete( downloads?)?$|^delete download \(\)$",
+    ),
+];
+
+/// Entries that only one app has in a menu, and why. `docs/ACTIONS.md` says more.
+/// (menu, app, entry)
+const ONLY_IN: &[(&str, &str, &str)] = &[
+    // "Edit entry" does both there.
+    ("cover", "iPhone", "add to planning"),
+    ("cover", "iPhone", "add to another list"),
+    // Nobody has decided yet whether the desktop gets it. The title's page has it.
+    ("cover", "iPhone", "open in"),
+    // The desktop goes to Downloads for these, with "Show in Downloads".
+    ("cover", "iPhone", "Pause"),
+    ("cover", "iPhone", "Resume the download"),
+    ("cover", "iPhone", "Download again"),
+    ("cover", "iPhone", "Delete download"),
+    ("cover", "desktop", "show in downloads"),
+    // Only the end of "Pause Download".
+    ("download", "iPhone", "download"),
+    // On the iPhone a button over the list starts it.
+    ("download", "desktop", "select"),
+    // Nobody has decided yet whether the iPhone gets it.
+    ("download", "desktop", "delete watched episodes"),
+];
+
+/// What the entries of a menu do.
+fn does(menu: &Menu) -> BTreeSet<String> {
+    static RULES: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
+        DOES.iter()
+            .map(|(does, r)| (*does, Regex::new(r).unwrap()))
+            .collect()
+    });
+    menu.entries
+        .iter()
+        .filter(|e| !NO_ENTRY.contains(&e.name.as_str()))
+        .map(|e| {
+            let name = e.name.to_lowercase().replace(['◦', '%', '…'], "");
+            let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+            RULES
+                .iter()
+                .find(|(_, r)| r.is_match(&name))
+                .map_or(name, |(does, _)| does.to_string())
+        })
+        .collect()
+}
+
+/// What only one of the two has: the app and the entry.
+fn apart(iphone: &Menu, desktop: &Menu) -> Vec<(&'static str, String)> {
+    let (iphone, desktop) = (does(iphone), does(desktop));
+    let only = |app, a: &BTreeSet<String>, b: &BTreeSet<String>| {
+        a.difference(b)
+            .map(|e| (app, e.clone()))
+            .collect::<Vec<_>>()
+    };
+    [
+        only("iPhone", &iphone, &desktop),
+        only("desktop", &desktop, &iphone),
+    ]
+    .concat()
+}
+
+#[test]
+fn both_apps_offer_the_same() {
+    let (iphone, desktop) = (on_iphone(), on_desktop());
+    let find = |menus: &'_ [Menu], place: &str| {
+        menus
+            .iter()
+            .position(|m| m.place.contains(place))
+            .unwrap_or_else(|| panic!("no menu is in {place}: correct crates/alike"))
+    };
+    let mut wrong = Vec::new();
+    let mut left: BTreeSet<_> = ONLY_IN.iter().collect();
+    for (menu, there, here) in [
+        ("cover", "Shared/Cards.swift", "card-menu.slint"),
+        ("download", "Downloads/DownloadsView.swift", "menu_rows"),
+        ("episode", "Browse/Episodes.swift", "episode_rows"),
+    ] {
+        let (there, here) = (
+            &iphone[find(&iphone, there)],
+            &desktop[find(&desktop, here)],
+        );
+        for (app, entry) in apart(there, here) {
+            match ONLY_IN.iter().find(|o| **o == (menu, app, entry.as_str())) {
+                Some(known) => drop(left.remove(known)),
+                None => wrong.push(format!(
+                    "Only the {app} has “{entry}” in the menu of a {menu}: {} and {}",
+                    there.place, here.place
+                )),
+            }
+        }
+    }
+    wrong.extend(
+        left.iter()
+            .map(|(menu, app, entry)| format!("Not only the {app} has “{entry}” in the menu of a {menu} any more: take it out of ONLY_IN")),
+    );
+    none(
+        wrong,
+        "Both apps offer the same in a menu. Add the entry to the other app too, or say in ONLY_IN\nand in docs/ACTIONS.md why it doesn't fit there.",
+    );
+}
+
+#[test]
+fn finds_an_entry_that_one_app_lacks() {
+    let menu = |names: &[&str]| Menu {
+        place: String::new(),
+        entries: names
+            .iter()
+            .map(|n| Entry {
+                name: n.to_string(),
+                place: String::new(),
+                sides: Vec::new(),
+            })
+            .collect(),
+    };
+    let iphone = menu(&["Resume", "Mark Watched", "Open Details", "Delete Downloads"]);
+    let desktop = [
+        "Resume from ◦%",
+        "Mark ◦",
+        "Show all episodes",
+        "Delete download (◦)",
+    ];
+    assert!(apart(&iphone, &menu(&desktop)).is_empty());
+    assert_eq!(
+        apart(&iphone, &menu(&[&desktop[..], &["Rate"]].concat())),
+        [("desktop", "rate".to_string())]
+    );
+    assert_eq!(
+        apart(&iphone, &menu(&desktop[1..])),
+        [("iPhone", "Play".to_string())]
     );
 }

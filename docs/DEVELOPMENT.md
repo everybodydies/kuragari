@@ -205,7 +205,8 @@ PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
   don't have.
 - `cargo test -p kuragari-alike` reads the code of both apps, so it needs neither the
   screens nor a Mac. It fails when something has a second name, icon or place in a
-  menu, when an entry is missing in `docs/ACTIONS.md`, or a setting in the other app.
+  menu, when a menu entry is missing in the other app or in `docs/ACTIONS.md`, or a
+  setting in the other app.
   The top of `crates/alike/src/lib.rs` says which file checks what. A difference that
   is meant to be there goes into the list beside its test, with the reason.
 - `crates/core/src/downloads/clash_tests.rs` runs downloads through random

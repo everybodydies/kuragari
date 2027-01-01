@@ -179,6 +179,7 @@ Right-click, or press the Menu key or `Shift`+`F10`. All screens share one menu
 | Request | Yes, also on hover and with `R` | Yes for a title you don't have, also with `R` | As by week |
 | Edit the entry on your list | Yes for titles from your lists, also with `E` | Yes for an anime you don't have, also with `E` | As by week |
 | Add to Planning | On hover, for titles from AniList or Simkl. No in the menu: Edit entry does it | Open | Open |
+| Open in AniList, MyAnimeList or Simkl | Open: the title's page has it | Open | Open |
 
 ### The page of a title you don't have
 

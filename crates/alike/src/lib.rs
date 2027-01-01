@@ -8,7 +8,7 @@
 //! |---|---|
 //! | `words.rs` | One word for one thing, and one way to write it |
 //! | `names.rs` | One icon for one name, and the names of the settings in both apps |
-//! | `menus.rs` | The order of the menus, and that `docs/ACTIONS.md` knows every entry |
+//! | `menus.rs` | The order of the menus, that both apps have the same entries, and that `docs/ACTIONS.md` knows them |
 //! | `buttons.rs` | Which button of a pair is left, the key hints, the reload keys |
 //! | `parts.rs` | The iPhone's shared parts, and its animations, colours, corners and text sizes |
 //!
