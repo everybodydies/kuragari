@@ -86,6 +86,8 @@ struct HomeView: View {
                 }
                 .keepsPlace()
             }
+            // The one of Settings, over the page: the banner would shrink with its room.
+            .goesBehindKeyboard()
             .background(Theme.background)
             .navigationTitle("Home")
             // On the banner, as in Apple's TV app.

@@ -42,6 +42,8 @@ struct TitlePage<Content: View>: View {
             // Not refreshed by pulling: at the top that closes the page.
             .keepsPlace()
         }
+        // The one of a sheet over the page: the picture would shrink with its room.
+        .goesBehindKeyboard()
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
         // Over the picture the bar would be a grey band.
@@ -68,8 +70,11 @@ struct TitleBackdrop: View {
     let room: GeometryProxy
 
     static func height(_ room: GeometryProxy) -> CGFloat {
-        let full = room.size.height + room.safeAreaInsets.top
-        return min(max(room.size.width * 1.2, 260), full * (full < 420 ? 0.5 : 0.55))
+        // All of the page, also what's behind the tab bar: as a keyboard with a
+        // "Done" over it goes, the room is taller for a moment, by just as much
+        // as the inset at the bottom is smaller.
+        let full = room.size.height + room.safeAreaInsets.top + room.safeAreaInsets.bottom
+        return min(max(room.size.width * 1.2, 260), full * 0.5)
     }
 
     /// The title is on the lower part of the picture.

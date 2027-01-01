@@ -8,7 +8,8 @@ extension View {
 
     /// For a list in a page with `searchInBar`: it goes on behind the keyboard,
     /// or it would stay cut off there until the keyboard is all gone. What's
-    /// behind it is a scroll away, which closes the keyboard.
+    /// behind it is a scroll away, which closes the keyboard. Also for a page
+    /// that is as tall as its room, which the keyboard of a sheet over it takes from.
     func goesBehindKeyboard() -> some View { ignoresSafeArea(.keyboard, edges: .bottom) }
 }
 
