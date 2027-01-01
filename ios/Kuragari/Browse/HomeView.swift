@@ -778,8 +778,17 @@ private struct HeroPage: View {
         ZStack(alignment: .bottom) {
             NavigationLink(value: route) {
                 Artwork(address: hero.backdropUrl ?? hero.posterUrl, side: Self.side, blurs: blurs)
+                    // The page may get another title, which mustn't show the picture
+                    // of the one before while its own loads.
+                    .id(hero.backdropUrl ?? hero.posterUrl)
+                    .transition(.identity)
                     .frame(height: height)
-                    .overlay { shade }
+                    // Past the picture's edges: as a page grows out of it, a pixel of
+                    // the picture can stick out from under it, as a bright line.
+                    .overlay { shade.padding(.horizontal, -2) }
+                    .overlay(alignment: .bottom) {
+                        Theme.background.frame(height: 4).offset(y: 2).padding(.horizontal, -2)
+                    }
                     // Pulled down, it grows instead of leaving a gap. Swiped, it
                     // goes slower than its page, as if it were further away.
                     .visualEffect { [reduceMotion, room = spinner.height] picture, place in

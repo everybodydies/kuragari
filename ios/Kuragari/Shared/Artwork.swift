@@ -214,7 +214,9 @@ struct Artwork: View {
     private var image: UIImage? {
         guard let address else { return nil }
         if let shown, shown.address == address { return shown.image }
-        return ArtworkLoader.shared.ready(address, pixels: pixels)
+        // The one from before stays until the new one is there, or a downloaded
+        // episode's picture would go dark as the server's takes its place.
+        return ArtworkLoader.shared.ready(address, pixels: pixels) ?? shown?.image
     }
 
     var body: some View {
@@ -234,6 +236,10 @@ struct Artwork: View {
                                 picture.transition(StaysUnder())
                             }
                         }
+                        // One of another shape is another view: as the same one it
+                        // would grow out of the old shape, squeezed at first. The
+                        // same picture from another address changes in place.
+                        .id((image.size.width / image.size.height * 10).rounded())
                         .transition(.opacity)
                     } else if address == nil || missing {
                         Image(systemName: symbol)
@@ -269,7 +275,11 @@ struct Artwork: View {
                 let loaded = await ArtworkLoader.shared.image(address, pixels: pixels)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.24)) {
-                    if let loaded { shown = Shown(address: address, image: loaded) }
+                    if let loaded {
+                        shown = Shown(address: address, image: loaded)
+                    } else if shown?.address != address {
+                        shown = nil
+                    }
                     // At a new size, the one from before still does.
                     missing = image == nil
                 }

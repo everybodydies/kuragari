@@ -105,6 +105,13 @@ struct TitleBackdrop: View {
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
+                // Past the picture's sides too, for the same reason as below.
+                .padding(.horizontal, -2)
+            }
+            // As the page grows out of its card, the picture can end a pixel under
+            // the fade, which shows as a bright line. So the black goes on past it.
+            .overlay(alignment: .bottom) {
+                Theme.background.frame(height: 4).offset(y: 2).padding(.horizontal, -2)
             }
             .padding(.leading, -room.safeAreaInsets.leading)
             .padding(.trailing, -room.safeAreaInsets.trailing)

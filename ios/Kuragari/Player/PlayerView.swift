@@ -808,6 +808,9 @@ private struct NextCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Artwork(address: next.imageUrl, side: 112, symbol: "tv", blurs: app.hides(next))
+                    // Another episode mustn't show the picture of the one before,
+                    // not blurred any more, while its own loads.
+                    .id(next.id)
                     .frame(width: 112, height: 63)
                     .clipShape(.rect(cornerRadius: Theme.artRadius))
                 VStack(alignment: .leading, spacing: 2) {

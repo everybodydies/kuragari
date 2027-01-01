@@ -71,6 +71,9 @@ struct CastRow: View {
     private func label(_ face: Face, source: String = "") -> some View {
         Captioned(name: face.name, line: face.role, side: side) {
             Portrait(initials: face.initials, address: face.photoUrl, side: side)
+                // Someone else in this place mustn't show the photo of the one
+                // before while their own loads.
+                .id(face.name)
                 .matchedTransitionSource(id: source, in: zoom) { $0.clipShape(.rect(cornerRadius: side * Portrait.corner)) }
         }
     }
