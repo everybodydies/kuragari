@@ -319,7 +319,7 @@ static SEERR_CACHE: Mutex<Option<SeerrCache>> = Mutex::new(None);
 /// AniList's schedule by the ids asked for and the time.
 type ScheduleKey = (Vec<u64>, i64, i64);
 static SCHEDULE: LazyLock<Reuse<ScheduleKey, Arc<Vec<ScheduledEpisode>>>> = LazyLock::new(Reuse::default);
-type Months = HashMap<(i32, u32), SeasonEnds>;
+pub(crate) type Months = HashMap<(i32, u32), SeasonEnds>;
 /// The months Simkl was asked about, and what it said of each.
 static FINALES: LazyLock<Reuse<(i32, u32), ()>> = LazyLock::new(Reuse::default);
 static ENDED: LazyLock<Mutex<Months>> = LazyLock::new(Mutex::default);
@@ -412,8 +412,13 @@ pub async fn ask(jf: &Option<jellyfin::Client>, anilist: &Option<trackers::anili
 /// when it is connected. [`Entry::ends_season`] has the answers. The calendar
 /// doesn't wait long for them: it loads again for those that come later.
 async fn ask_finales(entries: &[Entry]) {
+    ask_months(months(entries), FINALES_WAIT).await;
+}
+
+/// Asks Simkl about `months`, and waits no longer than `wait` for it.
+pub(crate) async fn ask_months(months: BTreeSet<(i32, u32)>, wait: Duration) {
     let Some(c) = crate::tracking::simkl_client() else { return };
-    let asked: Vec<_> = months(entries)
+    let asked: Vec<_> = months
         .into_iter()
         .map(|(year, month)| {
             let c = c.clone();
@@ -429,15 +434,15 @@ async fn ask_finales(entries: &[Entry]) {
             })
         })
         .collect();
-    let by = tokio::time::Instant::now() + FINALES_WAIT;
+    let by = tokio::time::Instant::now() + wait;
     for month in asked {
         match tokio::time::timeout_at(by, month).await {
             Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(e))) => {
-                log::info!("calendar: the last episodes on Simkl: {e}");
+                log::info!("the last episodes on Simkl: {e}");
                 note(&e);
             }
-            Ok(Err(e)) => log::warn!("calendar: the last episodes on Simkl: {e}"),
+            Ok(Err(e)) => log::warn!("the last episodes on Simkl: {e}"),
             Err(_) => return note_unanswered(),
         }
     }
@@ -451,18 +456,18 @@ fn months(entries: &[Entry]) -> BTreeSet<(i32, u32)> {
     days.map(dates::parts).flat_map(|(year, month, _)| [(year, month), month_after((year, month))]).collect()
 }
 
-fn month_after((year, month): (i32, u32)) -> (i32, u32) {
+pub(crate) fn month_after((year, month): (i32, u32)) -> (i32, u32) {
     if month == 12 { (year + 1, 1) } else { (year, month + 1) }
 }
 
 /// Whether a month has the episode as its season's last, and the season
 /// doesn't go on after it. Unknown until the month after is there too.
-fn ends(months: &Months, n: &Finale) -> bool {
+pub(crate) fn ends(months: &Months, n: &Finale) -> bool {
     let later = |m: &SeasonEnds| m.latest.get(&(n.show, n.season)).is_some_and(|e| *e > n.episode);
-    months.iter().any(|(month, m)| m.ends.contains(n) && months.contains_key(&month_after(*month))) && !months.values().any(later)
+    months.iter().any(|(month, m)| m.ends.contains_key(n) && months.contains_key(&month_after(*month))) && !months.values().any(later)
 }
 
-fn ended() -> MutexGuard<'static, Months> {
+pub(crate) fn ended() -> MutexGuard<'static, Months> {
     ENDED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -1247,6 +1252,7 @@ pub fn unreachable_message(failed: &[&str], this: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use trackers::simkl::Airs;
 
     fn d(y: i32, m: u32, day: u32) -> Date {
         crate::dates::date(y, m, day).unwrap()
@@ -1384,7 +1390,7 @@ mod tests {
     #[test]
     fn a_show_season_ends_where_simkl_says() {
         let (day, ends) = (d(2026, 12, 21), Finale { show: 987_654, season: 2, episode: 8 });
-        ended().extend([((1999, 1), SeasonEnds { ends: [ends].into(), ..Default::default() }), ((1999, 2), SeasonEnds::default())]);
+        ended().extend([((1999, 1), SeasonEnds { ends: [(ends, Airs::On(day))].into(), ..Default::default() }), ((1999, 2), SeasonEnds::default())]);
         let show = |key: &str, episode, sources, lib| Entry { on_tmdb: Some(Finale { episode, ..ends }), ..entry(key, day, sources, Status::Airing, Some(lib)) };
         let jf = vec![show("a7", 7, JELLYFIN, "a"), show("a8", 8, JELLYFIN, "a"), show("b8", 8, JELLYFIN, "b")];
         // AniList doesn't know how long this one is.
@@ -1405,7 +1411,7 @@ mod tests {
     #[test]
     fn a_season_that_goes_on_next_month_has_not_ended() {
         let last = Finale { show: 1, season: 3, episode: 12 };
-        let december = SeasonEnds { ends: [last].into(), latest: [((1, 3), 12)].into() };
+        let december = SeasonEnds { ends: [(last, Airs::On(d(2026, 12, 30)))].into(), latest: [((1, 3), 12)].into() };
         let mut months = Months::from([((2026, 12), december)]);
         assert!(!ends(&months, &last), "January isn't known yet");
         months.insert((2027, 1), SeasonEnds { latest: [((1, 4), 13), ((2, 3), 13)].into(), ..Default::default() });

@@ -49,10 +49,10 @@ pub fn simkl_client() -> Option<simkl::Client> {
 
 /// The next episode of an AniList entry, from the same answer as the page's
 /// status and rating.
-pub async fn anilist_next_airing(id: u64) -> Result<Option<anilist::NextAiring>, Arc<trackers::Error>> {
+pub async fn anilist_next_airing(id: u64) -> Result<Option<anilist::Coming>, Arc<trackers::Error>> {
     let Some(t) = TRACKER.get() else { return Ok(None) };
     let Some(c) = t.anime_client(t.first_anime()).or_else(anilist_client) else { return Ok(None) };
-    Ok(t.anilist_media(t.first_anime(), &c, id).await?.next_airing_episode)
+    Ok(t.anilist_media(t.first_anime(), &c, id).await?.coming)
 }
 
 /// An entry of `s` was changed outside the queue (Add to Planning).

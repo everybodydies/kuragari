@@ -168,11 +168,12 @@ export struct Fact {
 }
 
 // The next episode of an airing anime, from AniList, on its details page.
-// episode 0 = nothing scheduled (hidden).
+// Without a lead nothing is scheduled (hidden).
 export struct Airing {
-    episode: int,
+    lead: string,        // "Episode 8 of 12 airs", "Episodes 11 and 12 of 12 air"
     when: string,        // "in 40 min", "in 5 h", "tomorrow", "in 3 days"
     at: string,          // "18:30", "Sat 18:30", "3 Jan 18:30"
+    end: string,         // "Ends around 30 Jan", "Ends 30 Jan", "Finale", ""
     soon: bool,          // airs within a day
 }
 
@@ -925,7 +926,7 @@ export global AppState {
     in property <[TrackerLine]> tracker-lines: [];
     // Both services say the same and have one editor: one pill for both.
     pure callback pills-alike(TrackerLine, TrackerLine) -> bool;
-    in property <Airing> airing;                // next episode (AniList), episode 0 = none
+    in property <Airing> airing;                // next episode (AniList)
     in property <[CastMember]> cast: [];
     // Who you follow on AniList that has this title on a list ("role" says
     // where they are with it), and what of it: "Season 2 on AniList".

@@ -1,7 +1,7 @@
 //! When the next episode of an anime airs, from AniList: the countdown on
-//! its page ("Episode 8 airs in 3 days · Sat 18:30"). And Home's "Airing this
-//! week": library shows on the user's Watching and planning lists, on AniList
-//! and Simkl, soonest first.
+//! its page ("Episode 8 of 12 airs in 3 days · Sat 18:30 · Ends around 30 Jan").
+//! And Home's "Airing this week": library shows on the user's Watching and
+//! planning lists, on AniList and Simkl, soonest first.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::Context;
 use crate::dates::{self, DateTime};
 use jellyfin::{Client, Item, ItemKind, ItemsQuery};
-pub use trackers::anilist::NextAiring;
+pub use trackers::anilist::{Coming, NextAiring, SeasonEnd};
 use trackers::{anilist, simkl};
 use trackers::anilist::{AiringEntry, Followed, airing_entries};
 use trackers::simkl::{Airs, Catalog, ListItem, ListName, Scheduled};
@@ -313,11 +313,11 @@ fn one_row(anilist: Vec<Airing>, simkl: Vec<Airing>) -> Vec<(Item, Upcoming)> {
     rows.into_iter().map(|(series, next, _)| (series, next)).collect()
 }
 
-/// The next episode of a series. `next_up` is the episode Play starts: its
-/// AniList entry is asked first, then (for a show you are caught up on, whose
+/// The next episode of a series, and how far its season goes. `next_up` is
+/// the episode Play starts: its AniList entry is asked first, then (for a show you are caught up on, whose
 /// page maps to an older season) your Watching and Planning lists. An error when there may
 /// be one that couldn't be asked for.
-pub async fn next_of(app: &Arc<impl Host>, series: &Item, next_up: Option<&Item>) -> anyhow::Result<Option<NextAiring>> {
+pub async fn next_of(app: &Arc<impl Host>, series: &Item, next_up: Option<&Item>) -> anyhow::Result<Option<Coming>> {
     if series.kind != ItemKind::Series {
         return Ok(None);
     }
@@ -339,11 +339,18 @@ pub async fn next_of(app: &Arc<impl Host>, series: &Item, next_up: Option<&Item>
     let next = list
         .iter()
         .filter(|e| lib.series_for_anilist(mapper.as_ref(), e.media_id).is_some_and(|m| m.series.id == series.id))
-        .map(|e| e.next)
-        .min_by_key(|n| n.airing_at);
-    match failed {
-        Some(e) if next.is_none() => Err(e.into()),
-        _ => Ok(next),
+        .min_by_key(|e| e.next.airing_at);
+    match (next, failed) {
+        // The list doesn't say how far the season goes.
+        (Some(e), _) => match anilist_next_airing(e.media_id).await {
+            Ok(known) => Ok(Some(known.unwrap_or(e.next.into()))),
+            Err(err) => {
+                note(&err);
+                Ok(Some(e.next.into()))
+            }
+        },
+        (None, Some(e)) => Err(e.into()),
+        (None, None) => Ok(None),
     }
 }
 
@@ -426,24 +433,51 @@ pub fn card_label(next: Upcoming, now: Now) -> String {
     format!("{ep} · {when}")
 }
 
-/// "Episode 8 airs in 3 days · Sat 18:30", in parts.
+/// Further ahead than this, a date has its year.
+const YEAR_AFTER: i64 = 300;
+
+/// "Episode 8 of 12 airs in 3 days · Sat 18:30 · Ends around 30 Jan", in parts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Countdown {
-    pub episode: u32,
+    /// "Episode 8 of 12 airs", "Episodes 11 and 12 of 12 air"
+    pub lead: String,
     /// "in 3 days"
     pub when: String,
     /// "Sat 18:30"
     pub at: String,
+    /// "Ends 30 Jan", "Ends around 30 Jan" while it can still move, "Finale",
+    /// or "" when it isn't known.
+    pub end: String,
     /// Within a day.
     pub soon: bool,
 }
 
 /// `None` once it aired.
-pub fn countdown(next: NextAiring, now: Now) -> Option<Countdown> {
+pub fn countdown(coming: Coming, now: Now) -> Option<Countdown> {
+    let next = coming.next;
     let at = dates::at(next.airing_at)?;
     let secs = next.airing_at - now.ts;
     let days = days_between(at, now.local);
-    Some(Countdown { episode: next.episode, when: relative(secs, days)?, at: clock(at, days), soon: secs < SOON_SECS })
+    let ends = coming.end.and_then(|e| Some((dates::at(e.at)?, e.sure)));
+    // Several at once count as one: the last of them ends the season.
+    let finale = ends.is_some_and(|(day, _)| day.date() == at.date());
+    let of = coming.total.map(|t| format!(" of {t}")).unwrap_or_default();
+    let lead = match coming.total.filter(|t| finale && *t > next.episode) {
+        Some(last) => {
+            let to = if last == next.episode + 1 { "and" } else { "to" };
+            format!("Episodes {} {to} {last}{of} air", next.episode)
+        }
+        None => format!("Episode {}{of} airs", next.episode),
+    };
+    let end = match ends {
+        _ if finale => "Finale".to_owned(),
+        Some((day, sure)) => {
+            let format = if days_between(day, now.local) > YEAR_AFTER { "%-d %b %Y" } else { "%-d %b" };
+            format!("Ends {}{}", if sure { "" } else { "around " }, day.strftime(format))
+        }
+        None => String::new(),
+    };
+    Some(Countdown { lead, when: relative(secs, days)?, at: clock(at, days), end, soon: secs < SOON_SECS })
 }
 
 #[cfg(test)]
@@ -590,9 +624,30 @@ mod tests {
     #[test]
     fn nothing_to_count_down_to_once_aired() {
         let now = Now::current();
-        assert_eq!(countdown(in_secs(3, -5), now), None);
-        let a = countdown(in_secs(3, 7200), now).unwrap();
-        assert_eq!((a.episode, a.soon), (3, true));
-        assert!(!countdown(in_secs(4, 3 * 24 * 3600), now).unwrap().soon);
+        assert_eq!(countdown(in_secs(3, -5).into(), now), None);
+        let a = countdown(in_secs(3, 7200).into(), now).unwrap();
+        assert_eq!((a.lead.as_str(), a.end.as_str(), a.soon), ("Episode 3 airs", "", true));
+        assert!(!countdown(in_secs(4, 3 * 24 * 3600).into(), now).unwrap().soon);
+    }
+
+    #[test]
+    fn how_far_a_season_goes() {
+        // At noon here, so that hours don't change the day.
+        let on = |days: i32| dates::unix_at(dates::plus_days(dates::date(2026, 12, 14).unwrap(), days).at(12, 0, 0, 0)).unwrap();
+        let now = Now { ts: on(0), local: t(14, 12, 0) };
+        let line = |episode, total, end: Option<(i32, bool)>| {
+            let end = end.map(|(days, sure)| SeasonEnd { at: on(days), sure });
+            let c = countdown(Coming { next: NextAiring { episode, airing_at: on(3) }, total, end }, now).unwrap();
+            (c.lead, c.end)
+        };
+        let is = |lead: &str, end: &str| (lead.to_owned(), end.to_owned());
+        assert_eq!(line(8, Some(12), Some((31, false))), is("Episode 8 of 12 airs", "Ends around 14 Jan"));
+        assert_eq!(line(8, Some(12), Some((31, true))), is("Episode 8 of 12 airs", "Ends 14 Jan"));
+        assert_eq!(line(8, Some(12), None), is("Episode 8 of 12 airs", ""));
+        assert_eq!(line(12, Some(12), Some((3, true))), is("Episode 12 of 12 airs", "Finale"));
+        assert_eq!(line(11, Some(12), Some((3, false))), is("Episodes 11 and 12 of 12 air", "Finale"));
+        assert_eq!(line(9, Some(12), Some((3, false))), is("Episodes 9 to 12 of 12 air", "Finale"));
+        assert_eq!(line(8, None, None), is("Episode 8 airs", ""));
+        assert_eq!(line(2, Some(50), Some((340, false))), is("Episode 2 of 50 airs", "Ends around 19 Nov 2027"));
     }
 }

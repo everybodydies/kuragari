@@ -1,7 +1,7 @@
 //! What the page of a title that the library lacks says about it, from
 //! AniList or Simkl.
 
-use trackers::anilist::{AnimePage, FuzzyDate, NextAiring, StreamLink, mal_only};
+use trackers::anilist::{AnimePage, Coming, FuzzyDate, StreamLink, mal_only};
 use trackers::simkl::{Catalog, TitlePage};
 
 use super::{EntryId, is_movie};
@@ -26,7 +26,7 @@ pub struct About {
     pub facts: Vec<(String, String)>,
     /// Its page on the web, or "".
     pub trailer: String,
-    pub next: Option<NextAiring>,
+    pub next: Option<Coming>,
     pub streams: Vec<StreamLink>,
     /// Characters, who voices them in Japanese, and their pictures.
     pub faces: Vec<(String, String, Option<String>)>,

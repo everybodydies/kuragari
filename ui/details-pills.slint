@@ -297,18 +297,49 @@ export component TrackerPill inherits Pressable {
     }
 }
 
-// The next episode of an airing anime: "Episode 8 airs in 3 days · Sat 18:30".
+// The next episode of an airing anime: "Episode 8 of 12 airs in 3 days ·
+// Sat 18:30 · Ends around 30 Jan".
 // Same pill as the trackers; the countdown leads, in the accent within a day.
+// The end goes on a second line when `room` is too narrow for both.
 export component AiringPill inherits Rectangle {
     in property <Airing> airing;
-    width: row.preferred-width;
-    height: 22px;
+    in property <length> room: 10000px;
+    property <bool> has-end: root.airing.end != "";
+    property <length> one-line: row.preferred-width + (root.has-end ? dot.preferred-width + ending.preferred-width + 6px : 0px);
+    property <bool> folded: root.has-end && root.one-line > root.room;
+    width: Math.min(root.room, root.folded ? Math.max(row.preferred-width, ending.preferred-width + 36px) : root.one-line);
+    height: root.folded ? 40px : 22px;
     border-radius: 11px;
     background: Theme.surface-raised.with-alpha(0.9);
     Rectangle { border-radius: parent.border-radius; background: Theme.fill-2; }
     accessible-role: AccessibleRole.text;
-    accessible-label: "Episode " + root.airing.episode + " airs " + root.airing.when + ", " + root.airing.at;
+    accessible-label: root.airing.lead + " " + root.airing.when + ", " + root.airing.at + (root.has-end ? ", " + root.airing.end : "");
+    dot := Text {
+        x: row.width - 7px;
+        height: 22px;
+        visible: root.has-end && !root.folded;
+        text: "·";
+        color: Theme.text-secondary;
+        font-size: Theme.size-small;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+    ending := Text {
+        // Under the words of the first line, or after them.
+        x: root.folded ? 26px : dot.x + dot.preferred-width + 3px;
+        y: root.folded ? 20px : 0px;
+        height: root.folded ? 16px : 22px;
+        text: root.airing.end;
+        color: Theme.text-secondary;
+        font-size: Theme.size-small;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
     row := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: Math.min(self.preferred-width, root.width);
+        height: 22px;
         padding-left: 8px;
         padding-right: 10px;
         spacing: 5px;
@@ -317,7 +348,7 @@ export component AiringPill inherits Rectangle {
             Icon { name: "clock"; size: 13px; weight: 1.8px; color: root.airing.soon ? Theme.accent : Theme.text-secondary; }
         }
         Text {
-            text: "Episode " + root.airing.episode + " airs";
+            text: root.airing.lead;
             color: Theme.text-secondary;
             font-size: Theme.size-small;
             font-weight: 500;
@@ -332,6 +363,7 @@ export component AiringPill inherits Rectangle {
         }
         Text {
             text: "· " + root.airing.at;
+            overflow: elide;
             color: Theme.text-secondary;
             font-size: Theme.size-small;
             font-weight: 500;

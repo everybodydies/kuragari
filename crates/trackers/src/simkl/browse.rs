@@ -152,6 +152,11 @@ pub enum Airs {
     On(Date),
 }
 
+/// `date` as a calendar file has it.
+fn airs(date: &str, timed: bool) -> Option<Airs> {
+    Some(if timed { Airs::At(date.parse::<Timestamp>().ok()?.as_second()) } else { Airs::On(day_of(date)?) })
+}
+
 /// An episode in a calendar file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scheduled {
@@ -179,7 +184,7 @@ fn scheduled(catalog: Catalog, body: &Value) -> Vec<Scheduled> {
             // where the file says it does.
             let timed = c.get("has_time").and_then(Value::as_bool) == Some(true)
                 && !(catalog == Catalog::Anime && at.rem_euclid(24 * 3600) == JAPAN_MIDNIGHT);
-            let airs = if timed { Airs::At(at) } else { Airs::On(day_of(&date)?) };
+            let airs = airs(&date, timed)?;
             let e = c.get("episode")?;
             let season = e.get("season").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
             let last = ends_season(number(c, "finale_type"));
@@ -260,6 +265,10 @@ struct Month {
 struct Dated {
     simkl_id: u64,
     #[serde(default)]
+    date: Option<String>,
+    #[serde(default)]
+    has_time: Option<bool>,
+    #[serde(default)]
     finale_type: Option<u32>,
     #[serde(default)]
     episode: Option<Number>,
@@ -282,15 +291,15 @@ struct About {
 /// Which seasons a month's file says end in it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SeasonEnds {
-    /// Those that go on in a later month are among them.
-    pub ends: HashSet<Finale>,
+    /// Those that go on in a later month are among them. With when they air.
+    pub ends: HashMap<Finale, Airs>,
     /// The last episode it has of each show (by TMDB id) and season.
     pub latest: HashMap<(u64, u32), u32>,
 }
 
 fn season_ends(m: &Month) -> SeasonEnds {
     let shows: HashMap<&str, u64> = m.metadata.iter().filter_map(|(id, about)| Some((id.as_str(), ids_of(&about.ids).tmdb?))).collect();
-    let numbered: Vec<(Finale, bool)> = m
+    let numbered: Vec<(Finale, Option<Airs>)> = m
         .calendar
         .iter()
         .filter_map(|d| {
@@ -298,11 +307,13 @@ fn season_ends(m: &Month) -> SeasonEnds {
             // Season 0 is specials.
             let season = n.season.filter(|s| *s > 0)?;
             let show = *shows.get(d.simkl_id.to_string().as_str())?;
-            Some((Finale { show, season, episode: n.episode? }, ends_season(d.finale_type)))
+            let airs = ends_season(d.finale_type).then(|| airs(d.date.as_deref()?, d.has_time == Some(true))).flatten();
+            Some((Finale { show, season, episode: n.episode? }, airs))
         })
         .collect();
     let latest = highest(numbered.iter().map(|(f, _)| ((f.show, f.season), f.episode)));
-    let ends = numbered.into_iter().filter(|(f, ends)| *ends && latest.get(&(f.show, f.season)) == Some(&f.episode)).map(|(f, _)| f).collect();
+    let is_last = |f: &Finale| latest.get(&(f.show, f.season)) == Some(&f.episode);
+    let ends = numbered.into_iter().filter_map(|(f, airs)| Some((f, airs?))).filter(|(f, _)| is_last(f)).collect();
     SeasonEnds { ends, latest }
 }
 

@@ -164,7 +164,7 @@ async fn public_anilist(lacks: &'static [u64]) -> MockServer {
             } else if vars["ids"].is_array() {
                 json!({ "Page": { "media": ids(&vars["ids"]).into_iter().map(media).collect::<Vec<_>>() } })
             } else if let Some(id) = vars["id"].as_u64() {
-                json!({ "Media": media(id) })
+                json!({ "Media": media(id), "last": { "airingSchedules": [{ "episode": 12, "airingAt": 4_004_233_600_i64 }] } })
             } else {
                 json!({ "Page": { "pageInfo": { "hasNextPage": true }, "media": [media(101), media(102), media(103)] } })
             };
@@ -437,6 +437,8 @@ async fn anilist_tells_the_next_episodes_without_an_account() {
     assert_eq!(followed.iter().map(|f| (f.media_id, f.progress, f.next.map(|n| n.episode))).collect::<Vec<_>>(), [(101, 4, Some(5)), (1_000_000_009, 1, None)]);
     let m = c.media(101).await.unwrap();
     assert_eq!((m.next_airing_episode.map(|n| n.episode), m.media_list_entry.and_then(|e| e.progress)), (Some(5), Some(4)));
+    let end = anilist::SeasonEnd { at: 4_004_233_600, sure: false };
+    assert_eq!(m.coming.map(|c| (c.next.episode, c.total, c.end)), Some((5, Some(12), Some(end))));
     assert_eq!(c.following(101).await.unwrap(), anilist::FollowingPage::default());
 }
 

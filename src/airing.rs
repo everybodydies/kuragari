@@ -1,6 +1,6 @@
 //! AniList airing schedule: the next episode's countdown on an anime's
-//! details page ("Episode 8 airs in 3 days · Sat 18:30") and the "Airing
-//! this week" row on Home (library shows on your Watching and planning lists,
+//! details page ("Episode 8 of 12 airs in 3 days · Sat 18:30 · Ends around
+//! 30 Jan") and the "Airing this week" row on Home (library shows on your Watching and planning lists,
 //! on AniList and Simkl, soonest first).
 //!
 //! The countdown needs AniList to be connected, the row either service. They
@@ -16,7 +16,7 @@ use jellyfin::{Item, ItemKind};
 use kuragari_core::again::noting;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use kuragari_core::airing::{self, Now, ROW_TITLE, Upcoming, card_label};
-use trackers::anilist::{MediaListEntry, NextAiring};
+use trackers::anilist::{Coming, MediaListEntry};
 
 use crate::again::{self, Part};
 use crate::app::{AppRef, model, update_rows};
@@ -34,7 +34,7 @@ struct Shown {
     /// (series id, next episode) per card of the Home row.
     home: Vec<(String, Upcoming)>,
     /// (series id, next episode) for the open details page.
-    details: Option<(String, NextAiring)>,
+    details: Option<(String, Coming)>,
 }
 
 static SHOWN: Mutex<Shown> = Mutex::new(Shown { home: Vec::new(), details: None });
@@ -102,10 +102,10 @@ fn tick(w: &AppWindow) {
     }
 }
 
-/// The details pill; empty (episode 0) once it aired.
-fn to_airing(next: NextAiring, now: Now) -> Airing {
+/// The details pill; empty once it aired.
+fn to_airing(next: Coming, now: Now) -> Airing {
     let Some(a) = airing::countdown(next, now) else { return Airing::default() };
-    Airing { episode: i32::try_from(a.episode).unwrap_or(0), when: a.when.into(), at: a.at.into(), soon: a.soon }
+    Airing { lead: a.lead.into(), when: a.when.into(), at: a.at.into(), end: a.end.into(), soon: a.soon }
 }
 
 // ----- Details page -------------------------------------------------------------------
@@ -118,9 +118,9 @@ pub fn clear(w: &AppWindow) {
 }
 
 /// Shows `next` on the open details page, which is `id`'s.
-pub fn show(w: &AppWindow, id: &str, next: NextAiring) {
+pub fn show(w: &AppWindow, id: &str, next: Coming) {
     let a = to_airing(next, Now::current());
-    if a.episode == 0 {
+    if a.lead.is_empty() {
         return;
     }
     shown().details = Some((id.to_owned(), next));

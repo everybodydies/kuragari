@@ -137,6 +137,7 @@ async fn the_seasons_that_end_in_a_month() {
             airs(7, json!(2), 0, 3), // specials
             airs(9, json!(2), 1, 6), // TMDB doesn't have it
             airs(10, json!(2), 1, 6), // nothing known about it
+            { "simkl_id": 8, "date": null, "has_time": null, "finale_type": 2, "episode": { "season": 4, "episode": 1 } },
         ],
         "metadata": { "7": show(json!("1396")), "8": show(json!("55")), "9": show(json!(null)) },
     });
@@ -144,7 +145,8 @@ async fn the_seasons_that_end_in_a_month() {
     let c = client(&server);
     let ends = |show, season, episode| Finale { show, season, episode };
     let got = c.season_ends(2026, 12).await.unwrap().unwrap();
-    assert_eq!(got.ends, [ends(1396, 2, 8), ends(55, 1, 4)].into());
-    assert_eq!(got.latest, [((1396, 2), 8), ((55, 1), 4), ((55, 3), 10)].into());
+    let day = trackers::simkl::Airs::On("2026-12-23".parse().unwrap());
+    assert_eq!(got.ends, [(ends(1396, 2, 8), day), (ends(55, 1, 4), day)].into());
+    assert_eq!(got.latest, [((1396, 2), 8), ((55, 1), 4), ((55, 3), 10), ((55, 4), 1)].into());
     assert_eq!(c.season_ends(2020, 1).await.unwrap(), None, "Simkl has no file that old");
 }

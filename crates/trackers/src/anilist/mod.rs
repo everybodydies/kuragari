@@ -39,7 +39,7 @@ use crate::error::retry_after_header;
 use crate::limit::Gate;
 use crate::{AppInfo, Error, Result};
 
-pub use airing::{AiringEntry, Followed, NextAiring, ScheduledEpisode, airing_entries};
+pub use airing::{AiringEntry, Coming, Followed, NextAiring, ScheduledEpisode, SeasonEnd, airing_entries};
 pub use browse::{Browse, BrowsePage, BrowseSort};
 pub use discover::{Found, ListRef, MAX_SOURCES, Recommendation, Season};
 pub use entry::{Entry, EntryEdit, EntryMedia};
@@ -159,6 +159,9 @@ pub struct Media {
     /// The next episode to air; `None` when nothing is scheduled.
     #[serde(default)]
     pub next_airing_episode: Option<NextAiring>,
+    /// The same with the season's end; only [`Client::media`] says.
+    #[serde(skip)]
+    pub coming: Option<Coming>,
     /// What it was made from; only [`Client::media`] says.
     #[serde(skip)]
     pub source: Option<Source>,
@@ -221,7 +224,14 @@ nextAiringEpisode { episode airingAt } mediaListEntry { ",
     };
 }
 
-const MEDIA_QUERY: &str = concat!("query ($id: Int) { Media(id: $id, type: ANIME) { ", media_fields!(), " ", source_fields!(), " } }");
+fn media_query() -> String {
+    format!(
+        "query ($id: Int) {{ Media(id: $id, type: ANIME) {{ {} endDate {{ year month day }} {} }} {} }}",
+        media_fields!(),
+        source_fields!(),
+        airing::LAST_SCHEDULED
+    )
+}
 
 const MEDIA_LIST_QUERY: &str = concat!(
     "query ($ids: [Int]) { Page(page: 1, perPage: 50) { media(id_in: $ids, type: ANIME) { ",
@@ -543,15 +553,13 @@ impl Client {
         if mal_only(media_id).is_some() {
             return Err(Error::NotFound(format!("AniList media {media_id}")));
         }
-        #[derive(Deserialize)]
-        #[serde(rename_all = "PascalCase")]
-        struct Data {
-            media: Option<Value>,
+        let mut d: Value = self.graphql(&media_query(), json!({ "id": media_id })).await?;
+        let m = d["Media"].take();
+        if m.is_null() {
+            return Err(Error::NotFound(format!("AniList media {media_id}")));
         }
-        let d: Data = self.graphql(MEDIA_QUERY, json!({ "id": media_id })).await?;
-        let m = d.media.ok_or_else(|| Error::NotFound(format!("AniList media {media_id}")))?;
-        let source = Source::read(&m);
-        Ok(Media { source, ..typed(m)? })
+        let (source, coming) = (Source::read(&m), Coming::read(&m, &d));
+        Ok(Media { source, coming, ..typed(m)? })
     }
 
     /// The MyAnimeList id of an entry. Both sites cut shows up the same way.

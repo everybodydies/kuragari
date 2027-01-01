@@ -70,6 +70,8 @@ struct DetailsView: View {
     @State private var quality: [String] = []
     /// A show's, with what Seerr adds.
     @State private var facts: [Fact]?
+    /// When the season of a running show ends: "S4 · E12 · Tue 12 Jan".
+    @State private var seasonEnds: String?
     @State private var airing: AiringEpisode?
     @State private var friends: Friends?
     /// The AniList entry they have on a list.
@@ -150,7 +152,7 @@ struct DetailsView: View {
                 }
             }
             if let known = facts ?? details?.facts ?? kept?.facts {
-                let all = factsWith(facts: known, basedOn: madeFrom)
+                let all = factsWith(facts: known, basedOn: madeFrom, seasonEnds: seasonEnds)
                 if !all.isEmpty { FactList(facts: all).transition(.opacity) }
             }
         }
@@ -220,6 +222,7 @@ struct DetailsView: View {
         }
         .task(id: File(episode: details?.nextEpisode, reloads: app.changes)) { await loadQuality() }
         .task(id: Dates(show: show, seerr: app.seerr.connected, reloads: loads)) { await loadFacts() }
+        .task(id: Ends(show: show, simkl: app.tracking.state?.simkl.connected == true, seerr: app.seerr.connected, reloads: loads)) { await loadSeasonEnd() }
         .task(id: Airs(show: show, episode: details?.nextEpisode, tracks: app.tracking.state?.anilist.connected == true, reloads: loads)) { await loadAiring() }
         .task(id: About(entry: anime?.entry, scope: anime?.scope, answered: isCurrent, standings: app.tracking.standings, reloads: loads)) { await loadFriends() }
         .showsPage($page)
@@ -270,7 +273,7 @@ struct DetailsView: View {
     }
 
     /// What the page loads one by one.
-    private enum Part: CaseIterable { case title, tracking, averages, quality, facts, airing, friends, seasons, similar, collection, bonus }
+    private enum Part: CaseIterable { case title, tracking, averages, quality, facts, seasonEnd, airing, friends, seasons, similar, collection, bonus }
 
     /// What those are about.
     private struct Subject: Hashable {
@@ -292,6 +295,7 @@ struct DetailsView: View {
         case .averages: await loadAverages()
         case .quality: await loadQuality()
         case .facts: await loadFacts()
+        case .seasonEnd: await loadSeasonEnd()
         case .airing: await loadAiring()
         case .friends: await loadFriends()
         case .seasons: await loadOnSeerr()
@@ -337,6 +341,12 @@ struct DetailsView: View {
     private struct Dates: Equatable {
         var show: String?
         var seerr: Bool
+        var reloads: Int
+    }
+
+    private struct Ends: Equatable {
+        var show: String?
+        var simkl, seerr: Bool
         var reloads: Int
     }
 
@@ -963,6 +973,17 @@ struct DetailsView: View {
         }
         guard let new = await answer(.facts, { try await rust.showFacts(id: show) }) else { return }
         withAnimation(Theme.move) { facts = new }
+    }
+
+    private func loadSeasonEnd() async {
+        guard let rust = app.rust, let show else { return }
+        guard app.tracking.state?.simkl.connected == true else {
+            withAnimation(Theme.move) { seasonEnds = nil }
+            loading[.seasonEnd]?.clear()
+            return
+        }
+        guard let new = await answer(.seasonEnd, { try await rust.seasonEnd(show: show) }), !Task.isCancelled else { return }
+        withAnimation(Theme.move) { seasonEnds = new }
     }
 
     private func loadAiring() async {

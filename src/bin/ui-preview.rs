@@ -2184,9 +2184,9 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
     // shows the accent countdown within a day).
     st.set_airing(if series {
         if std::env::args().nth(1).as_deref() == Some("details-airing-soon") {
-            Airing { episode: 8, when: s("in 5 h"), at: s("18:30"), soon: true }
+            Airing { lead: s("Episodes 11 and 12 of 12 air"), when: s("in 5 h"), at: s("18:30"), end: s("Finale"), soon: true }
         } else {
-            Airing { episode: 8, when: s("in 3 days"), at: s("Sat 18:30"), soon: false }
+            Airing { lead: s("Episode 8 of 12 airs"), when: s("in 3 days"), at: s("Sat 18:30"), end: s("Ends around 30 Jan"), soon: false }
         }
     } else {
         Airing::default()
@@ -2213,6 +2213,7 @@ fn set_details_extras(st: &AppState<'_>, series: bool) {
         st.set_facts(model(vec![
             fact("Status", "Running · Tuesdays at 21:00"),
             fact("Next episode", "S4 · E9 · Slack Water · Tue 22 Dec"),
+            fact("Season ends", "S4 · E12 · Tue 12 Jan"),
             fact("Episodes", "36 episodes across 4 seasons"),
             fact("First aired", "2 Apr 2019"),
             fact("Network", "Northlight"),
@@ -3387,7 +3388,7 @@ fn set_find(app: &AppWindow, state: &str) {
 /// A title the library lacks that isn't AniList's: `look` is "simkl", "film",
 /// "seerr" (what Seerr knows, without Simkl) or "worst".
 fn set_title(st: &AppState, title: &str, request: &str, look: &str) {
-    set_anime(st, title, request);
+    set_anime(st, title, request, false);
     // Fix match is for titles of the library.
     st.set_match_available(false);
     let film = look == "film";
@@ -3492,7 +3493,7 @@ fn set_plan(st: &AppState) {
     st.set_anime(a);
 }
 
-fn set_anime(st: &AppState, title: &str, request: &str) {
+fn set_anime(st: &AppState, title: &str, request: &str, worst: bool) {
     st.set_details(Details {
         id: s("al:900"),
         kind: s("anime"),
@@ -3541,7 +3542,11 @@ fn set_anime(st: &AppState, title: &str, request: &str) {
         _ => vec![line("AniList", "al:154587", "watching", "Watching · 7 of 24"), line("Simkl", "sk:anime:1", "planned", "Planning")],
     }));
     set_plan(st);
-    st.set_airing(Airing { episode: 11, when: s("in 3 days"), at: s("Fri 17:30"), soon: false });
+    st.set_airing(if worst {
+        Airing { lead: s("Episodes 1121 and 1122 of 1122 air"), when: s("in 13 days"), at: s("19 Nov 18:30"), end: s("Ends around 30 Nov 2028"), soon: false }
+    } else {
+        Airing { lead: s("Episode 11 of 24 airs"), when: s("in 3 days"), at: s("Fri 17:30"), end: s("Ends 2 Apr"), soon: false }
+    });
     let faces = [
         ("Tamsin Vael", "Aoi Hoshino"), ("Corporal Idris Fenn", "Ren Takeda"), ("The Oldest Kite", "Michiko Oda"), ("Pell", "Sora Minami"),
         ("Mayor Quillon", "Daichi Mori"), ("Nan Harrow", ""), ("Little Bracken", "Yui Kase"), ("The Signal", "Kaito Arai"), ("Oriel", "Hana Shima"),
@@ -5003,7 +5008,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 "Ember Kite Brigade"
             };
-            set_anime(&st, title, request);
+            set_anime(&st, title, request, worst);
             if worst || screen == "anime-listed" {
                 let mut a = st.get_anime();
                 a.plan = s("");
@@ -6394,7 +6399,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let title = st.get_search_seerr().iter().find(|r| id == format!("{}:{}", r.media_type, r.tmdb_id).as_str()).map_or(title, |r| r.title);
             // The preview's cards don't say which are anime.
             if id.starts_with("al:") {
-                set_anime(&st, &title, "missing");
+                set_anime(&st, &title, "missing", false);
             } else {
                 set_title(&st, &title, "missing", if st.get_simkl().connected { "simkl" } else { "seerr" });
             }

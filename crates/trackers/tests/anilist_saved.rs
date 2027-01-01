@@ -124,7 +124,7 @@ async fn anilist(list: Vec<(u64, Value)>, airing: Option<i64>) -> AniList {
         } else if q.contains("id_in: $ids") {
             let one = |id: &Value| json!({ "id": id, "recommendations": { "nodes": [{ "rating": 5, "mediaRecommendation": media(5, on_list(5)) }] } });
             json!({ "Page": { "media": vars["ids"].as_array().unwrap().iter().map(one).collect::<Vec<_>>() } })
-        } else if q.contains("airingSchedules(") {
+        } else if q.contains("airingSchedules(") && !q.contains("Media(id") {
             json!({ "Page": { "airingSchedules": [] } })
         } else if q.contains("media(") {
             json!({ "Page": { "pageInfo": { "hasNextPage": false }, "media": [media(5, on_list(5))] } })

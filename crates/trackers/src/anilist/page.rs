@@ -5,13 +5,13 @@
 //! Docs: "Media" (<https://docs.anilist.co/reference/object/media>) and the
 //! connections it links to.
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::discover::{FIELDS, parse_all};
 use super::saved::Kind;
 use super::source::{Source, source_fields};
-use super::{Client, Found, FuzzyDate, NextAiring, mal_only, typed};
+use super::airing::LAST_SCHEDULED;
+use super::{Client, Coming, Found, FuzzyDate, mal_only};
 use crate::{Error, Result};
 
 /// A character and who voices them in Japanese.
@@ -57,7 +57,7 @@ pub struct AnimePage {
     pub studios: Vec<String>,
     /// The trailer's web page.
     pub trailer: Option<String>,
-    pub next: Option<NextAiring>,
+    pub next: Option<Coming>,
     pub streams: Vec<StreamLink>,
     pub characters: Vec<Character>,
     pub related: Vec<Related>,
@@ -74,7 +74,7 @@ nextAiringEpisode {{ episode airingAt }} externalLinks {{ url site type isDisabl
 characters(sort: [ROLE, RELEVANCE], perPage: 18) {{ edges {{ node {{ name {{ userPreferred }} image {{ large }} }} \
 voiceActors(language: JAPANESE) {{ name {{ userPreferred }} }} }} }} \
 relations {{ edges {{ relationType(version: 2) node {{ type {FIELDS} }} }} }} \
-recommendations(sort: [RATING_DESC], perPage: 18) {{ nodes {{ rating mediaRecommendation {{ {FIELDS} }} }} }} }} }}",
+recommendations(sort: [RATING_DESC], perPage: 18) {{ nodes {{ rating mediaRecommendation {{ {FIELDS} }} }} }} }} {LAST_SCHEDULED} }}",
         source_fields!()
     )
 }
@@ -102,7 +102,9 @@ fn found(v: &Value) -> Option<Found> {
 
 /// Every part but the anime itself is optional: one that is missing or
 /// unreadable is left out, not the page.
-fn read(m: &Value) -> Result<AnimePage> {
+///
+/// `answer`: the whole of it.
+fn read(m: &Value, answer: &Value) -> Result<AnimePage> {
     let main: Found = serde_json::from_value(m.clone()).map_err(|e| Error::Decode(e.to_string()))?;
     let mut tags: Vec<(u32, String)> = list(m, "/tags")
         .iter()
@@ -144,7 +146,7 @@ fn read(m: &Value) -> Result<AnimePage> {
         end_date: one(m, "/endDate"),
         studios: list(m, "/studios/nodes").iter().filter_map(|s| text(s, "/name")).collect(),
         trailer,
-        next: one(m, "/nextAiringEpisode"),
+        next: Coming::read(m, answer),
         streams,
         characters: list(m, "/characters/edges")
             .iter()
@@ -198,15 +200,11 @@ impl Client {
             let Some(list) = self.mal.as_deref() else { return Err(Error::NotFound(format!("AniList media {id}"))) };
             return self.mal_page(list, mal).await;
         }
-        #[derive(Deserialize)]
-        #[serde(rename_all = "PascalCase")]
-        struct Data {
-            media: Option<Value>,
-        }
         let d = self.ask(Kind::Page, &format!("page:{id}"), &page_query(), json!({ "id": id })).await?;
-        let d: Data = typed(d)?;
-        let m = d.media.ok_or_else(|| Error::NotFound(format!("AniList media {id}")))?;
-        read(&m)
+        match &d["Media"] {
+            Value::Null => Err(Error::NotFound(format!("AniList media {id}"))),
+            m => read(m, &d),
+        }
     }
 }
 
@@ -227,7 +225,7 @@ mod tests {
 
     #[test]
     fn a_bare_anime_still_reads() {
-        let p = read(&json!({ "id": 5, "title": { "userPreferred": "X" }, "description": null, "relations": null, "trailer": { "id": "a b", "site": "youtube" } })).unwrap();
+        let p = read(&json!({ "id": 5, "title": { "userPreferred": "X" }, "description": null, "relations": null, "trailer": { "id": "a b", "site": "youtube" } }), &Value::Null).unwrap();
         assert_eq!((p.found.media.id, p.description.as_str(), p.trailer, p.related.len()), (5, "", None, 0));
     }
 }

@@ -22,7 +22,7 @@ use tokio::sync::watch;
 
 use super::saved::{Kind, Shelf, now};
 use super::{
-    AnimePage, Client, CoverImage, Entry, EntryEdit, EntryMedia, Followed, Found, ListEntry, ListMedia, ListRef, ListStatus, Media,
+    AnimePage, Client, Coming, CoverImage, Entry, EntryEdit, EntryMedia, Followed, Found, ListEntry, ListMedia, ListRef, ListStatus, Media,
     MediaListEntry, NextAiring, PAGE_MAX, Related, SaveVars, Source, Title, Viewer, typed,
 };
 use crate::mal::{self, Anime, Listed, Status};
@@ -333,6 +333,7 @@ fn media_with(media_id: u64, mal: u64, a: &Anime) -> Media {
         title: m.title,
         media_list_entry: a.my_list_status.as_ref().map(|e| whole_entry(mal, e).summary(media_id)),
         next_airing_episode: None,
+        coming: None,
         source: source_of(a),
         source_missed: false,
         not_on_mal: false,
@@ -598,6 +599,17 @@ id episodes nextAiringEpisode { episode airingAt } } } }";
         Ok(out)
     }
 
+    /// The next episode of one anime, and how far its season goes.
+    async fn coming(&self, media_id: u64) -> Result<Option<Coming>> {
+        let query = format!(
+            "query ($id: Int) {{ Media(id: $id, type: ANIME) {{ \
+id episodes endDate {{ year month day }} nextAiringEpisode {{ episode airingAt }} }} {} }}",
+            super::airing::LAST_SCHEDULED
+        );
+        let d = self.ask(Kind::NextEpisodes, &format!("coming:{media_id}"), &query, json!({ "id": media_id })).await?;
+        Ok(d.get("Media").and_then(|m| Coming::read(m, &d)))
+    }
+
     /// `media_id` as MyAnimeList has it, for changing its entry. Nothing is
     /// asked of AniList for it.
     pub(super) async fn mal_media(&self, list: &MalList, media_id: u64) -> Result<Media> {
@@ -611,8 +623,7 @@ id episodes nextAiringEpisode { episode airingAt } } } }";
         if mal_only(media_id).is_some() {
             return self.mal_media(list, media_id).await;
         }
-        let ids = [media_id];
-        let (media, next, source) = tokio::join!(self.mal_media(list, media_id), self.next_episodes(&ids), self.source_of(media_id));
+        let (media, coming, source) = tokio::join!(self.mal_media(list, media_id), self.coming(media_id), self.source_of(media_id));
         let mut media = match media {
             Err(Error::NotFound(_)) => return Ok(Media { not_on_mal: true, ..self.anilist_media(media_id).await? }),
             r => r?,
@@ -620,7 +631,8 @@ id episodes nextAiringEpisode { episode airingAt } } } }";
         // Without AniList, what MyAnimeList says of it stays.
         media.source_missed = source.as_ref().is_err_and(Error::is_retryable);
         media.source = source.ok().flatten().or(media.source);
-        media.next_airing_episode = next.ok().and_then(|n| n.get(&media_id).map(|n| n.0));
+        media.coming = coming.ok().flatten();
+        media.next_airing_episode = media.coming.map(|c| c.next);
         Ok(media)
     }
 

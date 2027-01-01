@@ -11,10 +11,10 @@
 use std::collections::HashSet;
 
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::saved::{FOLLOWED, Kind};
-use super::{Client, ListStatus, Title, on_anilist, typed};
+use super::{Client, FuzzyDate, ListStatus, Title, on_anilist, typed};
 use crate::Result;
 
 /// The next episode to air (`AiringSchedule`).
@@ -25,6 +25,83 @@ pub struct NextAiring {
     pub episode: u32,
     /// Unix seconds.
     pub airing_at: i64,
+}
+
+/// An anime's next episode, and how far its season goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Coming {
+    pub next: NextAiring,
+    /// How many episodes there will be. `None` while AniList doesn't know,
+    /// or when its schedule goes past that.
+    pub total: Option<u32>,
+    /// When the last one airs. Only with `total`.
+    pub end: Option<SeasonEnd>,
+}
+
+/// When the last episode of a season airs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeasonEnd {
+    /// Unix seconds.
+    pub at: i64,
+    /// AniList has the day as the season's end too, or the episode is the
+    /// next one. Otherwise it is only where the schedule puts it, which a
+    /// break still moves.
+    pub sure: bool,
+}
+
+impl From<NextAiring> for Coming {
+    fn from(next: NextAiring) -> Self {
+        Coming { next, total: None, end: None }
+    }
+}
+
+const HOUR: i64 = 3600;
+const DAY: i64 = 24 * HOUR;
+/// Japan is this far ahead of UTC, all year.
+const JAPAN: i64 = 9 * HOUR;
+
+/// Asks for the last episode that the schedule of `$id` has. Two can air at
+/// once.
+pub(super) const LAST_SCHEDULED: &str = "last: Page(perPage: 1) { airingSchedules(mediaId: $id, sort: [TIME_DESC, EPISODE_DESC]) { episode airingAt } }";
+
+impl Coming {
+    /// From `media` (`episodes endDate nextAiringEpisode`) and the whole
+    /// answer, with what [`LAST_SCHEDULED`] asked for.
+    pub(super) fn read(media: &Value, answer: &Value) -> Option<Self> {
+        fn one<T: serde::de::DeserializeOwned>(v: Option<&Value>) -> Option<T> {
+            T::deserialize(v?).ok()
+        }
+        let next = one(media.get("nextAiringEpisode"))?;
+        let last = one(answer.pointer("/last/airingSchedules/0"));
+        Some(Self::of(next, one(media.get("episodes")), last, one(media.get("endDate"))))
+    }
+
+    /// `last`: the last episode on the schedule, `end`: the season's last day
+    /// in Japan.
+    fn of(next: NextAiring, total: Option<u32>, last: Option<NextAiring>, end: Option<FuzzyDate>) -> Self {
+        // What has only one has no last one.
+        let fits = |t: &u32| *t > 1 && next.episode <= *t && last.is_none_or(|l| l.episode <= *t);
+        let Some(total) = total.filter(fits) else { return next.into() };
+        let end = end.and_then(day_number);
+        let day = |at: i64| (at + JAPAN).div_euclid(DAY);
+        let end = if next.episode == total {
+            Some(SeasonEnd { at: next.airing_at, sure: true })
+        } else if let Some(last) = last.filter(|l| l.episode == total && l.airing_at >= next.airing_at) {
+            Some(SeasonEnd { at: last.airing_at, sure: end == Some(day(last.airing_at)) })
+        } else {
+            // At the time of the next one, so that it is the right day here too.
+            let later = end.map(|end| end - day(next.airing_at)).filter(|days| *days > 0);
+            later.map(|days| SeasonEnd { at: next.airing_at + days * DAY, sure: false })
+        };
+        Coming { next, total: Some(total), end }
+    }
+}
+
+/// Days since 1970. `None` when the day isn't known.
+fn day_number(d: FuzzyDate) -> Option<i64> {
+    let (year, month, day) = (i16::try_from(d.year?).ok()?, i8::try_from(d.month?).ok()?, i8::try_from(d.day?).ok()?);
+    let midnight = jiff::civil::Date::new(year, month, day).ok()?.at(0, 0, 0, 0);
+    Some(jiff::tz::TimeZone::UTC.to_timestamp(midnight).ok()?.as_second().div_euclid(DAY))
 }
 
 /// A show on the viewer's Watching or Planning list that has an episode
@@ -290,5 +367,67 @@ impl Client {
             }
         }
         Ok(span)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 2027-01-02 18:30 in Japan.
+    const FIRST: i64 = 1_798_882_200;
+    const WEEK: i64 = 7 * DAY;
+
+    fn at(episode: u32, airing_at: i64) -> NextAiring {
+        NextAiring { episode, airing_at }
+    }
+
+    fn january(day: u32) -> Option<FuzzyDate> {
+        Some(FuzzyDate { year: Some(2027), month: Some(1), day: Some(day) })
+    }
+
+    fn end(at: i64, sure: bool) -> Option<SeasonEnd> {
+        Some(SeasonEnd { at, sure })
+    }
+
+    #[test]
+    fn a_season_ends_with_its_last_episode() {
+        let of = |episode, total, last, end| {
+            let c = Coming::of(at(episode, FIRST), total, last, end);
+            (c.total, c.end)
+        };
+        let last = Some(at(12, FIRST + 4 * WEEK));
+        assert_eq!(of(8, Some(12), last, None), (Some(12), end(FIRST + 4 * WEEK, false)));
+        assert_eq!(of(8, Some(12), last, january(30)), (Some(12), end(FIRST + 4 * WEEK, true)));
+        assert_eq!(of(8, Some(12), last, january(23)), (Some(12), end(FIRST + 4 * WEEK, false)), "a break came since");
+        assert_eq!(of(12, Some(12), Some(at(12, FIRST)), None), (Some(12), end(FIRST, true)), "the next one is the last");
+        assert_eq!(of(11, Some(12), Some(at(12, FIRST)), None), (Some(12), end(FIRST, false)), "two at once");
+    }
+
+    #[test]
+    fn what_is_not_known_of_a_season_is_left_out() {
+        let of = |episode, total, last, end| {
+            let c = Coming::of(at(episode, FIRST), total, last, end);
+            (c.total, c.end)
+        };
+        assert_eq!(of(8, None, Some(at(12, FIRST + 4 * WEEK)), january(30)), (None, None), "the schedule often has 12 until the count is known");
+        assert_eq!(of(8, Some(25), Some(at(24, FIRST + 16 * WEEK)), None), (Some(25), None));
+        assert_eq!(of(8, Some(12), Some(at(13, FIRST + 5 * WEEK)), None), (None, None), "it goes on");
+        assert_eq!(of(13, Some(12), None, None), (None, None));
+        assert_eq!(of(1, Some(1), None, None), (None, None));
+        // The schedule doesn't have it.
+        assert_eq!(of(8, Some(12), None, january(30)), (Some(12), end(FIRST + 4 * WEEK, false)));
+        assert_eq!(of(8, Some(12), None, january(2)), (Some(12), None), "that is before the last one");
+        assert_eq!(of(8, Some(12), None, Some(FuzzyDate { year: Some(2027), month: Some(3), day: None })), (Some(12), None));
+    }
+
+    #[test]
+    fn the_answer_without_its_schedule_still_reads() {
+        let media = json!({ "episodes": 12, "endDate": { "year": null, "month": null, "day": null }, "nextAiringEpisode": { "episode": 8, "airingAt": FIRST } });
+        let read = |answer: Value| Coming::read(&media, &answer).map(|c| (c.total, c.end));
+        assert_eq!(read(json!({})), Some((Some(12), None)));
+        assert_eq!(read(json!({ "last": { "airingSchedules": [] } })), Some((Some(12), None)));
+        assert_eq!(read(json!({ "last": { "airingSchedules": [{ "episode": 12, "airingAt": FIRST + WEEK }] } })), Some((Some(12), end(FIRST + WEEK, false))));
+        assert_eq!(Coming::read(&json!({ "nextAiringEpisode": null }), &json!({})), None);
     }
 }

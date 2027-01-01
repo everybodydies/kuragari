@@ -38,7 +38,7 @@ async fn a_film_names_its_file_and_what_is_left() {
     assert_eq!((book.icon.as_str(), book.kind.as_str(), book.score.as_str()), ("book", "Book", ""));
     let line = |facts: Vec<Fact>| facts.into_iter().find(|f| f.label == "Based on").map(|f| f.value);
     assert_eq!(line(film.facts.clone()), None, "the app adds it, as AniList may know more");
-    assert_eq!(line(facts_with(film.facts, Some(book))).as_deref(), Some("Book"));
+    assert_eq!(line(facts_with(film.facts, Some(book), None)).as_deref(), Some("Book"));
 }
 
 #[tokio::test]
@@ -60,8 +60,19 @@ async fn a_show_has_the_quality_of_the_episode_play_starts() {
 
 #[test]
 fn the_countdown_ends_once_it_aired() {
-    let at = |seconds: i64| AiringEpisode { episode: 8, airs_at: store::unix_now() + seconds };
+    let at = |seconds: i64| AiringEpisode { episode: 8, airs_at: store::unix_now() + seconds, total: None, ends_at: None, ends_for_sure: false };
     assert_eq!(countdown(at(-5)), None);
     let soon = countdown(at(40 * 60 + 30)).expect("a countdown");
     assert_eq!((soon.when.as_str(), soon.soon), ("in 40 min", true));
+    assert_eq!((soon.lead.as_str(), soon.end.as_str()), ("Episode 8 airs", ""));
+    let last = countdown(AiringEpisode { total: Some(12), ends_at: Some(store::unix_now() + 28 * 24 * 3600), ..at(3600) }).expect("a countdown");
+    assert!(last.lead == "Episode 8 of 12 airs" && last.end.starts_with("Ends around "), "{last:?}");
+}
+
+#[test]
+fn when_a_season_ends_stands_under_the_next_episode() {
+    let fact = |label: &str| Fact { label: label.into(), value: "x".into(), safe_value: "x".into(), full: String::new() };
+    let facts = facts_with(vec![fact("Status"), fact("Next episode"), fact("Episodes")], None, Some("S4 · E12 · Tue 12 Jan".into()));
+    let lines: Vec<_> = facts.iter().map(|f| (f.label.as_str(), f.safe_value.as_str())).collect();
+    assert_eq!(lines, [("Status", "x"), ("Next episode", "x"), ("Season ends", "S4 · E12 · Tue 12 Jan"), ("Episodes", "x")]);
 }

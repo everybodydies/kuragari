@@ -17,6 +17,7 @@ use kuragari_core::again::{Passes, noting};
 use kuragari_core::based_on::{self, BasedOn};
 use kuragari_core::collection::{self, Part as Film};
 pub(crate) use kuragari_core::facts::{next_episode_text, quality_badges, series_facts};
+use kuragari_core::season_end::{self, SEASON_ENDS};
 use kuragari_core::facts::{NEXT_EPISODE, all_languages, ends_at, movie_facts, remaining_secs};
 pub(crate) use kuragari_core::people::{cast_of, crew, initials, role_of, tmdb_of};
 use seerr::TvDetails;
@@ -882,6 +883,36 @@ fn load_series_extras(app: &AppRef, w: &AppWindow, generation: u64, item: &Item,
     if let Some(tmdb) = tmdb {
         load_seerr_series(app, generation, item.clone(), tmdb);
     }
+    load_season_end(app, generation, item.clone());
+}
+
+/// When the season of a running show ends, from Simkl.
+fn load_season_end(app: &AppRef, generation: u64, item: Item) {
+    again::begin(app, Part::SeasonEnd);
+    let app2 = app.clone();
+    let show = item.clone();
+    app.spawn(
+        noting(async move { season_end::of_show(&show, crate::requests::seerr_client().as_ref()).await }),
+        move |w, (ends, missed)| {
+            if !is_current(generation, w, &item.id) {
+                return;
+            }
+            let whole = missed.is_none();
+            again::settle(&app2, Part::SeasonEnd, missed, move |app, w| {
+                if is_current(generation, w, &item.id) {
+                    load_season_end(app, generation, item.clone());
+                }
+            });
+            // What is there stays when this couldn't be read.
+            if ends.is_some() || whole {
+                let st = w.global::<AppState>();
+                let mut facts: Vec<Fact> = st.get_facts().iter().collect();
+                let line = ends.and_then(|ends| to_facts(vec![(SEASON_ENDS.to_owned(), ends)]).pop());
+                season_end::place(&mut facts, |f| &f.label, line);
+                st.set_facts(model(facts));
+            }
+        },
+    );
 }
 
 /// What Seerr knows of a series: its next episode, and the seasons missing
@@ -915,6 +946,8 @@ fn load_seerr_series(app: &AppRef, generation: u64, item: Item, tmdb: u64) {
         if let Some(next) = facts.iter_mut().find(|f| f.label == NEXT_EPISODE) {
             next.safe_value = next_episode_text(&tv, kuragari_core::dates::today(), false).unwrap_or_default().into();
         }
+        // Simkl may have answered first.
+        season_end::place(&mut facts, |f| &f.label, st.get_facts().iter().find(|f| f.label == SEASON_ENDS));
         place_based_on(&st, &mut facts);
         st.set_facts(model(facts));
         set_missing_seasons(w, &tv);

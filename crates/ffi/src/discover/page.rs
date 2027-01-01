@@ -253,7 +253,7 @@ impl Inner {
             streams: about.streams.into_iter().map(|s| StreamPlace { name: s.site, url: s.url }).collect(),
             facts: about.facts.into_iter().map(|(label, value)| Fact { label, safe_value: value.clone(), value, full: String::new() }).collect(),
             based_on: about.based_on.map(Into::into),
-            next: about.next.map(|n| AiringEpisode { episode: n.episode, airs_at: n.airing_at }),
+            next: about.next.map(AiringEpisode::from),
             related: cards(&related),
             more: cards(&more),
             note: note.into(),

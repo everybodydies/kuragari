@@ -150,6 +150,14 @@ ask at the same moment share one request:
   titles are kept until `/sync/activities` (asked at most every 2 minutes)
   says that kind of list changed, or 6 hours. Each rated list is fetched
   again only when its `rated_at` moved.
+- When a season ends: for an anime the same AniList request also asks for the last
+  episode on its schedule (`Coming` in `crates/trackers/src/anilist/airing.rs`). That
+  only counts when its number is how many episodes there will be: until AniList knows
+  that, a schedule often stops at 12. Its days are weekly ones until somebody enters a
+  break, so it is only certain when the season's end date is the same day. For other
+  shows `season_end.rs` reads Simkl's files for this month and the three after it (kept 6
+  hours, shared with the Calendar), and takes the day from TMDB when Seerr is connected,
+  so that it fits the next episode's.
 - Lists screen: Simkl wants the lists read in full once, so they stay
   in the store with the activities they were read at, and a visit asks for
   the activities and what changed. They are read in full again after a week,

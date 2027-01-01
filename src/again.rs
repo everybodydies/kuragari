@@ -50,6 +50,8 @@ pub enum Part {
     /// The row "Extras".
     Bonus,
     SeriesSeerr,
+    /// When a show's season ends.
+    SeasonEnd,
     NextEpisode,
     /// The page of a title the library lacks.
     Title,
@@ -104,6 +106,7 @@ impl Part {
             | Part::Collection
             | Part::Bonus
             | Part::SeriesSeerr
+            | Part::SeasonEnd
             | Part::NextEpisode
             | Part::Title
             | Part::TitleMatch

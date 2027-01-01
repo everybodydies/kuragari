@@ -236,20 +236,33 @@ struct EndTime: View {
     }
 }
 
-/// "Episode 8 airs in 3 days · Sat 18:30", gone once it aired.
+/// "Episode 8 of 12 airs in 3 days · Sat 18:30 · Ends around 30 Jan", gone once
+/// it aired. The end goes under it where both don't fit.
 struct AiringLine: View {
     let next: AiringEpisode
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
             if let left = countdown(next: next) {
+                let airs = Text("\(left.lead) \(Text(left.when).fontWeight(.semibold).foregroundStyle(left.soon ? Theme.accent : Theme.text)) · \(left.at)")
                 Label {
-                    Text("Episode \(String(next.episode)) airs \(Text(left.when).fontWeight(.semibold).foregroundStyle(left.soon ? Theme.accent : Theme.text)) · \(left.at)")
+                    if left.end.isEmpty {
+                        airs
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            Text("\(airs) · \(left.end)").lineLimit(1)
+                            VStack(alignment: .leading, spacing: 2) {
+                                airs
+                                Text(left.end)
+                            }
+                        }
+                    }
                 } icon: {
                     Image(systemName: "clock").foregroundStyle(left.soon ? Theme.accent : Theme.secondary)
                 }
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
+                .accessibilityElement(children: .combine)
             }
         }
     }

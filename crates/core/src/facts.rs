@@ -322,6 +322,17 @@ fn schedule(item: &Item) -> Option<String> {
     })
 }
 
+/// "today", "Tue 24 Dec", "Tue 5 Jan 2027" in another year.
+pub(crate) fn day_text(date: Date, today: Date) -> String {
+    if date == today {
+        "today".to_owned()
+    } else if date.year() == today.year() {
+        date.strftime("%a %-d %b").to_string()
+    } else {
+        date.strftime("%a %-d %b %Y").to_string()
+    }
+}
+
 /// "S3 · E4 · The Ferryman · Tue 24 Dec".
 /// Without the name when not `named` ("Hide spoilers").
 pub fn next_episode_text(tv: &TvDetails, today: Date, named: bool) -> Option<String> {
@@ -330,13 +341,7 @@ pub fn next_episode_text(tv: &TvDetails, today: Date, named: bool) -> Option<Str
     if date < today {
         return None;
     }
-    let when = if date == today {
-        "today".to_owned()
-    } else if date.year() == today.year() {
-        date.strftime("%a %-d %b").to_string()
-    } else {
-        date.strftime("%a %-d %b %Y").to_string()
-    };
+    let when = day_text(date, today);
     Some(join(&[format!("S{} · E{}", e.season, e.episode), if named { e.name.clone() } else { String::new() }, when]))
 }
 

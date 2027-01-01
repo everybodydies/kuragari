@@ -43,6 +43,7 @@ keyboard shortcuts. What the iPhone app has of this is in
   AniList and Simkl. A season's last episode says "Finale", here and in the
   Calendar: for anime once AniList knows how many there are, and for other
   shows when Simkl is connected and says so.
+- **When a season ends**: on its page, from AniList or Simkl.
 - **AniList**: sign-in in your browser; finished anime episodes update your
   list progress. TVDB / TMDB ids are mapped to AniList with the community
   anime lists (Fribb/anime-lists + Anime-Lists/anime-lists), checked for

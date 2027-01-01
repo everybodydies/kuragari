@@ -791,7 +791,7 @@ async fn anime_page_reads_every_part() {
     assert_eq!(p.description, "One.\nTwo.");
     assert_eq!(p.tags, vec!["Top", "Low"]);
     assert_eq!(p.trailer.as_deref(), Some("https://www.youtube.com/watch?v=abc_1-2"));
-    assert_eq!(p.next.map(|n| n.episode), Some(5));
+    assert_eq!(p.next.map(|n| n.next.episode), Some(5));
     assert_eq!(p.streams.iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), vec!["https://a"]);
     assert_eq!((p.characters.len(), p.characters[0].voice.as_deref()), (1, Some("Voice")));
     assert_eq!(p.related.iter().map(|r| (r.relation.as_str(), r.found.media.id)).collect::<Vec<_>>(), vec![("SEQUEL", 10)], "no manga");

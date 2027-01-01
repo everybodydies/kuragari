@@ -3,7 +3,7 @@
 
 use jellyfin::{Item, ItemKind};
 use kuragari_core::again::{note, noting};
-use kuragari_core::airing::{self, NextAiring, Now};
+use kuragari_core::airing::{self, Coming, NextAiring, Now, SeasonEnd};
 use kuragari_core::based_on;
 use kuragari_core::cards::poster_card;
 use kuragari_core::facts::{self, NEXT_EPISODE};
@@ -12,6 +12,7 @@ use kuragari_core::home::AIRING;
 use kuragari_core::lists::anilist_id;
 use kuragari_core::people::{initials, tmdb_of};
 use kuragari_core::lists::bubble;
+use kuragari_core::season_end::{self, SEASON_ENDS};
 use kuragari_core::tracking::{self, anilist_client, anilist_friends, simkl_client};
 use kuragari_core::versions::{self, Which};
 
@@ -54,12 +55,13 @@ impl From<based_on::BasedOn> for BasedOn {
     }
 }
 
-/// `facts` with the line about it.
-#[uniffi::export]
-pub fn facts_with(facts: Vec<Fact>, based_on: Option<BasedOn>) -> Vec<Fact> {
+/// `facts` with the line about it, and the one about [`Kuragari::season_end`].
+#[uniffi::export(default(season_ends = None))]
+pub fn facts_with(facts: Vec<Fact>, based_on: Option<BasedOn>, season_ends: Option<String>) -> Vec<Fact> {
+    let line = |label: &str, value: String| Fact { label: label.into(), safe_value: value.clone(), value, full: String::new() };
     let mut facts = facts;
-    let line = based_on.map(|b| Fact { label: based_on::BASED_ON.into(), safe_value: b.line.clone(), value: b.line, full: String::new() });
-    based_on::place(&mut facts, |f| &f.label, line);
+    based_on::place(&mut facts, |f| &f.label, based_on.map(|b| line(based_on::BASED_ON, b.line)));
+    season_end::place(&mut facts, |f| &f.label, season_ends.map(|ends| line(SEASON_ENDS, ends)));
     facts
 }
 
@@ -69,15 +71,39 @@ pub struct AiringEpisode {
     pub episode: u32,
     /// Unix seconds.
     pub airs_at: i64,
+    /// How many the season will have, when that is known.
+    #[uniffi(default = None)]
+    pub total: Option<u32>,
+    /// When the last one airs, in Unix seconds, and whether that is certain.
+    #[uniffi(default = None)]
+    pub ends_at: Option<i64>,
+    #[uniffi(default = false)]
+    pub ends_for_sure: bool,
 }
 
-/// "Episode 8 airs in 3 days · Sat 18:30", in parts.
+impl From<Coming> for AiringEpisode {
+    fn from(c: Coming) -> Self {
+        AiringEpisode {
+            episode: c.next.episode,
+            airs_at: c.next.airing_at,
+            total: c.total,
+            ends_at: c.end.map(|e| e.at),
+            ends_for_sure: c.end.is_some_and(|e| e.sure),
+        }
+    }
+}
+
+/// "Episode 8 of 12 airs in 3 days · Sat 18:30 · Ends around 30 Jan", in parts.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Countdown {
+    /// "Episode 8 of 12 airs"
+    pub lead: String,
     /// "in 3 days"
     pub when: String,
     /// "Sat 18:30"
     pub at: String,
+    /// "Ends around 30 Jan", "Ends 30 Jan", "Finale" or "".
+    pub end: String,
     /// Within a day.
     pub soon: bool,
 }
@@ -112,8 +138,12 @@ pub fn ends_at(seconds_left: f64) -> String {
 /// `None` once it aired.
 #[uniffi::export]
 pub fn countdown(next: AiringEpisode) -> Option<Countdown> {
-    let next = NextAiring { episode: next.episode, airing_at: next.airs_at };
-    airing::countdown(next, Now::current()).map(|c| Countdown { when: c.when, at: c.at, soon: c.soon })
+    let coming = Coming {
+        next: NextAiring { episode: next.episode, airing_at: next.airs_at },
+        total: next.total,
+        end: next.ends_at.map(|at| SeasonEnd { at, sure: next.ends_for_sure }),
+    };
+    airing::countdown(coming, Now::current()).map(|c| Countdown { lead: c.lead, when: c.when, at: c.at, end: c.end, soon: c.soon })
 }
 
 /// "4K", "Dolby Vision", "Atmos", "7.1".
@@ -187,6 +217,23 @@ impl Kuragari {
         .await
     }
 
+    /// When the season of a running show ends, `None` when that isn't known:
+    /// "S4 · E12 · Tue 12 Jan".
+    pub async fn season_end(&self, show: String) -> Result<Option<String>> {
+        let inner = self.inner.clone();
+        if simkl_client().is_none() {
+            return Ok(None);
+        }
+        self.shown_unless_later(move |client| {
+            let (inner, show) = (inner.clone(), show.clone());
+            async move {
+                let show = client.item(&show).await?;
+                Ok(season_end::of_show(&show, inner.seerr_client().ok().as_ref()).await)
+            }
+        })
+        .await
+    }
+
     /// The next episode of an anime, from AniList. `episode`: the one Play
     /// starts. An error when AniList can't tell now.
     pub async fn next_airing(&self, show: String, episode: Option<String>) -> Result<Option<AiringEpisode>> {
@@ -207,7 +254,7 @@ impl Kuragari {
         });
         let ((next, missed), _) = next.await?;
         match next {
-            Ok(next) => Ok(Error::unless_later((next, missed))?.map(|n| AiringEpisode { episode: n.episode, airs_at: n.airing_at })),
+            Ok(next) => Ok(Error::unless_later((next, missed))?.map(Into::into)),
             Err(e) => {
                 log::info!("an anime's next episode: {e}");
                 Err(Error::Failed { message: "AniList didn't answer.".into(), offline: false, again: missed.map(Into::into) })

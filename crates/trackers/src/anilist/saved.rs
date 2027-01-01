@@ -30,11 +30,11 @@ pub trait Shelf: Send + Sync {
 }
 
 /// What every key starts with. The number goes up when the queries change.
-const PREFIX: &str = "anilist:4:";
+const PREFIX: &str = "anilist:5:";
 /// The same for any version.
 const ANY: &str = "anilist:";
 /// The same without a sign-in. Those of a sign-in don't clear these.
-const PUBLIC_PREFIX: &str = "anilist-public:3:";
+const PUBLIC_PREFIX: &str = "anilist-public:4:";
 const PUBLIC_ANY: &str = "anilist-public:";
 
 const MINUTE: i64 = 60_000;
@@ -141,10 +141,10 @@ fn soonest(data: &Value, at: i64) -> Option<i64> {
     entries.filter_map(|e| airing_at(&e["media"])).filter(|s| s.saturating_mul(1000) > at).min()
 }
 
-/// The same of a page of anime.
+/// The same of a page of anime, or of one.
 fn soonest_of(data: &Value, at: i64) -> Option<i64> {
-    let media = data.pointer("/Page/media")?.as_array()?;
-    media.iter().filter_map(airing_at).filter(|s| s.saturating_mul(1000) > at).min()
+    let page = data.pointer("/Page/media").and_then(Value::as_array);
+    page.into_iter().flatten().chain(data.get("Media")).filter_map(airing_at).filter(|s| s.saturating_mul(1000) > at).min()
 }
 
 fn page(media: &Value, at: i64) -> i64 {
@@ -549,5 +549,19 @@ impl Client {
         if let Some(s) = &self.saved {
             s.deleted(entry);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_next_episode_is_asked_again_once_it_aired() {
+        let media = json!({ "nextAiringEpisode": { "episode": 8, "airingAt": 600 } });
+        let good_for = |data: Value| Kind::NextEpisodes.good_for(&data, 300_000);
+        assert_eq!(good_for(json!({ "Media": media })), 5 * MINUTE);
+        assert_eq!(good_for(json!({ "Page": { "media": [media] } })), 5 * MINUTE);
+        assert_eq!(good_for(json!({ "Media": null })), HOUR);
     }
 }

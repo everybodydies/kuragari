@@ -258,10 +258,10 @@ export component DetailsScreen inherits Rectangle {
     property <length> stand-w: root.stand != "" ? root.stand.character-count * 7px + 40px : 0px;
     // The next episode's airing pill joins the tracker pills when there is
     // room for all of them on one line; otherwise it gets a line of its own.
-    property <bool> airing-on: AppState.airing.episode > 0;
+    property <bool> airing-on: AppState.airing.lead != "";
     // With both trackers showing it always takes its own line: six chips in
     // one row read as noise.
-    property <bool> airing-inline: root.airing-on && root.stand == "" && PillRoom.count(AppState.tracker-lines) < 2 && root.info-w >= (root.trackers-inline ? 900px : 640px) + root.scores-w;
+    property <bool> airing-inline: root.airing-on && root.stand == "" && PillRoom.count(AppState.tracker-lines) < 2 && root.info-w >= (root.trackers-inline ? 900px : 640px) + (AppState.airing.end != "" ? 130px : 0px) + root.scores-w;
     property <bool> has-pills: AppState.tracker-lines.length > 0 || root.airing-inline || root.stand != "";
     // What there is of a show, while more of it can be requested.
     property <string> stand: AppState.anime.request == "more" ? AppState.anime.stand : "";
@@ -763,7 +763,7 @@ export component DetailsScreen inherits Rectangle {
                             if root.trackers-inline && root.airing-on && !root.airing-inline: HorizontalLayout {
                                 padding-top: 8px;
                                 alignment: start;
-                                AiringPill { airing: AppState.airing; }
+                                AiringPill { airing: AppState.airing; room: root.info-w; }
                             }
                             // Movie: bar and time left. Series: the episode Play starts.
                             if (AppState.details.progress > 0 || (root.is-series && !AppState.details.played)) && AppState.details.progress-label != "": HorizontalLayout {
@@ -814,7 +814,7 @@ export component DetailsScreen inherits Rectangle {
                             if !root.trackers-inline && root.airing-on && !root.airing-inline: HorizontalLayout {
                                 padding-top: 10px;
                                 alignment: start;
-                                AiringPill { airing: AppState.airing; }
+                                AiringPill { airing: AppState.airing; room: root.info-w; }
                             }
                           }
                         }

@@ -49,10 +49,25 @@ left to the Details panel. An original story is named in that panel alone, where
 every title has the line "Based on", with the kind of work and its name.
 
 An airing anime (AniList) adds one more pill of the same kind: a clock,
-"Episode 8 airs" in 500 secondary, the countdown ("in 3 days", "tomorrow",
-"in 5 h") in 600, then "· Sat 18:30" in 500 secondary. Within a day the
-countdown and clock turn `accent`. It sits with the tracker pills when the
-row has room, otherwise on its own line right under them.
+"Episode 8 of 12 airs" in 500 secondary, the countdown ("in 3 days", "tomorrow",
+"in 5 h") in 600, then "· Sat 18:30 · Ends around 30 Jan" in 500 secondary. Within a
+day the countdown and clock turn `accent`. It sits with the tracker pills when the
+row has room, otherwise on its own line right under them. In a narrow window the end goes on a second
+line in the same pill. What AniList doesn't know is
+left out, so a date is never a guess:
+
+| What is known | The line |
+|---|---|
+| The last episode is on the schedule, which a break can still move | "Episode 8 of 12 airs in 3 days · Sat 18:30 · Ends around 30 Jan" |
+| The season's end date is that day too | "… · Ends 30 Jan" |
+| How many there are, but not when the last one airs | "Episode 8 of 12 airs in 3 days · Sat 18:30" |
+| The next one is the last | "Episode 12 of 12 airs in 3 days · Sat 18:30 · Finale" |
+| The last ones air on the same day | "Episodes 11 and 12 of 12 air in 3 days · Sat 18:30 · Finale" |
+| Not how many | "Episode 8 airs in 3 days · Sat 18:30" |
+
+The end of another running show is a line in Details, under "Next episode": "Season
+ends", "S4 · E12 · Tue 12 Jan". It needs Simkl. A page of a title that the library lacks
+doesn't have that line.
 
 ### Sections under the head
 
@@ -242,8 +257,9 @@ beside Back.
   with the score they gave under the name. A tap opens their page.
 - **The file and the time**: the quality is a line of grey text under a
   title's facts, with "Ends at 23:07" for a film on the same line, or under it
-  where both don't fit; once it is started, that joins the time left. An anime's next episode is one line with
-  a clock under the episodes, its countdown in accent within a day. The
+  where both don't fit; once it is started, that joins the time left. An anime's next episode is a line with
+  a clock under the episodes, in the desktop's words, its countdown in accent within a day.
+  When the season ends stands under it where both don't fit. The
   page ends with the file's facts as plain grey text, without a card. A line
   that says "and 4 more" opens to name them all.
 - **Extras** are a row of wide pictures under More Like This, once that

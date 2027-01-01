@@ -215,7 +215,14 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
     override func nextAiring(show: String, episode: String?) async throws -> AiringEpisode? {
         try await answer()
         guard kind != .empty else { return nil }
-        return AiringEpisode(episode: kind == .worst ? 1234 : 8, airsAt: Int64(Date.now.timeIntervalSince1970) + (kind == .worst ? 40 * 60 : 3 * 86400))
+        let now = Int64(Date.now.timeIntervalSince1970)
+        if kind == .worst { return AiringEpisode(episode: 1234, airsAt: now + 40 * 60, total: 1250, endsAt: now + 400 * 86400) }
+        return AiringEpisode(episode: 8, airsAt: now + 3 * 86400, total: 12, endsAt: now + 31 * 86400)
+    }
+
+    override func seasonEnd(show: String) async throws -> String? {
+        try await answer()
+        return kind == .empty ? nil : "S3 · E8 · Tue 26 Jan"
     }
 
     override func simklAverage(entry: String) async throws -> String? {
