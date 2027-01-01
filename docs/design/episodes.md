@@ -137,7 +137,7 @@ shows an episode on a page of its own, from the series page.
   picture, from wherever it is opened. The episode's own picture is in the row of
   the season, which starts at it and has the frame there.
 - **The menu of a season**: a tap on the season's name on a show's page has the
-  seasons, then "Request 4 Missing Seasons" if Seerr can get some. None of these has a row or
+  seasons, then "Request 4 Missing Seasons" with a plus if Seerr can get some. None of these has a row or
   button on the page, and what doesn't apply isn't in the menu; with one season
   and nothing else the name is only a heading. Only a show without any season
   has the request as a button.

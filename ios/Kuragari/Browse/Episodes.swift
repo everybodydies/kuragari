@@ -240,6 +240,14 @@ struct SeasonRequest {
     let ask: () -> Void
 }
 
+private extension UIImage {
+    /// As large as a menu's tick, with nothing to see.
+    static let clearTick: UIImage = {
+        let size = UIImage(systemName: "checkmark")?.size ?? CGSize(width: 20, height: 20)
+        return UIGraphicsImageRenderer(size: size).image { _ in }.withRenderingMode(.alwaysOriginal)
+    }()
+}
+
 /// The season that shows, as a heading that opens a menu of all.
 struct SeasonHeading<Value: Hashable>: View {
     let seasons: [(value: Value, name: String)]
@@ -254,18 +262,31 @@ struct SeasonHeading<Value: Hashable>: View {
     var body: some View {
         if opens {
             Menu {
-                Picker("Season", selection: $picked) {
-                    ForEach(seasons, id: \.value) { Text($0.name).tag($0.value) }
-                }
                 if let request {
-                    // No icon: iOS puts it after the ticks, and the words out of line.
-                    Section { Button(request.label.titleCased, action: request.ask).disabled(app.lacksSeerr) }
+                    // Not a picker: iOS puts icons after its ticks, and the words out
+                    // of line. Here the tick is an icon too, and the others have a clear
+                    // one. VoiceOver says "selected" because it is this symbol.
+                    ForEach(seasons, id: \.value) { season in
+                        Button { picked = season.value } label: {
+                            Label {
+                                Text(season.name)
+                            } icon: {
+                                if season.value == picked { Image(systemName: "checkmark") } else { Image(uiImage: .clearTick) }
+                            }
+                        }
+                    }
+                    Section { Button(request.label.titleCased, systemImage: "plus", action: request.ask).offInMenu(app.lacksSeerr) }
+                } else {
+                    Picker("Season", selection: $picked) {
+                        ForEach(seasons, id: \.value) { Text($0.name).tag($0.value) }
+                    }
                 }
             } label: {
                 face
             }
             // As they run, also when it opens upwards.
             .menuOrder(.fixed)
+            .tint(.primary)
             .padding(.vertical, -8)
             .padding(.horizontal, Theme.margin)
             .accessibilityAddTraits(.isHeader)

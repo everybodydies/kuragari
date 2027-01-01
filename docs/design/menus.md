@@ -126,8 +126,9 @@ list that needs narrowing.
 
 - **A menu with ticks** has an icon on every row or on none. iOS keeps a column for
   the ticks and puts icons in another one after it, so the words of a single row
-  with an icon start further right than all others. That is why Clear Filters and
-  the request in the menu of a season have none.
+  with an icon start further right than all others. That is why Clear Filters has
+  none. Where an icon is needed, as the plus of the request in the menu of a season, the
+  tick is an icon too and the other rows have a clear one (`SeasonHeading`).
 - **Symbols** are white in every menu, and red like the words for what deletes. What
   opens by holding goes through `holdMenu`, and deletes with `DeleteButton`
   (`ios/Kuragari/Shared/HoldMenu.swift`, with `FavouriteButton` and `OpenInMenu`), as the accent would win otherwise.
