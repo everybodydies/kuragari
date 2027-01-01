@@ -12,12 +12,17 @@ struct TitlePage<Content: View>: View {
     /// The top is scrolled away, and what arrives there would push down what is
     /// being read.
     @Binding var titleGone: Bool
+    /// It closes into Home's banner, which is less high than the page.
+    var closesIntoBanner = false
     /// It starts with a `TitleBackdrop`.
     @ViewBuilder let content: (GeometryProxy) -> Content
 
     @Environment(\.isNewPage) private var isNewPage
     /// The title has reached the bar, whose ground then keeps it off the clock.
     @State private var titleUnderBar = false
+    /// It is on its way into the banner.
+    @State private var closes = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { room in
@@ -44,10 +49,19 @@ struct TitlePage<Content: View>: View {
             }
             // Not refreshed by pulling: at the top that closes the page.
             .keepsPlace()
+            // iOS lays the banner over the closing page, and it ends in the middle of
+            // Play. What is under it would show until the very end, as a bright line.
+            // On the screen, not in the page: scrolled down, all of it would go dark.
+            .overlay { if closesIntoBanner { dark(from: TitleBackdrop.height(room)).ignoresSafeArea() } }
         }
         // The one of a sheet over the page: the picture would shrink with its room.
         .goesBehindKeyboard()
         .background(Theme.background)
+        .background {
+            if closesIntoBanner, !reduceMotion {
+                Closing { closes = $0 }.accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         // Over the picture the bar would be a grey band.
         .plainTopBar(!titleUnderBar)
@@ -60,6 +74,58 @@ struct TitlePage<Content: View>: View {
                     .animation(Theme.appear, value: titleGone)
                     .accessibilityHidden(!titleGone)
             }
+        }
+    }
+}
+
+private extension TitlePage {
+    /// Over all that is under the picture, which fades to the same black.
+    func dark(from height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom)
+                .frame(height: height * 0.25)
+                .padding(.top, height * 0.75)
+            Theme.background
+        }
+        .opacity(closes ? 1 : 0)
+        .animation(closes ? .easeOut(duration: 0.12) : Theme.appear, value: closes)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Says when the page this is on closes for good, and when it stays after all.
+/// Not while a finger still pulls it, nor as another page opens over it.
+private struct Closing: UIViewControllerRepresentable {
+    let tell: (Bool) -> Void
+
+    func makeUIViewController(context _: Context) -> Teller { Teller() }
+
+    func updateUIViewController(_ teller: Teller, context _: Context) { teller.tell = tell }
+
+    final class Teller: UIViewController {
+        var tell: (Bool) -> Void = { _ in }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            tell(false)
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            guard isGoing, let transitionCoordinator else { return }
+            if !transitionCoordinator.isInteractive { tell(true) }
+            transitionCoordinator.notifyWhenInteractionChanges { [weak self] now in
+                self?.tell(!now.isInteractive && !now.isCancelled)
+            }
+        }
+
+        /// The page is no longer one of the tab's.
+        private var isGoing: Bool {
+            guard let pages = navigationController?.viewControllers else { return true }
+            var parent: UIViewController? = self
+            while let now = parent, !pages.contains(now) { parent = now.parent }
+            return parent == nil
         }
     }
 }

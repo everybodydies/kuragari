@@ -103,7 +103,7 @@ struct DetailsView: View {
     }
 
     var body: some View {
-        TitlePage(title: details?.title ?? kept?.title ?? route.title, titleGone: $titleGone) { room in
+        TitlePage(title: details?.title ?? kept?.title ?? route.title, titleGone: $titleGone, closesIntoBanner: route.source.hasPrefix("hero ")) { room in
             head(room)
             if hasSeasons {
                 ShowEpisodes(

@@ -100,6 +100,11 @@ const OWN: &[(&str, &str, &str)] = &[
         "the old one is gone before the new one can be read through it",
     ),
     (
+        "Shared/TitlePage.swift",
+        ".easeOut(duration: 0.12)",
+        "what the banner doesn't cover is gone before the page has landed in it",
+    ),
+    (
         "Browse/LibraryParts.swift",
         ".easeOut(duration: 0.16)",
         "comes only once the old one is gone",
