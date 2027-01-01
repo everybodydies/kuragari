@@ -33,7 +33,20 @@ Kuragari tells you when there is an update. By installing it you agree to its
 
 ## Install Kuragari on an iPhone
 
-The iPhone app follows later.
+You need iOS 18 or later and [Feather](https://github.com/claration/Feather) with a
+signing certificate of your own. By installing Kuragari you agree to its
+[privacy policy](PRIVACY.md).
+
+1. On the iPhone, open
+   [Add to Feather](https://altdirect.app/?r=feather&url=https://raw.githubusercontent.com/everybodydies/kuragari/main/ios/source.json),
+   or add this source in Feather by hand:
+   ```
+   https://raw.githubusercontent.com/everybodydies/kuragari/main/ios/source.json
+   ```
+2. Download Kuragari there, then sign and install it.
+
+Install updates the same way over the old version, with the same certificate and
+bundle identifier.
 
 ## Connect Simkl, AniList or MyAnimeList
 

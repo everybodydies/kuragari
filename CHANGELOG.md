@@ -18,5 +18,5 @@ The first version, 0.9.0, and still a beta. What Kuragari can do:
 - Find new anime by season, and see in the calendar what airs next.
 - Watch together with friends, through Jellyfin's SyncPlay.
 
-It runs on Linux. The iPhone app follows later.
+It runs on Linux and on iPhones with iOS 18 or later.
 [All features](https://github.com/everybodydies/kuragari/blob/main/docs/FEATURES.md)

@@ -23,8 +23,7 @@ says whether something still stands in the way. It covers more than the steps he
 5. Once that is merged, tag the commit `v0.10.0`, push the tag, and start the
    build on it (see [GitHub builds](DEVELOPMENT.md#github-builds)). It drafts the release
    with its text. Nobody but you sees a draft.
-6. Add the iPhone app to the draft, as [below](#release-the-iphone-app). Not for 0.9.0: the
-   iPhone app follows later.
+6. Add the iPhone app to the draft, as [below](#release-the-iphone-app).
 7. On your own computer, run `scripts/sign-release.sh v0.10.0`. It shows what is new since
    the last release, asks for the key's password for each file, and signs and publishes the
    release. Look through the changes first: the signature says that they are all yours. It

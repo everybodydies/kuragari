@@ -171,4 +171,4 @@ jobs:
 
           The \`bundled-sources\` file has the source code of the libraries inside, such as mpv and FFmpeg. You don't need it to run Kuragari.
 
-          See the [user guide](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/USER-GUIDE.md) for the other ways to install Kuragari and for connecting Jellyfin, Simkl, AniList and Seerr."
+          See the [user guide](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/USER-GUIDE.md) for the other ways to install Kuragari, also on an iPhone, and for connecting Jellyfin, Simkl, AniList and Seerr."

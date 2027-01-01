@@ -58,7 +58,9 @@ it collects nothing about you.
 curl -fsSL https://raw.githubusercontent.com/everybodydies/kuragari/main/scripts/install-linux.sh | sh
 ```
 
-**iPhone:** the app follows later.
+**iPhone:** get [Feather](https://github.com/claration/Feather), then
+[add Kuragari to it](https://altdirect.app/?r=feather&url=https://raw.githubusercontent.com/everybodydies/kuragari/main/ios/source.json)
+([steps](docs/USER-GUIDE.md#install-kuragari-on-an-iphone)).
 
 ## Credits
 
