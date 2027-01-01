@@ -29,7 +29,10 @@ private final class Catcher: UIViewController {
             guard let self else { return }
             // Also when a finger catches it again.
             ending?.cancel()
-            guard !now.isInteractive, now.isCancelled else { return }
+            let closes = !now.isInteractive && now.isCancelled
+            // Its buttons would still take the taps meant for this page.
+            over.viewIfLoaded?.isUserInteractionEnabled = !closes
+            guard closes else { return }
             ending = Task { [weak self] in await self?.endOnceStill(closing: over, to: pages[here]) }
         }
     }
