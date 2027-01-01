@@ -22,9 +22,9 @@ Kuragari also asks these for data. Like any website, they see your IP address:
 - GitHub, for the lists that match anime to AniList
 - on Linux, GitHub once a day and when you press Check now, for the number
   of the newest version (you can turn the daily look off under Settings > General)
-- with only MyAnimeList connected, AniList, for airing times, Discover and which
-  anime is which. AniList then sees which anime are asked for, but not your
-  MyAnimeList name.
+- with only MyAnimeList connected, AniList, for airing times, Discover, searches and
+  which anime is which. AniList then sees which anime are asked for, what you search
+  for and the filters you pick, but not your MyAnimeList name.
 - TMDB, AniList, MyAnimeList and Simkl, for some posters (Simkl's through the image
   service wsrv.nl)
 
