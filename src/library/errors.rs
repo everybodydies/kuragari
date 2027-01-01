@@ -33,7 +33,10 @@ pub(super) const CONNECTION: &str = "connection";
 /// A page got no answer from the server. If that was only the page, the
 /// watcher ends offline mode again.
 pub(crate) fn go_offline(w: &AppWindow) {
-    w.global::<AppState>().set_offline(true);
+    let st = w.global::<AppState>();
+    st.set_offline(true);
+    crate::downloads::name_next_here(w);
+    st.invoke_look_for_internet();
     crate::downloads::ask_server();
 }
 
@@ -47,6 +50,13 @@ pub(crate) fn went_offline(w: &AppWindow, e: &jellyfin::Error) -> bool {
     goes
 }
 
+/// For a part of a page: the server, or while it is away what is remembered of
+/// it.
+pub(crate) fn client_for_page(app: &AppRef, w: &AppWindow) -> Option<Client> {
+    let away = w.global::<AppState>().get_offline();
+    app.jf().map(|client| if away { client.remembered() } else { client })
+}
+
 /// The server answered: out of offline mode, if it was on.
 pub(crate) fn leave_offline(app: &AppRef, w: &AppWindow) {
     let st = w.global::<AppState>();
@@ -54,6 +64,7 @@ pub(crate) fn leave_offline(app: &AppRef, w: &AppWindow) {
         return;
     }
     st.set_offline(false);
+    crate::downloads::name_next_here(w);
     back_online(app, w);
     app.toast_latest(CONNECTION, "Back online", crate::app::ToastKind::Success);
     crate::downloads::wake_sync();
@@ -62,8 +73,8 @@ pub(crate) fn leave_offline(app: &AppRef, w: &AppWindow) {
     if st.get_home_offline() {
         load_home(app, w);
     }
-    // And a show's page only what is kept with its downloads.
-    if st.get_details_saved() && matches!(app.route(), Route::Details { .. }) {
+    // And a title's page what is remembered, or kept with its downloads.
+    if waits_for_server(w) && matches!(app.route(), Route::Details { .. } | Route::EpisodePage { .. }) {
         refresh_current(app, w);
     }
 }

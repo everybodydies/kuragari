@@ -212,6 +212,10 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         let name = library_name(w, &id);
         visit_library(app, w, id.to_string(), name);
     });
+    {
+        let app = app.clone();
+        st.on_library_known(move |id| app.ui.upgrade().is_some_and(|w| grid::is_known(&app, &w, &id)));
+    }
     st.on_tags_fit(|tokens, width| crate::filters::tags_fit(&tokens, width));
     on!(on_filter_toggled, |app, w, screen, g, c| {
         filter_changed(app, w, &screen, |m| m.toggle(g.max(0) as usize, c.max(0) as usize))

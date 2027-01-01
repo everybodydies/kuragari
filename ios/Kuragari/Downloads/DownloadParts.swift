@@ -137,6 +137,8 @@ struct DownloadButton: View {
                     }
                     if let card { DownloadedShowActions(card: card) }
                 } label: { DownloadLabel(id: title.id, isShow: true) }
+                    // Without the server there is only what is here to go on with.
+                    .disabled(app.isCutOff && card == nil)
                     .task(id: Wanted(changes: app.changes, tries: tries)) {
                         failed = false
                         let new = await app.downloads.options(of: title.id)
@@ -153,6 +155,7 @@ struct DownloadButton: View {
                 } label: { DownloadLabel(id: title.id, isShow: false) }
             } else {
                 Button { app.downloads.download(title.id) } label: { DownloadLabel(id: title.id, isShow: false) }
+                    .disabled(app.isCutOff)
             }
         }
         .sheet(isPresented: $isSetting) { ShowDownloadsSheet(key: title.id, title: title.title) }
@@ -173,7 +176,7 @@ struct DownloadButton: View {
                 Text(option.name)
                 Text(option.note)
             }
-            .disabled(option.left == 0)
+            .disabled(option.left == 0 || app.isCutOff)
         }
     }
 }
@@ -227,6 +230,7 @@ struct WholeShowActions: View {
 
     var body: some View {
         Button("Download All Episodes", systemImage: "arrow.down.circle") { app.downloads.download(id) }
+            .offInMenu(app.isCutOff)
         // Its own section, as there it says how much of it is here. Last, as it
         // ends with Delete.
         if let card = app.downloads.show(id)?.card { DownloadedShowActions(card: card) }
@@ -261,6 +265,7 @@ struct CardDownloadSwitch: View {
         if card.canResume {
             let failed = card.state == "failed"
             Button(failed ? "Try Again" : "Resume \(what)", systemImage: failed ? "arrow.clockwise" : "arrow.down") { app.downloads.resume(card.ids) }
+                .offInMenu(app.isCutOff)
         }
     }
 }
@@ -309,6 +314,7 @@ struct AgainButton: View {
             Text(comes ? "Comes by itself. Your copy stays if there's room" : "Your copy stays if there's room")
             Image(systemName: "arrow.clockwise")
         }
+        .offInMenu(app.isCutOff)
     }
 }
 
@@ -326,11 +332,13 @@ struct DownloadActions: View {
                 Button("Pause Download", systemImage: "pause") { app.downloads.pause([id]) }
             } else if mark.canResume {
                 Button(mark.state == "failed" ? "Try Again" : "Resume Download", systemImage: mark.state == "failed" ? "arrow.clockwise" : "arrow.down") { app.downloads.resume([id]) }
+                    .offInMenu(app.isCutOff)
             }
             if !mark.newer.isEmpty { AgainButton(ids: [id], comes: mark.newerComes) }
             DeleteButton("Delete Download") { app.downloads.delete([id]) }
         } else {
             Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(id) }
+                .offInMenu(app.isCutOff)
         }
     }
 }

@@ -909,6 +909,8 @@ export component MenuButton inherits Rectangle {
     in property <string> tip: "";
     in property <[string]> tip-keys;
     in property <TipSide> tip-side: auto;
+    // Why it is greyed out.
+    in property <string> disabled-tip: "";
     // An outlined icon button, its text and tip in the tooltip: for a column
     // too narrow for the text.
     in property <bool> icon-only: false;
@@ -961,7 +963,7 @@ export component MenuButton inherits Rectangle {
         label: root.text;
         tip-keys: root.tip-keys;
         tip-side: root.tip-side;
-        tip-detail: root.tip != root.text ? root.tip : "";
+        tip-detail: !root.enabled && root.disabled-tip != "" ? root.disabled-tip : root.tip != root.text ? root.tip : "";
         clicked => { root.press(); }
         property <int> refocus: root.refocus;
         changed refocus => { self.focus-key(); }
@@ -983,6 +985,7 @@ export component MenuButton inherits Rectangle {
         tip: root.tip;
         tip-keys: root.tip-keys;
         tip-side: root.tip-side;
+        tip-detail: root.enabled ? "" : root.disabled-tip;
         clicked => { root.press(); }
     }
     if root.picker: HorizontalLayout {
@@ -1568,7 +1571,9 @@ export component TitleOptionsButton inherits MenuButton {
     // keyboard.
     callback sheet-opened(bool);
     property <[Opt]> sites: AppState.title-sites(AppState.tracker-lines, root.on-seerr);
-    foot: AppState.title-actions(root.can-match, root.on-seerr, root.waiting, root.sites, root.can-delete);
+    foot: AppState.title-actions(root.can-match && !AppState.offline, root.on-seerr && !AppState.seerr-away, root.waiting, root.sites, root.can-delete && !AppState.offline);
+    // Without the server a film may have nothing left in it.
+    enabled: root.is-series || root.foot.length > 0;
     // The choices of "Open in" show, not those of a part to skip.
     property <bool> opens: root.page == 4;
     foot-picked(v) => {

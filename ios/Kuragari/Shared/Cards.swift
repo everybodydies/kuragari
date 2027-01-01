@@ -418,7 +418,9 @@ struct CardView: View {
     @Environment(\.displayScale) private var scale
 
     /// Set so in Settings. The rows whose cards play are those to go on with.
-    private var playsOnTap: Bool { plays && app.look.continuePlays && card.canPlay }
+    private var playsOnTap: Bool { showsPlay && app.look.continuePlays }
+    /// Not while it waits for the server: then its page opens.
+    private var showsPlay: Bool { plays && app.playId(of: card) != nil }
     private var hides: Bool { app.hides(app.marked(card)) }
     private var title: String { hides ? card.safeTitle : card.title }
     private var subtitle: String { hides ? card.safeSubtitle : card.subtitle }
@@ -448,9 +450,9 @@ struct CardView: View {
             .accessibilityHint(playsOnTap ? "Plays it" : "")
             .accessibilityAddTraits(.isButton)
             // VoiceOver's double tap lands on this point: beside the triangle, or it would play.
-            .accessibilityActivationPoint(plays && card.canPlay ? UnitPoint(x: 0.08, y: 0.5) : .center)
+            .accessibilityActivationPoint(showsPlay ? UnitPoint(x: 0.08, y: 0.5) : .center)
             .overlay(alignment: .topLeading) {
-                if plays, card.canPlay { playButton }
+                if showsPlay { playButton }
             }
             .liftsWhole()
             .holdMenu {
@@ -522,7 +524,11 @@ struct RequestButton: View {
     let isAsked: Bool
     let request: () -> Void
 
-    var body: some View { Button(isAsked ? "Request More" : "Request", systemImage: "plus.app", action: request) }
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button(isAsked ? "Request More" : "Request", systemImage: "plus.app", action: request).offInMenu(app.lacksSeerr)
+    }
 }
 
 struct ListButtons: View {
@@ -545,7 +551,9 @@ struct FromStartButton: View {
 
     @Environment(AppModel.self) private var app
 
-    var body: some View { Button("Play from Start", systemImage: "arrow.counterclockwise") { app.play(id, fromStart: true) } }
+    var body: some View {
+        Button("Play from Start", systemImage: "arrow.counterclockwise") { app.play(id, fromStart: true) }.offInMenu(app.waits(id))
+    }
 }
 
 /// What a long press on a card offers.
@@ -566,7 +574,8 @@ struct CardMenu: View {
     var body: some View {
         let card = app.marked(self.card)
         if card.canPlay {
-            Button(card.progress > 0 ? "Resume" : "Play", systemImage: "play") { app.play(card.id) }
+            let playId = app.playId(of: card)
+            Button(card.progress > 0 ? "Resume" : "Play", systemImage: "play") { if let playId { app.play(playId) } }.offInMenu(playId == nil)
             // Of a show or season it says how much was watched, not where Play goes on.
             if card.progress > 0, card.kind != "series", card.kind != "season" { FromStartButton(id: card.id) }
         }
@@ -586,6 +595,7 @@ struct CardMenu: View {
         if let listed { ListButtons(link: listed) }
         if resumes {
             Button("Remove from Continue Watching", systemImage: "rectangle.stack.badge.minus") { Task { await app.removeFromResume(card.id) } }
+                .offInMenu(app.isCutOff)
         }
         if card.kind == "movie" || card.kind == "episode" {
             DownloadActions(id: card.id, mark: app.downloads.page?.marks[card.id])
@@ -725,6 +735,25 @@ extension AppModel {
     /// Nothing comes from the server for now, whatever else a page asks.
     var isCutOff: Bool { !reach.online || reach.away.contains(.jellyfin) }
 
+    /// Nothing can be requested for now.
+    var lacksSeerr: Bool { !reach.online || reach.away.contains(.seerr) }
+
+    /// It can't be played before the server is back: it isn't downloaded.
+    func waits(_ id: String?) -> Bool {
+        guard isCutOff else { return false }
+        guard let id else { return true }
+        // Its download may go by the id of another version, or it is a show.
+        return downloads.page?.marks[id]?.isHere != true && rust?.playsHere(id: id) != true
+    }
+
+    /// What Play on this card starts: without the server, what is downloaded.
+    /// `nil`: nothing for now.
+    func playId(of card: Card) -> String? {
+        guard card.canPlay else { return nil }
+        guard isCutOff else { return card.id }
+        return card.kind == "series" ? downloads.show(card.id)?.card.playId : waits(card.id) ? nil : card.id
+    }
+
     fileprivate var hasDownloads: Bool { downloads.page?.marks.values.contains(where: \.isHere) == true }
 }
 
@@ -817,6 +846,21 @@ struct StaleStrip: View {
         // In a List, a tap anywhere on the row would press it otherwise.
         .buttonStyle(.borderless)
         .font(.body.weight(.semibold))
+    }
+}
+
+/// Says that the rest of a page or a list waits for the server. It comes by
+/// itself then, so there is nothing to tap.
+struct WaitsLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Theme.margin)
     }
 }
 

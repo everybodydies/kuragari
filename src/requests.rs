@@ -295,6 +295,9 @@ impl Host for App {
             crate::calendar::forget();
             *qualities() = Qualities::new();
         }
+        if now.away {
+            crate::internet::look(self);
+        }
         let app = self.clone();
         self.on_ui(move |w| {
             show_link(w, &now);

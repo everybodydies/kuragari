@@ -4,7 +4,9 @@ import UIKit
 
 /// A made-up server for looking at the screens without one. Launch arguments:
 /// `-demo` (a usual library), `-demo worst` (the hardest names and numbers),
-/// `-demo empty`, `-demo offline` or `-demo slow`. `-demo-code` has Simkl
+/// `-demo empty`, `-demo offline` (with `-demo-seen`, films were opened before
+/// that, and shows only seen in lists) or `-demo slow` (with `-demo-seen`, what
+/// is known shows meanwhile). `-demo-code` has Simkl
 /// waiting for its code, `-demo-own` has no apps of Kuragari's there and no
 /// Seerr, and with `-demo-away` nothing can be reached any more. With `-demo-downloads` the downloads move on, as while some run.
 /// With `-demo-quiet` nothing in the Calendar airs after today.

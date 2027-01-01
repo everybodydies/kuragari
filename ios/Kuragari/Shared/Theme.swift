@@ -55,6 +55,8 @@ enum Theme {
     /// What waits for someone.
     static let warning = Color.yellow
     static let danger = Color.red
+    /// Behind a swipe that is off for now, such as while its server is away.
+    static let swipeOff = Color.gray
 
     static let radius: CGFloat = 12
     /// Of posters and stills.

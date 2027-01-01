@@ -340,7 +340,9 @@ component HeroBanner inherits Rectangle {
                 text: AppState.heroes[root.shown].progress > 0 ? "Resume"
                     : AppState.heroes[root.shown].kind == "episode" ? "Play next" : "Play";
                 focused: root.focus-button == 0;
+                enabled: !AppState.offline || AppState.plays-here(AppState.heroes[root.shown].id);
                 tip: self.text;
+                tip-detail: self.enabled ? "" : AppState.needs-server;
                 tip-keys: ["P"];
                 accessible-label: self.text + " " + AppState.heroes[root.shown].title;
                 clicked => { root.resume(root.shown); }
@@ -690,7 +692,7 @@ export component HomeScreen inherits Rectangle {
         if (text == "r" || text == "R") && root.focus-row >= 0 {
             let c = root.row-at(root.focus-row).cards[root.focus-col];
             if c.kind == "request" && c.status == "missing" {
-                AppState.request-card(c.id);
+                if !AppState.seerr-away { AppState.request-card(c.id); }
                 return true;
             }
             return false;

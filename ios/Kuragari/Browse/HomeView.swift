@@ -861,6 +861,7 @@ private struct HeroPage: View {
             HStack(spacing: 12) {
                 Button { app.play(hero.id) } label: { PlayLabel(title: playLabel, progress: hero.progress) }
                     .buttonStyle(PlayButtonStyle(fills: false))
+                    .disabled(app.waits(hero.id))
                     .accessibilityLabel("\(playLabel) \(hero.title)")
                 NavigationLink(value: route) { Label("Details", systemImage: "info") }
                     .roundButton(floats: true)

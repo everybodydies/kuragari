@@ -49,6 +49,8 @@ component RequestButtons inherits HorizontalLayout {
                 text: "Decline";
                 kind: "ghost";
                 compact: true;
+                enabled: !AppState.seerr-away;
+                tip-detail: self.enabled ? "" : AppState.needs-seerr;
                 clicked => { root.ask("decline", decline.has-focus); }
                 changed has-focus => { if self.has-focus { root.focus-in(); } }
             }
@@ -57,6 +59,8 @@ component RequestButtons inherits HorizontalLayout {
                 icon: "check";
                 kind: "primary";
                 compact: true;
+                enabled: !AppState.seerr-away;
+                tip-detail: self.enabled ? "" : AppState.needs-seerr;
                 clicked => { root.act("approve"); }
                 changed has-focus => { if self.has-focus { root.focus-in(); } }
             }
@@ -68,6 +72,8 @@ component RequestButtons inherits HorizontalLayout {
             text: "Try again";
             icon: "reload";
             compact: true;
+            enabled: !AppState.seerr-away;
+            tip-detail: self.enabled ? "" : AppState.needs-seerr;
             clicked => { root.act("retry"); }
             changed has-focus => { if self.has-focus { root.focus-in(); } }
         }
@@ -79,6 +85,8 @@ component RequestButtons inherits HorizontalLayout {
             text: "Delete request";
             kind: "ghost";
             compact: true;
+            enabled: !AppState.seerr-away;
+            tip-detail: self.enabled ? "" : AppState.needs-seerr;
             clicked => { root.ask("delete", delete.has-focus); }
             changed has-focus => { if self.has-focus { root.focus-in(); } }
         }
@@ -223,7 +231,7 @@ export component RequestSheet inherits Rectangle {
     property <bool> movie: AppState.seerr-sheet-movie;
     property <bool> shows-cover: AppState.seerr-sheet-shows-cover && !root.tight;
     property <bool> has-quality: AppState.seerr-sheet-qualities.length > 0;
-    property <bool> can-submit: !root.loading && !root.load-failed && !root.nothing-left && (root.movie || AppState.seerr-sheet-selected > 0);
+    property <bool> can-submit: !AppState.seerr-away && !root.loading && !root.load-failed && !root.nothing-left && (root.movie || AppState.seerr-sheet-selected > 0);
     property <bool> loading: AppState.seerr-sheet-loading;
     property <bool> load-failed: AppState.seerr-sheet-load-failed;
 
@@ -666,6 +674,7 @@ export component RequestSheet inherits Rectangle {
                             : "Request " + AppState.seerr-sheet-selected + " seasons";
                         busy: root.busy;
                         enabled: root.can-submit;
+                        tip-detail: AppState.seerr-away ? AppState.needs-seerr : "";
                         clicked => { AppState.seerr-sheet-submit(); }
                     }
                 }

@@ -28,6 +28,7 @@ mod chapters;
 mod client;
 mod download;
 mod error;
+mod memory;
 pub mod models;
 mod playback;
 mod query;

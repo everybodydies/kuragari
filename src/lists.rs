@@ -273,7 +273,7 @@ fn request_status(r: &Row, seerr: bool) -> &'static str {
     match r.request {
         Request::Requesting => "requesting",
         Request::Requested => "requested",
-        Request::Missing if seerr => "missing",
+        Request::Missing if seerr && !r.unchecked => "missing",
         Request::Missing => "absent",
     }
 }
@@ -731,8 +731,10 @@ pub fn seerr_changed(w: &AppWindow) {
     crate::prefs::refresh_search_sections(w, false);
     picks::refresh_statuses(w);
     let st = w.global::<AppState>();
-    let status = if st.get_seerr_enabled() { "missing" } else { "absent" };
-    update_rows(&st.get_search_own(), |c| c.status == "missing" || c.status == "absent", |c| c.status = status.into());
+    let seerr = st.get_seerr_enabled();
+    // One that the library couldn't be asked about can't be requested.
+    let status = |id: &str| if seerr && EntryId::parse(id).is_some_and(|e| want_of(e).is_some()) { "missing" } else { "absent" };
+    update_rows(&st.get_search_own(), |c| c.status == "missing" || c.status == "absent", |c| c.status = status(&c.id).into());
 }
 
 /// `service` was disconnected or ended the sign-in: forget its lists. A
@@ -902,7 +904,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
 /// the lists, Discover, Browse or its page, and how its request stands.
 fn want_of(entry: EntryId) -> Option<(Wanted, Request)> {
     let from_list = entry.service().lists().state.lock().ok().and_then(|state| {
-        let r = state.as_ref()?.rows.iter().find(|r| r.entry == entry && r.hit.is_none())?;
+        let r = state.as_ref()?.rows.iter().find(|r| r.entry == entry && r.hit.is_none() && !r.unchecked)?;
         Some((Wanted::from(r), r.request))
     });
     from_list.or_else(|| picks::want_of(entry)).or_else(|| crate::calendar::want_of(entry))
@@ -1115,6 +1117,7 @@ mod tests {
             hit: None,
             target: Target::Search,
             request: Request::Missing,
+            unchecked: false,
         }
     }
 

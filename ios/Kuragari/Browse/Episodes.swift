@@ -14,6 +14,8 @@ final class SeasonsModel {
     private let loading = Loading()
     var problem: String? { loading.problem }
     var missed: Again? { loading.missed }
+    /// Nothing is known of what was asked for, as the server is away.
+    var waits: Bool { loading.isOffline }
 
     /// What shows of `season`, one of `seasons`. `opensHere`: what is downloaded
     /// shows until the server has answered.
@@ -59,14 +61,29 @@ final class SeasonsModel {
         open(season, app)
         if episodes[season] != nil { shown = season }
         let key = app.ahead.key(season)
+        if let rust = app.rust, rust.serverIsAway() { await remember(season, of: show, rust) }
+        let silent = episodes[season] == nil ? app.whenSilent { if let rust = app.rust { await self.remember(season, of: show, rust) } } : nil
+        defer { silent?.cancel() }
         await loading.load(app) { rust in
-            let list = try await rust.episodes(seriesId: show, seasonId: season)
-            app.ahead.keep(list, for: key)
-            return list
+            do {
+                let list = try await rust.episodes(seriesId: show, seasonId: season)
+                app.ahead.keep(list, for: key)
+                return list
+            } catch {
+                if error.isOffline { await remember(season, of: show, rust) }
+                throw error
+            }
         } show: { list in
             episodes[season] = list
             shown = season
         }
+    }
+
+    /// Shows them as the server had them last, if the app was told since it was opened.
+    private func remember(_ season: String, of show: String, _ rust: Kuragari) async {
+        guard episodes[season] == nil, let known = await rust.rememberedEpisodes(seriesId: show, seasonId: season) else { return }
+        guard !Task.isCancelled, asked == season, episodes[season] == nil else { return }
+        withAnimation(Theme.appear) { (episodes[season], shown) = (known, season) }
     }
 }
 
@@ -230,6 +247,8 @@ struct SeasonHeading<Value: Hashable>: View {
     /// "Request 2 missing seasons", under the seasons.
     var request: SeasonRequest?
 
+    @Environment(AppModel.self) private var app
+
     private var opens: Bool { seasons.count > 1 || request != nil }
 
     var body: some View {
@@ -240,7 +259,7 @@ struct SeasonHeading<Value: Hashable>: View {
                 }
                 if let request {
                     // No icon: iOS puts it after the ticks, and the words out of line.
-                    Section { Button(request.label.titleCased, action: request.ask) }
+                    Section { Button(request.label.titleCased, action: request.ask).disabled(app.lacksSeerr) }
                 }
             } label: {
                 face
@@ -350,6 +369,8 @@ struct ShowEpisodes: View {
                 .allowsHitTesting(shown.season == season)
                 .transition(.opacity)
                 if shown.episodes.isEmpty, shown.season == season { NoEpisodes() }
+            } else if model.waits {
+                WaitsLine(text: restWaits()).transition(.opacity)
             } else if let problem = model.problem {
                 StaleStrip(title: "Couldn't load the episodes", message: problem) { await load() }
             } else {
@@ -517,7 +538,7 @@ struct SeasonView: View {
             }
         }
         .overlay {
-            if shown == nil, let problem = model.problem ?? showLoading.problem {
+            if shown == nil, known.isEmpty || !model.waits, let problem = model.problem ?? showLoading.problem {
                 LoadFailure(title: "Couldn't Load the Episodes", message: problem, offersDownloads: app.isCutOff) { await load() }
             } else if list.isEmpty, shown?.episodes.isEmpty == false {
                 NothingMatches(hides: "every episode of this season") { set(filters.cleared) }
@@ -538,6 +559,7 @@ struct SeasonView: View {
                     SeasonListMenu(key: route.show, title: route.title, select: usable.isEmpty ? nil : { withAnimation(Theme.move) { mode = .active } }, settings: { isSetting = true }) {
                         if shown?.isWhole == true, pickable(shown?.episodes ?? [], in: shown).contains(where: { marks[$0.id] == nil }) {
                             Button("Download Season", systemImage: "arrow.down.circle") { app.downloads.download(season) }
+                                .offInMenu(app.isCutOff)
                         }
                     }
                 }
@@ -590,6 +612,8 @@ struct SeasonView: View {
                 .dims(shown.season != season)
                 .allowsHitTesting(shown.season == season)
                 if shown.episodes.isEmpty, shown.season == season { NoEpisodes().padding(.horizontal, -Theme.margin).plainRow().selectionDisabled() }
+            } else if model.waits, !known.isEmpty {
+                WaitsLine(text: restWaits()).padding(.horizontal, -Theme.margin).plainRow().selectionDisabled()
             } else if model.problem == nil {
                 EpisodesSkeleton().padding(.horizontal, -Theme.margin).plainRow().selectionDisabled()
             }
@@ -616,9 +640,9 @@ struct SeasonView: View {
         let (here, new) = (ids.filter { marks[$0] != nil }, ids.filter { marks[$0] == nil })
         return .init(
             first: [
-                .download(new.isEmpty ? nil : { app.downloads.download(new, season: season, of: route.show) }),
+                .download(new.isEmpty || app.isCutOff ? nil : { app.downloads.download(new, season: season, of: route.show) }),
                 .pause(here.contains { marks[$0]?.canPause == true } ? { app.downloads.pause(here) } : nil),
-                .resume(here.contains { marks[$0]?.canResume == true } ? { app.downloads.resume(here) } : nil),
+                .resume(here.contains { marks[$0]?.canResume == true } && !app.isCutOff ? { app.downloads.resume(here) } : nil),
             ],
             mark: known.isEmpty && local?.marksTogether == false ? nil : .init(canWatch: chosen.contains { !$0.episode.played }, canUnwatch: chosen.contains(where: \.episode.played)) { played in
                 Task { await app.markPicked(ids, of: route.show, played) }
@@ -835,11 +859,17 @@ struct EpisodeLine: View {
 
     /// There is nothing to do with it but mark it.
     private var isGone: Bool { shown.isMissing && mark == nil }
-    private var plays: Bool { shown.plays(mark) }
+    /// Without the server also one that is only on its way here: it can't play
+    /// for now, like the others, and a tap opens what there is to read.
+    private var plays: Bool { shown.plays(mark) || isComing && waits }
     private var isComing: Bool { mark?.isDone == false }
     /// Without the server, only what is here plays.
-    private var isFaded: Bool { !isGone && mark?.isHere != true && (!plays || app.reach.away.contains(.jellyfin)) }
-    private var isOff: Bool { isGone || !plays && !app.look.episodeOpens }
+    private var isFaded: Bool { !isGone && mark?.isHere != true && (!plays || waits) }
+    private var waits: Bool { app.waits(episode.id) }
+    /// A tap opens what there is to read of it: set so in Settings, or it can't
+    /// play for now.
+    private var opens: Bool { app.look.episodeOpens || plays && waits }
+    private var isOff: Bool { isGone || !plays && !opens }
 
     private var heading: String { app.heading(of: episode) }
 
@@ -863,7 +893,9 @@ struct EpisodeLine: View {
                         // Without the role, which would take the row out of the list.
                         Button("Delete Download", systemImage: "trash") { app.downloads.delete([episode.id]) }.tint(Theme.danger)
                     } else if !shown.isMissing {
-                        Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(episode.id) }.tint(.blue)
+                        Button("Download", systemImage: "arrow.down.circle") { app.downloads.download(episode.id) }
+                            .tint(app.isCutOff ? Theme.swipeOff : .blue)
+                            .disabled(app.isCutOff)
                     }
                 }
                 .holdMenu { menu }
@@ -876,7 +908,7 @@ struct EpisodeLine: View {
     private func tap() {
         // Touches don't get here then, but a keyboard's Space does.
         if isPicking { return }
-        if app.look.episodeOpens {
+        if opens {
             frame?.move()
             isRead = true
         } else if let frame {
@@ -889,7 +921,7 @@ struct EpisodeLine: View {
     private func play() { app.play(episode.id) }
 
     private var sheet: some View {
-        EpisodeSheet(episode: episode, plays: plays) {
+        EpisodeSheet(episode: episode, plays: plays, waits: waits) {
             // The frame goes on to what is next, as after a tap that plays.
             frame?.plays()
             play()
@@ -906,7 +938,7 @@ struct EpisodeLine: View {
             .disabled(isOff && !isPicking)
             .opacity(isGone ? 0.5 : 1)
             .accessibilityElement(children: .ignore)
-            .accessibilityHint(app.look.episodeOpens && !isPicking ? "Opens its details" : "")
+            .accessibilityHint(opens && !isPicking ? "Opens its details" : "")
             .modifier(SpokenEpisode(id: episode.id, words: spoken))
             .accessibilityAddTraits(isPicking ? [] : .isButton)
             .accessibilityAddTraits(marked && !isOff && !isPicking ? .isSelected : [])
@@ -1021,7 +1053,7 @@ struct EpisodeMenu: View {
 
     var body: some View {
         if shown.plays(mark) {
-            Button(episode.progress > 0 ? "Resume" : "Play", systemImage: "play") { app.play(episode.id) }
+            Button(episode.progress > 0 ? "Resume" : "Play", systemImage: "play") { app.play(episode.id) }.offInMenu(app.waits(episode.id))
             if episode.progress > 0 {
                 FromStartButton(id: episode.id)
             }
@@ -1039,6 +1071,7 @@ struct EpisodeMenu: View {
         if let deleted, !shown.isMissing {
             Section {
                 DeleteButton("Delete from Server…", symbol: ServerDeletePick.symbol) { deleted.wrappedValue = ServerDeletePick(id: episode.id) }
+                    .disabled(app.isCutOff)
             }
         }
     }
@@ -1049,6 +1082,8 @@ struct EpisodeMenu: View {
 struct EpisodeSheet: View {
     let episode: Episode
     let plays: Bool
+    /// Not before the server is back.
+    let waits: Bool
     let play: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -1070,6 +1105,7 @@ struct EpisodeSheet: View {
                             dismiss()
                         } label: { Label(episode.progress > 0 ? "Resume" : "Play", systemImage: "play.fill") }
                             .buttonStyle(PlayButtonStyle())
+                            .disabled(waits)
                     }
                     if !episode.overview.isEmpty { Text(episode.overview).foregroundStyle(Theme.text).textSelection(.enabled) }
                 }

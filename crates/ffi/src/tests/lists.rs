@@ -35,6 +35,7 @@ fn row(entry: EntryId, bucket: Bucket, title: &str) -> Row {
         hit: None,
         target: Target::Search,
         request: Request::Missing,
+        unchecked: false,
     }
 }
 
@@ -64,6 +65,15 @@ fn a_card_has_the_scores_of_the_service_it_names() {
     assert_eq!(words(card(EntryId::AniList(1))), ("AniList".into(), "84".into(), "85".into()));
     // Only MyAnimeList has this one.
     assert_eq!(words(card(EntryId::AniList(1_000_000_001))), ("MyAnimeList".into(), "8.4".into(), "8.5".into()));
+}
+
+#[test]
+fn a_title_the_library_was_not_asked_about_is_not_offered_for_a_request() {
+    let known = Row { target: Target::tv(1396, Of::Show), ..row(EntryId::Simkl(Catalog::Tv, 2), Bucket::Watching, "Breaking Bad") };
+    let card = |r: &Row| list_card(r, Look::default(), true, |_| false);
+    assert_eq!((card(&known).card.kind.as_str(), card(&known).unchecked), ("request", false));
+    let blind = card(&Row { unchecked: true, ..known });
+    assert_eq!((blind.card.kind.as_str(), blind.unchecked), ("anime", true));
 }
 
 #[test]

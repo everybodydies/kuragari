@@ -624,7 +624,7 @@ export component AppWindow inherits Window {
             }
             // Rail shortcuts: Ctrl+1 Home, Ctrl+2…9 the libraries in rail
             // order, Ctrl+L My list, Ctrl+K Calendar, Ctrl+D Downloads,
-            // Ctrl+, Settings, Ctrl+G Watch Together.
+            // Ctrl+, Settings, Ctrl+G Watch Together. None opens what is faded.
             if event.modifiers.control || event.modifiers.meta {
                 if event.text == "1" {
                     AppState.go-home();
@@ -632,7 +632,7 @@ export component AppWindow inherits Window {
                 }
                 if event.text >= "2" && event.text <= "9" && event.text.character-count == 1 {
                     let i = event.text.to-float() - 2;
-                    if i < AppState.libraries.length {
+                    if i < AppState.libraries.length && !AppState.library-shut(AppState.libraries[i].id) {
                         AppState.open-library(AppState.libraries[i].id);
                     }
                     return accept;
@@ -642,7 +642,7 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 if event.text == "k" || event.text == "K" {
-                    AppState.go-calendar();
+                    if !AppState.calendar-shut { AppState.go-calendar(); }
                     return accept;
                 }
                 if event.text == "d" || event.text == "D" {
@@ -654,7 +654,7 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 if event.text == "g" || event.text == "G" {
-                    SyncPlay.open-sheet();
+                    if !SyncPlay.shut { SyncPlay.open-sheet(); }
                     return accept;
                 }
             }

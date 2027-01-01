@@ -79,7 +79,26 @@ for Seerr, `kuragari_core::tracking` for Simkl and AniList (`News::Away`). When
 one is back, everything that waits is asked for at once: `again::hurry` on the
 desktop, `ReachModel.returns` on the iPhone. Only a service that had too many
 requests keeps its pause. `crates/ffi/src/reach.rs` tells Swift which of the
-four are away.
+four are away. On the desktop `src/internet.rs` finds out whether there is any internet
+at all; on the iPhone the system says so.
+
+### What the server said before
+
+`Client::remembered` is the Jellyfin client while the server is away: it asks nobody and
+answers from what was said since the app was started (`crates/jellyfin/src/memory.rs`), only in
+memory and only for the same account. Pages ask through `away::or_remembered`, which also
+goes by it when the server leaves a request without an answer for some seconds and a small
+check too: one that is only slow is waited for. A page that
+nothing is known of isn't waited for once another request has failed (`away::unless_gone`):
+it says so, and asks again when the server is back.
+
+- It is for showing only. Nothing may be decided, sent or saved by it: what changed elsewhere
+  isn't in there. That is why `anime_match::library` gives the last library while the server
+  is away, and `library_now`, which auto-download goes by, fails.
+- What it doesn't know is `Error::NotRemembered`, which counts as away.
+- A list is remembered whole only if its query says `for_page`. Of every title in any other
+  list what the list told is kept, for a page that was never opened.
+- A mark made since is in every older answer too.
 
 ## Asking again: what a page couldn't load
 

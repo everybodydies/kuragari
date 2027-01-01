@@ -56,6 +56,7 @@ mod home_rows;
 mod hop;
 mod images;
 mod instance;
+mod internet;
 mod item_library;
 mod keys;
 mod late;
@@ -221,6 +222,7 @@ fn run() -> anyhow::Result<()> {
     extras::init(&app, &window);
     title_menu::init(&window);
     bonus::init(&app, &window);
+    internet::init(&app, &window);
     person::init(&app, &window);
     airing::init(&app);
     calendar::init(&app, &window);

@@ -25,7 +25,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
     override func homeWithUnsent(home: Home) -> Home { home }
 
     override func libraries() async throws -> [Library] {
-        try await answer()
+        if !remembers { try await answer() }
         guard kind != .empty else { return [] }
         return ["Movies", "Shows", "Anime", "Collections"].map { Library(id: $0, name: $0, kind: ["Movies": "movies", "Shows": "tvshows", "Collections": "boxsets"][$0] ?? "mixed", films: $0 == "Movies" || $0 == "Anime") }
     }
@@ -52,6 +52,10 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
         let total = UInt32(2000 >> (picks + filters.genres.count + filters.decades.count))
         let end = min(start + most, total)
         return LibraryPage(cards: (min(start, end) ..< end).map { card(Int($0)) }, next: end < total ? end : nil, total: filters.hdr ? nil : total)
+    }
+
+    override func rememberedLibraryPage(library: Library, filters: LibraryFilters, start: UInt32, most: UInt32) async -> LibraryPage? {
+        remembers && start == 0 ? LibraryPage(cards: (0 ..< 60).map { card($0) }, next: 60, total: 2000) : nil
     }
 
     /// As if each letter had as many; "X" has none.
@@ -82,8 +86,26 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
         return MarkDone(message: "Removed from Continue Watching", error: false, undo: 1 << 32)
     }
 
+    /// With `-demo-seen`, films were open before the server went away, and shows were only in lists.
+    private let remembers = ProcessInfo.processInfo.arguments.contains("-demo-seen")
+
+    override func rememberedDetails(id: String) async -> Details? {
+        guard remembers else { return nil }
+        var page = page(id)
+        guard page.kind == "series" else { return page }
+        (page.seasons, page.cast, page.directors, page.writers, page.facts, page.versions) = ([], [], "", "", [], nil)
+        page.rest = restWaits()
+        return page
+    }
+
+    override func rememberedEpisodes(seriesId: String, seasonId: String) async -> [Episode]? { nil }
+
     override func details(id: String) async throws -> Details {
         try await answer()
+        return page(id)
+    }
+
+    private func page(_ id: String) -> Details {
         let number = Int(id.drop { !$0.isNumber }) ?? 0
         let film = id.hasPrefix("m")
         let isEpisode = id.hasPrefix("x")

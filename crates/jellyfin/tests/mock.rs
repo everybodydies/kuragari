@@ -965,3 +965,57 @@ async fn an_item_is_deleted_only_with_an_id() {
         assert!(client.delete_item(none).await.is_err());
     }
 }
+
+fn season(played: bool) -> serde_json::Value {
+    json!({"Items": [{"Id": "e1", "Name": "One", "Type": "Episode", "SeriesId": "s", "UserData": {"Played": played}}]})
+}
+
+#[tokio::test]
+async fn pages_opened_before_are_remembered_while_the_server_is_away() {
+    let (server, client) = signed_in().await;
+    Mock::given(path("/Items/m1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"Id": "m1", "Name": "Dune", "Overview": "Sand."})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/Shows/s/Episodes")).respond_with(ResponseTemplate::new(200).set_body_json(season(false))).mount(&server).await;
+    Mock::given(path("/Items/Latest"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{"Id": "m2", "Name": "Heat"}])))
+        .mount(&server)
+        .await;
+    Mock::given(path("/UserPlayedItems/s")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"Played": true}))).mount(&server).await;
+    client.item("m1").await.unwrap();
+    client.episodes("s", None).await.unwrap();
+    client.latest(None, 5).await.unwrap();
+    client.mark_played("s").await.unwrap();
+    server.reset().await;
+
+    let known = client.remembered();
+    assert_eq!(known.item("m1").await.unwrap().overview.as_deref(), Some("Sand."));
+    assert!(client.remembers_all_of("m1") && !client.remembers_all_of("m2"));
+    // One only seen in a list has what the list told.
+    assert_eq!(known.item("m2").await.unwrap().name, "Heat");
+    // Marked as a whole after the season was loaded.
+    assert!(known.episodes("s", None).await.unwrap()[0].user_data.as_ref().unwrap().played);
+    for e in [known.item("m3").await.unwrap_err(), known.me().await.unwrap_err(), known.mark_played("m1").await.unwrap_err()] {
+        assert!(matches!(e, Error::NotRemembered), "{e:?}");
+        assert!(e.is_away());
+    }
+    assert!(server.received_requests().await.unwrap().is_empty(), "it asked the server");
+
+    // Somebody else doesn't see it.
+    client.set_session(Some(Session { user_id: "u2".into(), ..session() }));
+    assert!(client.remembered().item("m2").await.is_err());
+}
+
+#[tokio::test]
+async fn a_title_gone_from_the_server_is_forgotten() {
+    let (server, client) = signed_in().await;
+    Mock::given(path("/Items/m1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"Id": "m1", "Name": "Dune"})))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    client.item("m1").await.unwrap();
+    assert!(matches!(client.item("m1").await, Err(Error::NotFound(_))));
+    assert!(client.remembered().item("m1").await.is_err());
+}

@@ -228,7 +228,7 @@ pub fn clear(w: &AppWindow) {
 /// Fills the sections for `item` (a movie or series just shown), with
 /// `next_up` the episode a series' Play button starts.
 pub fn load(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) {
-    let Some(client) = app.jf() else { return };
+    let Some(client) = crate::library::client_for_page(app, w) else { return };
     if !matches!(item.kind, ItemKind::Movie | ItemKind::Series | ItemKind::Video) {
         clear(w);
         if item.kind == ItemKind::Episode {
@@ -868,7 +868,7 @@ fn load_series_extras(app: &AppRef, w: &AppWindow, generation: u64, item: &Item,
     if let Some(ep) = next_up.as_ref().filter(|ep| !ep.media_sources.is_empty()) {
         // One with several versions comes with its files.
         show_badges(w, ep);
-    } else if let (Some(c), Some(ep)) = (app.jf(), next_up) {
+    } else if let (Some(c), Some(ep)) = (crate::library::client_for_page(app, w), next_up) {
         let id = id.clone();
         app.spawn(async move { c.item(&ep.id).await }, move |w, result| {
             if !is_current(generation, w, &id) {

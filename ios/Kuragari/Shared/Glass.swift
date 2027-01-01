@@ -67,18 +67,29 @@ struct PlayButtonStyle: PrimitiveButtonStyle {
     var fills = true
     var size = ControlSize.large
 
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
-        Button(role: configuration.role, action: configuration.trigger) {
+        let button = Button(role: configuration.role, action: configuration.trigger) {
             configuration.label
                 .fontWeight(.semibold)
-                .foregroundStyle(.black)
+                .foregroundStyle(isEnabled ? AnyShapeStyle(.black) : AnyShapeStyle(.tertiary))
                 .padding(.horizontal, fills ? 0 : 12)
                 .frame(maxWidth: fills ? .infinity : nil)
         }
-        .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
         .controlSize(size)
-        .tint(.white)
+        // Off as the other main buttons are: it waits for the server. In one
+        // place, so that the one that leaves moves along with the one that comes.
+        ZStack {
+            if isEnabled {
+                button.buttonStyle(.borderedProminent).tint(.white)
+            } else {
+                // On the glass of a sheet it would be black.
+                button.buttonStyle(.bordered).tint(.primary).environment(\.backgroundMaterial, nil)
+            }
+        }
+        .geometryGroup()
     }
 }
 

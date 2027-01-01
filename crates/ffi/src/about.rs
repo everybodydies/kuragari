@@ -155,28 +155,34 @@ impl Kuragari {
     /// The quality of an episode's file, for the page of its show.
     pub async fn quality(&self, episode: String) -> Result<Vec<String>> {
         let inner = self.inner.clone();
-        self.ask(move |client| async move {
-            let item = client.item(&episode).await?;
-            Ok(badges(&versions::settle(&inner.store, &client, item, Which::Picked).await))
-        })
-        .await
+        let asked = self.ask_or_remembered(move |client| {
+            let (inner, episode) = (inner.clone(), episode.clone());
+            async move {
+                let item = client.item(&episode).await?;
+                Ok(badges(&versions::settle(&inner.store, &client, item, Which::Picked).await))
+            }
+        });
+        Ok(asked.await?.0)
     }
 
     /// A show's facts with what Seerr knows, `None` when it can't tell.
     pub async fn show_facts(&self, id: String) -> Result<Option<Vec<Fact>>> {
         let inner = self.inner.clone();
-        self.ask_unless_later(move |client| async move {
-            let Ok(seerr) = inner.seerr_client() else { return Ok(None) };
-            let show = client.item(&id).await?;
-            let Some(tmdb) = tmdb_of(&show) else { return Ok(None) };
-            Ok(match seerr.tv_details(tmdb).await {
-                Ok(tv) => Some(show_facts(&show, Some(&tv))),
-                Err(e) => {
-                    log::info!("seerr details of a show: {e}");
-                    note(&e);
-                    None
-                }
-            })
+        self.shown_unless_later(move |client| {
+            let (inner, id) = (inner.clone(), id.clone());
+            async move {
+                let Ok(seerr) = inner.seerr_client() else { return Ok(None) };
+                let show = client.item(&id).await?;
+                let Some(tmdb) = tmdb_of(&show) else { return Ok(None) };
+                Ok(match seerr.tv_details(tmdb).await {
+                    Ok(tv) => Some(show_facts(&show, Some(&tv))),
+                    Err(e) => {
+                        log::info!("seerr details of a show: {e}");
+                        note(&e);
+                        None
+                    }
+                })
+            }
         })
         .await
     }
@@ -188,15 +194,18 @@ impl Kuragari {
         if anilist_client().is_none() {
             return Ok(None);
         }
-        let next = self.ask(move |client| async move {
-            let show = client.item(&show).await?;
-            let episode = match episode {
-                Some(id) => Some(client.item(&id).await?),
-                None => None,
-            };
-            Ok(noting(airing::next_of(&inner, &show, episode.as_ref())).await)
+        let next = self.ask_or_remembered(move |client| {
+            let (inner, show, episode) = (inner.clone(), show.clone(), episode.clone());
+            async move {
+                let show = client.item(&show).await?;
+                let episode = match episode {
+                    Some(id) => Some(client.item(&id).await?),
+                    None => None,
+                };
+                Ok(noting(airing::next_of(&inner, &show, episode.as_ref())).await)
+            }
         });
-        let (next, missed) = next.await?;
+        let ((next, missed), _) = next.await?;
         match next {
             Ok(next) => Ok(Error::unless_later((next, missed))?.map(|n| AiringEpisode { episode: n.episode, airs_at: n.airing_at })),
             Err(e) => {

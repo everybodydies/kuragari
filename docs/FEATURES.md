@@ -268,6 +268,8 @@ is lost when you are offline or a service is down: they retry with backoff.
 A movie or a downloaded episode you finish while Jellyfin can't be reached goes to
 them at once, if its match is as sure as with Jellyfin. Otherwise it waits for it.
 
+While Jellyfin is away, what was open before opens again.
+
 Kuragari notices when Jellyfin, Seerr or a tracking service can't be reached, also
 when only a proxy in front of it still answers. Settings show which one it is.
 Kuragari goes on asking, and at once when you come back to the app. As soon as

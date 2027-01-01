@@ -5,9 +5,10 @@ use std::sync::{Arc, MutexGuard};
 
 use jellyfin::{Client, ImageType, Item, ItemKind, ItemsQuery};
 use kuragari_core::again::{note, noting};
+use kuragari_core::away;
 use kuragari_core::bonus;
 use kuragari_core::browse::{self as core, Picks, Watched, collection_kind, favourites_query, kinds_of};
-use kuragari_core::cards::{self, BACKDROP_W, CardData, HeroData};
+use kuragari_core::cards::{self, BACKDROP_W, CardData, DETAILS_POSTER_W, HeroData};
 use kuragari_core::details::{count_seasons, details_text, opens_at, season_of};
 use kuragari_core::errors::log_failure;
 use kuragari_core::facts::remaining_secs;
@@ -39,7 +40,6 @@ const COLLECTION: &str = "collection";
 /// Results of one search.
 const RESULTS: u32 = 40;
 /// Image widths, about 2 to 3 times the size on screen.
-const DETAILS_POSTER_W: u32 = 480;
 const STILL_W: u32 = 480;
 
 /// One poster or wide picture with its lines of text.
@@ -384,6 +384,10 @@ pub struct Details {
     /// [`Kuragari::server_delete_choices`].
     #[uniffi(default = false)]
     pub can_delete: bool,
+    /// Of a [remembered](Kuragari::remembered_details) page: says that the rest
+    /// waits for the server. Empty when all of it is there.
+    #[uniffi(default = "")]
+    pub rest: String,
 }
 
 /// Where a title's trailer is.
@@ -495,7 +499,7 @@ impl Kuragari {
     }
 
     pub async fn libraries(&self) -> Result<Vec<Library>> {
-        self.ask(|client| async move {
+        let asked = self.ask_or_remembered(|client| async move {
             let views = client.user_views().await?;
             Ok(views
                 .into_iter()
@@ -505,8 +509,8 @@ impl Kuragari {
                     Library { kind: kind.into(), films: !matches!(kind, "tvshows" | "boxsets"), id: v.id, name: v.name }
                 })
                 .collect())
-        })
-        .await
+        });
+        Ok(asked.await?.0)
     }
 
     /// How `library` was sorted and filtered last.
@@ -538,6 +542,12 @@ impl Kuragari {
         .await
     }
 
+    /// [`Self::library_page`] as the server sent it since the app was started,
+    /// for while it is away. `None`: it didn't.
+    pub async fn remembered_library_page(&self, library: Library, filters: LibraryFilters, start: u32, most: u32) -> Option<LibraryPage> {
+        self.remember(move |client| async move { read_library_page(&client, &library, &filters, start, most, || true).await }).await
+    }
+
     /// One page of a library's titles from `start` on.
     /// `most`: how many titles to bring at once, at most 1000.
     #[uniffi::method(default(most = 60))]
@@ -546,17 +556,8 @@ impl Kuragari {
         let asked = Some((library.id.clone(), filters.clone()));
         inner.browsing().clone_from(&asked);
         self.ask(move |client| async move {
-            let kinds = kinds_of_library(&library);
-            let query = listing(&library, &filters, kinds).page(start, most.clamp(1, MOST));
-            let counts = !core::sifts(&query);
-            let found = core::read(&client, query, || *inner.browsing() == asked).await?;
-            let today = kuragari_core::dates::today();
-            let next = start + found.read;
-            Ok(LibraryPage {
-                cards: found.items.iter().map(|i| cards::library_card(&client, i, filters.sort.key(), today).into()).collect(),
-                next: (found.read > 0 && next < found.total).then_some(next),
-                total: counts.then_some(found.total),
-            })
+            let page = read_library_page(&client, &library, &filters, start, most, || *inner.browsing() == asked);
+            away::unless_gone(&client, page).await
         })
         .await
     }
@@ -578,17 +579,26 @@ impl Kuragari {
     /// A title's page. A season or an episode opens its show there.
     pub async fn details(&self, id: String) -> Result<Details> {
         let inner = self.inner.clone();
-        self.ask(move |client| async move { load_details(&inner, &client, &id).await }).await
+        self.ask(move |client| async move { away::unless_gone(&client, load_details(&inner, &client, &id)).await }).await
+    }
+
+    /// [`Self::details`] from what the server said since the app was started,
+    /// for while it is away: the whole page, or what lists told of the title.
+    /// `None`: nothing did.
+    pub async fn remembered_details(&self, id: String) -> Option<Details> {
+        let inner = self.inner.clone();
+        self.remember(move |client| async move { load_details(&inner, &client, &id).await }).await
     }
 
     pub async fn episodes(&self, series_id: String, season_id: String) -> Result<Vec<Episode>> {
         let inner = self.inner.clone();
-        self.ask(move |client| async move {
-            let mut episodes = versions::episodes(&client, &series_id, Some(&season_id)).await?;
-            inner.show_kept_marks(&mut episodes);
-            Ok(season_episodes(&client, episodes))
-        })
-        .await
+        self.ask(move |client| async move { away::unless_gone(&client, load_episodes(&inner, &client, &series_id, &season_id)).await }).await
+    }
+
+    /// [`Self::episodes`] in the same way. `None`: the season wasn't opened.
+    pub async fn remembered_episodes(&self, series_id: String, season_id: String) -> Option<Vec<Episode>> {
+        let inner = self.inner.clone();
+        self.remember(move |client| async move { load_episodes(&inner, &client, &series_id, &season_id).await }).await
     }
 
     /// Plays and downloads the file `version` of the film or episode `id` from
@@ -804,7 +814,54 @@ fn or_empty(row: &str, items: jellyfin::Result<Vec<Item>>) -> jellyfin::Result<V
     }
 }
 
+/// What a season says while its episodes wait for the server.
+#[uniffi::export]
+pub fn rest_waits() -> String {
+    away::REST.into()
+}
+
+/// What a library's list ends with while the next titles wait for the server.
+#[uniffi::export]
+pub fn more_waits() -> String {
+    away::MORE.into()
+}
+
+async fn read_library_page(
+    client: &Client,
+    library: &Library,
+    filters: &LibraryFilters,
+    start: u32,
+    most: u32,
+    wanted: impl Fn() -> bool,
+) -> jellyfin::Result<LibraryPage> {
+    let query = listing(library, filters, kinds_of_library(library)).page(start, most.clamp(1, MOST));
+    let counts = !core::sifts(&query);
+    let found = core::read(client, query, wanted).await?;
+    let today = kuragari_core::dates::today();
+    let next = start + found.read;
+    Ok(LibraryPage {
+        cards: found.items.iter().map(|i| cards::library_card(client, i, filters.sort.key(), today).into()).collect(),
+        next: (found.read > 0 && next < found.total).then_some(next),
+        total: counts.then_some(found.total),
+    })
+}
+
+async fn load_episodes(inner: &Arc<Inner>, client: &Client, series: &str, season: &str) -> jellyfin::Result<Vec<Episode>> {
+    let mut episodes = versions::episodes(client, series, Some(season)).await?;
+    inner.show_kept_marks(&mut episodes);
+    Ok(season_episodes(client, episodes))
+}
+
 async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin::Result<Details> {
+    // Whether what belongs to the title was all there.
+    let mut whole = true;
+    let mut or_waits = |items: jellyfin::Result<Vec<Item>>| match items {
+        Err(jellyfin::Error::NotRemembered) => {
+            whole = false;
+            Ok(Vec::new())
+        }
+        items => items,
+    };
     let mut item = client.item(id).await?;
     let mut opened = None;
     if matches!(item.kind, ItemKind::Season | ItemKind::Episode)
@@ -816,10 +873,12 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
     let mut rewatch_label = String::new();
     let (seasons, next_up) = if item.kind == ItemKind::Series {
         let (seasons, next_up) = tokio::join!(client.seasons(&item.id), client.next_up_for_series(&item.id));
-        let mut seasons = seasons?;
+        let mut seasons = or_waits(seasons)?;
         inner.show_kept_marks(&mut seasons);
         count_seasons(&mut item, &seasons);
-        inner.heard_of_series(&item);
+        if !client.is_remembered() {
+            inner.heard_of_series(&item);
+        }
         let again = rewatch::shown(inner, client, &item.id).await;
         rewatch_label = again.label;
         (seasons, again.next.or(next_up.unwrap_or(None)))
@@ -827,7 +886,7 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
         (Vec::new(), None)
     };
     let mut items = if matches!(item.kind, ItemKind::BoxSet | ItemKind::Folder) {
-        client.collection_items(&item.id).await?
+        or_waits(client.collection_items(&item.id).await)?
     } else {
         Vec::new()
     };
@@ -857,7 +916,9 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
         item.poster().map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(DETAILS_POSTER_W), Some(tag)));
     let backdrop_url =
         item.backdrop().map(|(id, tag)| client.image_url(id, ImageType::Backdrop, Some(BACKDROP_W), Some(tag)));
+    whole &= !client.is_remembered() || client.remembers_all_of(&item.id);
     Ok(Details {
+        rest: if whole { String::new() } else { away::REST.into() },
         badges: badges(next_up.as_ref().unwrap_or(&item)),
         seconds_left: matches!(item.kind, ItemKind::Movie | ItemKind::Video).then(|| remaining_secs(&item)).flatten(),
         facts: own_facts(&item),

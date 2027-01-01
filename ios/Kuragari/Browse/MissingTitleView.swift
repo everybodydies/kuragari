@@ -343,7 +343,7 @@ struct MissingTitleView: View {
     private func seasons(_ title: SeerrTitle) -> some View {
         SideScroller(title: "Seasons") {
             ForEach(title.seasons, id: \.number) { season in
-                let open = title.canRequest && season.canRequest
+                let open = title.canRequest && season.canRequest && !app.lacksSeerr
                 Button { ask(season.number) } label: { SeasonCard(season: season, poster: title.posterUrl) }
                     .buttonStyle(CardButtonStyle())
                     .allowsHitTesting(open)
@@ -431,6 +431,7 @@ struct MissingTitleView: View {
         }
         if let trailer {
             Button { web = trailer } label: { ToolSymbol(name: "Trailer", symbol: "movieclapper") }
+                .disabled(!app.reach.online)
         }
     }
 

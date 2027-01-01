@@ -81,7 +81,10 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Home without a connection | Yes, made of all downloads that can play, whatever the filters on the Downloads page hide | Yes, made of the downloads, when the app starts without one; a Home that was loaded before stays |
 | Search without a connection | Yes, in the downloads | Yes, in the downloads |
 | Notices when the Jellyfin server goes away while the app is open | Yes, with "You're offline" in the rail | Yes, with a strip on Home |
+| While Jellyfin is away, titles, seasons and library lists that were loaded since the app was started open again, and other titles with what is known of them; Play is dimmed for what isn't downloaded | Yes | Yes |
+| Lists from AniList, MyAnimeList and Simkl and the pages from Seerr keep loading while only Jellyfin is away | Yes | Yes |
 | Play on a page that was open when the server went away starts the downloaded episode | Yes, the one its button names if it is downloaded | Yes, the next one of the downloaded |
+| Request and all that goes through Seerr is dimmed while it is away, and a web trailer without internet | Yes | Yes |
 | Settings say when Seerr or a tracking service can't be reached, and when it is back | Yes, with an amber dot | Yes, with a warning sign |
 | Once a service is back, open pages load what they miss at once, and waiting updates to the tracking services are sent | Yes | Yes |
 | Home says when Seerr's rows couldn't be loaded | Yes | Yes |

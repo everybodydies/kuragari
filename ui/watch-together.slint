@@ -34,6 +34,8 @@ export global GroupState {
 export global SyncPlay {
     in-out property <bool> sheet-open: false;
     in property <bool> in-group: false;
+    // As AppState.calendar-shut.
+    out property <bool> shut: AppState.offline && !root.in-group && !root.sheet-open;
     in property <string> group-name: "";
     in property <[string]> members: [];
     in property <string> status: "";        // "Playing", "Waiting for everyone…"

@@ -688,6 +688,12 @@ pub(crate) fn own_speed(w: &AppWindow, mpv: &'static Mpv) {
     glide_to(mpv, w.global::<AppState>().get_speed() as f64);
 }
 
+/// Whether `id` can't start: the server is away and it isn't downloaded. Going on
+/// in the player says so there.
+fn waits_for_server(app: &AppRef, w: &AppWindow, id: &str) -> bool {
+    w.global::<AppState>().get_offline() && app.route() != Route::Player && crate::downloads::local_playback_at(app, id).is_none()
+}
+
 pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint::SetRenderingNotifierError> {
     MPV.with(|m| *m.borrow_mut() = Some(mpv));
     setup_video(w, mpv)?;
@@ -789,6 +795,12 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
             if let Some(w) = app.ui.upgrade() {
                 // In a Watch Together group, Play starts it for everyone.
                 if crate::syncplay::request_play(&app, &w, id.to_string(), resume) {
+                    return;
+                }
+                if waits_for_server(&app, &w, &id) {
+                    // It may be back by now.
+                    crate::downloads::look_again();
+                    app.toast_info(format!("{}.", w.global::<AppState>().get_needs_server()));
                     return;
                 }
                 play(&app, &w, id.to_string(), resume);

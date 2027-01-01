@@ -30,7 +30,7 @@ final class PagesAhead {
     @ObservationIgnored private var pages: [Key: Details] = [:]
     /// By season.
     @ObservationIgnored private var episodes: [Key: [Episode]] = [:]
-    @ObservationIgnored private var asking: [Key: Task<Details?, Never>] = [:]
+    @ObservationIgnored private var asking: [Key: Task<Details, any Error>] = [:]
     @ObservationIgnored private var keptWall: (key: Key, wall: Wall)?
     /// The session in which Library was opened. From then on it loads itself.
     @ObservationIgnored private var libraryOpened: Int?
@@ -101,7 +101,13 @@ final class PagesAhead {
     }
 
     /// The page, if it is being asked for: sooner there than asked for again.
-    func coming(_ id: String) async -> Details? { await asking[key(id)]?.value }
+    /// Without the server the page needn't wait for a second failure.
+    func coming(_ id: String) async throws -> Details? {
+        do { return try await asking[key(id)]?.value } catch {
+            if error.isOffline { throw error }
+            return nil
+        }
+    }
 
     /// Asks for the pages of `titles`, the first ones first, and has `draws`
     /// load the pictures of each. One that was begun is finished when this is
@@ -170,11 +176,11 @@ final class PagesAhead {
     private func ask(_ id: String, _ rust: Kuragari) async -> Details? {
         let key = key(id)
         if let kept = pages[key] { return kept }
-        if let one = asking[key] { return await one.value }
+        if let one = asking[key] { return try? await one.value }
         // A page that can't be had says so once it is opened.
-        let task = Task { try? await rust.details(id: id) }
+        let task = Task { try await rust.details(id: id) }
         asking[key] = task
-        let page = await task.value
+        let page = try? await task.value
         asking[key] = nil
         if let page { keep(page, for: key) }
         return page

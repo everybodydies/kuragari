@@ -17,6 +17,9 @@ export global DownloadPress {
         return state == "done" && newer != "" && !AppState.offline;
     }
     public function press(id: string, state: string, newer: string) {
+        if state == "" && AppState.offline {
+            return;
+        }
         if state == "" || root.again(state, newer) {
             root.started = id;
             root.at = animation-tick();

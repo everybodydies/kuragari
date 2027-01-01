@@ -777,33 +777,36 @@ impl Kuragari {
     /// seasons it lacks, if Settings doesn't hide them.
     pub async fn library_on_seerr(&self, item_id: String) -> Result<Option<LibraryOnSeerr>> {
         let inner = self.inner.clone();
-        self.ask_unless_later(move |client| async move {
-            let Some((seerr, user)) = inner.seerr_link.signed_in() else { return Ok(None) };
-            let user = user.as_ref();
-            let item = client.item(&item_id).await?;
-            let Some(tmdb) = item.provider_id("Tmdb").and_then(|t| t.trim().parse::<u64>().ok()) else { return Ok(None) };
-            let answers = user.is_some_and(User::can_manage_requests);
-            let (kind, found) = match item.kind {
-                ItemKind::Series => {
-                    let lacks = inner.seerr().shown.settings.in_library && user.is_none_or(User::can_request_tv);
-                    let read = seerr.tv_details(tmdb).await;
-                    ("tv", read.map(|tv| (if lacks { tv.requestable_seasons().len() } else { 0 }, tv.requests)))
-                }
-                // Only the count of what waits needs Seerr's answer.
-                ItemKind::Movie if answers => ("movie", seerr.movie_details(tmdb).await.map(|m| (0, m.requests))),
-                ItemKind::Movie => ("movie", Ok((0, Vec::new()))),
-                _ => return Ok(None),
-            };
-            let (missing, requests) = found.unwrap_or_else(|e| {
-                log::info!("seerr: a title of the library: {e}");
-                again::note(&e);
-                (0, Vec::new())
-            });
-            Ok(Some(LibraryOnSeerr {
-                id: format!("{kind}:{tmdb}"),
-                missing: missing_label(missing),
-                waiting: request_window::waiting_label(request_window::waiting(&requests, user)),
-            }))
+        self.shown_unless_later(move |client| {
+            let (inner, item_id) = (inner.clone(), item_id.clone());
+            async move {
+                let Some((seerr, user)) = inner.seerr_link.signed_in() else { return Ok(None) };
+                let user = user.as_ref();
+                let item = client.item(&item_id).await?;
+                let Some(tmdb) = item.provider_id("Tmdb").and_then(|t| t.trim().parse::<u64>().ok()) else { return Ok(None) };
+                let answers = user.is_some_and(User::can_manage_requests);
+                let (kind, found) = match item.kind {
+                    ItemKind::Series => {
+                        let lacks = inner.seerr().shown.settings.in_library && user.is_none_or(User::can_request_tv);
+                        let read = seerr.tv_details(tmdb).await;
+                        ("tv", read.map(|tv| (if lacks { tv.requestable_seasons().len() } else { 0 }, tv.requests)))
+                    }
+                    // Only the count of what waits needs Seerr's answer.
+                    ItemKind::Movie if answers => ("movie", seerr.movie_details(tmdb).await.map(|m| (0, m.requests))),
+                    ItemKind::Movie => ("movie", Ok((0, Vec::new()))),
+                    _ => return Ok(None),
+                };
+                let (missing, requests) = found.unwrap_or_else(|e| {
+                    log::info!("seerr: a title of the library: {e}");
+                    again::note(&e);
+                    (0, Vec::new())
+                });
+                Ok(Some(LibraryOnSeerr {
+                    id: format!("{kind}:{tmdb}"),
+                    missing: missing_label(missing),
+                    waiting: request_window::waiting_label(request_window::waiting(&requests, user)),
+                }))
+            }
         })
         .await
     }

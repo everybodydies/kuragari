@@ -279,7 +279,7 @@ fn key(app: &AppRef, w: &AppWindow, what: &str) -> bool {
             let Some(e) = entry().filter(|e| !e.list_id.is_empty()) else { return focused.is_some() };
             if what == "edit" {
                 st.invoke_entry_edit(e.list_id, e.title);
-            } else if st.get_seerr_enabled() {
+            } else if st.get_seerr_enabled() && !st.get_seerr_away() {
                 crate::lists::request(app, &e.list_id);
             }
             true

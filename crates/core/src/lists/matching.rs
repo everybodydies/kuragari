@@ -138,6 +138,7 @@ pub fn rows_of(entries: Vec<ListEntry>, library: &LibraryIndex, mapper: Option<&
                 hit,
                 target,
                 request: Request::Missing,
+                unchecked: false,
             })
         })
         .collect()
@@ -250,6 +251,7 @@ pub fn row_of(item: ListItem, library: &LibraryIndex, mapper: Option<&animemap::
         hit,
         target,
         request: Request::Missing,
+        unchecked: false,
     }
 }
 

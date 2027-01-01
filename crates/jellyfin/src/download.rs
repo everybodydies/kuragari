@@ -301,7 +301,12 @@ impl Client {
         last_played: Option<&str>,
         play_count: Option<u32>,
     ) -> Result<String> {
-        self.writing(item_id, self.send_user_data(item_id, position_ticks, played, last_played, play_count)).await
+        let answer = self.writing(item_id, self.send_user_data(item_id, position_ticks, played, last_played, play_count)).await?;
+        // Older servers may answer with nothing.
+        if let Ok(now) = serde_json::from_str(&answer) {
+            self.memory.set(item_id, &now);
+        }
+        Ok(answer)
     }
 
     async fn send_user_data(

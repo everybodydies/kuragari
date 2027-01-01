@@ -123,7 +123,7 @@ export component PersonScreen inherits Rectangle {
             return true;
         }
         if text == "r" || text == "R" {
-            AppState.request-card(c.id);
+            if !AppState.seerr-away { AppState.request-card(c.id); }
             return true;
         }
         return false;

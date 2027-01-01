@@ -216,6 +216,7 @@ private struct RequestRow: View {
     let open: () -> Void
     let change: (RequestChange) -> Void
 
+    @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -274,6 +275,7 @@ private struct RequestRow: View {
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .fontWeight(.semibold)
+                .disabled(app.lacksSeerr)
                 // Under the words of the row, not under its picture.
                 .padding(.leading, textSize.isAccessibilitySize ? 0 : 74)
             }
@@ -282,11 +284,11 @@ private struct RequestRow: View {
         .opacity(request.busy ? 0.5 : 1)
         .allowsHitTesting(!request.busy)
         .animation(Theme.appear, value: request.busy)
-        .holdMenu { if request.canDelete { DeleteButton("Delete Request") { change(.delete) } } }
+        .holdMenu { if request.canDelete { DeleteButton("Delete Request") { change(.delete) }.disabled(app.lacksSeerr) } }
         .swipeActions(edge: .leading) {
-            if request.canAnswer, !request.busy { Button("Approve", systemImage: "checkmark") { change(.approve) }.tint(Theme.brand) }
+            if request.canAnswer, !request.busy { Button("Approve", systemImage: "checkmark") { change(.approve) }.tint(app.lacksSeerr ? Theme.swipeOff : Theme.brand).disabled(app.lacksSeerr) }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) { if request.canDelete, !request.busy { delete.tint(Theme.danger) } }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { if request.canDelete, !request.busy { delete.tint(app.lacksSeerr ? Theme.swipeOff : Theme.danger).disabled(app.lacksSeerr) } }
     }
 
     /// 44 points high with what the style adds.

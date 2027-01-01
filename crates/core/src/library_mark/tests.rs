@@ -423,16 +423,27 @@ async fn a_refresh_wins_over_a_look_that_began_later() {
 }
 
 #[tokio::test]
-async fn a_server_that_is_away_is_an_error_and_loses_nothing() {
+async fn a_server_that_is_away_leaves_the_library_as_it_was() {
     let _one = ONE_AT_A_TIME.lock().await;
     let (server, client, _web) = Server::start().await;
     let before = seen(&client).await.unwrap();
     server.change(|w| w.away = true);
-    assert!(seen(&client).await.is_err_and(|e| e.is_away()));
+    assert_eq!(seen(&client).await.unwrap(), before);
+    anime_match::grow_old();
+    assert!(anime_match::library_now(&client).await.is_err_and(|e| e.is_away()), "downloads don't go by it");
     server.were_read();
     server.change(|w| w.away = false);
     assert_eq!(seen(&client).await.unwrap(), before);
     assert!(!server.were_read(), "what was kept is still good");
+}
+
+#[tokio::test]
+async fn a_server_that_was_never_read_is_an_error_while_it_is_away() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let (server, client, _web) = Server::start().await;
+    server.change(|w| w.away = true);
+    assert!(anime_match::library(&client).await.is_err_and(|e| e.is_away()));
+    assert!(lists::library_index(&client, false, |h| h.favourite).await.is_err_and(|e| e.is_away()));
 }
 
 #[tokio::test]

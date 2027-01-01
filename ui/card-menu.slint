@@ -58,6 +58,9 @@ export component CardMenu inherits Rectangle {
     property <int> picked: -1;
 
     property <bool> playable: card.kind == "movie" || card.kind == "episode" || card.kind == "extra" || card.kind == "other";
+    // Greyed out without the server, unless it is downloaded. Looked up as the menu opens.
+    property <bool> here;
+    pure function can(i: int) -> bool { return i > 1 || !AppState.offline || root.here; }
     property <bool> jellyfin: card.kind != "request" && card.kind != "download-show";
 
     // Rows: 0 Play / Resume, 1 Play from start, 2 Mark watched / unwatched,
@@ -75,7 +78,7 @@ export component CardMenu inherits Rectangle {
             // An episode's details are its place on the series page: row 4.
             // An extra has none.
             : i == 5 ? (root.jellyfin || root.card.kind == "request") && root.card.status != "current" && root.card.kind != "episode" && root.card.kind != "extra"
-            : i == 8 ? root.card.kind == "request" && root.card.status == "missing" && root.can-request
+            : i == 8 ? root.card.kind == "request" && root.card.status == "missing" && root.can-request && !AppState.seerr-away
             : i == 9 ? root.card.list-id != ""
             : false;
     }
@@ -137,6 +140,7 @@ export component CardMenu inherits Rectangle {
         root.can-request = request;
         // A show's card in the Calendar is one of its episodes.
         root.download = c.kind == "series" && !root.marks-shows ? "" : AppState.card-download-state(c.id, c.kind);
+        root.here = AppState.plays-here(c.id);
         if root.count() == 0 {
             return;
         }
@@ -154,7 +158,7 @@ export component CardMenu inherits Rectangle {
     }
 
     function pick(i: int) {
-        if !root.closing {
+        if !root.closing && root.can(i) {
             root.picked = i;
             root.closing = true;
         }
@@ -266,6 +270,8 @@ export component CardMenu inherits Rectangle {
                         width: parent.width;
                         icon: root.icon(i);
                         text: root.label(i);
+                        enabled: root.can(i);
+                        detail: root.can(i) ? "" : "Not downloaded";
                         lit: root.cur == i;
                         ringed: root.by-key && root.cur == i;
                         hovered => { root.cur = i; }

@@ -53,6 +53,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use jellyfin::{Client, DeviceInfo};
 use kuragari_core::again::{Passes, noting};
+use kuragari_core::away;
 use kuragari_core::errors::{capitalize, library_error_text};
 use kuragari_core::rewatch::Rewatches;
 use kuragari_core::saved;
@@ -319,6 +320,49 @@ impl Kuragari {
             }
         })
         .await
+    }
+}
+
+impl Kuragari {
+    /// [`Self::ask`] for what a page only shows. While the server is away `ask`
+    /// goes by what it said before: `true`.
+    async fn ask_or_remembered<T, F>(&self, ask: impl Fn(Client) -> F + Send + Sync + 'static) -> Result<(T, bool)>
+    where
+        T: Send + 'static,
+        F: Future<Output = jellyfin::Result<T>> + Send + 'static,
+    {
+        let away = !self.inner.server_may_answer();
+        self.ask(move |client| async move {
+            let (answer, remembered) = away::or_remembered(&client, away, ask).await;
+            Ok((answer?, remembered))
+        })
+        .await
+    }
+
+    /// [`Self::ask_unless_later`] in the same way.
+    async fn shown_unless_later<T, F>(&self, ask: impl Fn(Client) -> F + Send + Sync + 'static) -> Result<Option<T>>
+    where
+        T: Send + 'static,
+        F: Future<Output = jellyfin::Result<Option<T>>> + Send + 'static,
+    {
+        let asked = self.ask_or_remembered(move |client| {
+            let work = ask(client);
+            async {
+                let (value, missed) = noting(work).await;
+                Ok((value?, missed))
+            }
+        });
+        Error::unless_later(asked.await?.0)
+    }
+
+    /// What is remembered of the server, for a page that couldn't be loaded.
+    async fn remember<T, F>(&self, ask: impl FnOnce(Client) -> F + Send + 'static) -> Option<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = jellyfin::Result<T>> + Send + 'static,
+    {
+        let client = self.inner.client().ok()?.remembered();
+        self.run(async move { Ok(ask(client).await.ok()) }).await.ok().flatten()
     }
 }
 

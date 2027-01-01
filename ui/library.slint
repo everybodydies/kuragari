@@ -3,7 +3,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, Screen } from "state.slint";
-import { FocusTrack, Button, EmptyState, ErrorState, Icon, LongFade, OfflineStripState, PosterGrid, ScrollIndicator, SmoothScroll, SkeletonGrid, Spinner } from "components.slint";
+import { FocusTrack, Button, EmptyState, ErrorState, Icon, LongFade, OfflineStripState, PosterGrid, RestLine, ScrollIndicator, SmoothScroll, SkeletonGrid, Spinner } from "components.slint";
 import { FilterMenu } from "filter-menu.slint";
 import { KeyHint } from "key-hint.slint";
 import { RingMoves } from "ring.slint";
@@ -495,7 +495,7 @@ export component LibraryScreen inherits Rectangle {
             }
             // Room for the next page is kept while there is one, so the
             // spinner fades in without pushing anything.
-            if (AppState.library-has-more || AppState.library-loading) && !root.first-load && AppState.library-error == "": Rectangle {
+            if (AppState.library-has-more || AppState.library-loading) && AppState.library-rest == "" && !root.first-load && AppState.library-error == "": Rectangle {
                 height: 40px;
                 HorizontalLayout {
                     alignment: center;
@@ -516,8 +516,18 @@ export component LibraryScreen inherits Rectangle {
                     }
                 }
             }
+            // The server went away before all of it came.
+            if AppState.library-rest != "" && AppState.library-items.length > 0: Arrive {
+                rise: 0px;
+                height: 20px;
+                RestLine {
+                    text: AppState.library-rest;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
             // The end of the list says so, with the count.
-            if !AppState.library-has-more && !AppState.library-loading && AppState.library-error == ""
+            if !AppState.library-has-more && AppState.library-rest == "" && !AppState.library-loading && AppState.library-error == ""
                 && AppState.library-items.length > 0 && AppState.library-end-note != "": Arrive {
                 rise: 0px;
                 height: 20px;
@@ -531,7 +541,7 @@ export component LibraryScreen inherits Rectangle {
             }
             // Couldn't load: say why and offer to try again, instead of
             // calling the library empty. Offline, point to the downloads.
-            if !AppState.library-loading && AppState.library-error != "" && !AppState.library-stale: Arrive {
+            if !AppState.library-loading && AppState.library-error != "" && !AppState.library-stale && (AppState.library-rest == "" || AppState.library-items.length == 0): Arrive {
                 // Under the grid ("Couldn't load more"), its slot opens
                 // rather than pushing the page in one frame.
                 grow: AppState.library-items.length > 0;

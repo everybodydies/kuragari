@@ -125,9 +125,12 @@
 //! user's lists; -only, -late, -worst), search-filtered, downloads-filtered, anime-noseerr,
 //! details-error, details-series-loading, details-episodes-error, details-airing-soon.
 //! downloads-show is details-series, opened from Downloads.
+//! Without the server, nothing of it downloaded: details-away, details-series-away, details-season-away
+//! (a season that wasn't opened before), details-unseen (nor was the title), library-away.
 //!
 //! Home and Settings: PREVIEW_HOME_ROWS=<order>[/<hidden>] arranges Home's rows.
-//! PREVIEW_NO_SEERR=1 and PREVIEW_NO_ANILIST=1 leave those unconnected.
+//! PREVIEW_NO_SEERR=1 and PREVIEW_NO_ANILIST=1 leave those unconnected. PREVIEW_SEERR_AWAY=1 has
+//! Seerr connected but away, PREVIEW_NO_INTERNET=1 this computer offline.
 //! PREVIEW_DRAG=<x>,<y>,<x2>,<y2>,<ms>[,<hold>] drags.
 //! PREVIEW_SHORTCUTS=1 opens the keyboard shortcuts over any screen.
 //! PREVIEW_SETTINGS_TAB=<name or number> opens a section, PREVIEW_SETTINGS_SEARCH=<text> types
@@ -4477,6 +4480,60 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_details(Details { id: s("m5"), ..Default::default() });
             st.set_details_error(s("Living Room can't be reached. Check that the server is running and this computer is online."));
         }
+        // Without the server, and not downloaded: a film and a show opened before,
+        // a season that wasn't, and a film that only the library's list told of.
+        "details-away" => {
+            screen_enum = Screen::Details;
+            st.set_can_go_back(true);
+            st.set_offline(true);
+            st.set_details(Details { progress: 0.0, download_state: s(""), can_restart: false, ..movie_details("m5", true) });
+        }
+        "details-series-away" | "details-season-away" => {
+            screen_enum = Screen::Details;
+            st.set_can_go_back(true);
+            *series_mode.borrow_mut() = true;
+            set_series(true);
+            st.set_offline(true);
+            change_episodes(&st, |_| true, |e| (e.download_state, e.download_status, e.download_size) = (s(""), s(""), s("")));
+            st.set_details(Details { download_state: s(""), ..st.get_details() });
+            if screen == "details-season-away" {
+                st.set_episodes(model(Vec::new()));
+                st.set_episodes_rest(s(kuragari_core::away::REST));
+            }
+        }
+        "details-unseen" => {
+            screen_enum = Screen::Details;
+            st.set_can_go_back(true);
+            st.set_offline(true);
+            st.set_details(Details {
+                genres: s(""),
+                meta: s("2020 · 2 h 12 min · PG-13 · ★ 7.8"),
+                overview: s(""),
+                progress: 0.0,
+                progress_label: s(""),
+                play_label: s("Play"),
+                download_state: s(""),
+                can_restart: false,
+                played: false,
+                ..movie_details("m5", true)
+            });
+            st.set_details_rest(s(kuragari_core::away::REST));
+            st.set_cast(model(Vec::new()));
+            st.set_directors(s(""));
+            st.set_writers(s(""));
+            st.set_extra_videos(model(Vec::new()));
+            st.set_collection(model(Vec::new()));
+            st.set_similar(model(Vec::new()));
+            st.set_quality_badges(model(Vec::new()));
+            st.set_facts(model(Vec::new()));
+            st.set_trailer(s(""));
+        }
+        "library-away" => {
+            screen_enum = Screen::Library;
+            st.set_offline(true);
+            st.set_library_has_more(true);
+            st.set_library_rest(s(kuragari_core::away::MORE));
+        }
         // A season's episodes couldn't load.
         "details-episodes-error" => {
             screen_enum = Screen::Details;
@@ -5812,6 +5869,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // searching, none, error.
     let mode = std::env::var("PREVIEW_MATCH").unwrap_or_default();
     // An anime outside the library has nothing to correct.
+    st.set_seerr_away(std::env::var_os("PREVIEW_SEERR_AWAY").is_some());
+    st.set_no_internet(std::env::var_os("PREVIEW_NO_INTERNET").is_some());
     st.set_match_available(!screen.starts_with("anime") && !screen.starts_with("title"));
     st.set_match_sheet_title(s(if series_rate { "Meridian" } else { "The Cartographer's Daughter" }));
     st.set_match_services(model(vec![s("Simkl"), s("AniList")]));
@@ -6773,6 +6832,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "movie" | "episode" | "series" => s("add"),
         _ => s(""),
     });
+    st.on_plays_here(|id| id.ends_with('2'));
+    st.on_library_known(|_| true);
     st.on_card_download(|id, kind, title| eprintln!("card-download: {id}, {kind}, {title}"));
     // The card actions menu: watched states and Continue Watching change
     // on the cards, as the app does before the server answers.

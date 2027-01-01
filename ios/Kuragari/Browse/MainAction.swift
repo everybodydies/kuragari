@@ -54,6 +54,14 @@ enum MainAction: Hashable {
         case .edit: "pencil"
         }
     }
+
+    /// Opens the window on Seerr.
+    var asksSeerr: Bool {
+        switch self {
+        case .request, .requested: true
+        default: false
+        }
+    }
 }
 
 /// The white button of such a page, in Play's place.
@@ -64,6 +72,7 @@ struct MainActionButton: View {
     var isBusy = false
     let act: (MainAction) -> Void
 
+    @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -96,7 +105,7 @@ struct MainActionButton: View {
             .overlay { if isBusy { ProgressView() } }
         }
         .buttonStyle(PlayButtonStyle())
-        .disabled(isBusy)
+        .disabled(isBusy || action?.asksSeerr == true && app.lacksSeerr)
         // Its words are gone while it asks.
         .accessibilityLabel(action.map(spoken) ?? "")
         // Otherwise new words stand where the button is going, half out of it.

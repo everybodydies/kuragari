@@ -31,7 +31,7 @@ final class ListOpener {
     /// `isAsked` and `isFilm` are what the Calendar knows of it.
     func link(_ one: ListCard, _ app: AppModel, isAsked: Bool = false, isFilm: Bool = false) -> ListLink {
         let stand = isAsked ? .requested : app.seerr.stand(of: one)
-        let canRequest = one.card.isMissing && app.seerr.canRequest(stand, isFilm: isFilm || SeerrPick(one.card).isFilm)
+        let canRequest = one.card.isMissing && !one.unchecked && app.seerr.canRequest(stand, isFilm: isFilm || SeerrPick(one.card).isFilm)
         return ListLink(
             add: one.canPlan ? { Task { try? await app.rust?.addToPlanning(entry: one.entry) } } : nil,
             request: canRequest ? { [self] in request(one) } : nil, isAsked: stand.isAsked

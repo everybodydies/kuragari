@@ -374,8 +374,26 @@ pub fn decorate_details(w: &AppWindow) {
     if !d.id.is_empty() {
         decorate_one(w, &d.id, None);
     }
+    let plays = plays_here(&d.id);
+    if st.get_details_plays_here() != plays {
+        st.set_details_plays_here(plays);
+    }
+    name_next_here(w);
     show_season_rows(w);
     crate::versions::downloads_changed(w);
+}
+
+/// The show's page names what Play starts there without the server.
+pub(crate) fn name_next_here(w: &AppWindow) {
+    if let Some(m) = mgr() {
+        crate::library::name_next_here(&m.app, w);
+    }
+}
+
+/// Whether Play on the title `id` finds a download without the server: its own,
+/// or an episode of the show or season.
+pub fn plays_here(id: &str) -> bool {
+    !id.is_empty() && (super::is_there(id) || mgr().is_some_and(|m| super::next_here(&m.app, id).is_some()))
 }
 
 fn decorate_one(w: &AppWindow, id: &str, entry: Option<&Entry>) {

@@ -58,7 +58,7 @@ export global RequestKeys {
             AppState.requests-open(row.id);
             return true;
         }
-        if (text == Key.Delete || text == Key.Backspace) && row.can-delete && !row.busy {
+        if (text == Key.Delete || text == Key.Backspace) && row.can-delete && !row.busy && !AppState.seerr-away {
             self.ask(row.id, "delete", true);
             return true;
         }
@@ -108,12 +108,16 @@ component RequestActions inherits HorizontalLayout {
                 text: "Decline";
                 kind: "ghost";
                 compact: true;
+                enabled: !AppState.seerr-away;
+                tip-detail: self.enabled ? "" : AppState.needs-seerr;
                 clicked => { RequestKeys.ask(root.request.id, "decline", decline.has-focus); }
             }
             Button {
                 text: "Approve";
                 icon: root.tight ? "" : "check";
                 compact: true;
+                enabled: !AppState.seerr-away;
+                tip-detail: self.enabled ? "" : AppState.needs-seerr;
                 clicked => {
                     root.return-focus();
                     AppState.requests-act(root.request.id, "approve");
@@ -127,6 +131,8 @@ component RequestActions inherits HorizontalLayout {
             text: "Try again";
             icon: "reload";
             compact: true;
+            enabled: !AppState.seerr-away;
+            tip-detail: self.enabled ? "" : AppState.needs-seerr;
             clicked => {
                 root.return-focus();
                 AppState.requests-act(root.request.id, "retry");
@@ -140,6 +146,8 @@ component RequestActions inherits HorizontalLayout {
             icon-size: 18px;
             icon-color: Theme.text-secondary;
             label: "Delete request";
+            enabled: !AppState.seerr-away;
+            tip-detail: self.enabled ? "" : AppState.needs-seerr;
             clicked => { RequestKeys.ask(root.request.id, "delete", bin.has-focus); }
         }
     }

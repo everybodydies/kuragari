@@ -432,6 +432,10 @@ pub struct Shown {
 /// there is a rewatch.
 pub async fn shown<H: Host>(host: &Arc<H>, client: &Client, series: &str) -> Shown {
     let Some((key, r)) = active(&**host, series) else { return Shown::default() };
+    if client.is_remembered() {
+        let episodes = client.episodes(series, None).await.unwrap_or_default();
+        return Shown { label: r.label(&episodes), next: r.upcoming(&episodes, Item::played, 1).first().map(|e| (*e).clone()) };
+    }
     finish_start(host, client, &key, series, &r).await;
     let episodes = match client.episodes(series, None).await {
         Ok(e) => e,

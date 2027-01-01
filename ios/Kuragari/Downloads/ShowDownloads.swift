@@ -242,6 +242,7 @@ struct AutoDownloadPicker: View {
         if inMenu {
             Picker("Auto-download", systemImage: "arrow.triangle.2.circlepath", selection: next) { options(rules) }
                 .pickerStyle(.menu)
+                .disabled(app.isCutOff)
         } else {
             ChoiceRow(name: "Auto-download", value: next.wrappedValue.map(DownloadChoice.next) ?? inSettings, picked: next, custom: [CustomNumber(range: 1 ... 99, unit: "episodes") { .some($0) }]) { options(rules) }
         }

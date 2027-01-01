@@ -529,6 +529,15 @@ pub async fn library_index(client: &jellyfin::Client, force: bool, favourite: im
         }
         mark = c.mark.clone();
     }
+    // While the server is away, the lists go by the library as it was.
+    let known = || LIBRARY.lock().ok()?.as_ref().filter(|c| c.key == key).map(|c| c.index.clone());
+    // Who asks for a fresh one waits for a server that is only slow.
+    if (if force { client.is_gone() } else { client.is_silent() })
+        && let Some(known) = known()
+    {
+        crate::again::note(&jellyfin::Error::NotRemembered);
+        return Ok(known);
+    }
     let (_running, started) = (Running::start(), Instant::now());
     if let Some(mark) = mark
         && let Some(favourites) = library_mark::favourites_if_same(client, &mark).await
@@ -541,7 +550,14 @@ pub async fn library_index(client: &jellyfin::Client, force: bool, favourite: im
     }
     let mark = library_mark::take(client).await;
     let (items, favourites, seasons) = tokio::join!(read_library(client), read_favourites(client), read_seasons(client));
-    let items = items?;
+    let items = match items {
+        Ok(items) => items,
+        Err(e) if e.is_away() && !e.is_certificate() => {
+            crate::again::note(&e);
+            return known().ok_or(e);
+        }
+        Err(e) => return Err(e),
+    };
     let mut index = LibraryIndex::build(&items, |i| {
         i.poster()
             .map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(POSTER_W), Some(tag)))

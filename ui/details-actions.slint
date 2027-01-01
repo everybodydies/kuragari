@@ -21,7 +21,9 @@ export component PlayButton inherits Button {
     text: AppState.details.play-label != "" ? AppState.details.play-label : "Play";
     tip: root.text;
     tip-keys: ["P"];
-    tip-detail: AppState.details.kind == "series" && AppState.episode-mark < 0 ? "Press N to see the episode" : "";
+    enabled: AppState.details-can-start;
+    tip-detail: !root.enabled ? AppState.needs-server
+        : AppState.details.kind == "series" && AppState.episode-mark < 0 ? "Press N to see the episode" : "";
     clicked => { AppState.play(AppState.details-saved ? AppState.download-show-play-id : AppState.details.id, true); }
 }
 
@@ -29,7 +31,9 @@ export component RestartButton inherits Button {
     kind: "secondary";
     icon: "restart";
     text: "From start";
+    enabled: AppState.details-can-start;
     tip: "Plays from the beginning, whatever is left";
+    tip-detail: root.enabled ? "" : AppState.needs-server;
     clicked => { AppState.play(AppState.details.id, false); }
 }
 
@@ -62,6 +66,7 @@ export component RewatchButton inherits MenuButton {
     options: AppState.rewatch-options;
     actions: true;
     enabled: !AppState.offline;
+    disabled-tip: AppState.needs-jellyfin;
     icon: "repeat";
     text: "Rewatch";
     // Simkl counts it too, on accounts that keep rewatches.
@@ -143,8 +148,9 @@ component SeriesDownloadButton inherits MenuButton {
     property <string> auto-words: "Auto-download: " + AutoDownload.name(root.auto).to-lowercase();
     spoken: root.auto != 0 ? root.text + ", " + root.auto-words : root.text;
     tip: root.auto != 0 ? root.auto-words
-        : AppState.offline ? "This series' downloads"
+        : AppState.offline && root.enabled ? "This series' downloads"
         : root.one && root.whole.note != "" ? root.whole.note : "Choose what to download";
+    disabled-tip: AppState.offline ? AppState.needs-server : "";
     tip-keys: ["D"];
     roomy: true;
     // Room for "After watching" beside "Delete after 12 hours".
@@ -245,6 +251,7 @@ component FavouriteButton inherits IconButton {
     icon-color: root.on ? Theme.accent : Theme.text;
     active: root.on;
     label: root.on ? "Remove from favourites" : "Add to favourites";
+    tip-detail: AppState.offline && !root.enabled ? AppState.needs-jellyfin : "";
     tip-keys: ["F"];
     icon-scale: root.popped || Prefs.reduce-motion ? 1 : 0.6;
     changed on => {
@@ -294,7 +301,11 @@ export component ToolActions inherits HorizontalLayout {
         : root.dl == "failed" ? "Download failed"
         : "Download";
     property <string> played-text: AppState.details.played ? "Mark unwatched" : "Mark watched";
+    property <bool> trailer-can: AppState.trailer == "file" ? !AppState.offline : !AppState.no-internet;
     property <string> trailer-tip: AppState.trailer == "file" ? "Play the trailer" : "Watch the trailer in your browser";
+    // Nothing new comes from a server that is away. What the button says of a
+    // download that is there, it still opens.
+    property <bool> dl-can: root.dl != "" || !AppState.offline;
     function download() {
         DownloadPress.press(AppState.details.id, root.dl, AppState.details.download-newer);
     }
@@ -309,7 +320,8 @@ export component ToolActions inherits HorizontalLayout {
         download: root.dl-running ? AppState.details.download-progress : -1;
         tip: root.dl-again ? AppState.details.download-newer : root.dl == "" ? "Download" : "Show in Downloads";
         tip-keys: ["D"];
-        tip-detail: root.dl-again ? "Replaces yours" : "";
+        enabled: root.dl-can;
+        tip-detail: !root.dl-can ? AppState.needs-server : root.dl-again ? "Replaces yours" : "";
         clicked => { root.download(); }
     }
     if !root.is-series && AppState.details.can-download && !root.labelled: IconButton {
@@ -320,7 +332,8 @@ export component ToolActions inherits HorizontalLayout {
         label: root.dl-text;
         download: root.dl-running ? AppState.details.download-progress : -1;
         tip-keys: ["D"];
-        tip-detail: root.dl-again ? AppState.details.download-newer + ". Replaces yours" : root.dl == "" ? "" : "Show in Downloads";
+        enabled: root.dl-can;
+        tip-detail: !root.dl-can ? AppState.needs-server : root.dl-again ? AppState.details.download-newer + ". Replaces yours" : root.dl == "" ? "" : "Show in Downloads";
         clicked => { root.download(); }
     }
     if AppState.details.kind == "series" || (root.is-series && AppState.season-downloads.length > 0): SeriesDownloadButton {
@@ -359,16 +372,20 @@ export component ToolActions inherits HorizontalLayout {
         icon: "film";
         text: "Trailer";
         tip: root.trailer-tip;
-        enabled: !AppState.offline;
+        enabled: root.trailer-can;
+        tip-detail: self.enabled ? "" : AppState.trailer == "file" ? AppState.needs-jellyfin : AppState.needs-internet;
         clicked => { AppState.play-trailer(); }
+        init => { AppState.look-for-internet(); }
     }
     if AppState.trailer != "" && !root.trailer-named: IconButton {
         tip-side: root.tip-side;
         outlined: true;
         icon: "film";
         label: root.trailer-tip;
-        enabled: !AppState.offline;
+        enabled: root.trailer-can;
+        tip-detail: self.enabled ? "" : AppState.trailer == "file" ? AppState.needs-jellyfin : AppState.needs-internet;
         clicked => { AppState.play-trailer(); }
+        init => { AppState.look-for-internet(); }
     }
     if AppState.details.kind == "series" || AppState.details.kind == "movie": FavouriteButton { tip-side: root.tip-side; }
     if AppState.details.kind == "series" || AppState.match-available || root.on-seerr || AppState.details-can-delete: TitleOptionsButton {
@@ -400,8 +417,10 @@ component AbsentMain inherits Button {
         : root.a.plan != "" ? "plan"
         : root.listed ? "edit" : "";
     callback edit(bool);
+    property <bool> waits: AppState.seerr-away && (self.does == "request" || self.does == "requested");
     // It is refused: only said, as nothing can be done about it here.
-    enabled: self.does != "refused";
+    enabled: self.does != "refused" && !self.waits;
+    tip-detail: root.waits ? AppState.needs-seerr : "";
     kind: self.does == "refused" ? "secondary" : "primary";
     icon: self.does == "request" ? "plus" : self.does == "requested" ? "clock" : self.does == "open" ? "stack"
         : self.does == "plan" ? "bookmark" : self.does == "edit" ? "edit" : "";
@@ -494,13 +513,19 @@ export component AnimeActions inherits Rectangle {
         if root.a.trailer != "" && root.named: Button {
             icon: "film";
             text: "Trailer";
+            enabled: !AppState.no-internet;
+            tip-detail: self.enabled ? "" : AppState.needs-internet;
             clicked => { AppState.open-url(root.a.trailer); }
+            init => { AppState.look-for-internet(); }
         }
         if root.a.trailer != "" && !root.named: IconButton {
             outlined: true;
             icon: "film";
             label: "Trailer";
+            enabled: !AppState.no-internet;
+            tip-detail: self.enabled ? "" : AppState.needs-internet;
             clicked => { AppState.open-url(root.a.trailer); }
+            init => { AppState.look-for-internet(); }
         }
         MenuButton {
             icon-only: true;

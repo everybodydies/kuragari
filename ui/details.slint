@@ -7,7 +7,7 @@ import { Prefs } from "prefs.slint";
 import { Arrive } from "arrive.slint";
 import { CleanupConfirm, FadeIn, SettingsSearch, SettingsSections } from "settings-widgets.slint";
 import { CardMenu } from "card-menu.slint";
-import { ArtPlaceholder, Button, CardRow, Chip, ErrorState, Icon, IconButton, LongFade, TitleLink, ProgressBar, ScrollIndicator, SectionTitle, SmoothScroll, Skeleton } from "components.slint";
+import { ArtPlaceholder, Button, CardRow, Chip, ErrorState, Icon, IconButton, LongFade, TitleLink, ProgressBar, RestLine, ScrollIndicator, SectionTitle, SmoothScroll, Skeleton } from "components.slint";
 import { TipSide } from "tooltip.slint";
 import { DownloadPress, EpisodeGrid, EpisodeWords } from "details-episodes.slint";
 import { SeasonChips, SeasonName } from "details-seasons.slint";
@@ -22,6 +22,8 @@ component MissingButton inherits Button {
     compact: true;
     icon: "plus";
     text: AppState.missing-seasons-label;
+    enabled: !AppState.seerr-away;
+    tip-detail: root.enabled ? "" : AppState.needs-seerr;
     clicked => { AppState.request-missing-seasons(); }
 }
 
@@ -58,7 +60,7 @@ export component DetailsScreen inherits Rectangle {
         }
         // A title the library lacks: nothing here to play or mark.
         if root.is-absent {
-            if (text == "r" || text == "R") && !repeat && (AppState.anime.request == "missing" || AppState.anime.request == "more" || AppState.anime.request == "requested" || AppState.anime.request == "on-its-way") {
+            if (text == "r" || text == "R") && !repeat && !AppState.seerr-away && (AppState.anime.request == "missing" || AppState.anime.request == "more" || AppState.anime.request == "requested" || AppState.anime.request == "on-its-way") {
                 AppState.request-card(AppState.anime.id);
                 return true;
             }
@@ -68,7 +70,7 @@ export component DetailsScreen inherits Rectangle {
             }
             return false;
         }
-        if (text == "p" || text == "P" || text == " ") && AppState.details.can-play {
+        if (text == "p" || text == "P" || text == " ") && AppState.details.can-play && AppState.details-can-start {
             AppState.play(AppState.details-saved ? AppState.download-show-play-id : AppState.details.id, true);
             return true;
         }
@@ -83,7 +85,7 @@ export component DetailsScreen inherits Rectangle {
             AppState.entry-edit("", AppState.details.title);
             return true;
         }
-        if (text == "m" || text == "M") && AppState.match-available {
+        if (text == "m" || text == "M") && AppState.match-available && !AppState.offline {
             root.options-by-key = true;
             AppState.match-open();
             return true;
@@ -242,7 +244,9 @@ export component DetailsScreen inherits Rectangle {
     // Width of the info column beside the poster.
     property <length> info-w: root.width - root.edge - root.end-edge - (root.show-poster ? root.poster-w + 32px : 0px);
     // "Ends at" goes on the time-left line once a movie is started.
-    property <bool> ends-here: AppState.ends-at != "" && !(AppState.details.progress > 0 && AppState.details.progress-label != "");
+    // Not while it can't be played.
+    property <string> ends-at: AppState.details-can-start ? AppState.ends-at : "";
+    property <bool> ends-here: root.ends-at != "" && !(AppState.details.progress > 0 && AppState.details.progress-label != "");
     // Tracker pills share the badge row when the info column has room.
     // Your scores in them need more of it.
     property <length> scores-w: PillRoom.scores(AppState.tracker-lines);
@@ -746,7 +750,7 @@ export component DetailsScreen inherits Rectangle {
                                 }
                                 if root.ends-here: Text {
                                     height: 22px;
-                                    text: "Ends at " + AppState.ends-at;
+                                    text: "Ends at " + root.ends-at;
                                     color: Theme.text-secondary;
                                     font-size: Theme.size-caption;
                                     font-weight: 500;
@@ -776,7 +780,7 @@ export component DetailsScreen inherits Rectangle {
                                     text: root.is-series && AppState.details.progress <= 0
                                         ? "Up next · " + root.progress-text
                                         : root.progress-text
-                                            + (AppState.ends-at != "" && !root.ends-here ? " · ends at " + AppState.ends-at : "");
+                                            + (root.ends-at != "" && !root.ends-here ? " · ends at " + root.ends-at : "");
                                     color: Theme.text-secondary;
                                     font-size: Theme.size-caption;
                                     font-weight: 500;
@@ -881,6 +885,15 @@ export component DetailsScreen inherits Rectangle {
                                 animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(Theme.appear) : 0ms; easing: ease-out; }
                             }
                         }
+                        // Never opened before the server went away: only what the lists told of it.
+                        if AppState.details-rest != "": VerticalLayout {
+                            padding-top: Theme.sp-4;
+                            RestLine {
+                                text: AppState.details-rest;
+                                opacity: root.arrived ? 1 : 0;
+                                animate opacity { duration: root.arrived ? Theme.fade(Theme.arrive) : 0ms; delay: root.arrived ? Theme.ms(Theme.appear) : 0ms; easing: ease-out; }
+                            }
+                        }
                         if AppState.details.overview != "": Overview {
                             text: AppState.details.overview;
                             avail: root.info-w;
@@ -909,7 +922,7 @@ export component DetailsScreen inherits Rectangle {
                 }
 
                 // Seasons and episodes
-                if root.is-series && root.ready: episodes-box := LongFade {
+                if root.is-series && root.ready && (AppState.seasons.length > 0 || AppState.details-rest == ""): episodes-box := LongFade {
                     min-height: episodes-col.min-height;
                     preferred-height: episodes-col.preferred-height;
                     level: root.arrived ? 1 : 0;
@@ -981,6 +994,9 @@ export component DetailsScreen inherits Rectangle {
                                 vertical-alignment: center;
                             }
                         }
+                    }
+                    if AppState.episodes-rest != "": FadeIn {
+                        RestLine { text: AppState.episodes-rest; }
                     }
                     // The season didn't load: say why. What is downloaded of it
                     // shows under it.

@@ -1,6 +1,7 @@
 //! A library's grid: paging, sorting and filters.
 
 use kuragari_core::again::{Passes, noting, said};
+use kuragari_core::away;
 use kuragari_core::browse::{self, Picks, Watched, sifts};
 
 use super::posters::Grid;
@@ -231,6 +232,13 @@ fn library_state(app: &AppRef, w: &AppWindow, id: &str, kinds: Option<Vec<ItemKi
     let mut menu = filters::library_menu(shape, &genres, &years);
     menu.restore(&saved);
     LibraryState { id: id.to_owned(), kinds, menu, shape, ..Default::default() }
+}
+
+/// Whether the library `id` opens with titles while the server is away.
+pub(super) fn is_known(app: &AppRef, w: &AppWindow, id: &str) -> bool {
+    LEFT.with_borrow(|l| l.contains_key(id))
+        || shows_library(id) && w.global::<AppState>().get_library_items().row_count() > 0
+        || app.jf().zip(PageAsk::first_of(app, w, id)).is_some_and(|(client, ask)| client.remembers_list(&ask.query))
 }
 
 /// What a page of a grid is asked for with.
@@ -703,6 +711,26 @@ fn fresh(w: &AppWindow) {
     late::answered(About::Grid);
     st.set_library_stale(false);
     st.set_library_stale_said(false);
+    st.set_library_rest("".into());
+}
+
+/// What a load of the grid missed, now that it may be there.
+fn load_missing(app: &AppRef, w: &AppWindow, generation: u64) {
+    if !is_current(&GEN.library, generation) {
+        return;
+    }
+    let st = w.global::<AppState>();
+    if st.get_offline() {
+        // What is remembered shows already.
+        crate::downloads::look_again();
+        again::begin(app, Part::Grid);
+        again::settle(app, Part::Grid, jellyfin::Error::NotRemembered.again(), move |app, w| load_missing(app, w, generation));
+    } else if LIBRARY.lock().is_ok_and(|l| l.as_ref().is_some_and(|l| l.behind)) {
+        // What shows may be old too, not only what is missing.
+        refresh_quietly(app, w);
+    } else {
+        st.invoke_library_retry();
+    }
 }
 
 pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
@@ -737,7 +765,8 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
     // placeholders.
     let refresh = first && st.get_library_items().row_count() > 0;
     st.set_library_refreshing(refresh && !by_itself && !quiet);
-    let ahead = if first && !refresh { super::ahead::take_grid(&client, &id, &ask) } else { None };
+    // Offline it would pass for the server's answer: it is remembered anyway.
+    let ahead = if first && !refresh && !st.get_offline() { super::ahead::take_grid(&client, &id, &ask) } else { None };
     // One that runs by itself leaves what the page says until it knows more.
     if !by_itself {
         if !stale {
@@ -747,27 +776,35 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
         // a quiet one doesn't say "Loading more" under the last row.
         st.set_library_loading(ahead.is_none() && !(quiet && refresh));
     }
+    let away = st.get_offline();
+    if away {
+        // It may be back by now.
+        crate::downloads::look_again();
+    }
     app.spawn(
         noting(async move {
+            // A newer load replaces this one.
+            let read = |client: Client| {
+                let ask = ask.clone();
+                async move { ask.read(&client, || is_current(&GEN.library, generation)).await }
+            };
             match ahead {
-                Some(page) => Ok(page),
-                // A newer load replaces this one.
-                None => ask.read(&client, || is_current(&GEN.library, generation)).await,
+                Some(page) => (Ok(page), false),
+                // More of the list says that it waits, rather than waiting itself.
+                None if away && !first => (read(client.remembered()).await, true),
+                None => away::or_remembered(&client, away, read).await,
             }
         }),
         {
             let app = app.clone();
-            move |w, (result, missed)| {
+            move |w, ((result, remembered), missed)| {
                 if !is_current(&GEN.library, generation) {
                     return;
                 }
+                let missed = if remembered { missed.or(jellyfin::Error::NotRemembered.again()) } else { missed };
                 // As its Try again would, which knows what to load.
                 if !stale {
-                    again::settle(&app, Part::Grid, missed, move |_, w| {
-                        if is_current(&GEN.library, generation) {
-                            w.global::<AppState>().invoke_library_retry();
-                        }
-                    });
+                    again::settle(&app, Part::Grid, missed, move |app, w| load_missing(app, w, generation));
                 }
                 let apply = move |w: &AppWindow, result: jellyfin::Result<GridPage>| {
                     let st = w.global::<AppState>();
@@ -782,6 +819,13 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                 st.set_library_error("".into());
                             }
                             let items = st.get_library_items();
+                            // One deleted since moves the others up: some may show already.
+                            let cards: Vec<CardData> = if first {
+                                cards
+                            } else {
+                                let there: std::collections::HashSet<SharedString> = items.iter().map(|c| c.id).collect();
+                                cards.into_iter().filter(|c| !there.contains(c.id.as_str())).collect()
+                            };
                             if first {
                                 // Swap in the new page whole, so it arrives as
                                 // one wave. Posters already shown keep their
@@ -823,6 +867,7 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                     lib.attempted = None;
                                     lib.shown_paging = None;
                                     lib.read_at = Some(Instant::now());
+                                    lib.behind |= remembered;
                                 }
                                 lib.next_index += scanned;
                                 lib.total = total;
@@ -842,7 +887,11 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                 st.set_library_end_note(end.into());
                             }
                             drop(guard);
-                            leave_offline(&app, w);
+                            if remembered {
+                                go_offline(w);
+                            } else {
+                                leave_offline(&app, w);
+                            }
                             jump::go_on(&app, w, scanned > 0);
                         }
                         Err(e) => {
@@ -886,6 +935,20 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                 // that was taken back.
                                 jump::cancel(w);
                             }
+                            // The titles that are there stay, and the rest waits.
+                            if e.is_away() && !e.is_certificate() && !stale && !changed && st.get_library_items().row_count() > 0 {
+                                go_offline(w);
+                                if let Some(lib) = LIBRARY.lock().ok().as_mut().and_then(|l| l.as_mut()) {
+                                    lib.behind = true;
+                                }
+                                if first {
+                                    st.set_library_has_more(has_more);
+                                } else {
+                                    st.set_library_has_more(false);
+                                    st.set_library_rest(away::MORE.into());
+                                }
+                                return;
+                            }
                             went_offline(w, &e);
                             // A first page that failed shows the error in place
                             // of the grid; a later page keeps what's shown and
@@ -907,6 +970,8 @@ pub(super) fn load_library_page(app: &AppRef, w: &AppWindow, first: bool) {
                                     late::fails(w, About::Grid, |w| w.global::<AppState>().set_library_stale_said(true));
                                 }
                                 let message = library_error_text(&e, &st.get_server_name(), THIS_DEVICE);
+                                // It isn't away any more, or nothing is there to say it under.
+                                st.set_library_rest("".into());
                                 st.set_library_error(said(&message, missed).into());
                                 st.set_library_has_more(has_more);
                             }

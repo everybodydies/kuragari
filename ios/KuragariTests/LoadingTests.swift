@@ -6,6 +6,11 @@ import Testing
 /// Its seasons answer when they are let, and as they are told to.
 private nonisolated final class Seasons: Demo, @unchecked Sendable {
     private let state = Mutex<(gates: [String: Gate], failing: Set<String>)>(([:], []))
+    private let isSilent = Mutex(false)
+
+    /// Nothing is answered any more, and nothing fails yet.
+    func fallSilent() { isSilent.withLock { $0 = true } }
+    override func playsWithoutServer() -> Bool { isSilent.withLock { $0 } }
 
     /// Holds up the next answers about `season`.
     func hold(_ season: String, fails: Bool = false) -> Gate {
@@ -15,6 +20,11 @@ private nonisolated final class Seasons: Demo, @unchecked Sendable {
             if fails { $0.failing.insert(season) } else { $0.failing.remove(season) }
         }
         return gate
+    }
+
+    /// What was opened before the server went away.
+    override func rememberedEpisodes(seriesId _: String, seasonId: String) async -> [Episode]? {
+        seasonId == "opened" ? [] : nil
     }
 
     override func episodes(seriesId _: String, seasonId: String) async throws -> [Episode] {
@@ -184,6 +194,34 @@ struct LoadingTests {
         #expect(seasons.problem == nil)
         gate.open()
         await back.value
+    }
+
+    @Test func aSeasonOpenedBeforeShowsWithoutTheServer() async {
+        let server = Seasons(.usual)
+        let (app, seasons) = (AppModel(rust: server), SeasonsModel())
+        for season in ["opened", "new"] { server.hold(season, fails: true).open() }
+        await seasons.load("opened", of: "show", app)
+        #expect(seasons.list(of: "opened")?.season == "opened")
+        // Nothing is known of the other: it waits, and the first doesn't stand in for it.
+        await seasons.load("new", of: "show", app)
+        #expect(seasons.waits)
+        #expect(seasons.list(of: "new")?.season != "new")
+    }
+
+    /// The request only ends after many seconds.
+    @Test func aSeasonOpenedBeforeShowsWhileTheServerIsSilent() async throws {
+        let server = Seasons(.usual)
+        let (app, seasons) = (AppModel(rust: server), SeasonsModel())
+        let gate = server.hold("opened")
+        let load = Task { await seasons.load("opened", of: "show", app) }
+        try await eventually("it is asked for") { gate.isWaitedFor }
+        #expect(seasons.list(of: "opened") == nil)
+        server.fallSilent()
+        try await eventually("what is known shows") { seasons.list(of: "opened") != nil }
+        #expect(!seasons.waits && seasons.problem == nil)
+        gate.open()
+        await load.value
+        #expect(seasons.list(of: "opened")?.season == "opened")
     }
 
     @Test func anExpiredSignInOpensTheSignIn() async throws {

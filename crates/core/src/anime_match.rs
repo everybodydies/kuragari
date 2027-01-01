@@ -78,8 +78,27 @@ pub fn cache_key(client: &Client) -> String {
     format!("{}|{user}", client.base_url())
 }
 
-/// The library index, loading it when there is none or it isn't right any more.
+/// [`library_now`], or while the server is away the library as it was.
 pub async fn library(client: &Client) -> jellyfin::Result<Arc<LibraryIndex>> {
+    let key = cache_key(client);
+    let known = || CACHE.lock().ok()?.as_ref().filter(|c| c.key == key).map(|c| c.index.clone());
+    if client.is_silent()
+        && let Some(known) = known()
+    {
+        crate::again::note(&jellyfin::Error::NotRemembered);
+        return Ok(known);
+    }
+    match library_now(client).await {
+        Err(e) if e.is_away() && !e.is_certificate() => {
+            crate::again::note(&e);
+            known().ok_or(e)
+        }
+        answer => answer,
+    }
+}
+
+/// The library index, loading it when there is none or it isn't right any more.
+pub async fn library_now(client: &Client) -> jellyfin::Result<Arc<LibraryIndex>> {
     let key = cache_key(client);
     let mut mark = None;
     if let Ok(g) = CACHE.lock()

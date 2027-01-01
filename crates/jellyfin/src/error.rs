@@ -67,6 +67,10 @@ pub enum Error {
     #[error("cannot play this item: {0}")]
     Playback(String),
 
+    /// Asked of what is [remembered](crate::Client::remembered), which has no answer.
+    #[error("the server is away, and this wasn't loaded before")]
+    NotRemembered,
+
     /// Something else has to be done first, which says why.
     #[error("{0}")]
     NotYet(String),
@@ -95,6 +99,7 @@ impl Error {
             // as a body or decode error; it is network trouble all the same.
             Error::Http(e) => e.is_timeout() || e.is_connect() || e.is_request() || e.is_body() || e.is_decode(),
             Error::Status { status, .. } => *status >= 500 || *status == 429,
+            Error::NotRemembered => true,
             Error::InvalidUrl(_)
             | Error::NotJellyfin(_)
             | Error::Redirected(_)
@@ -116,7 +121,7 @@ impl Error {
     /// front of it says so.
     pub fn is_away(&self) -> bool {
         match self {
-            Error::Http(_) => true,
+            Error::Http(_) | Error::NotRemembered => true,
             Error::Status { status, .. } => reach::is_away_status(*status),
             _ => false,
         }

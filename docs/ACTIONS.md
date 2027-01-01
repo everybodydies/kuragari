@@ -16,6 +16,21 @@ request.
 - **Not yet**: missing by mistake, and to be added.
 - **Open**: it differs, and nobody has decided yet.
 
+While Jellyfin is away, only what works without it can be pressed, in both apps:
+
+- **Works**: playing and deleting downloads, marking watched (sent when the server is back),
+  rating and list entries, Seerr, Open in, and a trailer on the web.
+- **Doesn't**: playing or downloading anything new, Resume and Download again of a download,
+  favourites, Rewatch, picking a version, Fix match, Delete from server, Remove from
+  Continue Watching, and a trailer or extra on the server.
+
+While Seerr is away, Request, Request more, Requested, Manage on Seerr and what can be done
+with a request don't work, as nothing is kept to be sent later. Without internet, a trailer
+on the web doesn't either.
+
+Buttons are dimmed then, and on the desktop their tooltip says why. Menus dim the rows on the iPhone; on the desktop they leave them
+out, apart from Play. The desktop's keys for them do nothing.
+
 ## iPhone
 
 ### Covers of titles in your library

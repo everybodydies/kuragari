@@ -21,6 +21,8 @@ struct ExtrasRow: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(CardButtonStyle())
+                .disabled(app.isCutOff)
+                .opacity(app.isCutOff ? 0.5 : 1)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(app.marked(card).spoken)
                 .accessibilityHint("Plays it")

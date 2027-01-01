@@ -77,6 +77,10 @@ pub struct ListCard {
     pub score: String,
     /// It is on no list, so [`Kuragari::add_to_planning`] can put it on one.
     pub can_plan: bool,
+    /// The library couldn't be read, so it may well have this title: it isn't
+    /// offered for a request.
+    #[uniffi(default = false)]
+    pub unchecked: bool,
 }
 
 /// One of My list's lists.
@@ -278,7 +282,7 @@ pub(crate) fn asked_as(entry: EntryId, target: &Target) -> String {
 pub(crate) fn list_card(r: &Row, look: Look, seerr: bool, favourite: impl Fn(&LibHit) -> bool) -> ListCard {
     let service = r.entry.named_on().name();
     let subtitle = card_subtitle(r, look, r.hit.is_none());
-    let (id, kind, image_url) = match (&r.hit, seerr_id(&r.target).filter(|_| seerr)) {
+    let (id, kind, image_url) = match (&r.hit, seerr_id(&r.target).filter(|_| seerr && !r.unchecked)) {
         (Some(hit), _) => (hit.id.clone(), hit.kind, hit.poster.clone()),
         (None, Some(id)) => (id, "request", r.cover.clone()),
         (None, None) => (r.card_id(), "anime", r.cover.clone()),
@@ -311,6 +315,7 @@ pub(crate) fn list_card(r: &Row, look: Look, seerr: bool, favourite: impl Fn(&Li
         average: bubble(service, r.average),
         score: bubble(service, r.score),
         can_plan: false,
+        unchecked: r.unchecked,
     }
 }
 
@@ -552,11 +557,12 @@ impl Inner {
         let nowhere = ListPlace { library: None, seerr: None, url: id.url() };
         let row = {
             let desk = self.lists();
-            desk.rows(id.on()).and_then(|rows| rows.iter().find(|r| r.entry == id)).map(|r| (list_card(r, Look::default(), true, |hit| desk.is_favourite(hit)), Wanted::from(r), r.hit.is_some()))
+            desk.rows(id.on()).and_then(|rows| rows.iter().find(|r| r.entry == id)).map(|r| (list_card(r, Look::default(), true, |hit| desk.is_favourite(hit)), Wanted::from(r), r.hit.is_some(), r.unchecked))
         };
         let (mut card, wanted) = match row {
-            Some((card, _, true)) => return Ok(ListPlace { library: Some(card.card), ..nowhere }),
-            Some((card, wanted, _)) => (card, wanted),
+            Some((card, _, true, _)) => return Ok(ListPlace { library: Some(card.card), ..nowhere }),
+            Some((.., true)) => return Ok(nowhere),
+            Some((card, wanted, ..)) => (card, wanted),
             // One that was found on its service.
             None => {
                 let Some(p) = self.found(id).await else { return Ok(nowhere) };

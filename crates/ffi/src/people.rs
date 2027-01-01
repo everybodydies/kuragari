@@ -1,7 +1,8 @@
 //! Who is in a title, and what else they are in.
 
-use jellyfin::{ImageType, Item};
-use kuragari_core::again::{note, noting, said};
+use jellyfin::{Client, ImageType, Item};
+use kuragari_core::again::{Passes, note, noting, said};
+use kuragari_core::away;
 use kuragari_core::people::{self as core, MISSING_MAX, Via};
 use seerr::MediaType;
 
@@ -89,29 +90,33 @@ fn via(id: &str) -> Option<Via> {
     Some((kind, tmdb.parse().ok()?))
 }
 
+async fn load_person(client: Client, id: String) -> jellyfin::Result<Person> {
+    let ((person, missed), titles) = tokio::join!(noting(async { client.item(&id).await.inspect_err(note) }), client.titles_with_person(&id));
+    let titles = titles?;
+    let library = core::library_cards(&client, &titles, &[]).into_iter().map(Card::from).collect();
+    // Their titles are worth showing without the rest.
+    let person = person.inspect_err(|e| log::info!("details of a person: {e}")).ok();
+    Ok(Person {
+        life: person.as_ref().map(|p| core::life(p, kuragari_core::dates::today())).unwrap_or_default(),
+        overview: person.as_ref().and_then(|p| p.overview.as_deref()).unwrap_or_default().trim().into(),
+        photo_url: person.as_ref().and_then(|p| {
+            let tag = p.image_tag(ImageType::Primary)?;
+            Some(client.image_url(&p.id, ImageType::Primary, Some(PORTRAIT_W), Some(tag)))
+        }),
+        tmdb: person.as_ref().and_then(core::tmdb_of),
+        known: person.is_some(),
+        again: missed.map(Into::into),
+        library,
+    })
+}
+
 #[uniffi::export]
 impl Kuragari {
     pub async fn person(&self, id: String) -> Result<Person> {
-        self.ask(move |client| async move {
-            let ((person, missed), titles) = tokio::join!(noting(async { client.item(&id).await.inspect_err(note) }), client.titles_with_person(&id));
-            let titles = titles?;
-            let library = core::library_cards(&client, &titles, &[]).into_iter().map(Card::from).collect();
-            // Their titles are worth showing without the rest.
-            let person = person.inspect_err(|e| log::info!("details of a person: {e}")).ok();
-            Ok(Person {
-                life: person.as_ref().map(|p| core::life(p, kuragari_core::dates::today())).unwrap_or_default(),
-                overview: person.as_ref().and_then(|p| p.overview.as_deref()).unwrap_or_default().trim().into(),
-                photo_url: person.as_ref().and_then(|p| {
-                    let tag = p.image_tag(ImageType::Primary)?;
-                    Some(client.image_url(&p.id, ImageType::Primary, Some(PORTRAIT_W), Some(tag)))
-                }),
-                tmdb: person.as_ref().and_then(core::tmdb_of),
-                known: person.is_some(),
-                again: missed.map(Into::into),
-                library,
-            })
-        })
-        .await
+        let (person, remembered) = self.ask_or_remembered(move |client| load_person(client, id.clone())).await?;
+        // The rest comes from the server.
+        let waits = || jellyfin::Error::NotRemembered.again().map(Into::into);
+        Ok(Person { again: person.again.or_else(|| if remembered { waits() } else { None }), ..person })
     }
 
     /// What Seerr knows of someone, `None` without Seerr. `tmdb`: from their
@@ -121,7 +126,11 @@ impl Kuragari {
         self.run(async move {
             let Ok(seerr) = inner.seerr_client() else { return Ok(None) };
             let client = inner.client()?;
-            let titles = match client.titles_with_person(&id).await {
+            let ask = |client: Client| {
+                let id = id.clone();
+                async move { client.titles_with_person(&id).await }
+            };
+            let titles = match away::or_remembered(&client, !inner.server_may_answer(), ask).await.0 {
                 Ok(titles) => titles,
                 Err(e) => return Err(inner.failed(&client, &e).await),
             };

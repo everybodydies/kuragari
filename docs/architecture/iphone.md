@@ -212,7 +212,8 @@ desktop) and asked for when an episode is added or, for older downloads, once th
 is there. Loading the show's page renews them, and so does a look once a day. Pages ask `serverIsAway` first, so they
 don't wait for a server that was away just now. `playsWithoutServer` is stricter, for a
 tap on Play: it also counts a server that is only silent so far (see
-[playback.md](playback.md)). An error counts as "away" without a connection and for a
+[playback.md](playback.md)), and for a page that is still empty: `AppModel.whenSilent`
+shows what is known of it while its request goes on. An error counts as "away" without a connection and for a
 proxy's own answers (502 to 504, 520 to 530), not for a 500. While a download plays,
 `downloadedNeighbours` says at once which downloaded episode is next, and `neighbours`
 corrects that once the server has answered.

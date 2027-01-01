@@ -190,13 +190,18 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
 
     override func knowFavourites() async throws {}
 
+    override func playsHere(id: String) -> Bool {
+        id.hasPrefix("s") || downloads(free: nil).marks[id]?.isHere == true
+    }
+
     override func serverIsAway() -> Bool { kind == .offline }
 
     override func watchReach(listener: ReachListener) {
         listener.changed(away: isAway ? [.jellyfin, .seerr, .simkl, .aniList, .myAnimeList] : [], online: kind != .offline)
     }
 
-    override func playsWithoutServer() -> Bool { false }
+    /// Slow, with what was seen before: silent from the start.
+    override func playsWithoutServer() -> Bool { kind == .slow && ProcessInfo.processInfo.arguments.contains("-demo-seen") }
 
     override func downloadedHome() -> [HomeRow] {
         let cards = kind == .empty ? [] : (0 ..< (kind == .worst ? 30 : 6)).filter { isHere("c\($0)") }.map { card($0) }

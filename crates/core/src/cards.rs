@@ -7,9 +7,18 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 // Image request widths (about 2x the on-screen size for HiDPI).
 pub const POSTER_W: u32 = 320;
+/// Of the poster on a title's page.
+pub const DETAILS_POSTER_W: u32 = 480;
 pub const BACKDROP_W: u32 = 1920;
 const LOGO_W: u32 = 900;
 pub(crate) const THUMB_W: u32 = 560;
+
+/// The address under which a card shows the poster `url` of a title's page. It
+/// was loaded for the list, and stands in while the server is away.
+pub fn as_on_card(url: &str) -> Option<String> {
+    let (large, small) = (format!("maxWidth={DETAILS_POSTER_W}"), format!("maxWidth={POSTER_W}"));
+    (url.contains("/Images/Primary?") && url.contains(&large)).then(|| url.replace(&large, &small))
+}
 
 /// See [`kind_str`]. By a name of its own, as serde would want to borrow a
 /// plain `&'static str` from what it reads.
@@ -437,6 +446,17 @@ fn wide_art(item: &Item) -> Option<(ImageType, &str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pages_poster_is_known_from_its_card() {
+        let device = jellyfin::DeviceInfo { client: "t".into(), device: "t".into(), device_id: "t".into(), version: "0".into() };
+        let client = Client::new("http://server/jf", device).unwrap();
+        let url = |kind, width| client.image_url("m", kind, Some(width), Some("tag"));
+        assert_eq!(as_on_card(&url(ImageType::Primary, DETAILS_POSTER_W)), Some(url(ImageType::Primary, POSTER_W)));
+        for other in [url(ImageType::Primary, POSTER_W), url(ImageType::Backdrop, DETAILS_POSTER_W), "https://image.tmdb.org/t/p/w500/a.jpg".into()] {
+            assert_eq!(as_on_card(&other), None);
+        }
+    }
 
     #[test]
     fn durations() {

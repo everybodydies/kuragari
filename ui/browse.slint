@@ -269,7 +269,7 @@ export component BrowseScreen inherits Rectangle {
             return true;
         }
         if text == "r" || text == "R" {
-            if c.status == "missing" { AppState.request-card(c.id); }
+            if c.status == "missing" && !AppState.seerr-away { AppState.request-card(c.id); }
             return true;
         }
         if text == " " || text == "p" || text == "P" {

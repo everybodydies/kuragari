@@ -10,6 +10,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 mod about;
 mod anilist_saved;
+mod away;
 mod browse;
 mod demo;
 mod downloads;

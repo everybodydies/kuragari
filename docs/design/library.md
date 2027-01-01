@@ -55,6 +55,11 @@ pill with their own keys. The filter tokens' close mark is
 `text-secondary` at rest (3:1 on `fill-1`) and `text` lit. "Couldn't load
 Movies" draws its alert in `danger`, as Home's does.
 
+While Jellyfin is away, a library that was open since the app was started keeps what was
+loaded, and the list ends with "More titles show when Jellyfin is back." in
+`text-secondary`, in both apps. It goes on by itself. The iPhone's letters are dimmed to
+40 % and can't be touched until then.
+
 ### Animations
 
 | What | How |

@@ -7,6 +7,11 @@ extension View {
     func holdMenu(@ViewBuilder _ menu: () -> some View) -> some View {
         contextMenu { menu().tint(.primary) }
     }
+
+    /// Off, for an entry of such a menu. The white of its symbol would stay.
+    func offInMenu(_ off: Bool) -> some View {
+        disabled(off).tint(off ? Theme.tertiary : .primary)
+    }
 }
 
 /// Deletes something, in a menu.
@@ -14,6 +19,8 @@ struct DeleteButton: View {
     let title: String
     let symbol: String
     let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
 
     init(_ title: String, symbol: String = "trash", action: @escaping () -> Void) {
         (self.title, self.symbol, self.action) = (title, symbol, action)
@@ -25,7 +32,7 @@ struct DeleteButton: View {
                 Text(title)
             } icon: {
                 // The menu's own tint would win over the role.
-                if let red = UIImage(systemName: symbol)?.withTintColor(UIColor(Theme.danger), renderingMode: .alwaysOriginal) { Image(uiImage: red) }
+                if let own = UIImage(systemName: symbol)?.withTintColor(isEnabled ? UIColor(Theme.danger) : .tertiaryLabel, renderingMode: .alwaysOriginal) { Image(uiImage: own) }
             }
         }
     }
@@ -36,8 +43,11 @@ struct FavouriteButton: View {
     let isFavourite: Bool
     let action: () -> Void
 
+    @Environment(AppModel.self) private var app
+
     var body: some View {
         Button(isFavourite ? "Remove from Favourites" : "Add to Favourites", systemImage: isFavourite ? "heart.slash" : "heart", action: action)
+            .offInMenu(app.isCutOff)
     }
 }
 

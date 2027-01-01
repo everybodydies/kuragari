@@ -127,6 +127,8 @@ impl Reach {
         Asked { reach: self, number, at: now }
     }
 
+    /// Someone stopped waiting for an answer to what was asked `since`. After
+    /// [`GONE_AFTER`] that counts as a failure.
     pub fn gave_up(&self, since: Instant, now: Instant) {
         let mut state = self.state();
         if !state.counts(since) {

@@ -275,6 +275,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
     on!(on_finished_answer, |app, w, delete| finished::answer(app, w, delete));
     finished::init(app);
     on!(on_download, |app, w, id| download_from_details(app, w, id.to_string()));
+    st.on_plays_here(|id| screen::plays_here(&id));
     st.on_card_download_state(|id, kind| card_state(&id, &kind).into());
     on!(on_card_download, |app, _w, id, kind, title| download_card(app, &id, &kind, &title));
     on!(on_card_show_download, |_app, w, id| show_download(w, &id));

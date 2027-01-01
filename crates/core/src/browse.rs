@@ -78,7 +78,7 @@ impl Picks<'_> {
     /// server can't filter by.
     pub fn query(&self, kinds: &[ItemKind]) -> ItemsQuery {
         let (by, order) = order(self.sort, self.descending, kinds);
-        let mut q = ItemsQuery::new().sort(by, order).fields(CARD_FIELDS);
+        let mut q = ItemsQuery::new().for_page().sort(by, order).fields(CARD_FIELDS);
         match self.watched {
             Watched::Any => {}
             Watched::Unwatched => q = q.filter(ItemFilter::IsUnplayed),
@@ -240,6 +240,7 @@ pub fn decades(years: &[i32]) -> Vec<i32> {
 /// (Jellyfin doesn't keep when something became a favourite).
 pub fn favourites_query(limit: u32) -> ItemsQuery {
     ItemsQuery::new()
+        .for_page()
         .types([ItemKind::Movie, ItemKind::Series, ItemKind::Video, ItemKind::MusicVideo, ItemKind::BoxSet])
         .recursive(true)
         .filter(ItemFilter::IsFavorite)

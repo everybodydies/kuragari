@@ -105,7 +105,7 @@ cast's faces and arrows, "More" and the collection and similar cards are Tab sto
 episode W and D work on it, and Shift+W marks it and all before it watched.
 
 Trailer is only there when the title has one. A file on the server plays in
-Kuragari; a link opens the browser, which its tooltip says. It is dimmed offline, and
+Kuragari; a link opens the browser, which its tooltip says. Each is dimmed without what it needs. It
 loses its name before the other tools do.
 
 The heart (films and shows) is always the 50 px icon, also among named
@@ -155,6 +155,18 @@ title", the reason naming the server) with Try again; a season
 that can't load says so in place of its episodes, with Try again.
 While a series loads, its season chips and a row of episodes show as
 placeholders.
+
+While Jellyfin is away, a page that was open since the app was started opens as it
+was. One that was never opened shows what lists told of the title, and one line in
+`text-secondary` under the buttons: "The rest shows when Jellyfin is back." A season
+that was never opened has the same line in place of its episodes. The rest fills in by
+itself. All of that shows as soon as the server is silent for a few seconds, also if the page
+was opened before anyone knew. On the iPhone the line comes once the server is known to be
+away, as until then it may only be slow. What needs the server is dimmed ([ACTIONS.md](../ACTIONS.md) says what that is),
+and "Ends at" is left out for what can't play. If the server is back and doesn't have the title,
+the page says so instead of the line. On the iPhone the same, with `WaitsLine`; a tap
+on an episode that can't play opens its details. "Couldn't refresh" is there under the
+buttons too, as it comes late and would push Play away from a finger.
 
 ### Delete from server
 

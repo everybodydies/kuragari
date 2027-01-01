@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use jellyfin::{Client, ImageType, Item, ItemKind};
-use kuragari_core::again::noting;
+use kuragari_core::again::{Passes, noting};
 use kuragari_core::elsewhere::{self, Looks};
 use kuragari_core::lists::EntryId;
 pub(crate) use kuragari_core::marking::change::RESTORE_WAIT;
@@ -487,39 +487,45 @@ impl Kuragari {
         if !core::can_rate() {
             return Ok(TitleTracking { standings: Vec::new(), rating: None, film_again: false, again: None });
         }
-        self.ask(move |client| async move {
-            let item = client.item(&id).await?;
-            let episodes = match &season {
-                Some(season) if item.kind == ItemKind::Series => client.episodes(&id, Some(season)).await?,
-                _ => Vec::new(),
-            };
-            let first = core::Season::first_of(&episodes).cloned();
-            // A season may be in two parts there: the one being watched.
-            // Specials can be listed among its episodes.
-            let ours = |e: &&Item| first.as_ref().is_some_and(|f| e.parent_index_number == f.parent_index_number);
-            let current = episodes.iter().filter(ours).find(|e| !e.played() && core::episode_span(e).is_some()).cloned().or_else(|| first.clone());
-            let watched_film = item.kind == ItemKind::Movie && item.played();
-            let rules = inner.rules();
-            let ((stands, targets, on), missed) = noting(async {
-                tokio::join!(
-                    core::status_lines(&inner, &item, current.as_ref()),
-                    core::rating_targets(&inner, &item, first.as_ref(), core::Season::of(&episodes)),
-                    async {
-                        // Where a film watched again is counted.
-                        match watched_film {
-                            true => core::tracked_by(&inner, &item, &rules, rules.updating(core::connected_services())).await,
-                            false => rules.updating(core::connected_services()),
-                        }
-                    },
-                )
-            })
-            .await;
-            let standings = standings(stands, &shown);
-            let film_again = watched_film && core::counts_again(standings.iter().map(|s| (s.service.as_str(), s.state.as_str())), on, &rules);
-            let rating = (!targets.is_empty()).then(|| Arc::new(Rating { inner, item, targets: Mutex::new(targets) }));
-            Ok(TitleTracking { standings, rating, film_again, again: missed.map(Into::into) })
-        })
-        .await
+        let asked = self.ask_or_remembered(move |client| {
+            let (inner, id, season, shown) = (inner.clone(), id.clone(), season.clone(), shown.clone());
+            async move {
+                let item = client.item(&id).await?;
+                let episodes = match &season {
+                    Some(season) if item.kind == ItemKind::Series => client.episodes(&id, Some(season)).await?,
+                    _ => Vec::new(),
+                };
+                let first = core::Season::first_of(&episodes).cloned();
+                // A season may be in two parts there: the one being watched.
+                // Specials can be listed among its episodes.
+                let ours = |e: &&Item| first.as_ref().is_some_and(|f| e.parent_index_number == f.parent_index_number);
+                let current = episodes.iter().filter(ours).find(|e| !e.played() && core::episode_span(e).is_some()).cloned().or_else(|| first.clone());
+                let watched_film = item.kind == ItemKind::Movie && item.played();
+                let rules = inner.rules();
+                let ((stands, targets, on), missed) = noting(async {
+                    tokio::join!(
+                        core::status_lines(&inner, &item, current.as_ref()),
+                        core::rating_targets(&inner, &item, first.as_ref(), core::Season::of(&episodes)),
+                        async {
+                            // Where a film watched again is counted.
+                            match watched_film {
+                                true => core::tracked_by(&inner, &item, &rules, rules.updating(core::connected_services())).await,
+                                false => rules.updating(core::connected_services()),
+                            }
+                        },
+                    )
+                })
+                .await;
+                let standings = standings(stands, &shown);
+                let film_again = watched_film && core::counts_again(standings.iter().map(|s| (s.service.as_str(), s.state.as_str())), on, &rules);
+                let rating = (!targets.is_empty()).then(|| Arc::new(Rating { inner, item, targets: Mutex::new(targets) }));
+                Ok(TitleTracking { standings, rating, film_again, again: missed.map(Into::into) })
+            }
+        });
+        let (found, remembered) = asked.await?;
+        // A list may not have told what the services know it by.
+        let waits = || jellyfin::Error::NotRemembered.again().map(Into::into);
+        Ok(TitleTracking { again: found.again.or_else(|| if remembered { waits() } else { None }), ..found })
     }
 
     /// Rating a title the library lacks: `standings` are what its page has of

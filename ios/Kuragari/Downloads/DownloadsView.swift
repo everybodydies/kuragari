@@ -110,7 +110,7 @@ struct DownloadsView: View {
         return .init(
             first: [
                 .pause(chosen.contains(where: \.canPause) ? { app.downloads.pause(ids) } : nil),
-                .resume(chosen.contains(where: \.canResume) ? { app.downloads.resume(ids) } : nil),
+                .resume(chosen.contains(where: \.canResume) && !app.isCutOff ? { app.downloads.resume(ids) } : nil),
             ],
             delete: ids.isEmpty ? nil : { app.downloads.delete(ids, shows: true) }
         )
@@ -174,6 +174,8 @@ private struct QueueButton: View {
 
     private var name: String { pauses ? "Pause All Downloads" : "Resume All Downloads" }
     private var symbol: String { pauses ? "pause" : "arrow.down" }
+    /// Nothing can go on without the server.
+    private var waits: Bool { !pauses && app.isCutOff }
 
     var body: some View {
         Button { if pauses { app.downloads.pause(ids) } else { app.downloads.resume(ids) } } label: {
@@ -186,6 +188,7 @@ private struct QueueButton: View {
         .accessibilityShowsLargeContentViewer { Label(name, systemImage: symbol) }
         .tint(.primary)
         .animation(Theme.appear, value: pauses)
+        .disabled(waits)
     }
 }
 
@@ -428,6 +431,7 @@ struct DownloadSwitch: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .disabled(!pauses && app.isCutOff)
         .sensoryFeedback(.selection, trigger: pauses)
         .accessibilityLabel(pauses ? "Pause \(title)" : state == "failed" ? "Try \(title) again" : "Resume \(title)")
     }

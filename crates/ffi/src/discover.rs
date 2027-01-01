@@ -729,6 +729,7 @@ impl Looks<'_> {
             average: bubble(service, p.average),
             score: bubble(service, p.own),
             can_plan: p.plan.is_some(),
+            unchecked: false,
         }
     }
 }

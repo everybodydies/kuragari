@@ -18,6 +18,105 @@ use tokio::sync::futures::Notified;
 
 use crate::again::Again;
 
+/// On a title's page or in a season, for what was never loaded.
+pub const REST: &str = "The rest shows when Jellyfin is back.";
+/// Where a library's list ends for now.
+pub const MORE: &str = "More titles show when Jellyfin is back.";
+
+/// What `ask` answers for a page, and whether that is only what is
+/// [remembered](jellyfin::Client::remembered): the server's answer, or while it
+/// is away, or as good as gone ([`reach::Reach::is_gone`]), what it said before.
+/// `away`: that is known already, so it isn't asked unless nothing is remembered.
+pub async fn or_remembered<T, F>(client: &jellyfin::Client, away: bool, ask: impl Fn(jellyfin::Client) -> F) -> (jellyfin::Result<T>, bool)
+where
+    F: Future<Output = jellyfin::Result<T>>,
+{
+    if away && let Ok(known) = ask(client.remembered()).await {
+        return (Ok(known), true);
+    }
+    let since = tokio::time::Instant::now();
+    let asked = ask(client.clone());
+    tokio::pin!(asked);
+    let answer = if away {
+        unless_gone_since(client, since, asked).await
+    } else {
+        let early = tokio::select! {
+            biased;
+            answer = &mut asked => Some(answer),
+            () = looks(client, since, jellyfin::Client::is_gone) => None,
+            () = checks(client, since) => None,
+        };
+        match early {
+            Some(answer) => answer,
+            // The page doesn't stay empty until the request fails. That goes on
+            // meanwhile: it may hold what the other waits for.
+            None => {
+                let gone = std::time::Instant::now();
+                tokio::select! {
+                    biased;
+                    known = ask(client.remembered()) => match known {
+                        Ok(known) => {
+                            // Nobody waits for the request any more, so it can't say so itself.
+                            client.reach().ask(gone, false).ended(std::time::Instant::now(), false);
+                            return (Ok(known), true);
+                        }
+                        Err(_) => unless_gone_since(client, since, asked).await,
+                    },
+                    answer = &mut asked => answer,
+                }
+            }
+        }
+    };
+    match answer {
+        // One whose certificate changed isn't away: the page has to say so.
+        Err(e) if e.is_away() && !e.is_certificate() && !away => match ask(client.remembered()).await {
+            Ok(known) => (Ok(known), true),
+            Err(_) => (Err(e), false),
+        },
+        answer => (answer, false),
+    }
+}
+
+/// What `ask` answers for a page. Once the server couldn't be reached it isn't
+/// waited for: another request failed meanwhile or just before, so this one
+/// would only keep the page empty. The page asks again when the server is back.
+pub async fn unless_gone<T>(client: &jellyfin::Client, ask: impl Future<Output = jellyfin::Result<T>>) -> jellyfin::Result<T> {
+    unless_gone_since(client, tokio::time::Instant::now(), ask).await
+}
+
+async fn unless_gone_since<T>(
+    client: &jellyfin::Client,
+    since: tokio::time::Instant,
+    ask: impl Future<Output = jellyfin::Result<T>>,
+) -> jellyfin::Result<T> {
+    tokio::select! {
+        biased;
+        answer = ask => answer,
+        () = looks(client, since, |client| client.reach().has_failed()) => Err(jellyfin::Error::NotRemembered),
+    }
+}
+
+/// Asks the server something small while an answer takes long, and never ends:
+/// again and again, as it can go away after the first. One that answers this is there, only slow: it isn't [gone](jellyfin::Client::is_gone) then.
+async fn checks(client: &jellyfin::Client, since: tokio::time::Instant) {
+    tokio::time::sleep_until(since + CHANCE).await;
+    loop {
+        client.answers().await;
+        tokio::time::sleep(CHANCE).await;
+    }
+}
+
+/// Waits until `so` is true of `client`, but at least [`CHANCE`] from `since` on.
+async fn looks(client: &jellyfin::Client, since: tokio::time::Instant, so: impl Fn(&jellyfin::Client) -> bool) {
+    tokio::time::sleep_until(since + CHANCE).await;
+    while !so(client) {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// How long a page's request is waited for even if the one before it failed.
+const CHANCE: Duration = Duration::from_secs(2);
+
 /// A check that takes longer counts as unanswered.
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -399,5 +498,113 @@ mod tests {
         let jellyfin = |status| anyhow::Error::from(jellyfin::Error::Status { status, body: String::new() }).context("the library");
         assert!(is_away(&jellyfin(503)) && !is_away(&jellyfin(500)));
         assert!(is_away(&Arc::new(trackers::Error::Http { status: 503, message: String::new() }).into()));
+    }
+
+    #[tokio::test]
+    async fn what_the_server_said_stands_in_while_it_is_away() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::builder().start().await;
+        let film = |name| ResponseTemplate::new(200).set_body_json(serde_json::json!({ "Id": "m", "Name": name }));
+        Mock::given(path("/Items/m")).respond_with(film("Dune")).up_to_n_times(1).mount(&server).await;
+        Mock::given(path("/Items/m")).respond_with(film("Dune: Part One")).mount(&server).await;
+        let device = jellyfin::DeviceInfo { client: "t".into(), device: "t".into(), device_id: "t".into(), version: "0".into() };
+        let session = jellyfin::Session { user_id: "u".into(), user_name: "u".into(), access_token: "t".into(), server_id: "s".into() };
+        let client = jellyfin::Client::new(&server.uri(), device).unwrap().with_session(session);
+        let ask = |id: &'static str| move |client: jellyfin::Client| async move { client.item(id).await.map(|i| i.name) };
+        client.item("m").await.unwrap();
+
+        // Known to be away, it isn't asked. One that is there is.
+        assert_eq!(or_remembered(&client, true, ask("m")).await.0.unwrap(), "Dune");
+        let (name, remembered) = or_remembered(&client, false, ask("m")).await;
+        assert_eq!((name.unwrap().as_str(), remembered), ("Dune: Part One", false));
+        drop(server);
+        let (name, remembered) = or_remembered(&client, false, ask("m")).await;
+        assert_eq!((name.unwrap().as_str(), remembered), ("Dune: Part One", true));
+        // With nothing remembered the page has to say why it is empty.
+        let (missing, remembered) = or_remembered(&client, false, ask("other")).await;
+        assert!(!remembered && !matches!(missing, Err(jellyfin::Error::NotRemembered)) && missing.unwrap_err().is_away());
+    }
+
+    /// Or the page would never show what is new on a slow disk.
+    #[tokio::test]
+    async fn a_slow_answer_is_waited_for_while_the_server_is_there() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let film = |name| ResponseTemplate::new(200).set_body_json(serde_json::json!({ "Id": "m", "Name": name }));
+        Mock::given(path("/Items/m")).respond_with(film("Dune")).up_to_n_times(1).mount(&server).await;
+        // Longer than one check lasts.
+        Mock::given(path("/Items/m")).respond_with(film("Dune: Part One").set_delay(Duration::from_secs(10))).mount(&server).await;
+        let device = jellyfin::DeviceInfo { client: "t".into(), device: "t".into(), device_id: "t".into(), version: "0".into() };
+        let session = jellyfin::Session { user_id: "u".into(), user_name: "u".into(), access_token: "t".into(), server_id: "s".into() };
+        let client = jellyfin::Client::new(&server.uri(), device).unwrap().with_session(session);
+        let ask = |client: jellyfin::Client| async move { client.item("m").await.map(|i| i.name) };
+        client.item("m").await.unwrap();
+        let (name, remembered) = or_remembered(&client, false, ask).await;
+        assert_eq!((name.unwrap().as_str(), remembered), ("Dune: Part One", false));
+
+        // It answers the first check and then nothing more.
+        let server = MockServer::start().await;
+        Mock::given(path("/Items/m")).respond_with(film("Dune")).up_to_n_times(1).mount(&server).await;
+        Mock::given(path("/Users/Me")).respond_with(ResponseTemplate::new(401)).up_to_n_times(1).mount(&server).await;
+        Mock::given(wiremock::matchers::any()).respond_with(film("late").set_delay(Duration::from_secs(25))).mount(&server).await;
+        let client = jellyfin::Client::new(&server.uri(), client.device().clone()).unwrap().with_session(client.session().unwrap());
+        client.item("m").await.unwrap();
+        let (start, told) = (Instant::now(), client.reach().failures());
+        let (name, remembered) = or_remembered(&client, false, ask).await;
+        assert_eq!((name.unwrap().as_str(), remembered), ("Dune", true));
+        assert!(told.has_changed().unwrap() && client.reach().has_failed());
+        assert!(start.elapsed() < Duration::from_secs(12), "{:?}", start.elapsed());
+    }
+
+    /// As when the computer it runs on is switched off: nothing refuses, so each
+    /// request waits until its time is up.
+    #[tokio::test]
+    async fn a_page_isnt_empty_until_a_silent_server_gives_up() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let film = ResponseTemplate::new(200).set_body_json(serde_json::json!({ "Id": "m", "Name": "Dune" }));
+        Mock::given(path("/Items/m")).respond_with(film.clone()).up_to_n_times(1).mount(&server).await;
+        Mock::given(wiremock::matchers::any()).respond_with(film.set_delay(Duration::from_secs(25))).mount(&server).await;
+        let device = jellyfin::DeviceInfo { client: "t".into(), device: "t".into(), device_id: "t".into(), version: "0".into() };
+        let session = jellyfin::Session { user_id: "u".into(), user_name: "u".into(), access_token: "t".into(), server_id: "s".into() };
+        let client = jellyfin::Client::new(&server.uri(), device).unwrap().with_session(session);
+        let ask = |id: &'static str| move |client: jellyfin::Client| async move { client.item(id).await.map(|i| i.name) };
+        client.item("m").await.unwrap();
+
+        // Nothing is known yet: it may only be slow, but the page has something to show.
+        let (start, told) = (Instant::now(), client.reach().failures());
+        let (name, remembered) = or_remembered(&client, false, ask("m")).await;
+        assert_eq!((name.unwrap().as_str(), remembered), ("Dune", true));
+        assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
+        assert!(told.has_changed().unwrap(), "so that the server is checked");
+
+        // What is asked of another service meanwhile can be shared by both.
+        let shared = tokio::sync::Mutex::new(());
+        let ask = |client: jellyfin::Client| {
+            let shared = &shared;
+            async move {
+                let _held = shared.lock().await;
+                if !client.is_remembered() {
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                }
+                Ok(client.is_remembered())
+            }
+        };
+        let asked = tokio::time::timeout(Duration::from_secs(8), or_remembered(&client, false, ask)).await;
+        assert!(asked.is_ok(), "they wait for each other");
+        let ask = |id: &'static str| move |client: jellyfin::Client| async move { client.item(id).await.map(|i| i.name) };
+
+        // From now on it is known: a page that nothing is remembered of says so soon.
+        let start = Instant::now();
+        let (missing, remembered) = or_remembered(&client, false, ask("other")).await;
+        assert!(!remembered && missing.unwrap_err().is_away());
+        assert!(unless_gone(&client, ask("other")(client.clone())).await.unwrap_err().is_away());
+        assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
     }
 }

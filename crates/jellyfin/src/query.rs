@@ -161,6 +161,9 @@ pub struct ItemsQuery {
     pub image_type_limit: Option<u32>,
     pub enable_image_types: Vec<ImageType>,
     pub enable_total_record_count: bool,
+    /// A page shows it: see [`Client::remembered`](crate::Client::remembered).
+    /// Not sent.
+    pub for_page: bool,
 }
 
 impl Default for ItemsQuery {
@@ -201,6 +204,7 @@ impl Default for ItemsQuery {
                 ImageType::Logo,
             ],
             enable_total_record_count: true,
+            for_page: false,
         }
     }
 }
@@ -208,6 +212,12 @@ impl Default for ItemsQuery {
 impl ItemsQuery {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The answer is remembered for while the server is away.
+    pub fn for_page(mut self) -> Self {
+        self.for_page = true;
+        self
     }
 
     pub fn parent(mut self, id: impl Into<String>) -> Self {

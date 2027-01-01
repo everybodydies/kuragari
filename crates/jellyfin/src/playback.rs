@@ -467,7 +467,9 @@ impl Client {
     /// `POST /Sessions/Playing/Progress`: send every ~10 s and on
     /// pause/resume/seek.
     pub async fn report_progress(&self, p: &PlaybackProgress) -> Result<()> {
-        self.report("/Sessions/Playing/Progress", p.body()).await
+        self.report("/Sessions/Playing/Progress", p.body()).await?;
+        self.memory.played_to(&p.item_id, p.position_ticks);
+        Ok(())
     }
 
     /// `POST /Sessions/Playing/Stopped`: playback ended or was closed. The
@@ -480,7 +482,9 @@ impl Client {
             m.remove("CanSeek");
             m.insert("Failed".into(), false.into());
         }
-        self.writing(&p.item_id, self.report("/Sessions/Playing/Stopped", body)).await
+        self.writing(&p.item_id, self.report("/Sessions/Playing/Stopped", body)).await?;
+        self.memory.played_to(&p.item_id, p.position_ticks);
+        Ok(())
     }
 
     /// `DELETE /Videos/ActiveEncodings`: the server needn't convert this

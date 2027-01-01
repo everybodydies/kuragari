@@ -13,7 +13,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use jellyfin::{Client, ImageType, Item};
-use kuragari_core::again::{note, noting, said};
+use kuragari_core::again::{Passes, note, noting, said};
+use kuragari_core::away::or_remembered;
 pub use kuragari_core::people::Via;
 use kuragari_core::people::{MISSING_MAX, find_credits, items_by_id, library_cards, life, missing_cards};
 use seerr::{Credit, MediaType};
@@ -145,20 +146,31 @@ pub fn load(app: &AppRef, w: &AppWindow, id: String, name: String, via: Option<V
         }
     }
     let asked: Vec<String> = open().map(|o| o.extra.into_iter().map(|i| i.id).collect()).unwrap_or_default();
+    let away = st.get_offline();
     let app2 = app.clone();
     let id2 = id.clone();
     app.spawn(
         noting(async move {
+            let person = |c: Client| {
+                let id = id.clone();
+                async move { c.item(&id).await }
+            };
+            let titles = |c: Client| {
+                let id = id.clone();
+                async move { c.titles_with_person(&id).await }
+            };
             // Those have a watched state to bring up to date too.
             let (person, titles, extra) =
-                tokio::join!(client.item(&id), client.titles_with_person(&id), items_by_id(&client, &asked));
-            (client, person.inspect_err(note), titles.inspect_err(note), extra, asked)
+                tokio::join!(or_remembered(&client, away, person), or_remembered(&client, away, titles), items_by_id(&client, &asked));
+            let (titles, remembered) = titles;
+            (client, person.0.inspect_err(note), titles.inspect_err(note), extra, asked, remembered)
         }),
-        move |w, ((client, person, titles, extra, asked), missed)| {
+        move |w, ((client, person, titles, extra, asked, remembered), missed)| {
             if GEN.load(Ordering::SeqCst) != generation {
                 return;
             }
             let st = w.global::<AppState>();
+            let missed = if remembered { missed.or(jellyfin::Error::NotRemembered.again()) } else { missed };
             again::settle(&app2, Part::Person, missed, move |app, w| {
                 if GEN.load(Ordering::SeqCst) == generation {
                     load(app, w, id2.clone(), name.clone(), via);
@@ -168,7 +180,7 @@ pub fn load(app: &AppRef, w: &AppWindow, id: String, name: String, via: Option<V
             let titles = match titles {
                 Ok(t) => t,
                 // Offline: the page that is there stays, quietly.
-                Err(e) if e.is_away() && holds && crate::downloads::has_downloads() => {
+                Err(e) if e.is_away() && holds => {
                     crate::library::go_offline(w);
                     return;
                 }
@@ -189,7 +201,11 @@ pub fn load(app: &AppRef, w: &AppWindow, id: String, name: String, via: Option<V
                 }
             };
             st.set_person_error(SharedString::new());
-            crate::library::leave_offline(&app2, w);
+            if remembered {
+                crate::library::go_offline(w);
+            } else {
+                crate::library::leave_offline(&app2, w);
+            }
             let tmdb = match person {
                 Ok(p) => {
                     show_person(&app2, w, &client, &p);

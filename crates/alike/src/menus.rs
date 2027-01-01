@@ -169,8 +169,9 @@ fn entries(
         let name = c.get(1).or(c.get(2)).unwrap();
         let at = range.start + name.start();
         // One of this file before one of another. A property or function only here.
-        let called =
-            |p: &&(String, &File, Range<usize>)| p.0 == name.as_str() && !p.2.contains(&at);
+        let called = |p: &&(String, &File, Range<usize>)| {
+            p.0 == name.as_str() && !(p.1.path == file.path && p.2.contains(&at))
+        };
         let own = pieces.iter().filter(|p| p.1.path == file.path).find(called);
         let other = || {
             pieces

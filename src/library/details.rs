@@ -1,8 +1,10 @@
 //! The details page: facts, seasons, episodes and watched marks.
 
 use std::cell::RefCell;
+use std::sync::atomic::AtomicBool;
 
 use kuragari_core::again::{Passes, note, noting, said};
+use kuragari_core::away;
 use kuragari_core::marking::change::{self, MarkedOne, Place};
 
 use super::*;
@@ -30,6 +32,17 @@ pub(super) struct DetailsData {
     pub(super) target: Option<String>,
     /// Those of `initial_season`, if they were asked for already.
     pub(super) episodes: Option<Vec<EpisodeData>>,
+    /// Only what lists told of it is remembered.
+    partial: bool,
+}
+
+/// The page is what is remembered of the server while it is away.
+static REMEMBERED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the title page shows less than the server has: what is remembered of
+/// it, or its downloads.
+pub(super) fn waits_for_server(w: &AppWindow) -> bool {
+    REMEMBERED.load(Ordering::SeqCst) || w.global::<AppState>().get_details_saved()
 }
 
 thread_local! {
@@ -45,13 +58,15 @@ pub(crate) fn next_named(show: &str) -> Option<String> {
     NEXT.with_borrow(|n| n.as_ref().filter(|(of, _)| of == show).map(|(_, next)| next.clone()))
 }
 
-/// A show's page after a mark that waits for the server, or its Undo: it names
-/// the episode that Play starts now, as far as that is known here.
+/// A show's page after a mark that waits for the server, or its Undo, and while
+/// the server is away: it names the episode that Play starts now, as far as
+/// that is known here.
 pub(crate) fn name_next_here(app: &AppRef, w: &AppWindow) {
     let st = w.global::<AppState>();
     let mut d = st.get_details();
     let Some(named) = next_named(&d.id) else { return };
-    if crate::downloads::waits_watched(app, &named) {
+    let cut_off = st.get_offline() && !crate::downloads::is_there(&named) && crate::downloads::plays_here(&d.id);
+    if cut_off || crate::downloads::waits_watched(app, &named) {
         NAMED.with_borrow_mut(|n| {
             n.get_or_insert_with(|| d.clone());
         });
@@ -82,6 +97,9 @@ fn blank_details(w: &AppWindow, id: &str) {
     st.set_details_error(SharedString::new());
     st.set_details_error_fix(SharedString::new());
     st.set_episodes_error(SharedString::new());
+    st.set_details_rest(SharedString::new());
+    st.set_episodes_rest(SharedString::new());
+    REMEMBERED.store(false, Ordering::SeqCst);
     st.set_details_loading(true);
     st.set_details_saved(false);
     st.set_details(Details {
@@ -116,6 +134,7 @@ pub(crate) fn take_details(w: &AppWindow, id: &str) {
 /// gives its series, except an episode on an `EpisodePage`.
 pub(super) async fn fetch_details(app: &AppRef, client: &Client, id: &str, episode_page: bool) -> jellyfin::Result<DetailsData> {
     let item = client.item(id).await.inspect_err(note)?;
+    let mut seasons_known = true;
     let mut item = crate::versions::settle(app, client, item, crate::versions::Which::Picked).await;
     let mut want_season = None;
     let mut target = None;
@@ -130,7 +149,13 @@ pub(super) async fn fetch_details(app: &AppRef, client: &Client, id: &str, episo
     }
     let (seasons, next_up) = if item.kind == ItemKind::Series {
         let (s, n) = tokio::join!(client.seasons(&item.id), client.next_up_for_series(&item.id));
-        let mut s = s.inspect_err(note)?;
+        let mut s = match s.inspect_err(note) {
+            Err(jellyfin::Error::NotRemembered) => {
+                seasons_known = false;
+                Vec::new()
+            }
+            s => s?,
+        };
         crate::downloads::show_kept_marks(app, &mut s);
         count_seasons(&mut item, &s);
         (s, n.inspect_err(note).unwrap_or(None))
@@ -160,11 +185,12 @@ pub(super) async fn fetch_details(app: &AppRef, client: &Client, id: &str, episo
     let details = details_text(&item, next_up.as_ref());
     let poster_url = item
         .poster()
-        .map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(480), Some(tag)));
+        .map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(DETAILS_POSTER_W), Some(tag)));
     let backdrop_url = item
         .backdrop()
         .map(|(id, tag)| client.image_url(id, ImageType::Backdrop, Some(BACKDROP_W), Some(tag)));
     Ok(DetailsData {
+        partial: client.is_remembered() && !(seasons_known && client.remembers_all_of(&item.id)),
         seasons: seasons
             .iter()
             .map(|s| Season {
@@ -220,7 +246,9 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
     }
     if !refreshing {
         // From Downloads, or without the server: what is kept of it, at once.
-        if !episode_page && (st.get_offline() || client.is_none() || crate::downloads::starts_from_downloads(&id)) {
+        // Unless all of its page is remembered, which has its downloads too.
+        let known = client.as_ref().is_some_and(|c| c.remembers_all_of(&id));
+        if !episode_page && (st.get_offline() && !known || client.is_none() || crate::downloads::starts_from_downloads(&id)) {
             show_downloaded(app, w, &id);
         }
     } else if st.get_offline() {
@@ -235,23 +263,35 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
     let Some(client) = client.filter(|_| crate::downloads::is_on_server(&id)) else { return };
     // Not a page that was there: it is loaded again for what changed.
     let ahead = if refreshing || episode_page || st.get_offline() { None } else { super::ahead::take(&client, &id) };
+    let away = st.get_offline();
+    if away {
+        // It may be back by now.
+        crate::downloads::look_again();
+    }
     let by_itself = again::begin(app, Part::Details);
     let app2 = app.clone();
     app.spawn(
         noting(async move {
             match ahead {
-                Some(page) => Ok(page),
-                None => fetch_details(&app2, &client, &id, episode_page).await,
+                Some(page) => (Ok(page), false),
+                None => {
+                    let ask = |client: Client| {
+                        let (app, id) = (app2.clone(), id.clone());
+                        async move { fetch_details(&app, &client, &id, episode_page).await }
+                    };
+                    away::or_remembered(&client, away, ask).await
+                }
             }
         }),
         {
             let app = app.clone();
-            move |w, (result, missed)| {
+            move |w, ((result, remembered), missed)| {
                 if !is_current(&GEN.details, generation) {
                     return;
                 }
                 let st = w.global::<AppState>();
                 let page = result.as_ref().map_or_else(|_| opened.clone(), |d| d.item.id.clone());
+                let missed = if remembered { missed.or(jellyfin::Error::NotRemembered.again()) } else { missed };
                 again::settle(&app, Part::Details, missed, move |app, w| {
                     let st = w.global::<AppState>();
                     // Another title's page took this one's place.
@@ -262,7 +302,16 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                     load_details(app, w, page.clone(), season);
                 });
                 st.set_details_loading(false);
+                if remembered {
+                    go_offline(w);
+                    // The page that is there is as new, and stays quietly.
+                    if refreshing {
+                        return;
+                    }
+                }
                 let d = match result {
+                    // What is kept with its downloads says more than a list did.
+                    Ok(d) if d.partial && !episode_page && (st.get_details_saved() || !refreshing && show_downloaded(&app, w, &d.item.id)) => return,
                     Ok(d) => d,
                     Err(jellyfin::Error::Unauthorized) if st.get_details_saved() => {
                         return report(&app, w, "Couldn't load this title", &jellyfin::Error::Unauthorized);
@@ -287,7 +336,8 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                         return;
                     }
                     Err(e) if refreshing && by_itself && missed.is_some() => return log::info!("details, again: {e}"),
-                    Err(e) if refreshing => return report(&app, w, "Couldn't load this title", &e),
+                    // Of one that only lists told of, the rest isn't coming then.
+                    Err(e) if refreshing && st.get_details_rest().is_empty() => return report(&app, w, "Couldn't load this title", &e),
                     // Said on the page itself, with Try again.
                     Err(e) => {
                         if matches!(e, jellyfin::Error::Unauthorized) {
@@ -306,7 +356,11 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                 // was asked for counts more, unless another was picked meanwhile.
                 let was_on = season::picked_number(w).filter(|now| st.get_details_saved() && (d.item.id == opened || filled != Some(*now)));
                 st.set_details_saved(false);
-                leave_offline(&app, w);
+                REMEMBERED.store(remembered, Ordering::SeqCst);
+                st.set_details_rest(if d.partial { away::REST.into() } else { SharedString::new() });
+                if !remembered {
+                    leave_offline(&app, w);
+                }
                 NAMED.take();
                 NEXT.set(d.next_up.as_ref().map(|n| (d.item.id.clone(), n.id.clone())));
                 let old = st.get_details();
@@ -356,7 +410,7 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                     after: if refreshing { old.after } else { Default::default() },
                 });
                 if d.item.kind == ItemKind::Episode {
-                    load_neighbours(&app, d.item.clone());
+                    load_neighbours(&app, w, d.item.clone());
                 }
                 st.set_rewatch_label(d.rewatch_label.into());
                 crate::watched::offer(w, d.season_marks);
@@ -365,9 +419,11 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                 if d.item.kind != ItemKind::Movie || !refreshing || !d.item.played() {
                     crate::rewatch::offer(w, d.rewatch_choices);
                 }
-                crate::downloads::server_user_data(&app, &d.item);
+                if !remembered {
+                    crate::downloads::server_user_data(&app, &d.item);
+                }
                 crate::downloads::decorate_details(w);
-                if d.item.kind == ItemKind::Series {
+                if d.item.kind == ItemKind::Series && !remembered {
                     crate::downloads::load_seasons(&app, w, &d.item.id);
                     crate::download_info::loaded(&app, &d.item);
                 }
@@ -554,9 +610,11 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
     let generation = next_gen(&GEN.episodes);
     if !by_itself {
         st.set_episodes_error(SharedString::new());
+        st.set_episodes_rest(SharedString::new());
         // Its downloads show until the server answers: at once while it is away,
         // or already where the page was opened from them.
-        let here = if st.get_offline() && !season::is_of(&season) && season::has_here(w, &season) {
+        let known = client.remembers_episodes(&series_id, Some(&season_id));
+        let here = if st.get_offline() && !known && !season::is_of(&season) && season::has_here(w, &season) {
             season::list_here(w, season.clone());
             true
         } else {
@@ -567,25 +625,32 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
         }
         st.set_episodes_loading(!here);
     }
+    let away = st.get_offline();
     let app2 = app.clone();
     app.spawn(
         async move {
             match ahead {
-                Some(episodes) => Ok(episodes),
-                None => fetch_episodes(&app2, &client, &series_id, &season_id, specials).await,
+                Some(episodes) => (Ok(episodes), false),
+                None => {
+                    let ask = |client: Client| {
+                        let (app, series, season) = (app2.clone(), series_id.clone(), season_id.clone());
+                        async move { fetch_episodes(&app, &client, &series, &season, specials).await }
+                    };
+                    away::or_remembered(&client, away, ask).await
+                }
             }
         },
         {
             let app = app.clone();
             let shown = season.clone();
-            let arrive = move |w: &AppWindow, result: Result<Vec<EpisodeData>, jellyfin::Error>| {
+            let arrive = move |w: &AppWindow, (result, remembered): (jellyfin::Result<Vec<EpisodeData>>, bool)| {
                 if !is_current(&GEN.episodes, generation) {
                     return;
                 }
                 let st = w.global::<AppState>();
                 st.set_episodes_loading(false);
                 st.set_episodes_emptying(false);
-                let missed = result.as_ref().err().and_then(Passes::again);
+                let missed = if remembered { jellyfin::Error::NotRemembered.again() } else { result.as_ref().err().and_then(Passes::again) };
                 again::settle(&app, Part::Episodes, missed, move |app, w| {
                     if is_current(&GEN.episodes, generation) {
                         load_episodes(app, w, index, None);
@@ -594,14 +659,23 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
                 let eps = match result {
                     Ok(e) => {
                         st.set_episodes_error(SharedString::new());
-                        leave_offline(&app, w);
+                        st.set_episodes_rest(SharedString::new());
+                        if remembered {
+                            go_offline(w);
+                        } else {
+                            leave_offline(&app, w);
+                        }
                         e
                     }
                     Err(e) => {
                         if matches!(e, jellyfin::Error::Unauthorized) {
                             return report(&app, w, "Couldn't load episodes", &e);
                         }
-                        went_offline(w, &e);
+                        // The rest of the page is there: only this season waits.
+                        let away = e.is_away() && !e.is_certificate();
+                        if away {
+                            go_offline(w);
+                        }
                         if by_itself && missed.is_some() && st.get_episodes().row_count() > 0 {
                             log::info!("episodes, again: {e}");
                             return;
@@ -609,12 +683,17 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
                         // What is downloaded of it plays all the same.
                         if season::has_here(w, &season) {
                             season::set_season(w, &season, None);
-                            if e.is_away() && st.get_offline() {
+                            if away {
                                 return;
                             }
                         } else {
                             season::clear(w);
+                            if away {
+                                st.set_episodes_rest(away::REST.into());
+                                return;
+                            }
                         }
+                        st.set_episodes_rest(SharedString::new());
                         // Said above the grid, with Try again.
                         let message = library_error_text(&e, &st.get_server_name(), THIS_DEVICE);
                         st.set_episodes_error(said(&message, missed).into());
@@ -677,8 +756,8 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
 /// Fills in the episode page's previous and next ones, once the page is up:
 /// in its season, or its show's next season. Without an answer the page does
 /// without.
-fn load_neighbours(app: &AppRef, episode: Item) {
-    let Some(client) = app.jf() else { return };
+fn load_neighbours(app: &AppRef, w: &AppWindow, episode: Item) {
+    let Some(client) = client_for_page(app, w) else { return };
     app.spawn(
         async move {
             let found = beside(&client, &episode).await;

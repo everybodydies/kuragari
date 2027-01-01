@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use kuragari_core::address::without_login;
+use kuragari_core::cards::as_on_card;
 use sha2::{Digest, Sha256};
 use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use tokio::sync::Semaphore;
@@ -206,7 +207,10 @@ impl ImageLoader {
         let this = self.clone();
         self.rt.spawn(async move {
             let result = match this.limit.acquire().await {
-                Ok(_permit) if wanted() => this.fetch_decoded(&url).await.map(Some),
+                Ok(_permit) if wanted() => match this.fetch_decoded(&url).await {
+                    Ok(picture) => Ok(Some((picture, true))),
+                    Err(e) => this.from_card(&url).await.map(|small| Some((small, false))).ok_or(e),
+                },
                 Ok(_permit) => Ok(None),
                 Err(e) => Err(e.into()),
             };
@@ -221,7 +225,7 @@ impl ImageLoader {
                     }
                     return;
                 };
-                let Some(picture) = picture else {
+                let Some((picture, asked_for)) = picture else {
                     // Called off by the one who asked first; anyone who joined
                     // since still wants it.
                     let mut waiters = waiters.into_iter();
@@ -235,7 +239,10 @@ impl ImageLoader {
                 };
                 let size = picture.bytes();
                 let img = picture.into_image();
-                MEMORY.with(|m| m.borrow_mut().insert(url, img.clone(), size));
+                // Another one only stands in: the next time it is asked for again.
+                if asked_for {
+                    MEMORY.with(|m| m.borrow_mut().insert(url, img.clone(), size));
+                }
                 for done in waiters {
                     done(Ok(img.clone()));
                 }
@@ -267,6 +274,12 @@ impl ImageLoader {
             }
             let _ = slint::invoke_from_event_loop(move || done(path));
         });
+    }
+
+    /// The poster `url` in the size a card had it, if that was saved.
+    async fn from_card(&self, url: &str) -> Option<Picture> {
+        let path = self.dir.join(hex_digest(&as_on_card(url)?));
+        decode_blocking(tokio::fs::read(path).await.ok()?).await.ok()
     }
 
     async fn fetch_decoded(&self, url: &str) -> anyhow::Result<Picture> {

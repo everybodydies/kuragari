@@ -587,6 +587,12 @@ impl Kuragari {
         desk.page(free)
     }
 
+    /// Whether Play on the title `id` finds a download without the server: its
+    /// own, also of another version, or an episode of the show or season.
+    pub fn plays_here(&self, id: String) -> bool {
+        self.inner.downloaded(&id).or_else(|| self.inner.downloaded_of(&id)).is_some()
+    }
+
     /// `None`: nothing of it is downloaded any more.
     pub fn downloaded_show(&self, key: String) -> Option<DownloadedShow> {
         self.inner.downloads.get()?.show(&key)

@@ -127,7 +127,10 @@ pub(super) async fn server_watcher(app: AppRef) {
 fn server_changed(app: &AppRef, w: &AppWindow, now: Server, was_away: bool) {
     let st = w.global::<AppState>();
     match now {
-        Server::Away => st.set_offline(true),
+        Server::Away => {
+            st.set_offline(true);
+            crate::library::name_next_here(app, w);
+        }
         Server::SignedOut => app.toast_with_action(
             "Jellyfin signed you out. Downloads carry on once you sign in again.",
             ToastKind::Info,

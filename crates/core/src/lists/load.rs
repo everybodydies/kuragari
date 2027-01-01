@@ -78,9 +78,39 @@ async fn fetch_anilist(app: &Arc<impl Host>, again: bool, favourite: impl Fn(&Li
     let jf = app.jf().ok_or(LoadError::SignedOut)?;
     let (viewer, library) = tokio::join!(anilist.viewer(), library_by_season(app, &jf, again, favourite));
     let viewer = viewer.map_err(failed)?;
-    let (library, mapper) = library.map_err(LoadError::Jellyfin)?;
+    let (library, mapper, away) = or_without(library)?;
     let entries = anilist.anime_list(viewer.id).await.map_err(failed)?;
-    Ok(anilist_lists(app, viewer.name, entries, &library, mapper.as_ref()))
+    let mut lists = anilist_lists(app, viewer.name, entries, &library, mapper.as_ref());
+    if away {
+        lists.note = LIBRARY_AWAY.into();
+        unchecked(&mut lists.rows);
+    }
+    Ok(lists)
+}
+
+/// Said over a list while the library was never read and can't be.
+const LIBRARY_AWAY: &str = "Kuragari can't check what is in your library until Jellyfin is back.";
+
+/// Nothing says that they are missing, so none is offered for a request.
+fn unchecked(rows: &mut [Row]) {
+    rows.iter_mut().for_each(|r| r.unchecked = true);
+}
+
+/// The library, or an empty one while the server is away: the lists come from
+/// other services. `true`: it is the empty one, and is asked for again.
+#[allow(clippy::type_complexity)]
+fn or_without(
+    read: Result<(LibraryIndex, Option<animemap::Mapper>), jellyfin::Error>,
+) -> Result<(LibraryIndex, Option<animemap::Mapper>, bool), LoadError> {
+    match read {
+        Ok((library, mapper)) => Ok((library, mapper, false)),
+        Err(e) if e.is_away() && !e.is_certificate() => {
+            log::info!("the lists without the library: {e}");
+            crate::again::note(&e);
+            Ok((LibraryIndex::default(), None, true))
+        }
+        Err(e) => Err(LoadError::Jellyfin(e)),
+    }
 }
 
 /// With the changes that wait for either of the anime services.
@@ -108,13 +138,19 @@ async fn fetch_simkl(app: &Arc<impl Host>, again: bool, favourite: impl Fn(&LibH
     let anilist = tracking::anilist_client();
     let (read, library) = tokio::join!(simkl::read(app.store(), &client, anilist.as_ref()), library_by_season(app, &jf, again, favourite));
     let (user, items) = read.map_err(|e| LoadError::Tracker(Service::Simkl, e))?;
-    let (library, mapper) = library.map_err(LoadError::Jellyfin)?;
-    let note = if mapper.is_none() && items.iter().any(|i| i.catalog == Catalog::Anime) {
+    let (library, mapper, away) = or_without(library)?;
+    let note = if away {
+        LIBRARY_AWAY.into()
+    } else if mapper.is_none() && items.iter().any(|i| i.catalog == Catalog::Anime) {
         "Some anime may be listed as not in your library because Kuragari couldn't check them all.".into()
     } else {
         String::new()
     };
-    Ok(Fetched { user, rows: items.into_iter().map(|i| row_of(i, &library, mapper.as_ref())).collect(), note })
+    let mut rows: Vec<Row> = items.into_iter().map(|i| row_of(i, &library, mapper.as_ref())).collect();
+    if away {
+        unchecked(&mut rows);
+    }
+    Ok(Fetched { user, rows, note })
 }
 
 /// Keeps what is known of the requests in `old`, for rows read again.
@@ -131,4 +167,19 @@ pub fn keep_requests(rows: &mut [Row], old: &[Row]) {
 /// (Seerr isn't asked about list titles). `held`: whether the one for it is.
 pub fn first_request(target: &Target, held: impl Fn(&Target) -> bool) -> Request {
     if held(target) { Request::Requested } else { Request::Missing }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lists_show_without_a_server_that_is_away() {
+        let (library, mapper, away) = or_without(Err(jellyfin::Error::NotRemembered)).unwrap_or_else(|_| panic!("the lists failed"));
+        assert!(library.hits.is_empty() && mapper.is_none() && away);
+        // Any other failure has to be said.
+        assert!(matches!(or_without(Err(jellyfin::Error::Unauthorized)), Err(LoadError::Jellyfin(jellyfin::Error::Unauthorized))));
+        let (.., away) = or_without(Ok((LibraryIndex::default(), None))).unwrap_or_else(|_| panic!("the library was read"));
+        assert!(!away);
+    }
 }

@@ -7,6 +7,8 @@ struct LetterStrip: View {
     let descending: Bool
     let pick: (String) -> Void
 
+    /// Not while the server is away, which knows where a letter starts.
+    @Environment(\.isEnabled) private var isEnabled
     /// Under the finger.
     @GestureState private var held: String?
     /// The last one picked, which VoiceOver goes on from.
@@ -28,6 +30,8 @@ struct LetterStrip: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .opacity(isEnabled ? 1 : 0.4)
+            .animation(Theme.appear, value: isEnabled)
             .frame(width: Self.width, height: height)
             .contentShape(.rect)
             .gesture(
@@ -73,6 +77,8 @@ struct LetterStrip: View {
     static let width: CGFloat = 20
 
     private func choose(_ letter: String) {
+        // VoiceOver can still change it.
+        guard isEnabled else { return }
         last = letter
         pick(letter)
     }

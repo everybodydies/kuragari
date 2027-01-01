@@ -769,6 +769,18 @@ export global AppState {
     // How many there are: "312", or "48 of 312" while filters are on ("" =
     // not known yet). The line after the last row: "312 movies".
     in property <string> library-count: "";
+    // The server is away before the last title came: the grey line in place of
+    // more of them.
+    in property <string> library-rest: "";
+    // Whether the library opens without the server, as it was opened before.
+    pure callback library-known(string) -> bool;
+    // What there is nothing to show of without the server: faded in the rail,
+    // and neither a click nor its key opens it. A page that is open stays.
+    // AniList's and Seerr's titles stay in the Calendar.
+    out property <bool> calendar-shut: root.offline && !root.tracked && !root.seerr-enabled && root.screen != Screen.calendar;
+    public pure function library-shut(id: string) -> bool {
+        return root.offline && !root.library-known(id) && !(root.screen == Screen.library && root.current-library-id == id);
+    }
     in property <string> library-end-note: "";
     // A sort or filter change is loading: the old posters stay, dimmed,
     // until the new ones arrive.
@@ -813,6 +825,15 @@ export global AppState {
     // Why the page couldn't load ("" while it loads or loaded): shown in
     // place of the head with Try again (details-retry) and Back.
     in property <string> details-error: "";
+    // The server is away and never told the rest of this title: the grey line
+    // that says so, in place of the description.
+    in property <string> details-rest: "";
+    // What Play starts there is downloaded.
+    in property <bool> details-plays-here: false;
+    // Why Play is greyed out.
+    out property <string> needs-server: "Not downloaded, so it needs Jellyfin";
+    out property <string> needs-jellyfin: "Needs Jellyfin";
+    out property <bool> details-can-start: !root.offline || root.details-saved || root.details-plays-here;
     in property <string> details-error-fix: ""; // the service to connect again in Settings, if that is what it takes
     callback details-retry();
     // Bumped each time a title is opened, even the one Details still holds
@@ -830,6 +851,8 @@ export global AppState {
     // Why the selected season's episodes couldn't load, "" when fine; Try
     // again re-runs select-season.
     in property <string> episodes-error: "";
+    // The same grey line for a season that was never opened.
+    in property <string> episodes-rest: "";
     callback select-season(int);
     // The first and last episode on screen, whenever a row comes or goes.
     callback episodes-view(int, int);
@@ -889,6 +912,8 @@ export global AppState {
     // Its Download row (src/downloads/queue.rs): "add", "show" for a film or
     // episode that is in Downloads, or "".
     callback card-download-state(string, string) -> string; // id, kind
+    // Whether Play on it needs no server: it is downloaded, or its next episode is.
+    pure callback plays-here(string) -> bool;      // id
     callback card-download(string, string, string); // id, kind, title
     callback card-show-download(string);            // id
 
@@ -1208,6 +1233,10 @@ export global AppState {
     in property <bool> downloads-held: false;
     // The server didn't answer the last time Home loaded.
     in property <bool> offline: false;
+    // This computer has no internet: a website can't open (src/internet.rs).
+    in property <bool> no-internet: false;
+    callback look-for-internet();
+    out property <string> needs-internet: "This computer is offline";
     // "Try again" while offline is running; Rust clears it when Home answers.
     in-out property <bool> reconnecting: false;
     // Home is showing what's downloaded because the server can't be reached.
@@ -1520,6 +1549,8 @@ export global AppState {
     in-out property <string> seerr-api-key: "";
     in property <ServiceStatus> seerr;
     in property <bool> seerr-away: false;
+    // Why Request is greyed out.
+    out property <string> needs-seerr: "Seerr can't be reached";
     callback seerr-connect(string, string);     // url, api key
     callback seerr-disconnect();
 

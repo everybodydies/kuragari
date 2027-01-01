@@ -541,7 +541,7 @@ export component SearchScreen inherits Rectangle {
                 return true;
             }
             if text == "r" || text == "R" {
-                if c.status == "missing" {
+                if c.status == "missing" && !AppState.seerr-away {
                     AppState.request-card(c.id);
                     root.remember();
                 }
@@ -558,7 +558,7 @@ export component SearchScreen inherits Rectangle {
                 return true;
             }
             if text == "r" || text == "R" {
-                if (r.status == "none" || r.status == "" || (r.status == "partial" && r.media-type == "tv")) && r.status-label != "Requesting…" {
+                if !AppState.seerr-away && (r.status == "none" || r.status == "" || (r.status == "partial" && r.media-type == "tv")) && r.status-label != "Requesting…" {
                     AppState.request(r.tmdb-id, r.media-type);
                     root.remember();
                 }

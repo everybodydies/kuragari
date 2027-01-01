@@ -54,7 +54,9 @@ pub async fn still_next(client: &Client, series: &str, next: Option<Item>, marks
     let Some(mut next) = next else { return Ok(None) };
     let was = next.played();
     marks(&mut next);
-    if was || !next.played() {
+    // The server itself may name a watched one. What is remembered of it named
+    // one that was watched since.
+    if was && !client.is_remembered() || !next.played() {
         return Ok(Some(next));
     }
     let mut eps = client.episodes(series, None).await?;

@@ -85,7 +85,7 @@ async fn of_seasons(client: &Client, item: &Item) -> Vec<(Item, String)> {
     }
     // Not `Client::seasons`: that is asked for everywhere, and the count is
     // extra work for the server.
-    let query = ItemsQuery::new().parent(&item.id).types([ItemKind::Season]).fields(["SpecialFeatureCount"]);
+    let query = ItemsQuery::new().parent(&item.id).types([ItemKind::Season]).fields(["SpecialFeatureCount"]).for_page();
     let seasons = client.items(&query).await.inspect_err(note).unwrap_or_default().items;
     let with_some = seasons.into_iter().filter(|s| s.special_feature_count.is_some_and(|n| n > 0));
     stream::iter(with_some)

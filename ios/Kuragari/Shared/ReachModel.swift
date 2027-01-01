@@ -31,6 +31,20 @@ final class ReachModel {
     }
 }
 
+extension AppModel {
+    /// Does `standIn` once, as soon as the server doesn't answer: at once if it
+    /// didn't lately, otherwise after two seconds of silence. For a page that is
+    /// empty until its request ends, which can take ten. To be cancelled then.
+    func whenSilent(_ standIn: @escaping () async -> Void) -> Task<Void, Never> {
+        Task {
+            while let rust, !rust.playsWithoutServer() {
+                guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+            }
+            if !Task.isCancelled { await standIn() }
+        }
+    }
+}
+
 extension ReachModel {
     /// What a strip says when only a part of a page is there: the heading names
     /// `who` didn't answer. `what` of theirs is missing. `isAway`: they can't be

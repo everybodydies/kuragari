@@ -30,9 +30,10 @@ address, and offer Try again. All four services say it in the same words
 running and this computer is online.", "AniList can't be reached. Check that
 this computer is online." Their cards in Settings say "AniList can't be reached
 right now", with the dot in `warning` instead of `success`. When Seerr's rows
-are missing on Home, the amber strip says so under the others. Offline, rail items that need the server
-(not Search, which covers the downloads then)
-fade to 40 % and their tooltip says "Needs a connection"; an amber
+are missing on Home, the amber strip says so under the others. Offline, rail items with nothing to show without the server (Watch Together, a library
+that wasn't open since the app was started, and the Calendar without AniList, MyAnimeList, Simkl
+or Seerr) fade to 40 %. As with a dimmed button, neither a click nor a key opens them, and the
+tooltip says "Needs Jellyfin", also with the keyboard focus. The page you are on stays. An amber
 offline icon opens in the rail above Watch Together (its slot grows over
 240 ms while it fades, and closes the same way when the server is back).
 It is a rail item like the others (press, tooltip with a second line).
@@ -46,7 +47,9 @@ offline", one sentence, optional Try again. Its `title`, `busy-title` and
 `icon` (and the button's `action`) can be set for another amber notice of the same kind ("Couldn't
 refresh Home", "Download limit reached" with Change limit), and `open-room` makes it open its height as it appears; Try again checks the server in place. The promise is worded the
 same everywhere: "What you watch syncs when your server is back." The
-Library's offline state is its empty state with the icon in amber.
+Library's offline state is its empty state with the icon in amber, for a library that
+wasn't open since the app was started. What is known already shows instead, with a grey line
+where the rest is missing ([title.md](title.md#loading), [library.md](library.md)).
 
 Rail badges (downloads running, the Watch Together group's state) are one
 style: an 8 px dot ringed with 2 px of the ground at the icon's top right.

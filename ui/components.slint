@@ -264,6 +264,14 @@ export component ControlText inherits Text {
     animate color { duration: Theme.fast; easing: ease-out; }
 }
 
+// The small grey line where the server would tell more, but is away
+// (`kuragari_core::away::REST`).
+export component RestLine inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.size-body;
+    wrap: word-wrap;
+}
+
 // The check of something that turns on and off (check boxes, choices,
 // chips, the player's tracks): it pops in from 60 % and fades out.
 export component CheckMark inherits Icon {
@@ -646,6 +654,20 @@ export component FocusRing inherits Rectangle {
     border-color: Theme.accent;
 }
 
+// Why a greyed-out control can't be pressed, while it is pointed at: its own
+// TouchArea is off then and doesn't notice.
+component DisabledTip inherits TouchArea {
+    in property <string> text;
+    in property <string> detail;
+    in property <TipSide> side: auto;
+    HoverTip {
+        text: root.text;
+        detail: root.detail;
+        side: root.side;
+        shown: root.has-hover;
+    }
+}
+
 // Icon-only button. "outlined" draws the bordered square used in action rows.
 // How far a download is, 0 to 1: a thin line along the bottom of the button it
 // lies in, or of the mark on an episode's picture.
@@ -749,6 +771,11 @@ export component IconButton inherits Pressable {
         shown: (touch.has-hover && root.takes-mouse) || fs.has-focus;
         focused: fs.has-focus;
         pressed: touch.pressed;
+    }
+    if !root.enabled && root.takes-mouse && root.label != "" && root.tip-detail != "": DisabledTip {
+        text: root.label;
+        detail: root.tip-detail;
+        side: root.tip-side;
     }
     @children
 }
@@ -891,6 +918,11 @@ export component Button inherits Pressable {
         shown: touch.has-hover || fs.has-focus;
         focused: fs.has-focus;
         pressed: touch.pressed;
+    }
+    if !root.enabled && root.tip-detail != "": DisabledTip {
+        text: root.tip != "" ? root.tip : root.tip-detail;
+        detail: root.tip != "" ? root.tip-detail : "";
+        side: root.tip-side;
     }
 }
 
@@ -1558,6 +1590,8 @@ export component MediaCard inherits Rectangle {
         : card.status == "failed" ? "Failed"
         : root.absent && !root.requestable && !root.quiet-absent ? "Not in library" : "";
     property <bool> playable: card.kind == "movie" || card.kind == "episode" || card.kind == "extra" || card.kind == "other";
+    // Without the server only what is downloaded plays. Asked anew with each hover.
+    property <bool> can-start: !AppState.offline || ((root.hovered || root.card.progress > 0) && AppState.plays-here(root.card.id));
     property <length> radius: Theme.radius-card;
     property <string> title: Spoilers.title(root.card);
     property <string> subtitle: Spoilers.subtitle(root.card);
@@ -1619,7 +1653,7 @@ export component MediaCard inherits Rectangle {
         // Thumbnails dim on hover behind a large play glyph.
         if root.wide: Rectangle {
             background: root.hovered ? #00000080 : #00000000;
-            property <bool> show-glyph: root.show-play;
+            property <bool> show-glyph: root.show-play && root.can-start;
             // Fades keep a short fade under Reduce motion (Theme.fade).
             animate background { duration: Theme.fade(Theme.appear); easing: ease-out; }
             Icon {
@@ -1722,6 +1756,7 @@ export component MediaCard inherits Rectangle {
         // R requests it on Home, as with the arrow keys.
         other-key(t) => {
             if (t == "r" || t == "R") && root.r-requests && root.requestable {
+                if AppState.seerr-away { return true; }
                 if root.absent-opens { root.request(); } else { root.activated(); }
                 return true;
             }
@@ -1811,7 +1846,7 @@ export component MediaCard inherits Rectangle {
         }
 
         // The play glyph over thumbnails starts playback; the rest opens.
-        if root.wide && root.show-play: TouchArea {
+        if root.wide && root.show-play && root.can-start: TouchArea {
             x: (root.width - self.width) / 2;
             y: (root.art-height - self.height) / 2;
             width: 88px;
@@ -1824,7 +1859,7 @@ export component MediaCard inherits Rectangle {
         // In-progress thumbnails keep a small resume button in view, so
         // resuming doesn't depend on finding the hover glyph. It gives way to
         // the big glyph while the card is hovered or focused.
-        if root.wide && root.show-play && root.card.progress > 0 && !root.card.played: Pressable {
+        if root.wide && root.show-play && root.can-start && root.card.progress > 0 && !root.card.played: Pressable {
             x: 12px;
             y: root.art-height - self.height - 16px;
             width: 36px;
@@ -1862,8 +1897,9 @@ export component MediaCard inherits Rectangle {
                 background: @linear-gradient(0deg, #000000d9 0%, #00000080 28%, #00000000 55%);
             }
             Pressable {
-                pressed: req-touch.pressed;
-                property <bool> lit: root.hovered;
+                pressed: req-touch.pressed && self.can;
+                property <bool> can: !AppState.seerr-away;
+                property <bool> lit: root.hovered && self.can;
                 x: 10px;
                 y: parent.height - self.height - 10px;
                 width: parent.width - 20px;
@@ -1871,11 +1907,13 @@ export component MediaCard inherits Rectangle {
                 border-radius: Theme.radius-control;
                 border-width: self.lit ? 0px : 1px;
                 border-color: Theme.hairline;
-                background: req-touch.pressed ? Theme.brand-pressed : req-touch.has-hover ? Theme.brand-hover : self.lit ? Theme.brand : Theme.glass-strong;
+                background: !self.can ? Theme.glass-strong : req-touch.pressed ? Theme.brand-pressed : req-touch.has-hover ? Theme.brand-hover : self.lit ? Theme.brand : Theme.glass-strong;
                 accessible-role: button;
                 accessible-label: "Request " + root.card.title;
-                accessible-action-default => { root.request(); }
+                accessible-enabled: self.can;
+                accessible-action-default => { if self.can { root.request(); } }
                 HorizontalLayout {
+                    opacity: parent.can ? 1 : 0.4;
                     alignment: center;
                     spacing: 6px;
                     Rectangle {
@@ -1896,7 +1934,7 @@ export component MediaCard inherits Rectangle {
                     h: parent.height;
                     scale: parent.transform-scale;
                     pointer-event(event) => { root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
-                    clicked => { root.request(); }
+                    clicked => { if parent.can { root.request(); } }
                 }
             }
         }
@@ -1919,31 +1957,32 @@ export component MediaCard inherits Rectangle {
                 background: @linear-gradient(0deg, #000000d9 0%, #00000080 28%, #00000000 55%);
             }
             watch := Pressable {
-                pressed: watch-touch.pressed;
+                pressed: watch-touch.pressed && root.can-start;
                 x: 10px;
                 y: parent.height - self.height - 10px + (root.hovered ? 0px : Theme.travel(8px));
                 animate y { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
                 width: parent.width - 20px;
                 height: 34px;
                 border-radius: Theme.radius-control;
-                background: watch-touch.pressed ? Theme.brand-pressed : watch-touch.has-hover ? Theme.brand-hover : Theme.brand;
+                background: !root.can-start ? Theme.glass-strong : watch-touch.pressed ? Theme.brand-pressed : watch-touch.has-hover ? Theme.brand-hover : Theme.brand;
                 accessible-role: button;
+                accessible-enabled: root.can-start;
                 accessible-label: (root.card.progress > 0 && !root.card.played ? "Resume " : "Play ") + root.title;
                 accessible-action-default => {
                     root.ctrl-click = false;
-                    root.play();
+                    if root.can-start { root.play(); }
                 }
                 HorizontalLayout {
                     alignment: center;
                     spacing: 6px;
                     Rectangle {
                         width: 14px;
-                        Icon { name: "play"; size: 14px; color: #ffffff; }
+                        Icon { name: "play"; size: 14px; color: root.can-start ? #ffffff : Theme.text-tertiary; }
                     }
                     Text {
                         text: (root.card.progress > 0 && !root.card.played ? "Resume · " + Format.started-percent(root.card.progress) + "%" : "Play")
                             + (root.focused && !touch.has-hover && root.play-key != "" && !(root.card.progress > 0 && !root.card.played) ? " · " + root.play-key : "");
-                        color: #ffffff;
+                        color: root.can-start ? #ffffff : Theme.text-tertiary;
                         font-size: Theme.size-caption;
                         font-weight: 600;
                         vertical-alignment: center;
@@ -1960,8 +1999,9 @@ export component MediaCard inherits Rectangle {
                         }
                         root.menu-press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                     }
+                    // Greyed out, it is a part of the poster: its page opens.
                     clicked => {
-                        root.play();
+                        if root.can-start { root.play(); } else { root.activated(); }
                         root.ctrl-click = false;
                         root.shift-click = false;
                     }

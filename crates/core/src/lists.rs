@@ -355,6 +355,8 @@ pub struct Row {
     pub hit: Option<LibHit>,
     pub target: Target,
     pub request: Request,
+    /// The library couldn't be read, so it may well have this title.
+    pub unchecked: bool,
 }
 
 impl Row {
@@ -415,6 +417,7 @@ mod tests {
             hit: None,
             target: Target::Search,
             request: Request::Missing,
+            unchecked: false,
         }
     }
 

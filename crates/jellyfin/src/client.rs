@@ -12,6 +12,7 @@ use serde_json::json;
 use url::Url;
 
 use crate::error::{Error, Result};
+use crate::memory::{Memory, Titles};
 use crate::models::{
     ImageType, Item, ItemKind, ItemsPage, MediaSegment, MediaSegmentPage, PublicSystemInfo, QueryFilters,
     Session, User, UserData,
@@ -51,6 +52,9 @@ pub struct Client {
     changes: Arc<AtomicU64>,
     reach: Reach,
     written: Arc<Written>,
+    pub(crate) memory: Arc<Memory>,
+    /// It answers from `memory` alone.
+    remembers: bool,
 }
 
 impl std::fmt::Debug for Client {
@@ -283,6 +287,8 @@ impl Client {
             changes: Arc::default(),
             reach: Reach::default(),
             written: Arc::default(),
+            memory: Arc::default(),
+            remembers: false,
         }
     }
 
@@ -421,7 +427,37 @@ impl Client {
             changes: Arc::default(),
             reach: self.reach.clone(),
             written: self.written.clone(),
+            memory: Arc::default(),
+            remembers: false,
         }
+    }
+
+    /// This client as the server left it: it asks nobody, and answers with what
+    /// the server said since the app was started. For pages only, while the
+    /// server is away: what was changed elsewhere since isn't in there, so
+    /// nothing may be decided or sent by it. What it doesn't know is
+    /// [`Error::NotRemembered`].
+    pub fn remembered(&self) -> Client {
+        Client { remembers: true, ..self.clone() }
+    }
+
+    /// Whether it is a [`remembered`](Self::remembered) one.
+    pub fn is_remembered(&self) -> bool {
+        self.remembers
+    }
+
+    /// Whether all of the title `id` is remembered, and not only what lists told.
+    pub fn remembers_all_of(&self, id: &str) -> bool {
+        self.remembers(self.item_request(id))
+    }
+
+    fn remembers(&self, request: Result<RequestBuilder>) -> bool {
+        request.ok().and_then(|rb| key_of(&rb)).is_some_and(|key| self.memory.has(&key))
+    }
+
+    /// Whether the answer to `query`, one [`for_page`](ItemsQuery::for_page), is remembered.
+    pub fn remembers_list(&self, query: &ItemsQuery) -> bool {
+        self.remembers(self.items_request(query))
     }
 
     /// Whether the server didn't answer lately: a request failed to reach it,
@@ -478,6 +514,10 @@ impl Client {
     /// Set or clear the session. Affects all clones of this client.
     pub fn set_session(&self, session: Option<Session>) {
         let mut guard = self.session.write().unwrap_or_else(|e| e.into_inner());
+        let user = |s: &Option<Session>| s.as_ref().map(|s| (s.server_id.clone(), s.user_id.clone()));
+        if user(&guard) != user(&session) {
+            self.memory.clear();
+        }
         *guard = session;
     }
 
@@ -519,7 +559,7 @@ impl Client {
     }
 
     pub(crate) fn request(&self, method: Method, path: &str) -> RequestBuilder {
-        if method != Method::GET {
+        if method != Method::GET && !self.remembers {
             self.changes.fetch_add(1, Ordering::Relaxed);
         }
         self.http
@@ -529,6 +569,9 @@ impl Client {
     }
 
     pub(crate) async fn send(&self, rb: RequestBuilder) -> Result<reqwest::Response> {
+        if self.remembers {
+            return Err(Error::NotRemembered);
+        }
         let (http, request) = rb.build_split();
         let request = request?;
         let writes = request.method() != Method::GET;
@@ -567,6 +610,33 @@ impl Client {
 
     pub(crate) async fn send_json<T: DeserializeOwned>(&self, rb: RequestBuilder) -> Result<T> {
         Self::read_json(self.send(rb).await?).await
+    }
+
+    /// [`send_json`](Self::send_json) for what a page shows: the answer is
+    /// remembered.
+    async fn send_page<T: DeserializeOwned + Titles>(&self, rb: RequestBuilder) -> Result<T> {
+        let key = key_of(&rb);
+        if self.remembers {
+            let endpoint = || key.clone().unwrap_or_default();
+            let read = |body: &str| serde_json::from_str(body).map_err(|source| Error::Decode { endpoint: endpoint(), source });
+            return key.as_deref().and_then(|key| self.memory.answer(key, read)).unwrap_or(Err(Error::NotRemembered));
+        }
+        let asked = self.memory.ask();
+        let (endpoint, body) = Self::read_text(self.send(rb).await?).await?;
+        let mut answer: T = serde_json::from_str(&body).map_err(|source| Error::Decode { endpoint, source })?;
+        self.memory.tell(answer.titles(), asked);
+        if let Some(key) = key {
+            self.memory.keep(key, body, asked);
+        }
+        Ok(answer)
+    }
+
+    /// [`send_json`](Self::send_json) for a list: only its titles are remembered.
+    async fn send_list<T: DeserializeOwned + Titles>(&self, rb: RequestBuilder) -> Result<T> {
+        let asked = self.memory.ask();
+        let mut answer: T = self.send_json(rb).await?;
+        self.memory.tell(answer.titles(), asked);
+        Ok(answer)
     }
 
     async fn read_json<T: DeserializeOwned>(resp: reqwest::Response) -> Result<T> {
@@ -758,13 +828,30 @@ impl Client {
         let rb = self
             .request(Method::GET, "/UserViews")
             .query(&[("userId", s.user_id.as_str())]);
-        let page: ItemsPage = self.send_json(rb).await?;
+        let page: ItemsPage = self.send_page(rb).await?;
         Ok(page.items)
     }
 
     /// `GET /Items` with the given query (paged). `userId` is added.
     pub async fn items(&self, query: &ItemsQuery) -> Result<ItemsPage> {
-        self.send_json(self.items_request(query)?).await
+        /// More at once is asked to work something out, not to show it.
+        const SHOWN: usize = 100;
+        let rb = self.items_request(query)?;
+        if query.for_page {
+            let key = key_of(&rb).filter(|_| self.remembers);
+            return match self.send_page(rb).await {
+                Err(Error::NotRemembered) => key.and_then(|key| self.memory.part(&key)).ok_or(Error::NotRemembered),
+                answer => answer,
+            };
+        }
+        let asked = self.memory.ask();
+        let page: ItemsPage = self.send_json(rb).await?;
+        if page.items.len() <= SHOWN {
+            self.memory.tell(&page.items, asked);
+        } else {
+            self.memory.tell_library(&page.items, asked);
+        }
+        Ok(page)
     }
 
     /// As [`items`](Self::items), with another time limit than usual: for a
@@ -794,11 +881,21 @@ impl Client {
 
     /// `GET /Items/{id}`: full details (all fields, media sources, people).
     pub async fn item(&self, id: &str) -> Result<Item> {
+        match self.send_page(self.item_request(id)?).await {
+            Err(Error::NotRemembered) => self.memory.title(id).ok_or(Error::NotRemembered),
+            Err(e @ Error::NotFound(_)) => {
+                self.memory.forget(id);
+                Err(e)
+            }
+            answer => answer,
+        }
+    }
+
+    fn item_request(&self, id: &str) -> Result<RequestBuilder> {
         let s = self.require_session()?;
-        let rb = self
+        Ok(self
             .request(Method::GET, &format!("/Items/{}", path_seg(id)))
-            .query(&[("userId", s.user_id.as_str())]);
-        self.send_json(rb).await
+            .query(&[("userId", s.user_id.as_str())]))
     }
 
     /// `DELETE /Items/{id}`: takes an item out of the library and deletes its
@@ -815,6 +912,9 @@ impl Client {
         }
         let endpoint = format!("/Items/{}", path_seg(id));
         let sent = self.send_empty(self.request(Method::DELETE, &endpoint).timeout(LIMIT)).await;
+        if sent.is_ok() {
+            self.memory.forget(id);
+        }
         // Its answer to an account that may not delete, which is still signed in.
         sent.map_err(|e| if matches!(e, Error::Unauthorized) { Error::Forbidden(endpoint) } else { e })
     }
@@ -825,8 +925,9 @@ impl Client {
     pub async fn titles_with_person(&self, person_id: &str) -> Result<Vec<Item>> {
         /// Ids per request, to keep the address short.
         const IDS: usize = 50;
-        let titles = ItemsQuery::new().person(person_id).types([ItemKind::Movie, ItemKind::Series]).recursive(true);
+        let titles = ItemsQuery::new().for_page().person(person_id).types([ItemKind::Movie, ItemKind::Series]).recursive(true);
         let mut episodes = ItemsQuery::new()
+            .for_page()
             .person(person_id)
             .types([ItemKind::Episode])
             .recursive(true)
@@ -850,7 +951,7 @@ impl Client {
         guest.sort_unstable();
         guest.dedup();
         for ids in guest.chunks(IDS) {
-            match self.items(&ItemsQuery::new().ids(ids).recursive(true)).await {
+            match self.items(&ItemsQuery::new().for_page().ids(ids).recursive(true)).await {
                 Ok(page) => titles.extend(page.items),
                 Err(e) if titles.is_empty() => return Err(e),
                 Err(_) => break,
@@ -888,7 +989,7 @@ impl Client {
             q.push(("limit", limit.to_string()));
         }
         let rb = self.request(Method::GET, "/UserItems/Resume").query(&q);
-        let page: ItemsPage = self.send_json(rb).await?;
+        let page: ItemsPage = self.send_page(rb).await?;
         Ok(page.items)
     }
 
@@ -922,7 +1023,7 @@ impl Client {
             q.push(("seriesId", id.to_owned()));
         }
         let rb = self.request(Method::GET, "/Shows/NextUp").query(&q);
-        let page: ItemsPage = self.send_json(rb).await?;
+        let page: ItemsPage = self.send_page(rb).await?;
         Ok(page.items)
     }
 
@@ -959,7 +1060,7 @@ impl Client {
         }
         let rb = self.request(Method::GET, "/Items/Latest").query(&q);
         // This endpoint returns a bare array.
-        self.send_json(rb).await
+        self.send_list(rb).await
     }
 
     /// `GET /Shows/{id}/Seasons`.
@@ -973,12 +1074,22 @@ impl Client {
                 ("enableUserData", "true"),
                 ("imageTypeLimit", "1"),
             ]);
-        let page: ItemsPage = self.send_json(rb).await?;
+        let page: ItemsPage = self.send_page(rb).await?;
         Ok(page.items)
     }
 
     /// `GET /Shows/{id}/Episodes`, for one season or (`None`) the whole series.
     pub async fn episodes(&self, series_id: &str, season_id: Option<&str>) -> Result<Vec<Item>> {
+        let page: ItemsPage = self.send_page(self.episodes_request(series_id, season_id)?).await?;
+        Ok(page.items)
+    }
+
+    /// Whether [`episodes`](Self::episodes) of these is remembered.
+    pub fn remembers_episodes(&self, series_id: &str, season_id: Option<&str>) -> bool {
+        self.remembers(self.episodes_request(series_id, season_id))
+    }
+
+    fn episodes_request(&self, series_id: &str, season_id: Option<&str>) -> Result<RequestBuilder> {
         let s = self.require_session()?;
         let mut q = vec![
             ("userId", s.user_id.clone()),
@@ -989,11 +1100,9 @@ impl Client {
         if let Some(id) = season_id {
             q.push(("seasonId", id.to_owned()));
         }
-        let rb = self
+        Ok(self
             .request(Method::GET, &format!("/Shows/{}/Episodes", path_seg(series_id)))
-            .query(&q);
-        let page: ItemsPage = self.send_json(rb).await?;
-        Ok(page.items)
+            .query(&q))
     }
 
     /// `GET /Items/{id}/Similar`: titles like this one (movies or shows).
@@ -1006,7 +1115,7 @@ impl Client {
                 ("limit", &limit.to_string()),
                 ("fields", &DEFAULT_FIELDS.join(",")),
             ]);
-        let page: ItemsPage = self.send_json(rb).await?;
+        let page: ItemsPage = self.send_page(rb).await?;
         Ok(page.items)
     }
 
@@ -1028,7 +1137,7 @@ impl Client {
             .request(Method::GET, &format!("/Items/{}/{what}", path_seg(id)))
             .query(&[("userId", s.user_id.as_str())]);
         // These endpoints return a bare array.
-        self.send_json(rb).await
+        self.send_page(rb).await
     }
 
     /// The collections (box sets) that hold an item.
@@ -1045,17 +1154,20 @@ impl Client {
                 ("userId", s.user_id.as_str()),
                 ("fields", &DEFAULT_FIELDS.join(",")),
             ]);
-        match self.send_json::<ItemsPage>(rb).await {
+        let known = match self.send_page::<ItemsPage>(rb).await {
             Ok(page) => return Ok(page.items),
-            Err(Error::NotFound(_)) => {}
+            Err(Error::NotFound(_)) => true,
+            // Older servers don't have this call: what is remembered is below then.
+            Err(Error::NotRemembered) => false,
             Err(e) => return Err(e),
-        }
+        };
         let Some(collection) = item.provider_id("TmdbCollection").filter(|c| !c.is_empty()) else {
-            return Ok(Vec::new());
+            return if known { Ok(Vec::new()) } else { Err(Error::NotRemembered) };
         };
         let q = ItemsQuery::new()
             .types([ItemKind::BoxSet])
             .recursive(true)
+            .for_page()
             .sort([SortBy::SortName], SortOrder::Ascending);
         let sets = self.items(&q).await?.items;
         Ok(sets
@@ -1068,6 +1180,7 @@ impl Client {
     pub async fn collection_items(&self, collection_id: &str) -> Result<Vec<Item>> {
         let q = ItemsQuery::new()
             .parent(collection_id)
+            .for_page()
             .sort([SortBy::PremiereDate, SortBy::ProductionYear, SortBy::SortName], SortOrder::Ascending);
         Ok(self.items(&q).await?.items)
     }
@@ -1081,6 +1194,7 @@ impl Client {
     pub async fn search_kinds(&self, term: &str, kinds: &[ItemKind], limit: u32) -> Result<Vec<Item>> {
         let q = ItemsQuery::new()
             .search(term)
+            .for_page()
             .types(kinds.iter().copied())
             .recursive(true)
             .sort([SortBy::SortName], SortOrder::Ascending)
@@ -1123,12 +1237,12 @@ impl Client {
 
     /// The same for something played at `at` (ISO 8601), not now.
     pub async fn mark_played_at(&self, id: &str, at: Option<&str>) -> Result<UserData> {
-        self.user_data_call(Method::POST, "/UserPlayedItems", id, at).await
+        self.user_data_call(Method::POST, PLAYED, id, at).await
     }
 
     /// `DELETE /UserPlayedItems/{id}`. Returns the new user data.
     pub async fn mark_unplayed(&self, id: &str) -> Result<UserData> {
-        self.user_data_call(Method::DELETE, "/UserPlayedItems", id, None).await
+        self.user_data_call(Method::DELETE, PLAYED, id, None).await
     }
 
     /// `POST` / `DELETE /UserFavoriteItems/{id}`.
@@ -1143,7 +1257,14 @@ impl Client {
             .request(method, &format!("{prefix}/{}", path_seg(id)))
             .query(&[("userId", s.user_id.as_str())])
             .query(&[("datePlayed", played_at)]);
-        self.writing(id, self.send_json(rb)).await
+        let told: UserData = self.writing(id, self.send_json(rb)).await?;
+        // A heart on a show says nothing of its episodes.
+        if prefix == PLAYED {
+            self.memory.mark(id, &told);
+        } else {
+            self.memory.set(id, &told);
+        }
+        Ok(told)
     }
 
     /// Runs `request`, which changes where the user is with `id`. The server's
@@ -1261,6 +1382,15 @@ impl Client {
             || u.path() == base_path
             || u.path().strip_prefix(base_path).is_some_and(|rest| rest.starts_with('/'))
     }
+}
+
+/// Where titles are marked watched.
+const PLAYED: &str = "/UserPlayedItems";
+
+/// By what an answer is remembered: path and query, without a sign-in.
+fn key_of(rb: &RequestBuilder) -> Option<String> {
+    let request = rb.try_clone()?.build().ok()?;
+    Some(format!("{}?{}", request.url().path(), request.url().query().unwrap_or_default()))
 }
 
 /// Percent-encode one path segment (ids are hex, but be safe).

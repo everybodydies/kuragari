@@ -74,17 +74,22 @@ impl Host for App {
                 let app = self.clone();
                 self.on_ui(move |w| set_status(&app, w, service, connected, busy, label));
             }
-            News::Away { service, away } => self.on_ui(move |w| {
-                let st = w.global::<AppState>();
-                match service {
-                    Service::Simkl => st.set_simkl_away(away),
-                    Service::AniList => st.set_anilist_away(away),
-                    Service::MyAnimeList => st.set_mal_away(away),
+            News::Away { service, away } => {
+                if away {
+                    crate::internet::look(self);
                 }
-                if !away {
-                    crate::again::hurry();
-                }
-            }),
+                self.on_ui(move |w| {
+                    let st = w.global::<AppState>();
+                    match service {
+                        Service::Simkl => st.set_simkl_away(away),
+                        Service::AniList => st.set_anilist_away(away),
+                        Service::MyAnimeList => st.set_mal_away(away),
+                    }
+                    if !away {
+                        crate::again::hurry();
+                    }
+                });
+            }
             News::Pin { code, url, link, seconds } => self.on_ui(move |w| {
                 let st = w.global::<AppState>();
                 st.set_simkl_pin(code.into());

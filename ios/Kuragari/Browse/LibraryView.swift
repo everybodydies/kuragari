@@ -300,6 +300,7 @@ struct LibraryView: View {
     @ViewBuilder private var letters: some View {
         if filters.sort == .title, !isStale, let total, total >= 60 {
             LetterStrip(descending: filters.descending) { going = Going(letter: $0) }
+                .disabled(app.isCutOff)
                 .padding(.vertical, 8)
                 // They stay where they are when the tabs shrink.
                 .padding(.bottom, wholeBar.height + covered + (app.tracking.connected && !TabBar.holdsSwitch ? switchHeight : 0))
@@ -319,8 +320,14 @@ struct LibraryView: View {
                     CardGrid(cards: cards, zoom: zoom, filters: listing.map { String(describing: $0.filters) }, places: posterPlaces)
                         .dims(isStale, then: Theme.move)
                         .allowsHitTesting(!isStale)
-                    if let problem = loadingMore.problem { StaleStrip(title: "Couldn't load more", message: problem) { loadingMore.clear() } }
-                    if next != nil, loadingMore.problem == nil, !isStale { ProgressView().frame(maxWidth: .infinity).padding() }
+                    if next != nil, !isStale, app.isCutOff || loadingMore.isOffline {
+                        // It goes on by itself.
+                        WaitsLine(text: moreWaits()).padding(.vertical).transition(.opacity)
+                    } else if let problem = loadingMore.problem {
+                        StaleStrip(title: "Couldn't load more", message: problem) { loadingMore.clear() }
+                    } else if next != nil, !isStale {
+                        ProgressView().frame(maxWidth: .infinity).padding()
+                    }
                 } else if loading.problem == nil, libraries?.isEmpty != true {
                     GridSkeleton()
                 }
@@ -434,11 +441,27 @@ struct LibraryView: View {
         app.ahead.libraryShows()
         let ahead = cards == nil ? app.ahead.wall : nil
         var isIn = false
+        /// As the server had it last, if it is away.
+        var remembered: Wall?
         await loading.load(app, wants: { asked == wanted }) { rust in
+            // Known to be away: what it said before is there at once.
+            @MainActor func standIn() async {
+                guard cards == nil || isStale, let before = await self.remembered(asked, rust), !Task.isCancelled, asked == wanted, cards == nil || isStale else { return }
+                show(before)
+            }
+            if rust.serverIsAway() { await standIn() }
+            // And as soon as it looks so, which can be while it is asked for its libraries.
+            let silent = cards == nil || isStale ? app.whenSilent(standIn) : nil
+            defer { silent?.cancel() }
             let known = if let ahead { ahead.libraries } else { try await rust.libraries() }
             guard !Task.isCancelled, asked == wanted else { throw CancellationError() }
             try take(known, for: asked)
-            return known.isEmpty ? nil : try await wall(for: asked, ahead: ahead, rust)
+            do {
+                return known.isEmpty ? nil : try await wall(for: asked, ahead: ahead, rust)
+            } catch {
+                if error.isOffline, cards == nil || isStale { remembered = await self.remembered(asked, rust) }
+                throw error
+            }
         } show: { (new: Wall?) in
             isIn = true
             loadingMore.clear()
@@ -460,12 +483,30 @@ struct LibraryView: View {
                 (listing, total) = (self.asked, new.total)
             }
         } failed: { _ in
-            // What was asked for isn't these.
-            if isStale { (cards, listing, total) = (nil, nil, nil) }
+            if let remembered {
+                show(remembered)
+            } else if isStale {
+                // What was asked for isn't these.
+                (cards, listing, total) = (nil, nil, nil)
+            }
         }
         guard isIn else { return }
         // Left before that has answered, it asks again the next time.
         if let ahead, ahead.isOld { await reload(quietly: true) } else { loaded = wanted }
+    }
+
+    /// What is remembered of a list, in the place of another one.
+    private func show(_ remembered: Wall) {
+        // So that the old posters fade here as well.
+        withAnimation(Theme.appear) {
+            if listing != asked {
+                nearEnd = false
+                walls += 1
+                posterPlaces = PosterPlaces(isNext: listing != nil && !reduceMotion)
+            }
+            (cards, next) = (remembered.cards.unique, remembered.next)
+            (listing, total) = (asked, remembered.total)
+        }
     }
 
     /// The same library, and the posters are at their top.
@@ -516,6 +557,17 @@ struct LibraryView: View {
             (wall.total, wall.next) = (page.total, page.next)
         }
         return wall
+    }
+
+    /// What was loaded of the list since the app was started.
+    private func remembered(_ asked: Wanted, _ rust: Kuragari) async -> Wall? {
+        guard let library = asked.library else { return nil }
+        var wall = Wall(next: 0)
+        while let from = wall.next, let page = await rust.rememberedLibraryPage(library: library, filters: asked.filters, start: from, most: 60) {
+            wall.cards += page.cards
+            (wall.total, wall.next) = (page.total, page.next)
+        }
+        return wall.cards.isEmpty ? nil : wall
     }
 
     /// Without them the menu still sorts and filters by the rest.

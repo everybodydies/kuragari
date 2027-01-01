@@ -325,7 +325,7 @@ struct RequestSheet: View {
             dismiss()
         }
         .buttonStyle(PrimaryButtonStyle())
-        .disabled(ticked.isEmpty && !pick.isFilm)
+        .disabled(ticked.isEmpty && !pick.isFilm || app.lacksSeerr)
         .frame(maxWidth: 480)
         .padding(.horizontal, 24)
         .padding(.vertical, 8)
@@ -382,12 +382,13 @@ private struct RequestedRow: View {
     let busy: Bool
     let change: (RequestChange) -> Void
 
+    @Environment(AppModel.self) private var app
     @State private var question: RequestChange?
 
     var body: some View {
         HStack(spacing: 16) {
             words.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 8) { answers }.buttonBorderShape(.circle)
+            HStack(spacing: 8) { answers }.buttonBorderShape(.circle).disabled(app.lacksSeerr)
         }
         .opacity(busy ? 0.5 : 1)
         .allowsHitTesting(!busy)

@@ -282,7 +282,8 @@ pub async fn read_lists(
     if !there.any() {
         return Ok(lists);
     }
-    let library = anime_match::library(client).await.map_err(|e| {
+    // Something is downloaded by it: not as it was before the server went away.
+    let library = anime_match::library_now(client).await.map_err(|e| {
         log::info!("library for auto-download: {e}");
         NoLists::Away
     })?;
