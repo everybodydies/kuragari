@@ -452,7 +452,6 @@ export component ListsScreen inherits Rectangle {
                     short-wave: root.menu-wave;
                     // Arrives after the half above it (two steps, 48 ms).
                     wave-offset: root.show-have ? Math.min(2, Math.ceil(root.nh / Math.max(1, root.hc))) : 0;
-                    quiet-absent: true;
                     dim-absent: false;
                     request-button: false;
                     absent-opens: true;

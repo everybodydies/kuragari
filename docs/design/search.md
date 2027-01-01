@@ -18,7 +18,7 @@ Request section, no Show filter, and "Search your library" in the field.
 
 - Library results say what they are ("Movie · 2023", "Series · 2016").
 - Request uses the same request cards as Home (quiet glass Request on the
-  art, and status pills: "Partly in library", "Requested", "On its way");
+  art, and where it stands as a symbol: "Partly in library", "Requested", "On its way");
   the cover opens the title's page. Titles already on the server are left out of
   it when "In your library" lists them; a show with some seasons on the
   server can still be requested. "No matches" waits until Seerr has

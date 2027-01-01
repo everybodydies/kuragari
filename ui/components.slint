@@ -96,7 +96,9 @@ export component Icon inherits Path {
     in property <length> size: 20px;
     in property <length> weight: 2px;
 
-    property <bool> solid: name == "play" || name == "pause" || name == "next" || name == "previous" || name == "fast-forward" || name == "star-filled" || name == "heart-filled";
+    property <bool> solid: name == "play" || name == "pause" || name == "next" || name == "previous" || name == "fast-forward" || name == "star-filled" || name == "heart-filled" || root.cut;
+    // Shapes with parts cut out of them, which a line around would close again.
+    property <bool> cut: name == "clock-filled" || name == "half-circle";
 
     width: size;
     height: size;
@@ -110,7 +112,7 @@ export component Icon inherits Path {
     animate fill, stroke { duration: root.fade; easing: ease-out; }
     fill: solid ? color : transparent;
     stroke: solid ? color : color;
-    stroke-width: solid ? 1px : weight;
+    stroke-width: cut ? 0px : solid ? 1px : weight;
     stroke-line-cap: round;
     stroke-line-join: round;
     commands:
@@ -187,7 +189,14 @@ export component Icon inherits Path {
         // Auto-download: two arrows, as on the iPhone.
         name == "sync" || name == "auto-download" ? "M 4.5 11 A 7.5 7.5 0 0 1 18 7 M 18 3.5 L 18 7.5 L 14 7.5 M 19.5 13 A 7.5 7.5 0 0 1 6 17 M 6 20.5 L 6 16.5 L 10 16.5" :
         name == "calendar" ? "M 4 6 L 20 6 L 20 20 L 4 20 Z M 4 10.5 L 20 10.5 M 8.5 3.5 L 8.5 7.5 M 15.5 3.5 L 15.5 7.5" :
-        name == "clock" ? "M 3.5 12 A 8.5 8.5 0 1 0 20.5 12 A 8.5 8.5 0 1 0 3.5 12 Z M 12 7.5 L 12 12 L 15 14" :
+        // It says ten and the outlined one nine, as on the iPhone. The hands go round the
+        // other way than the disc, and so are holes in it.
+        name == "clock-filled" ? "M 2.5 12 A 9.5 9.5 0 1 0 21.5 12 A 9.5 9.5 0 1 0 2.5 12 Z M 10.6 6.4 L 13.4 6.4 L 13.4 13.2 L 12.3 13.68 L 7.45 10.88 L 8.75 8.62 L 10.6 9.69 Z" :
+        // A ring whose right half is filled, as on the iPhone: partly in the library.
+        name == "half-circle" ? "M 2.5 12 A 9.5 9.5 0 1 0 21.5 12 A 9.5 9.5 0 1 0 2.5 12 Z M 12 19.2 A 7.2 7.2 0 0 1 12 4.8 Z" :
+        // In the library: a row of books, as on the iPhone.
+        name == "books" ? "M 2.5 4 L 8 4 L 8 20.5 L 2.5 20.5 Z M 8 8 L 13.5 8 L 13.5 20.5 L 8 20.5 Z M 14.8 8.3 L 18.6 7.2 L 22 19.2 L 18.2 20.3 Z" :
+        name == "clock" ? "M 3.5 12 A 8.5 8.5 0 1 0 20.5 12 A 8.5 8.5 0 1 0 3.5 12 Z M 12 7 L 12 12 L 8.3 12" :
         // Watched: a check in a circle (the watched badge, outlined).
         // A ticked box, as Select turns the cards into.
         name == "check-box" ? "M 7 4 L 17 4 A 3 3 0 0 1 20 7 L 20 17 A 3 3 0 0 1 17 20 L 7 20 A 3 3 0 0 1 4 17 L 4 7 A 3 3 0 0 1 7 4 Z M 8.2 12.4 L 10.9 15 L 15.9 9.3" :
@@ -1233,35 +1242,57 @@ export component PlayedBadge inherits Rectangle {
     Icon { name: "check"; size: root.size * 0.68; weight: 2.6px; color: Theme.on-accent; }
 }
 
-// Where a title stands, over the top left of its poster. The words are the
-// same on every screen: "In library", "Partly in library", "Requested", "On
-// its way" (plus "Requesting…" while it is sent, and "Not in library").
+// A word over a picture, such as "Watched" on an episode.
 export component StatusPill inherits Rectangle {
     in property <string> text;
-    // The icon before it, for what Seerr has been asked for: that is accent.
-    in property <string> mark;
     width: row.preferred-width;
     height: 22px;
     border-radius: 11px;
     background: Theme.glass-strong;
     border-width: 1px;
-    border-color: root.mark != "" ? Theme.accent.with-alpha(0.35) : Theme.hairline;
+    border-color: Theme.hairline;
     row := HorizontalLayout {
-        padding-left: root.mark != "" ? 6px : 9px;
+        padding-left: 9px;
         padding-right: 9px;
-        spacing: 4px;
-        if root.mark != "": Rectangle {
-            width: 13px;
-            // The clock's ring and hands would run together in a heavy line.
-            Icon { name: root.mark; size: 13px; weight: root.mark == "clock" ? 1.8px : 2.4px; color: Theme.accent; }
-        }
         Text {
             text: root.text;
-            color: root.mark != "" ? Theme.accent : Theme.text;
+            color: Theme.text;
             font-size: 11px;
             font-weight: 600;
             vertical-alignment: center;
         }
+    }
+}
+
+// Where a title stands, as a symbol in the top left corner of its poster. The
+// words come while the pointer is on it or the card has the keyboard; a screen
+// reader has them from the card (CardWords).
+component StandMark inherits Rectangle {
+    in property <string> mark;
+    in property <string> text;
+    in property <bool> hovered;
+    in property <bool> focused;
+    in property <bool> pressed;
+    // From the corner, how far the pointer counts as on it.
+    out property <length> reach: 36px;
+    x: 0;
+    y: 0;
+    width: root.reach;
+    height: root.reach;
+    // The corner is dark for the symbol, whatever the picture.
+    Rectangle {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: 144px;
+        height: 144px;
+        background: @radial-gradient(circle, Theme.scrim 0%, Theme.scrim 12%, Theme.scrim.with-alpha(0) 70%);
+    }
+    Icon { x: Theme.sp-2; y: Theme.sp-2; name: root.mark; size: root.mark == "books" ? 20px : 18px; weight: root.mark == "books" ? 1.6px : 2px; color: Theme.on-art; }
+    HoverTip {
+        text: root.text;
+        shown: root.hovered || root.focused;
+        focused: root.focused;
+        pressed: root.pressed;
     }
 }
 
@@ -1480,9 +1511,6 @@ export component MediaCard inherits Rectangle {
     // Keyboard focus from Home's arrow keys: a ring round the artwork, plus the
     // hover zoom and play glyph so it reads like the pointer is on it.
     in property <bool> focused: false;
-    // In a section that already says "not in your library": no pill
-    // repeats it.
-    in property <bool> quiet-absent: false;
     // Collection films the library lacks are dimmed among the films it has.
     // Home's Seerr rows turn that off: there most titles are missing.
     in property <bool> dim-absent: true;
@@ -1585,17 +1613,21 @@ export component MediaCard inherits Rectangle {
     // nobody can request here (no Seerr).
     property <bool> absent: card.kind == "request";
     property <bool> requestable: absent && (card.status == "missing" || card.status == "partial");
-    // Seerr has been asked for it.
-    property <bool> asked: card.status == "requested" || card.status == "requesting" || card.status == "on-its-way";
     property <bool> current: card.status == "current";
-    // The words of its status pill (StatusPill), "" for none.
+    // The symbol on its picture (StandMark), "" for none.
+    property <string> stand-mark: card.status == "in-library" ? "books"
+        : card.status == "partial" ? "half-circle"
+        : card.status == "requested" ? "clock"
+        : card.status == "requesting" ? "sync"
+        : card.status == "on-its-way" ? "clock-filled"
+        : card.status == "failed" ? "alert" : "";
+    // What it means.
     property <string> standing: card.status == "in-library" ? "In library"
         : card.status == "partial" ? "Partly in library"
         : card.status == "requested" ? "Requested"
         : card.status == "requesting" ? "Requesting…"
         : card.status == "on-its-way" ? "On its way"
-        : card.status == "failed" ? "Failed"
-        : root.absent && !root.requestable && !root.quiet-absent ? "Not in library" : "";
+        : card.status == "failed" ? "Failed" : "";
     property <bool> playable: card.kind == "movie" || card.kind == "episode" || card.kind == "extra" || card.kind == "other";
     // Without the server only what is downloaded plays. Asked anew with each hover.
     property <bool> can-start: !AppState.offline || ((root.hovered || root.card.progress > 0) && AppState.plays-here(root.card.id));
@@ -1713,11 +1745,12 @@ export component MediaCard inherits Rectangle {
             }
         }
         // Where it stands, top left.
-        if root.standing != "": StatusPill {
-            x: 8px;
-            y: 8px;
+        if root.stand-mark != "": StandMark {
+            mark: root.stand-mark;
             text: root.standing;
-            mark: root.card.status == "requesting" ? "sync" : root.asked ? "clock" : "";
+            hovered: touch.has-hover && touch.mouse-x < self.reach && touch.mouse-y < self.reach;
+            focused: !touch.has-hover && (root.focused || (fs.has-focus && !root.arrow-focus));
+            pressed: touch.pressed;
         }
         Rectangle {
             border-radius: root.radius;
@@ -2697,8 +2730,6 @@ export component PosterGrid inherits Rectangle {
         return Math.floor(i / root.cols) * (root.card-h + root.row-gap);
     }
     out property <length> card-height: card-h;
-    // Every card is a title the library lacks (see MediaCard.quiet-absent).
-    in property <bool> quiet-absent: false;
     // Titles the library lacks open on click (see MediaCard.absent-opens).
     in property <bool> absent-opens: false;
     // See MediaCard.dim-absent.
@@ -2796,7 +2827,6 @@ export component PosterGrid inherits Rectangle {
                         focused: cell.i == root.focus-index;
                         ring: !root.glide-ring;
                         play-key: root.play-key;
-                        quiet-absent: root.quiet-absent;
                         arrow-focus: root.roving-focus;
                         full-title: root.full-titles;
                         tab-stop: root.roving-focus && (cell.i == ring.at || cell.i == root.focus-index);

@@ -42,7 +42,7 @@ show's next episode is there too, as "Requested" only if its season was requeste
   poster card of every other screen (Play on hover for an episode or film
   that is here, watched tick, progress, card actions menu without Mark
   watched on an episode that isn't here, since it would mark the show), with its
-  status pill top left and when it airs bottom left: the time, "In 40 min"
+  symbol for where it stands top left and when it airs bottom left: the time, "In 40 min"
   on `brand` within the hour, "Aired", "New episode" (a show's date
   without a time) or "Time TBA". It moves on while the page is open, as today
   does at midnight. The time steps up over the Play button.

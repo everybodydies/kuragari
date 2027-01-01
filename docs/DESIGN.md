@@ -210,7 +210,7 @@ to `text` while the pointer is over them.
   watched, a dark pill with the count for unwatched episodes.
 - Score bubble: a service's average for a title as the service writes it (out
   of 100 on AniList, "★ 84"; out of 10 on Simkl, "★ 8.4"; the star drawn), in
-  the "In library" pill's shape and colours, bottom left on posters. When a Request or Watch button shows along the bottom the bubble
+  the unwatched count's shape and colours, bottom left on posters. When a Request or Watch button shows along the bottom the bubble
   glides above it (240 ms, out quint; at once with Reduce motion). No score
   yet, no bubble. AniList's titles carry it, and so do Simkl's, whose lists
   come without it: there the bubbles fill in within seconds the first time. On
@@ -334,22 +334,22 @@ The pill with the keys (`KeyHint`) uses the same words on every page: "Enter ope
 plays · R requests · F sorts and filters · Esc hides · ? all keys". It leaves out what a
 page doesn't have, adds its own before F, and always ends with "? all keys".
 
-A title stands in the same words everywhere, as a pill over its poster's top
-left: "In library", "Partly in library", "Requested", "On its way" (Seerr has
-sent it on), "Requesting…" while it is sent. What Seerr has been asked for is
-accent with a clock; what is here is plain text. Never "Available" or "On
-your server".
+A title stands in the same words everywhere: "In library", "Partly in library",
+"Requested", "On its way" (Seerr has sent it on), "Requesting…" while it is sent.
+Never "Available" or "On your server". On a poster it is a white symbol in the dark
+top left corner: books, a half-filled circle, a clock, a filled clock, two arrows. On
+the desktop its words come in a tooltip while the pointer is on the symbol or the
+card has the keyboard, and a screen reader has them from the card.
 
-On the iPhone, "In library" is a small row of books, white on a card's picture
-and green in the Calendar, with the words for VoiceOver. The other three
-are a symbol on a picture too, and words elsewhere, as in the page to request a title and Requests. "Open in Library" has the
+On the iPhone, "In library" is the books in the Calendar too, green, with the words
+for VoiceOver. The other three are words elsewhere, as in the page to request a title and Requests. "Open in Library" has the
 books too, and "Partly in library" a half-filled circle.
 
 | Part | For |
 |---|---|
 | `ErrorState` | "Couldn't load …": centred, the alert in `danger` (quiet under a list that stays), the reason, Try again, and at most one other way on. No Back: the floating button is there |
 | `EmptyState` | Nothing to show, nothing matches |
-| `MediaCard` | Every poster and still, on every screen: status pill top left, watched tick (22 px) or count top right, time or score bottom left, progress (4 px, `accent-pressed`) along the bottom. A quiet Request button is always there on what can be requested and takes the brand fill on hover, but not on the AniList and Simkl pages or on their titles in Search (R and the menu there); Play comes on hover |
+| `MediaCard` | Every poster and still, on every screen: where it stands top left (`StandMark`), watched tick (22 px) or count top right, time or score bottom left, progress (4 px, `accent-pressed`) along the bottom. A quiet Request button is always there on what can be requested and takes the brand fill on hover, but not on the AniList and Simkl pages or on their titles in Search (R and the menu there); Play comes on hover |
 | `CardMenu` | Right-click, the Menu key or Shift+F10 on any of them |
 | `ConfirmButtons` | A question before something is lost |
 | `MenuPanel`, `MenuRow` | Every pop-up menu and choice list: 12 px corners, solid `paper`, 36 px rows in `text` (54 px when a long detail goes under the text), a tick on the choice that is set. The player's menus are the exception: 40 px rows, since they are read over moving video from further away |

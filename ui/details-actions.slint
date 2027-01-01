@@ -422,7 +422,7 @@ component AbsentMain inherits Button {
     enabled: self.does != "refused" && !self.waits;
     tip-detail: root.waits ? AppState.needs-seerr : "";
     kind: self.does == "refused" ? "secondary" : "primary";
-    icon: self.does == "request" ? "plus" : self.does == "requested" ? "clock" : self.does == "open" ? "stack"
+    icon: self.does == "request" ? "plus" : root.a.request == "on-its-way" ? "clock-filled" : self.does == "requested" ? "clock" : self.does == "open" ? "stack"
         : self.does == "plan" ? "bookmark" : self.does == "edit" ? "edit" : "";
     text: root.a.request == "in-library" ? "Open in library"
         : root.a.request == "more" ? "Request more"

@@ -82,7 +82,7 @@ component RecentRow inherits Rectangle {
 }
 
 // Seerr results as the same request cards Home and collections use, with
-// the same status pills. Shows with some seasons on the server can still be
+// the same symbols. Shows with some seasons on the server can still be
 // requested (the season picker offers the missing ones). Titles already on
 // the server are left out by Rust when the library half lists them;
 // otherwise they say "In library".
@@ -109,7 +109,6 @@ component SeerrGrid inherits LongFade {
         x: Math.mod(i, root.cols) * (root.card-w + root.gap);
         y: Math.floor(i / root.cols) * (root.card-h + root.row-gap);
         width: root.card-w;
-        quiet-absent: true;
         dim-absent: false;
         full-title: true;
         focused: i == root.focus-index;
