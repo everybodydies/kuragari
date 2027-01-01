@@ -172,6 +172,14 @@ in [motion.md](motion.md).
   fingers pulled apart fill the screen, and a tap with both pauses or plays
   and leaves the controls as they are; a light tap is felt. A menu grows out of its buttons' glass
   and goes back into it, unless a panel opens in its place.
+- **From one episode to the next**, by itself or picked in the player, only the
+  episode and the show's name come up, where the controls have them, with a soft
+  shadow in place of their shade. They fade in once the video plays and out after
+  2 seconds (250 ms each). Loading, buffering and skipping don't bring the
+  controls up, a tap does. They come when something else pauses the episode
+  in these seconds or keeps it from starting, and are there from the start with VoiceOver or Switch Control, in Watch Together, and for anything
+  opened from a page. Names stay on one line and lose their end, never the
+  season and episode number.
 - **The way back after a long pull**: a minute or more on the timeline brings
   "Back to 27:15" there for 6 seconds, left of a skip button if there is one,
   or over the Up next card. A second pull meanwhile keeps the first place, and

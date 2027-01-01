@@ -5,12 +5,27 @@ import SwiftUI
 /// What takes the controls' place.
 enum PlayerPanel { case sync, following, parts, marking, info }
 
+/// The name of an episode that follows another, which starts without the
+/// controls. It stands where they have it.
+enum StartName {
+    /// The video doesn't play yet.
+    case due
+    case shown
+    /// It was there for long enough.
+    case gone
+    /// The controls have been up, and have the name from now on.
+    case over
+}
+
 /// The controls over the video. All of them are there from the start, dimmed
 /// until the video is, so none comes in later.
 struct PlayerControls: View {
     let model: PlayerModel
     /// They are only faded, as a menu closes when its button goes away.
     let shown: Bool
+    let name: StartName
+    /// What a title leaves free for a button that counts down and its Cancel.
+    let countdownRoom: CGFloat
     /// They came up a moment ago, and a second tap that skips may follow.
     let settles: Bool
     /// A part is being marked: only playing and seeking are left.
@@ -113,24 +128,36 @@ struct PlayerControls: View {
 
     // MARK: Bottom
 
+    /// "S1 · E4 · The Long Tide", on one line, so a long name loses its end and
+    /// never the numbers. "Hide spoilers" keeps it back until the controls show.
+    private var episode: String {
+        if name != .over, let next = model.wentOnTo, app.hides(next) { return next.safeSubtitle }
+        return model.subtitle
+    }
+
     /// What plays, then the timeline, and under it what else there is to watch
     /// and the menus for how, all in the thumbs' reach.
     private var bottomBar: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !marks {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !model.subtitle.isEmpty { Text(model.subtitle).font(.subheadline.weight(.medium)) }
+                    if !episode.isEmpty { Text(episode).font(.subheadline.weight(.medium)) }
                     Text(model.title).font(.title2.bold())
                 }
                 .foregroundStyle(.white)
+                // The shade is only there with the controls.
+                .shadow(color: .black.opacity(name == .over ? 0 : 0.6), radius: 3, y: 1)
                 .lineLimit(1)
                 // On a phone on its side, larger ones run under the play button,
                 // on the lowest ones already the next size.
                 .dynamicTypeSize(height == .compact ? ...(isRoomy ? DynamicTypeSize.xLarge : .large) : ...DynamicTypeSize.accessibility5)
                 // What is offered over the video stands at the other end. Three
                 // offers at once need all the room.
-                .padding(.trailing, hasCard ? PlayerLook.cardRoom : PlayerLook.room(for: model, in: textSize))
-                .opacity(shown && scrubbing == nil && model.skipsIn == nil ? 1 : 0)
+                .padding(.trailing, nameRoom)
+                // At once, or a long name's end would move as it fades.
+                .animation(nil, value: nameRoom)
+                .opacity(name == .shown || shown && scrubbing == nil && model.skipsIn == nil ? 1 : 0)
+                .animation(Theme.appear, value: name)
                 .animation(Theme.appear, value: model.title)
                 .animation(Theme.appear, value: model.skipsIn == nil)
                 .allowsHitTesting(false)
@@ -242,6 +269,14 @@ struct PlayerControls: View {
     /// Out from under the next episode's card, or the question about a part, on
     /// a phone on its side.
     private var shift: CGFloat { height == .compact && hasCard ? -158 : 0 }
+
+    /// What the name leaves free. One that goes, by itself or as the controls
+    /// come, keeps its place beside the countdown until it is gone.
+    private var nameRoom: CGFloat {
+        if hasCard { return PlayerLook.cardRoom }
+        if model.skipsIn != nil { return countdownRoom }
+        return PlayerLook.room(for: model, in: textSize)
+    }
 
     private var hasCard: Bool { model.showsNext || model.doubt != nil && model.skipsIn == nil }
 

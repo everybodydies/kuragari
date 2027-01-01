@@ -866,6 +866,17 @@ struct PlayerTests {
         }
     }
 
+    @Test func onlyAFollowingEpisodeStartsWithoutTheControls() async throws {
+        try await play(.init(following: [next])) { model, _ in
+            #expect(model.wentOnTo == nil)
+            try await show(PlayerModel(rust: server, next: next, after: model)) { after in
+                #expect(after.wentOnTo?.id == "e2")
+                // It was asked for by hand.
+                #expect(PlayerModel(rust: server, again: after, converted: false).wentOnTo == nil)
+            }
+        }
+    }
+
     @Test func thePreviousEpisodeIsKnownAlsoAfterTheLastOne() async throws {
         try await play(.init(previous: next)) { model, _ in
             try await eventually("nothing follows") { !model.mayFollow }

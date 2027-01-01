@@ -44,10 +44,11 @@ enum PlayerLook {
     static let cardRoom: CGFloat = 356
     /// Two buttons in larger text, one with a time over an hour.
     static let largeRoom: CGFloat = 490
+    static func pairRoom(in size: DynamicTypeSize) -> CGFloat { size > .xLarge ? largeRoom : cardRoom }
     /// Nothing while there is no button. The way back from a long pull stands
     /// beside the button that skips.
     static func room(for model: PlayerModel, in size: DynamicTypeSize) -> CGFloat {
-        if model.pulledFrom != nil, model.skippable != nil { return size > .xLarge ? largeRoom : cardRoom }
+        if model.pulledFrom != nil, model.skippable != nil { return pairRoom(in: size) }
         return model.pulledFrom != nil || model.skippable != nil || model.wayBack != nil || model.ahead != nil ? offerRoom : 0
     }
     /// The controls come and go.

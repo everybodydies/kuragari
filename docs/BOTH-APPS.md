@@ -162,6 +162,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Settings for hardware decoding, deinterlacing and the size of the buffer | Yes | No such settings. On Wi-Fi up to two minutes are loaded ahead, over cellular and in Low Data Mode 10 seconds |
 | Wait for 5 seconds of video after playback ran dry, so it doesn't stop again at once | Yes | Yes |
 | The controls go after 3 seconds, and not while paused, with a menu open or while the timeline or volume is held | Yes, and the mouse pointer goes with them, also when it rests on them | Yes |
+| The next episode starts without the controls | Yes, when it starts by itself; they show while it loads for longer than a moment. Without its name so far | Yes, with its name for 2 seconds; not in Watch Together, nor with VoiceOver or Switch Control |
 | Fullscreen, and whether a video starts and ends in it | Yes, two settings | Doesn't fit: videos always fill the screen |
 | The screen stays on while a video plays | Yes | Yes |
 | Finer moves along the timeline with the finger away from it | Doesn't fit: a mouse is exact | Yes |

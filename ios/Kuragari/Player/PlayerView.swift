@@ -14,7 +14,9 @@ struct PlayerView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switches
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showsControls = true
+    @State private var showsControls: Bool
+    /// What a following episode shows in place of the controls.
+    @State private var name: StartName
     /// A tap has just brought them up. A second one is still for the picture.
     @State private var settles = false
     /// Counts what was touched, so the controls stay a while longer.
@@ -28,11 +30,20 @@ struct PlayerView: View {
     @State private var volumeHeld = false
     @State private var panel: PlayerPanel?
     /// It loads for longer than a moment.
-    @State private var lags = true
+    @State private var lags: Bool
     /// It has waited for so long that it may never go on.
     @State private var waitsInVain = false
     /// Said for a moment after a double tap.
     @State private var jump: Jump?
+
+    init(model: PlayerModel) {
+        self.model = model
+        // VoiceOver and Switch Control need something to go to.
+        let isQuiet = model.wentOnTo != nil && !UIAccessibility.takesTime
+        _showsControls = State(initialValue: !isQuiet)
+        _name = State(initialValue: isQuiet ? .due : .over)
+        _lags = State(initialValue: !isQuiet)
+    }
 
     private struct Jump: Equatable {
         var forward: Bool
@@ -52,6 +63,8 @@ struct PlayerView: View {
     @State private var safeEdge: CGFloat = 0
     /// The same at the bottom, for what is offered.
     @State private var safeBottom: CGFloat = 0
+    /// Between the safe areas at the sides.
+    @State private var width: CGFloat = 0
     /// How the picture sits on the screen.
     @State private var shownFit = Fit()
 
@@ -60,6 +73,7 @@ struct PlayerView: View {
             Color.clear
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { safeEdge = $0 }
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             Color.black.ignoresSafeArea()
             picture
             // Nothing to show or hide under the message. Hidden from VoiceOver,
@@ -82,7 +96,7 @@ struct PlayerView: View {
                 .background(.black)
             } else {
                 PlayerControls(
-                    model: model, shown: controlsUp, settles: settles, marks: marks, lags: lags, scrubbing: $scrubbing, menuOpen: $menuOpen, volumeHeld: $volumeHeld,
+                    model: model, shown: controlsUp, name: name, countdownRoom: countdownRoom, settles: settles, marks: marks, lags: lags, scrubbing: $scrubbing, menuOpen: $menuOpen, volumeHeld: $volumeHeld,
                     panel: $panel, touches: $touches
                 ) { dismiss() }
                     .padding(.trailing, besidePanel)
@@ -149,11 +163,23 @@ struct PlayerView: View {
             // Paused as the app was left, it may only wake up now.
             if !Task.isCancelled, player.state.isPlaying { showsControls = false }
         }
+        // Once there is a picture. What it waits for later doesn't bring it back.
+        .onChange(of: name == .due && player.state.isPlaying) { _, starts in if starts { name = .shown } }
+        .task(id: name) {
+            guard name == .shown else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { name = .gone }
+        }
+        .onChange(of: showsControls) { _, shows in if shows { name = .over } }
+        // Nothing else would say why the picture stands still.
+        .onChange(of: (name == .due || name == .shown) && model.phase == .open && player.isPaused) { _, stands in
+            if stands { showsControls = true }
+        }
         // Tapped just as they were leaving.
         .onChange(of: menuOpen) { _, open in if open { showsControls = true } }
         // A short wait, as after most jumps, needs no sign of its own.
         .task(id: waits) {
-            if waits, model.phase == .open { try? await Task.sleep(for: .milliseconds(350)) }
+            if waits, model.phase == .open || model.phase == .opening && name == .due { try? await Task.sleep(for: .milliseconds(350)) }
             if !Task.isCancelled { lags = waits }
         }
         .task(id: settles) {
@@ -414,6 +440,8 @@ struct PlayerView: View {
         guard model.phase == .open else { return }
         touches += 1
         bothTaps += 1
+        // This pause needs no explanation.
+        if name != .over { name = .gone }
         model.togglePlayback()
         settles = false
     }
@@ -623,7 +651,7 @@ struct PlayerView: View {
                 }
             }
             // As much as the title leaves, unless that is hidden.
-            .frame(maxWidth: counts || !showsControls ? .infinity : max(PlayerLook.room(for: model, in: textSize), PlayerLook.offerRoom) - 16, alignment: .trailing)
+            .frame(maxWidth: offersWidth(counts: counts), alignment: .trailing)
             // They move up with the controls, and like them leave the second of
             // two taps to the picture.
             .allowsHitTesting(!settles)
@@ -641,6 +669,18 @@ struct PlayerView: View {
         .animation(reduceMotion ? Theme.appear : Theme.move, value: shownAhead)
         .animation(reduceMotion ? Theme.appear : Theme.move, value: shownDoubt)
         .animation(reduceMotion ? Theme.appear : Theme.move, value: model.skipsIn == nil)
+    }
+
+    /// Beside a name at the start. On the narrowest iPhone the button's words
+    /// give way, so the season and episode number stay.
+    private var countdownRoom: CGFloat {
+        min(PlayerLook.pairRoom(in: textSize), max(PlayerLook.cardRoom, width - 160))
+    }
+
+    private func offersWidth(counts: Bool) -> CGFloat {
+        if name == .shown, counts { return countdownRoom - 16 }
+        if name != .shown, counts || !showsControls { return .infinity }
+        return max(PlayerLook.room(for: model, in: textSize), PlayerLook.offerRoom) - 16
     }
 
     /// What VoiceOver says when an offer comes up, as `offers` picks it.

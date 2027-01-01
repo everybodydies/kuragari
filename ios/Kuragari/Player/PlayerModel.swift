@@ -71,6 +71,9 @@ final class PlayerModel: Identifiable {
     private(set) var phase: Phase = .opening { didSet { look() } }
     private(set) var title = ""
     private(set) var subtitle = ""
+    /// The episode this went on to from another one, by itself or not. It
+    /// starts without the controls.
+    private(set) var wentOnTo: NextEpisode?
     /// The last position and length mpv gave: it clears its own at the end.
     private(set) var position = 0.0 {
         didSet {
@@ -324,6 +327,7 @@ final class PlayerModel: Identifiable {
         self.init(rust: rust, id: next.id, fromStart: false, before: before, sitting: before.sitting, readsAhead: readsAhead)
         title = next.title
         subtitle = next.subtitle
+        wentOnTo = next
     }
 
     /// The one `before` was, from where its end was skipped.
