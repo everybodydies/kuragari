@@ -17,13 +17,34 @@ extension Stand {
         switch self {
         case .missing: "nosign"
         case .partial: "circle.lefthalf.filled"
-        case .requested, .onItsWay: "clock"
+        case .requested: "clock"
+        case .onItsWay: "clock.fill"
         case .inLibrary: "checkmark"
+        }
+    }
+
+    /// On a picture, without words.
+    var mark: String? {
+        switch self {
+        case .missing: nil
+        case .inLibrary: "books.vertical"
+        case .partial, .requested, .onItsWay: symbol
         }
     }
 
     /// Seerr has been asked for it.
     var isAsked: Bool { self == .requested || self == .onItsWay }
+}
+
+/// What the symbol on a picture means, at the top of the menu a card has when held.
+struct StandNote: View {
+    let stand: Stand
+
+    var body: some View {
+        if let mark = stand.mark {
+            Section { Button(stand.label.titleCased, systemImage: mark) {}.offInMenu(true) }
+        }
+    }
 }
 
 /// Where a title stands, small and under the words of the white button that asks
@@ -71,6 +92,7 @@ struct SeerrCardView: View {
                 .accessibilityAddTraits(.isButton)
                 .liftsWhole()
                 .holdMenu {
+                    StandNote(stand: stand)
                     let pick = SeerrPick(card.card)
                     if app.seerr.canRequest(stand, isFilm: pick.isFilm) { RequestButton(isAsked: stand.isAsked) { requested = pick } }
                 }
@@ -82,7 +104,7 @@ struct SeerrCardView: View {
 
     private var label: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardPicture(card: card.card, size: size, inLibrary: stand == .inLibrary)
+            CardPicture(card: card.card, size: size, stand: stand)
                 .animation(Theme.appear, value: stand)
                 .matchedTransitionSource(id: source, in: zoom) { $0.clipShape(.rect(cornerRadius: Theme.artRadius)) }
             CardText(title: card.card.title, subtitle: card.card.subtitle, notes: CardNotes(stand: stand), tall: tall)

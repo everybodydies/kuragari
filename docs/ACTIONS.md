@@ -59,6 +59,7 @@ Home's banner has no menu: its buttons and the title's page do the same.
 
 | Action | Seerr's covers (Home, Search, a person, a collection) | Lists, Discover, Related | Calendar |
 |---|---|---|---|
+| What the symbol on the poster means, such as "Requested", grey and first. Only to read | Yes | Yes | No: the row says it in words |
 | Request, Request More | Yes | Yes | Yes |
 | Add to Planning, Add to Another List, Edit List Entry | No: Seerr doesn't know the entry on the list | Yes | Edit List Entry for an anime. No for the others: it is on your list already, or a title from Seerr |
 

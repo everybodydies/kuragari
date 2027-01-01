@@ -279,11 +279,13 @@ for: the letters beside a library, the week in the Calendar, the timeline.
   the thumb. The search field is at the bottom from iOS 26. A sheet is a list or
   a form with the system's bar: Close or Cancel at the left, Save as a tick at
   the right (`ios/Kuragari/Shared/SheetBar.swift`).
-- **Cards** have their words under the picture, in text: where a title stands and
-  "Finale". On the picture are the watched tick, the progress and Play, and in
-  Search, Lists and Discover a white row of books, top left in a darkened corner,
-  for what is in the library, and the scores, bottom left: the average in white and the user's own
-  in the accent, over a dark fade. With accessibility text sizes the scores are
+- **Cards** have their words under the picture, in text, also "Finale". On the
+  picture are the watched tick, the progress and Play, and top left where a title
+  stands, as a white symbol in a darkened corner (`PictureMarks`): a clock for "Requested", a
+  filled clock for "On its way" (if that changes in view, its hands go on by an hour, once, and not with Reduce Motion), a half-filled circle for "Partly in library", a
+  triangle for a request that failed, and in Search, Lists and Discover a row of
+  books for what is in the library. There are also the scores, bottom left: the average in white and the user's own
+  in the accent, over a dark fade. With accessibility text sizes the scores and the words for the symbol are
   under the picture instead, as large as the rest.
 - **Tapping a tab again** goes back from a page. On the first page it scrolls to
   the top, in the Calendar to today, and in Search it opens the keyboard.
@@ -335,12 +337,12 @@ page doesn't have, adds its own before F, and always ends with "? all keys".
 A title stands in the same words everywhere, as a pill over its poster's top
 left: "In library", "Partly in library", "Requested", "On its way" (Seerr has
 sent it on), "Requesting…" while it is sent. What Seerr has been asked for is
-accent with a check; what is here is plain text. Never "Available" or "On
+accent with a clock; what is here is plain text. Never "Available" or "On
 your server".
 
 On the iPhone, "In library" is a small row of books, white on a card's picture
-and green in the Calendar, with the words for VoiceOver. The other three keep
-their words, and so do the page to request a title and Requests. "Open in Library" has the
+and green in the Calendar, with the words for VoiceOver. The other three
+are a symbol on a picture too, and words elsewhere, as in the page to request a title and Requests. "Open in Library" has the
 books too, and "Partly in library" a half-filled circle.
 
 | Part | For |

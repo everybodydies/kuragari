@@ -105,8 +105,8 @@ struct CardScores {
     }
 }
 
-/// What else there is to say of a title, under its card: where it stands and
-/// that it ends its season. "In library" and the scores are on the picture
+/// What else there is to say of a title, under its card: that it ends its
+/// season. Where it stands and the scores are on the picture
 /// (`PictureMarks`), but very large text needs the room under it.
 struct CardNotes: View {
     var stand = Stand.missing
@@ -120,7 +120,7 @@ struct CardNotes: View {
     var body: some View {
         Group {
             if finale { FinaleLabel().foregroundStyle(Theme.secondary) }
-            if !stand.label.isEmpty, stand != .inLibrary {
+            if textSize.isAccessibilitySize, !stand.label.isEmpty, stand != .inLibrary {
                 Text(words ?? stand.label).foregroundStyle(stand.isAsked ? Theme.accent : Theme.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
             if let scores, textSize.isAccessibilitySize { Stars(scores: scores, average: Theme.secondary) }
@@ -130,10 +130,12 @@ struct CardNotes: View {
     }
 }
 
-/// On a title's picture: that the library has it, and its scores, the user's
+/// On a title's picture: where it stands, as a symbol, and its scores, the user's
 /// own in the accent. The card they are on says them to VoiceOver.
 struct PictureMarks: View {
-    var inLibrary = false
+    var stand = Stand.missing
+    /// Its request failed.
+    var failed = false
     var scores: CardScores?
     /// The line along the lower edge is there, which the scores stay clear of.
     var isStarted = false
@@ -142,6 +144,12 @@ struct PictureMarks: View {
 
     /// Very large ones are under the card.
     private var hasScores: Bool { !textSize.isAccessibilitySize && scores.map { !$0.average.isEmpty || !$0.own.isEmpty } == true }
+
+    private var symbol: String? {
+        // The words are under the card then (`CardNotes`), but not for the library.
+        if textSize.isAccessibilitySize, stand != .inLibrary { return nil }
+        return failed ? "exclamationmark.triangle.fill" : stand.mark
+    }
 
     var body: some View {
         ZStack {
@@ -153,16 +161,28 @@ struct PictureMarks: View {
                     startPoint: .top, endPoint: .bottom
                 )
             }
-            if inLibrary {
-                // The corner is dark for the books, as the lower edge is for the scores.
-                RadialGradient(colors: [.black.opacity(0.65), .clear], center: .topLeading, startRadius: 12, endRadius: 72)
-                Image(systemName: "books.vertical")
+            if let symbol {
+                ZStack {
+                    // The corner is dark for the symbol, as the lower edge is for the scores.
+                    RadialGradient(colors: [.black.opacity(0.65), .clear], center: .topLeading, startRadius: 12, endRadius: 72)
+                    Group {
+                        if stand.isAsked, !failed {
+                            ClockMark(isFilled: stand == .onItsWay)
+                        } else {
+                            Image(systemName: symbol).contentTransition(.opacity)
+                        }
+                    }
                     .font(.subheadline.weight(.bold))
+                    // White for all of them: the accent can't be read on a bright poster.
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.7), radius: 1)
                     .shadow(color: .black.opacity(0.7), radius: 6)
                     .padding(8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                // They fade as one.
+                .compositingGroup()
+                .transition(.opacity.animation(Theme.appear))
             }
             if let scores, hasScores {
                 ViewThatFits(in: .horizontal) {
@@ -180,6 +200,59 @@ struct PictureMarks: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// A clock, like the symbol "clock" but with hands that can move. It says nine, and
+/// filled ten: if that changes in view, an hour goes by, once. One that went on
+/// moving would say that the app is busy.
+private struct ClockMark: View {
+    let isFilled: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Image(systemName: "circle")
+                .overlay { hands(filled: false) }
+                .opacity(isFilled ? 0 : 1)
+            Image(systemName: "circle.fill")
+                // Cut out of it, as the symbol "clock.fill" has them.
+                .overlay { hands(filled: true).blendMode(.destinationOut) }
+                .compositingGroup()
+                .opacity(isFilled ? 1 : 0)
+        }
+        .animation(Theme.appear, value: isFilled)
+    }
+
+    /// With Reduce Motion each clock keeps its own hour, and one fades into the other.
+    private func hands(filled: Bool) -> some View {
+        ClockHands(hour: (reduceMotion ? filled : isFilled) ? 10 : 9).animation(reduceMotion ? nil : Theme.hour, value: isFilled)
+    }
+}
+
+/// Both hands of a clock at an hour, which may lie between two.
+private nonisolated struct ClockHands: Shape {
+    var hour: Double
+
+    var animatableData: Double {
+        get { hour }
+        set { hour = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height)
+        // As long, thick and low as in Apple's symbol.
+        let middle = CGPoint(x: rect.midX, y: rect.midY + side * 0.02)
+        /// `round`: how far round it points, from the top.
+        func tip(_ round: Double, _ length: Double) -> CGPoint {
+            CGPoint(x: middle.x + sin(round * 2 * .pi) * length * side, y: middle.y - cos(round * 2 * .pi) * length * side)
+        }
+        var path = Path()
+        path.move(to: tip(hour, 0.25))
+        path.addLine(to: middle)
+        path.addLine(to: tip(hour / 12, 0.19))
+        return path.strokedPath(StrokeStyle(lineWidth: side * 0.08, lineCap: .round, lineJoin: .round))
     }
 }
 
@@ -230,7 +303,7 @@ struct CardPicture: View {
     let card: Card
     let size: CGSize
     /// Said on it. For pages that also have titles the library lacks.
-    var inLibrary = false
+    var stand = Stand.missing
     var scores: CardScores?
 
     @Environment(AppModel.self) private var app
@@ -239,7 +312,7 @@ struct CardPicture: View {
         let card = app.marked(self.card)
         Artwork(address: card.imageUrl, side: max(size.width, size.height), symbol: card.symbol, blurs: card.still && app.hides(card))
             .frame(width: size.width, height: size.height)
-            .overlay { PictureMarks(inLibrary: inLibrary, scores: scores, isStarted: card.progress > 0) }
+            .overlay { PictureMarks(stand: stand, scores: scores, isStarted: card.progress > 0) }
             .overlay(alignment: .bottom) {
                 if card.progress > 0 { ProgressLine(value: card.progress) }
             }
@@ -462,6 +535,7 @@ struct CardView: View {
             }
             .liftsWhole()
             .holdMenu {
+                StandNote(stand: stand)
                 CardMenu(card: card, marks: marks, resumes: resumes, opens: playsOnTap ? { path?.wrappedValue.append(route) } : nil, listed: listed)
             }
     }
@@ -476,7 +550,7 @@ struct CardView: View {
 
     private var face: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardPicture(card: card, size: size, inLibrary: stand == .inLibrary, scores: scores)
+            CardPicture(card: card, size: size, stand: stand, scores: scores)
                 .matchedTransitionSource(id: source, in: zoom) {
                     $0.clipShape(.rect(cornerRadius: Theme.artRadius))
                 }

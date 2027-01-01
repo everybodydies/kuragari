@@ -94,6 +94,8 @@ enum Theme {
     }
     /// A page as wide as the screen that turns by itself, calmer than a swipe.
     static let turn = Animation.smooth(duration: 0.8)
+    /// A clock's hands go on by an hour, the long one once around.
+    static let hour = Animation.easeInOut(duration: 1.6)
     /// Something is picked.
     static let press = Animation.snappy(duration: 0.2)
 }

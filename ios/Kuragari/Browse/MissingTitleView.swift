@@ -604,7 +604,7 @@ private struct SeasonCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Artwork(address: season.posterUrl ?? poster, side: max(size.width, size.height), symbol: "tv")
                 .frame(width: size.width, height: size.height)
-                .overlay { PictureMarks(inLibrary: season.stand == .inLibrary) }
+                .overlay { PictureMarks(stand: season.stand, failed: season.status == "Failed") }
                 .clipShape(.rect(cornerRadius: Theme.artRadius))
                 .overlay { RoundedRectangle(cornerRadius: Theme.artRadius).strokeBorder(Theme.edge) }
             CardText(title: season.name, subtitle: season.detail, notes: CardNotes(stand: season.stand, words: season.standing))

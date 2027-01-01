@@ -1252,7 +1252,8 @@ export component StatusPill inherits Rectangle {
         spacing: 4px;
         if root.mark != "": Rectangle {
             width: 13px;
-            Icon { name: root.mark; size: 13px; weight: 2.4px; color: Theme.accent; }
+            // The clock's ring and hands would run together in a heavy line.
+            Icon { name: root.mark; size: 13px; weight: root.mark == "clock" ? 1.8px : 2.4px; color: Theme.accent; }
         }
         Text {
             text: root.text;
@@ -1716,7 +1717,7 @@ export component MediaCard inherits Rectangle {
             x: 8px;
             y: 8px;
             text: root.standing;
-            mark: root.card.status == "requesting" ? "sync" : root.asked ? "check" : "";
+            mark: root.card.status == "requesting" ? "sync" : root.asked ? "clock" : "";
         }
         Rectangle {
             border-radius: root.radius;

@@ -366,7 +366,8 @@ private extension SeerrWindowRow {
 
     /// "In library · by Sam", in grey, but red for what failed.
     var about: some View {
-        let stands = Text(status).foregroundStyle(failed ? Theme.danger : Theme.secondary)
+        // With the sign it has on the season's poster.
+        let stands = (failed ? Text("\(Image(systemName: "exclamationmark.triangle.fill")) \(status)") : Text(status)).foregroundStyle(failed ? Theme.danger : Theme.secondary)
         let rest = Text(detail)
         let dot = status.isEmpty || detail.isEmpty ? "" : " · "
         return (request == nil ? Text("\(rest)\(dot)\(stands)") : Text("\(stands)\(dot)\(rest)"))

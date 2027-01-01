@@ -158,7 +158,7 @@ requested", or "Partly in library". Cards open, play and request as on the Anime
   rating's place and before it, with "No Thanks" and "Request". Playing something
   else is no answer, as on the desktop.
 - **Seerr**: its rows are the last ones on Home, and in Search its titles come
-  under the library's. A poster with a plus can be requested, also from the menu it has when held; the line under it says
+  under the library's. A poster with a plus can be requested, also from the menu it has when held; a symbol on it says
   where any other stands. A tap opens its page (see "A title you don't have" below). The
   list of requests is behind the tray at the top of Home. Approve and Decline
   are buttons there, and Approve a swipe too; deleting is a swipe or a long press, and asks first.

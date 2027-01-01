@@ -133,7 +133,7 @@ struct ListTitleCard: View {
     private var missing: some View {
         Button { opener.open(one.card, entry: one.entry, size, source: source) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                CardPicture(card: one.card, size: size, inLibrary: stand == .inLibrary, scores: scores)
+                CardPicture(card: one.card, size: size, stand: stand, scores: scores)
                     .overlay {
                         if isAsking { AskingMark() }
                     }
@@ -151,6 +151,9 @@ struct ListTitleCard: View {
         .accessibilityHint("Shows what \(one.service) knows of it")
         .accessibilityAddTraits(.isButton)
         .liftsWhole()
-        .holdMenu { ListButtons(link: opener.link(one, app)) }
+        .holdMenu {
+            StandNote(stand: stand)
+            ListButtons(link: opener.link(one, app))
+        }
     }
 }
