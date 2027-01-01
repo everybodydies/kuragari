@@ -1019,11 +1019,11 @@ async fn title_page_copes_with_little_or_nothing() {
     let page = |p: &str, body: serde_json::Value| {
         Mock::given(method("GET")).and(path(p)).respond_with(ResponseTemplate::new(200).set_body_json(body)).mount(&server)
     };
-    page("/movies/1", json!({ "title": "Bare", "en_title": "", "year": null, "ids": { "simkl_id": "1" }, "genres": null, "ratings": null })).await;
+    page("/movies/1", json!({ "title": "Bare", "en_title": "", "year": null, "overview": "Little<br>or &lt;i&gt;nothing&lt;/i&gt;.", "ids": { "simkl_id": "1" }, "genres": null, "ratings": null })).await;
     page("/movies/2", json!([])).await;
     let c = client(&server);
     let p = c.title_page(Catalog::Movie, 1).await.unwrap();
-    assert_eq!((p.title.as_str(), p.year, p.rating, p.trailer, p.overview.as_str()), ("Bare", None, None, None, ""));
+    assert_eq!((p.title.as_str(), p.year, p.rating, p.trailer, p.overview.as_str()), ("Bare", None, None, None, "Little\nor nothing."));
     assert!(p.genres.is_empty() && p.other_titles.is_empty() && p.more.is_empty());
     assert!(matches!(c.title_page(Catalog::Movie, 2).await, Err(Error::NotFound(_))));
 }

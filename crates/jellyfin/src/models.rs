@@ -444,8 +444,9 @@ pub struct Item {
     pub is_folder: bool,
     pub parent_id: Option<String>,
 
+    #[serde(deserialize_with = "prose::optional")]
     pub overview: Option<String>,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "prose::several")]
     pub taglines: Vec<String>,
     pub production_year: Option<i32>,
     pub premiere_date: Option<String>,
@@ -787,6 +788,23 @@ impl MediaSegmentPage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descriptions_come_without_html() {
+        let read = |text: &str| {
+            let item: Item = serde_json::from_value(serde_json::json!({ "Id": "x", "Overview": text, "Taglines": [text] })).unwrap();
+            assert_eq!(item.overview.as_ref(), item.taglines.first());
+            item.overview.unwrap()
+        };
+        assert_eq!(
+            read("Based on a fantasy shounen manga series written and illustrated by Tabata Yuuki.<br>Asta and Yuno are orphans"),
+            "Based on a fantasy shounen manga series written and illustrated by Tabata Yuuki.\nAsta and Yuno are orphans"
+        );
+        assert_eq!(read("&lt;i&gt;Gold&lt;/i&gt; &amp;amp; silver"), "Gold & silver");
+
+        let none: Item = serde_json::from_str(r#"{"Id": "x", "Overview": null, "Taglines": null}"#).unwrap();
+        assert_eq!((none.overview, none.taglines), (None, vec![]));
+    }
 
     #[test]
     fn trickplay_frames() {

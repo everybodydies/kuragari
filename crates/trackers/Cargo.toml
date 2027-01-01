@@ -8,6 +8,7 @@ description = "Simkl and AniList watch-status clients for Kuragari"
 publish = false
 
 [dependencies]
+prose = { path = "../prose" }
 reach = { path = "../reach" }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "gzip", "http2", "query", "form"] }
 jiff = "1.1"

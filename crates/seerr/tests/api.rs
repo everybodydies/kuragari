@@ -82,7 +82,7 @@ async fn search_parses_movies_and_tv_and_skips_people() {
             "results": [
                 { "id": 550, "mediaType": "movie", "popularity": 10, "posterPath": "/fight.jpg",
                   "backdropPath": "/fb.jpg", "voteCount": 100, "voteAverage": 8.4, "genreIds": [18],
-                  "overview": "A movie", "originalLanguage": "en", "title": "Fight Club",
+                  "overview": "A <i>movie</i>.<br>Of fists.", "originalLanguage": "en", "title": "Fight Club",
                   "originalTitle": "Fight Club", "releaseDate": "1999-10-15", "adult": false, "video": false,
                   "mediaInfo": { "id": 1, "tmdbId": 550, "tvdbId": null, "status": 5, "requests": [],
                                  "createdAt": "2020-09-12T10:00:27.000Z", "updatedAt": "2020-09-12T10:00:27.000Z" } },
@@ -108,6 +108,7 @@ async fn search_parses_movies_and_tv_and_skips_people() {
     let m = &page.results[0];
     assert_eq!((m.media_type, m.tmdb_id, m.title.as_str(), m.year), (MediaType::Movie, 550, "Fight Club", Some(1999)));
     assert_eq!(m.poster_path.as_deref(), Some("/fight.jpg"));
+    assert_eq!(m.overview, "A movie.\nOf fists.");
     assert_eq!((m.status, m.requested), (MediaStatus::Available, false));
 
     let t = &page.results[1];
@@ -139,8 +140,8 @@ async fn movie_details() {
             "id": 550, "imdbId": "tt0137523", "adult": false, "backdropPath": "/b.jpg",
             "posterPath": "/p.jpg", "budget": 1000, "genres": [{"id": 18, "name": "Drama"}],
             "homepage": "", "originalLanguage": "en", "originalTitle": "Fight Club",
-            "overview": "Overview", "popularity": 10, "releaseDate": "1999-10-15", "revenue": 0,
-            "runtime": 139, "status": "Released", "tagline": "Mischief.", "title": "Fight Club",
+            "overview": "Soap &amp; <b>fists</b>.", "popularity": 10, "releaseDate": "1999-10-15", "revenue": 0,
+            "runtime": 139, "status": "Released", "tagline": "Mischief.<br>Mayhem.", "title": "Fight Club",
             "video": false, "voteAverage": 8.4, "voteCount": 100,
             "mediaInfo": { "status": 3, "requests": [ { "id": 3, "status": 2 } ] },
             "relatedVideos": [
@@ -160,6 +161,7 @@ async fn movie_details() {
     let d = client.movie_details(550).await.unwrap();
     assert_eq!((d.tmdb_id, d.title.as_str(), d.year, d.runtime_minutes), (550, "Fight Club", Some(1999), Some(139)));
     assert_eq!(d.genres, vec!["Drama"]);
+    assert_eq!((d.overview.as_str(), d.tagline.as_deref()), ("Soap & fists.", Some("Mischief.\nMayhem.")));
     assert_eq!(d.trailer.as_deref(), Some("https://www.youtube.com/watch?v=aB-9_x"));
     assert_eq!(d.streams, [seerr::Streams { country: "DE".into(), names: vec!["Netflix".into(), "Max".into(), "Maxdome".into()] }]);
     assert_eq!(d.imdb_id.as_deref(), Some("tt0137523"));
@@ -171,7 +173,7 @@ async fn tv_details_with_season_status() {
     let (server, client) = setup().await;
     Mock::given(path("/api/v1/tv/1399"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "id": 1399, "name": "Game of Thrones", "firstAirDate": "2011-04-17", "overview": "o",
+            "id": 1399, "name": "Game of Thrones", "firstAirDate": "2011-04-17", "overview": "Ice &amp;<br>fire.", "tagline": "<i>Winter</i>",
             "posterPath": "/got.jpg", "numberOfSeasons": 3, "genres": [{"id": 1, "name": "Drama"}],
             "externalIds": { "tvdbId": 121361, "imdbId": "tt0944947" },
             "keywords": [ { "id": 210024, "name": "anime" }, { "id": 1, "name": "based on manga" }, { "id": 2 } ],
@@ -194,6 +196,7 @@ async fn tv_details_with_season_status() {
         .await;
     let d = client.tv_details(1399).await.unwrap();
     assert_eq!((d.name.as_str(), d.year, d.tvdb_id, d.number_of_seasons), ("Game of Thrones", Some(2011), Some(121361), Some(3)));
+    assert_eq!((d.overview.as_str(), d.tagline.as_deref()), ("Ice &\nfire.", Some("Winter")));
     assert_eq!(d.status, MediaStatus::PartiallyAvailable);
     let nums: Vec<u32> = d.seasons.iter().map(|s| s.season_number).collect();
     assert_eq!(nums, vec![0, 1, 2, 3]);

@@ -515,6 +515,7 @@ pub(crate) struct WireResult {
     pub original_name: Option<String>,
     pub release_date: Option<String>,
     pub first_air_date: Option<String>,
+    #[serde(deserialize_with = "prose::optional")]
     pub overview: Option<String>,
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,
@@ -614,7 +615,9 @@ pub(crate) struct WireMovieDetails {
     pub title: Option<String>,
     pub original_title: Option<String>,
     pub release_date: Option<String>,
+    #[serde(deserialize_with = "prose::optional")]
     pub overview: Option<String>,
+    #[serde(deserialize_with = "prose::optional")]
     pub tagline: Option<String>,
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,
@@ -683,7 +686,9 @@ pub(crate) struct WireTvDetails {
     pub name: Option<String>,
     pub original_name: Option<String>,
     pub first_air_date: Option<String>,
+    #[serde(deserialize_with = "prose::optional")]
     pub overview: Option<String>,
+    #[serde(deserialize_with = "prose::optional")]
     pub tagline: Option<String>,
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,

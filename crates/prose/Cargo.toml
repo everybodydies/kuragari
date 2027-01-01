@@ -1,0 +1,15 @@
+[package]
+name = "prose"
+version.workspace = true
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "Descriptions as plain text, without the HTML some services leave in them"
+publish = false
+
+[dependencies]
+html-escape = "0.2"
+serde = "1"
+
+[dev-dependencies]
+proptest = "1"

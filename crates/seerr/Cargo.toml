@@ -8,6 +8,7 @@ description = "Seerr (Overseerr / Jellyseerr) API client for Kuragari"
 publish = false
 
 [dependencies]
+prose = { path = "../prose" }
 reach = { path = "../reach" }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "http2"] }
 serde = { version = "1", features = ["derive"] }

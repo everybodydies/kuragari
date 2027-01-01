@@ -94,7 +94,7 @@ async fn site(list: &[(u64, u32, Value)]) -> (MockServer, Shared) {
             if let Some(e) = s.entries.get(&id).filter(|e| !e.is_null()) {
                 n["my_list_status"] = e.clone();
             }
-            n["synopsis"] = json!("About it.");
+            n["synopsis"] = json!("About<br>it &mdash; all.");
             n["related_anime"] = json!([{ "node": node(2, 12), "relation_type": "side_story", "relation_type_formatted": "Side story" }]);
             ResponseTemplate::new(200).set_body_json(n)
         })
@@ -461,7 +461,7 @@ async fn an_anime_only_myanimelist_has_gets_a_page() {
     let c = client(&anilist, &mal);
     let id = c.anime_list(0).await.unwrap()[0].media.id;
     let page = c.anime_page(id).await.unwrap();
-    assert_eq!((page.description.as_str(), page.found.media_list_entry.unwrap().progress), ("About it.", Some(2)));
+    assert_eq!((page.description.as_str(), page.found.media_list_entry.unwrap().progress), ("About\nit — all.", Some(2)));
     assert_eq!((page.related[0].relation.as_str(), page.related[0].found.media.id), ("SIDE_STORY", 102));
     let asked = anilist.received_requests().await.unwrap().len();
     // AniList is never asked about it.

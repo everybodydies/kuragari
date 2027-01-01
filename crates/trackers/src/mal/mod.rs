@@ -222,6 +222,7 @@ pub struct Anime {
     pub my_list_status: Option<Entry>,
     /// `white`, `gray` or `black`: safe for work, maybe not, not.
     pub nsfw: Option<String>,
+    #[serde(deserialize_with = "prose::optional")]
     pub synopsis: Option<String>,
     pub genres: Vec<Named>,
     pub num_list_users: u32,

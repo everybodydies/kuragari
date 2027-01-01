@@ -131,7 +131,7 @@ impl TitlePage {
             ids: ids_of(ids),
             poster: text(v, "poster"),
             fanart: text(v, "fanart"),
-            overview: text(v, "overview").unwrap_or_default(),
+            overview: text(v, "overview").map(|t| prose::plain(&t)).unwrap_or_default(),
             released: text(v, "released").or(text(v, "first_aired")),
             last_aired: text(v, "last_aired"),
             status: text(v, "status"),

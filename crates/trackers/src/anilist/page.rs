@@ -170,79 +170,18 @@ fn read(m: &Value) -> Result<AnimePage> {
     })
 }
 
-/// AniList descriptions hold a little HTML (`<br>`, `<i>`), entities and
-/// `~!spoilers!~`: plain paragraphs, without the spoilers.
+/// AniList descriptions hold HTML and `~!spoilers!~`: plain paragraphs, without
+/// the spoilers.
 fn plain_text(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
-    while let Some(c) = rest.chars().next() {
-        if rest.starts_with("~!")
-            && let Some(end) = rest.find("!~")
-        {
-            rest = &rest[end + 2..];
-        } else if c == '<'
-            && let Some(end) = rest.find('>')
-            && rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/')
-        {
-            let tag = rest[1..end].trim_start_matches('/').to_ascii_lowercase();
-            if tag.starts_with("br") {
-                out.push('\n');
-            } else if tag == "p" {
-                out.push_str("\n\n");
-            }
-            rest = &rest[end + 1..];
-        } else if c == '&'
-            && let Some(end) = rest.find(';').filter(|e| *e <= 8)
-            && let Some(ch) = entity(&rest[1..end])
-        {
-            out.push(ch);
-            rest = &rest[end + 1..];
-        } else {
-            out.push(c);
-            rest = &rest[c.len_utf8()..];
-        }
+    while let Some(start) = rest.find("~!") {
+        let Some(end) = rest[start..].find("!~") else { break };
+        out.push_str(&rest[..start]);
+        rest = &rest[start + end + 2..];
     }
-    // Lines trimmed, and never more than one blank line between them.
-    let mut text = String::with_capacity(out.len());
-    let mut blank = 0;
-    for line in out.lines().map(str::trim) {
-        if line.is_empty() {
-            blank += 1;
-            continue;
-        }
-        if !text.is_empty() {
-            text.push_str(if blank > 0 { "\n\n" } else { "\n" });
-        }
-        blank = 0;
-        text.push_str(line);
-    }
-    text
-}
-
-fn entity(name: &str) -> Option<char> {
-    Some(match name {
-        "amp" => '&',
-        "lt" => '<',
-        "gt" => '>',
-        "quot" => '"',
-        "apos" => '\'',
-        "nbsp" => ' ',
-        "mdash" => '—',
-        "ndash" => '–',
-        "hellip" => '…',
-        "rsquo" => '’',
-        "lsquo" => '‘',
-        "ldquo" => '“',
-        "rdquo" => '”',
-        n => {
-            let n = n.strip_prefix('#')?;
-            let code = match n.strip_prefix(['x', 'X']) {
-                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => n.parse().ok()?,
-            };
-            char::from_u32(code)?
-        }
-    })
+    out.push_str(rest);
+    prose::tidy(&prose::plain(&out))
 }
 
 impl Client {
