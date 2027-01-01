@@ -649,6 +649,8 @@ export struct ToastRow {
     // How many are in front of it.
     depth: int,
     leaving: bool,
+    // Thrown away by the pointer: it is on its way out of the window.
+    flying: bool,
 }
 
 export global AppState {

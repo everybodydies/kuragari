@@ -32,16 +32,18 @@ component ToastCard inherits Rectangle {
     out property <length> own-width: Math.min(row.preferred-width, Math.min(560px, root.room));
     out property <length> own-height: Math.max(48px, row.preferred-height);
     out property <bool> focused: action-focus || close.has-focus;
-    out property <bool> pulling: drag.held && root.pulled != 0px;
+    out property <bool> pulling: drag.held && root.moved;
     // Tells the stack its size.
     callback sized();
     callback leave-stack();
+    // It was thrown away.
+    callback flies();
     // The keyboard goes on to the toast behind this (1) or before it (-1).
     callback step(int, bool);
 
     property <bool> action-focus: false;
     property <string> shown: root.toast.message;
-    property <bool> covered: root.toast.depth > 0 && !root.spread && root.thrown == 0px;
+    property <bool> covered: root.toast.depth > 0 && !root.spread && !root.thrown;
     // Drawn at its start first, so the entrance animates.
     property <bool> entered: false;
     // Its words changed: they rise 4 px and brighten.
@@ -56,39 +58,47 @@ component ToastCard inherits Rectangle {
         }
     }
     property <bool> up: root.entered && !root.toast.leaving;
-    // Pulled aside by the pointer, to the left below 0. Far or fast enough, it
-    // flies on that way, out of the window.
+    // How far the pointer has pulled it, to the right and down. Let go fast
+    // enough, or far enough away, it is thrown: it flies on as fast as the
+    // pointer was, turns a little and falls, until it is out of the window.
     property <length> pulled: 0px;
-    // Where it flies to, 0 if it doesn't, how long that takes, and how far up
-    // it was: the others close up meanwhile.
-    property <length> thrown: 0px;
-    property <duration> flight;
-    property <bool> speeds-up;
+    property <length> dropped: 0px;
+    property <bool> moved: root.pulled != 0px || root.dropped != 0px;
+    property <bool> thrown: false;
+    property <duration> thrown-at;
+    // In px per ms, and px per ms².
+    property <float> speed-x;
+    property <float> speed-y;
+    property <float> weight;
     property <length> thrown-lift;
-    property <length> slide: root.thrown != 0px ? root.thrown : root.pulled;
-    animate slide {
-        duration: root.thrown != 0px ? root.flight : root.pulled != 0px && !root.toast.leaving ? 0ms : Theme.ms(Theme.arrive);
-        easing: root.thrown == 0px ? ease-out-quint : root.speeds-up ? ease-in : linear;
-    }
-    // Lets go of it at `speed`, in px per ms.
-    function let-go(speed: float) {
-        let side = root.pulled < 0px ? -1 : 1;
-        let way = Math.abs(root.pulled);
+    property <float> time: root.thrown ? Math.max((animation-tick() - root.thrown-at) / 1ms, 0) : 0;
+    property <length> slide: root.pulled;
+    property <length> drop: root.dropped;
+    animate slide, drop { duration: root.moved ? 0ms : Theme.ms(Theme.arrive); easing: ease-out-quint; }
+    property <angle> tilt: Prefs.reduce-motion ? 0deg
+        : Math.clamp(root.slide / 1px * 0.05, -10, 10) * 1deg + Math.clamp(root.speed-x * 0.06, -0.15, 0.15) * root.time * 1deg;
+    // Lets go of it at this speed.
+    function let-go(x: float, y: float) {
+        let speed = Math.sqrt(x * x + y * y);
+        let way = Math.sqrt(root.pulled / 1px * (root.pulled / 1px) + root.dropped / 1px * (root.dropped / 1px));
         // Pushed back as it was let go, it stays.
-        if speed * side < -0.3 || (way < 45px && (way <= 8px || speed * side < 0.3)) {
+        let back = (x * (root.pulled / 1px) + y * (root.dropped / 1px)) / Math.max(way, 1) < -0.3;
+        if way <= 8 || (speed < 0.3 && way < 120) || back {
             root.pulled = 0px;
+            root.dropped = 0px;
             return;
         }
         // With Reduce motion it fades where it is.
         if !Prefs.reduce-motion {
-            // `room` is 48 px less than the window. 32 px more for the shadow.
-            let out = (root.room + 48px + root.width) / 2 + 32px;
-            let least = (out - way) / Theme.arrive * 1ms / 1px;
             root.thrown-lift = root.lift;
-            root.speeds-up = Math.abs(speed) < least / 2;
-            root.flight = Math.min((out - way) / 1px / Math.max(Math.abs(speed), least), Theme.arrive / 1ms) * 1ms;
-            root.thrown = out * side;
-            // Its buttons keep their look and do nothing.
+            root.speed-x = x;
+            root.speed-y = y;
+            // One that gets over the top doesn't come back.
+            let up = Math.max(-y, 0);
+            root.weight = up * up / (2 * 0.003) > (root.absolute-position.y + root.height) / 1px ? 0 : 0.003;
+            root.thrown-at = animation-tick();
+            root.thrown = true;
+            root.flies();
             root.ready = false;
         }
         AppState.toast-dismissed(root.toast.number);
@@ -124,26 +134,19 @@ component ToastCard inherits Rectangle {
 
     // How far up it is: apart from `y`, since the stack it is measured in
     // changes its own height at once.
-    property <length> lift: root.thrown != 0px ? root.thrown-lift : (root.spread ? root.spread-up : root.toast.depth * 8px)
-        - (root.up || root.toast.depth > 0 || root.pulled != 0px ? 0px : Theme.travel(12px));
-    animate lift { duration: root.thrown != 0px ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
+    property <length> lift: root.thrown ? root.thrown-lift : (root.spread ? root.spread-up : root.toast.depth * 8px)
+        - (root.up || root.toast.depth > 0 || root.moved ? 0px : Theme.travel(12px));
+    animate lift { duration: root.thrown ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
 
     width: root.covered ? root.front-width - root.toast.depth * 24px : root.own-width;
     height: root.covered ? root.front-height : root.own-height;
-    x: (root.stack-width - self.width) / 2 + root.slide;
-    y: root.stack-height - self.height - root.lift;
+    x: (root.stack-width - self.width) / 2 + root.slide + root.speed-x * root.time * 1px;
+    y: root.stack-height - self.height - root.lift + root.drop
+        + (root.speed-y * root.time + root.weight / 2 * root.time * root.time) * 1px;
     visible: self.opacity > 0.01;
-    opacity: root.up || root.thrown != 0px ? 1 : 0;
+    opacity: root.up || root.thrown ? 1 : 0;
     animate opacity { duration: Theme.fade(root.up ? Theme.arrive : Theme.leave); easing: root.up ? ease-out-quint : ease-in; }
     animate width, height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
-    border-radius: Theme.radius-panel;
-    background: Theme.glass-strong;
-    border-width: 1px;
-    border-color: root.toast.error ? Theme.danger.with-alpha(0.4) : Theme.hairline;
-    drop-shadow-blur: 24px;
-    drop-shadow-offset-y: 8px;
-    drop-shadow-color: Theme.shadow-float;
-    clip: true;
     // Read out by screen readers as the message, announced when it changes;
     // the front Undo names its shortcut.
     accessible-role: text;
@@ -153,162 +156,204 @@ component ToastCard inherits Rectangle {
 
     drag := TouchArea {
         enabled: !root.toast.leaving && !root.covered;
-        property <length> from;
+        property <length> from-x;
+        property <length> from-y;
         // By the left button: `moved` also comes for the others.
         property <bool> held: false;
         // Where the pointer was a moment ago, for its speed: the one before the
         // last mark, so that there is always some time between.
-        property <length> mark;
+        property <length> mark-x;
+        property <length> mark-y;
         property <duration> mark-at;
-        property <length> mark-before;
-        property <duration> mark-before-at;
+        property <length> before-x;
+        property <length> before-y;
+        property <duration> before-at;
+        property <duration> moved-at;
         pointer-event(event) => {
             if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                 self.held = true;
-                self.from = self.absolute-position.x + self.mouse-x;
-                self.mark = self.from;
+                // Caught as it glides back, it stays where it is.
+                root.pulled = root.slide;
+                root.dropped = root.drop;
+                self.from-x = self.absolute-position.x + self.mouse-x - root.pulled;
+                self.from-y = self.absolute-position.y + self.mouse-y - root.dropped;
+                self.mark-x = root.pulled;
+                self.mark-y = root.dropped;
                 self.mark-at = animation-tick();
-                self.mark-before = self.mark;
-                self.mark-before-at = self.mark-at;
+                self.before-x = self.mark-x;
+                self.before-y = self.mark-y;
+                self.before-at = self.mark-at;
+                self.moved-at = self.mark-at;
             } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
                 self.held = false;
-                let time = Math.max((animation-tick() - self.mark-before-at) / 1ms, 1);
-                root.let-go((self.from + root.pulled - self.mark-before) / 1px / time);
+                // Held still before it was let go, it has no speed.
+                let time = animation-tick() - self.moved-at > 100ms ? 1000000 : Math.max((animation-tick() - self.before-at) / 1ms, 1);
+                root.let-go((root.pulled - self.before-x) / 1px / time, (root.dropped - self.before-y) / 1px / time);
             } else if event.kind == PointerEventKind.cancel {
                 self.held = false;
                 root.pulled = 0px;
+                root.dropped = 0px;
             }
         }
         moved => {
             if self.held {
-                let now = self.absolute-position.x + self.mouse-x;
+                // After a rest only what comes now counts.
+                if animation-tick() - self.moved-at > 100ms {
+                    self.mark-x = root.pulled;
+                    self.mark-y = root.dropped;
+                    self.mark-at = animation-tick() - 16ms; // own value: one frame, no animation
+                    self.before-x = self.mark-x;
+                    self.before-y = self.mark-y;
+                    self.before-at = self.mark-at;
+                }
+                self.moved-at = animation-tick();
+                root.pulled = self.absolute-position.x + self.mouse-x - self.from-x;
+                root.dropped = self.absolute-position.y + self.mouse-y - self.from-y;
                 if animation-tick() - self.mark-at >= 40ms {
-                    self.mark-before = self.mark;
-                    self.mark-before-at = self.mark-at;
-                    self.mark = now;
+                    self.before-x = self.mark-x;
+                    self.before-y = self.mark-y;
+                    self.before-at = self.mark-at;
+                    self.mark-x = root.pulled;
+                    self.mark-y = root.dropped;
                     self.mark-at = animation-tick();
                 }
-                root.pulled = now - self.from;
             }
         }
     }
-    keys := FocusScope {
-        focus-on-click: false;
-        focus-on-tab-navigation: false;
-        key-pressed(event) => {
-            if event.text == Key.Escape || event.text == Key.F8 {
-                root.leave-stack();
-                return accept;
+    // What is seen of it. The pointer is followed by what doesn't turn.
+    Rectangle {
+        transform-rotation: root.tilt;
+        border-radius: Theme.radius-panel;
+        background: Theme.glass-strong;
+        border-width: 1px;
+        border-color: root.toast.error ? Theme.danger.with-alpha(0.4) : Theme.hairline;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow-float;
+        clip: true;
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.F8 {
+                    root.leave-stack();
+                    return accept;
+                }
+                if event.text == Key.Delete || event.text == Key.Backspace {
+                    // Held down, it's still one press.
+                    if !event.repeat { root.dismiss(); }
+                    return accept;
+                }
+                if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                    root.step(event.text == Key.UpArrow ? 1 : -1, false);
+                    return accept;
+                }
+                // Between the buttons of one toast Tab finds its way.
+                if event.text == Key.Tab && !event.modifiers.shift && close.has-focus {
+                    root.step(1, false);
+                    return accept;
+                }
+                if (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) && (root.toast.action == "" || !close.has-focus) {
+                    root.step(-1, true);
+                    return accept;
+                }
+                reject
             }
-            if event.text == Key.Delete || event.text == Key.Backspace {
-                // Held down, it's still one press.
-                if !event.repeat { root.dismiss(); }
-                return accept;
+            // As wide as the toast is when it isn't covered, so its words don't
+            // wrap anew on the way.
+            row := HorizontalLayout {
+                x: (root.width - self.width) / 2;
+                y: (root.height - self.height) / 2 + (root.swapped ? Theme.travel(4px) : 0px);
+                width: root.own-width;
+                height: root.own-height;
+                padding-left: 16px;
+                padding-right: 8px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 10px;
+                opacity: root.covered ? 0 : root.swapped ? 0.4 : 1;
+                animate opacity { duration: root.swapped ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
+                animate y { duration: root.swapped ? 0ms : Theme.ms(Theme.appear); easing: ease-out; }
+                Rectangle {
+                    width: 18px;
+                    Icon {
+                        name: root.toast.error ? "alert" : root.toast.info ? "info" : "check";
+                        size: 18px;
+                        color: root.toast.error ? Theme.danger : root.toast.info ? Theme.text-secondary : Theme.success;
+                    }
+                }
+                // Centred by the layout: with an alignment of its own a text that
+                // is cut off shows its middle.
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: Theme.sp-1;
+                    if root.toast.notes.length == 0 || root.toast.title != "": Text {
+                        text: root.toast.notes.length == 0 ? root.toast.message : root.toast.title;
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        font-weight: 500;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: (root.toast.notes.length == 0 ? 4 : 2) * 22px;
+                    }
+                    if root.toast.notes.length > 0: ServiceNotes {
+                        notes: root.toast.notes;
+                        // Without the check, the close button and what is around them.
+                        room: Math.min(560px, root.room) - 94px;
+                        pointed: drag.has-hover && !root.covered && !root.toast.leaving;
+                        pointer-x: drag.absolute-position.x + drag.mouse-x;
+                        pointer-y: drag.absolute-position.y + drag.mouse-y;
+                    }
+                }
+                if root.toast.action != "": VerticalLayout {
+                    alignment: center;
+                    Button {
+                        fixed: true;
+                        compact: true;
+                        kind: "ghost";
+                        text: root.toast.action;
+                        enabled: (!root.toast.leaving || root.thrown) && !root.covered;
+                        // In flight the buttons keep their look, and let clicks through.
+                        takes-mouse: !root.thrown;
+                        tab-stop: !root.thrown;
+                        changed has-focus => { root.action-focus = self.has-focus; }
+                        property <int> call: root.action-call;
+                        changed call => { self.focus-key(); }
+                        clicked => { if root.ready { AppState.toast-pressed(root.toast.number); } }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    close := IconButton {
+                        fixed: true;
+                        icon: "close";
+                        label: "Dismiss";
+                        tooltip: false;
+                        size: 32px;
+                        icon-size: 16px;
+                        icon-color: Theme.text-secondary;
+                        enabled: (!root.toast.leaving || root.thrown) && !root.covered;
+                        takes-mouse: !root.thrown;
+                        tab-stop: !root.thrown;
+                        clicked => { root.dismiss(); }
+                    }
+                }
             }
-            if event.text == Key.UpArrow || event.text == Key.DownArrow {
-                root.step(event.text == Key.UpArrow ? 1 : -1, false);
-                return accept;
-            }
-            // Between the buttons of one toast Tab finds its way.
-            if event.text == Key.Tab && !event.modifiers.shift && close.has-focus {
-                root.step(1, false);
-                return accept;
-            }
-            if (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) && (root.toast.action == "" || !close.has-focus) {
-                root.step(-1, true);
-                return accept;
-            }
-            reject
         }
-        // As wide as the toast is when it isn't covered, so its words don't
-        // wrap anew on the way.
-        row := HorizontalLayout {
-            x: (root.width - self.width) / 2;
-            y: (root.height - self.height) / 2 + (root.swapped ? Theme.travel(4px) : 0px);
-            width: root.own-width;
-            height: root.own-height;
-            padding-left: 16px;
-            padding-right: 8px;
-            padding-top: 8px;
-            padding-bottom: 8px;
-            spacing: 10px;
-            opacity: root.covered ? 0 : root.swapped ? 0.4 : 1;
-            animate opacity { duration: root.swapped ? 0ms : Theme.fade(Theme.appear); easing: ease-out; }
-            animate y { duration: root.swapped ? 0ms : Theme.ms(Theme.appear); easing: ease-out; }
-            Rectangle {
-                width: 18px;
-                Icon {
-                    name: root.toast.error ? "alert" : root.toast.info ? "info" : "check";
-                    size: 18px;
-                    color: root.toast.error ? Theme.danger : root.toast.info ? Theme.text-secondary : Theme.success;
-                }
-            }
-            // Centred by the layout: with an alignment of its own a text that
-            // is cut off shows its middle.
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: Theme.sp-1;
-                if root.toast.notes.length == 0 || root.toast.title != "": Text {
-                    text: root.toast.notes.length == 0 ? root.toast.message : root.toast.title;
-                    color: Theme.text;
-                    font-size: Theme.size-body;
-                    font-weight: 500;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    max-height: (root.toast.notes.length == 0 ? 4 : 2) * 22px;
-                }
-                if root.toast.notes.length > 0: ServiceNotes {
-                    notes: root.toast.notes;
-                    // Without the check, the close button and what is around them.
-                    room: Math.min(560px, root.room) - 94px;
-                    pointed: drag.has-hover && !root.covered && !root.toast.leaving;
-                    pointer-x: drag.absolute-position.x + drag.mouse-x;
-                    pointer-y: drag.absolute-position.y + drag.mouse-y;
-                }
-            }
-            if root.toast.action != "": VerticalLayout {
-                alignment: center;
-                Button {
-                    fixed: true;
-                    compact: true;
-                    kind: "ghost";
-                    text: root.toast.action;
-                    enabled: (!root.toast.leaving || root.thrown != 0px) && !root.covered;
-                    changed has-focus => { root.action-focus = self.has-focus; }
-                    property <int> call: root.action-call;
-                    changed call => { self.focus-key(); }
-                    clicked => { if root.ready { AppState.toast-pressed(root.toast.number); } }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                close := IconButton {
-                    fixed: true;
-                    icon: "close";
-                    label: "Dismiss";
-                    tooltip: false;
-                    size: 32px;
-                    icon-size: 16px;
-                    icon-color: Theme.text-secondary;
-                    enabled: (!root.toast.leaving || root.thrown != 0px) && !root.covered;
-                    clicked => { root.dismiss(); }
-                }
-            }
+        // What's left of the Undo offer: drains right to left in 100 ms steps
+        // that it glides between (steps without Reduce motion's glide), inset so
+        // it clears the corners.
+        if root.toast.undo: Rectangle {
+            x: 14px;
+            y: parent.height - 4px;
+            width: (parent.width - 28px) * Math.clamp(root.toast.left, 0, 1);
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.text-secondary.with-alpha(0.7);
+            opacity: root.covered ? 0 : 1;
+            animate width { duration: Theme.ms(100ms); easing: linear; }
         }
-    }
-    // What's left of the Undo offer: drains right to left in 100 ms steps
-    // that it glides between (steps without Reduce motion's glide), inset so
-    // it clears the corners.
-    if root.toast.undo: Rectangle {
-        x: 14px;
-        y: parent.height - 4px;
-        width: (parent.width - 28px) * Math.clamp(root.toast.left, 0, 1);
-        height: 2px;
-        border-radius: 1px;
-        background: Theme.text-secondary.with-alpha(0.7);
-        opacity: root.covered ? 0 : 1;
-        animate width { duration: Theme.ms(100ms); easing: linear; }
     }
 }
 
@@ -423,7 +468,7 @@ export component ToastStack inherits Rectangle {
                 else if root.pulling == toast.number { root.pulling = 0; }
             }
             changed focused => {
-                if card.focused { root.on-key = toast.number; }
+                if card.focused && !toast.leaving { root.on-key = toast.number; }
                 else if !toast.leaving && root.on-key == toast.number { root.on-key = 0; }
             }
             property <bool> gone: toast.leaving;
@@ -436,6 +481,7 @@ export component ToastStack inherits Rectangle {
                 }
             }
             leave-stack => { root.focus-on(-1, false); }
+            flies => { toast.flying = true; }
         }
     }
 }
