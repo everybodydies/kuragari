@@ -30,11 +30,69 @@ struct CancelButton: View {
                 Button("Cancel", role: .cancel, action: action)
             }
         }
-        // Here, as from iOS 26 it comes out of what it belongs to.
-        .confirmationDialog("Discard your changes?", isPresented: asksToDrop, titleVisibility: .visible) {
-            Button("Discard Changes", role: .destructive) { dismiss() }
-            Button("Keep Editing", role: .cancel) {}
+        .asks("Discard your changes?", "Discard Changes", isPresented: asksToDrop) { dismiss() }
+    }
+}
+
+extension View {
+    /// Asks out of this button before `action`, which closes the sheet it is in.
+    /// Looks like a `confirmationDialog`, but iOS tells of a tap in that only once
+    /// it is gone, more than a second later, and the sheet would stay open until
+    /// then. If the sheet stays after all, set `isPresented` to false.
+    func asks(_ question: String, _ answer: String, isPresented: Binding<Bool>, action: @escaping () -> Void) -> some View {
+        popover(isPresented: isPresented) {
+            QuestionCard(question: question, answer: answer, action: action)
+                .presentationCompactAdaptation(.popover)
         }
+    }
+}
+
+private struct QuestionCard: View {
+    let question: String
+    let answer: String
+    let action: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let isLarge = textSize.isAccessibilitySize
+        let width: CGFloat = isLarge ? 356 : 240
+        // Long and large, it can be more than there is room for.
+        ScrollView {
+            VStack(alignment: isLarge ? .leading : .center, spacing: 18) {
+                Text(question)
+                    // Not that of the bar it comes out of.
+                    .font(.body)
+                    .foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .accessibilityAddTraits(.isHeader)
+                Button(answer, role: .destructive, action: action).buttonStyle(AnswerStyle())
+            }
+            .padding(.top, 22)
+            .padding([.horizontal, .bottom], 16)
+            // Not the one line of the bar it comes out of.
+            .lineLimit(nil)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(idealWidth: width, maxWidth: width)
+    }
+}
+
+private struct AnswerStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.medium)
+            .foregroundStyle(Theme.danger)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(.fill.tertiary, in: .rect(cornerRadius: 24))
+            .contentShape(.rect(cornerRadius: 24))
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

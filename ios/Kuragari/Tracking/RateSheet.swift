@@ -63,9 +63,7 @@ struct RateSheet: View {
                     Button("Remove Rating", systemImage: "trash", role: .destructive) { asksToClear = true }
                         .foregroundStyle(clearable.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Theme.danger))
                         .disabled(clearable.isEmpty)
-                        .confirmationDialog("Remove the rating from \(clearableNames)?", isPresented: $asksToClear, titleVisibility: .visible) {
-                            Button("Remove Rating", role: .destructive) { send(nil, to: clearable) }
-                        }
+                        .asks("Remove the rating from \(clearableNames)?", "Remove Rating", isPresented: $asksToClear) { send(nil, to: clearable) }
                 }
             }
             .navigationTitle("Rate")
@@ -88,6 +86,7 @@ struct RateSheet: View {
             dismiss()
         } catch {
             let message = AppModel.message(of: error)
+            asksToClear = false
             problem = message
             UIAccessibility.say(message)
         }

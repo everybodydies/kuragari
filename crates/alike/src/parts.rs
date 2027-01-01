@@ -85,6 +85,11 @@ const VALUES: &[(&str, &str)] = &[
 /// Values that are meant to be a view's own. (file, value, why)
 const OWN: &[(&str, &str, &str)] = &[
     (
+        "Shared/SheetBar.swift",
+        "cornerRadius: 24",
+        "the corners of the button in iOS's own question, which this one looks like",
+    ),
+    (
         "Downloads/DownloadsView.swift",
         ".easeOut(duration: 0.12)",
         "the words of what was picked are gone before the page's name comes back",

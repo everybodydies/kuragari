@@ -163,5 +163,7 @@ when you finish" turns it off.
   with Clear and Today. Saving is the tick at the top right; an error comes as an
   alert, as the form may be scrolled anywhere. Remove from List comes last and asks
   first; so does Cancel once something was changed, and the sheet can't be
-  swiped away then. It opens from the bookmark on a title's page and from the menu of
+  swiped away then. Cancel and Remove Rating ask in a part of the app's own that looks
+  like iOS's question (`asks` in `SheetBar.swift`): after that a sheet closes more than a
+  second later. It opens from the bookmark on a title's page and from the menu of
   every card on Lists, always as "Edit List Entry" with a pencil.
