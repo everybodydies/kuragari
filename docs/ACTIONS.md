@@ -116,7 +116,8 @@ What is needed now and then. The buttons on the page do the rest.
 | Download Again, newer files | Yes | No: rarely used | No: rarely used |
 | Delete | Yes | Yes | Yes |
 
-A button at the top pauses or resumes all downloads at once.
+A button at the top pauses or resumes all downloads at once. On the iPhone it is a symbol of its own
+beside the pill with the filter menu and Select, and goes while there is nothing to pause or resume.
 
 ### Requests
 

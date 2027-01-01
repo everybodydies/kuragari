@@ -127,6 +127,9 @@ opens from Continue Watching and from "Open details" in a card's menu; elsewhere
   ring on the picture that pauses it. A poster opens its title's usual page, that of a series at the
   next downloaded episode. In the list a film plays, as the sign on its row says. Without the server, only what is
   downloaded shows, and a line says why.
+  At the top, the filter menu and Select (a tick in a circle) share a pill, as both are about the
+  list. Beside it a round button pauses all downloads, also those that the filters hide, or resumes them with the arrow once
+  nothing runs; without either it isn't there. While selecting, all three give way to Select All and Done.
   "See All" opens the season's list. Its "…" has Select, Download Season, Auto-download and
   Download Settings.
   A swipe to the right marks an episode watched or unwatched, one to the left
@@ -158,7 +161,7 @@ opens from Continue Watching and from "Open details" in a card's menu; elsewhere
   desktop's in the corner: it can come during something else, so it is neither
   a sheet nor an alert. It waits for Keep or Delete, takes no tap in its first
   half second, and gives way to the player and to Selecting several.
-- **Selecting several**: Select at the top, or two fingers down the list. The
+- **Selecting several**: The tick at the top, or two fingers down the list. The
   bar of tabs gives way to the system's bar with Pause, Resume and Delete, and the title counts. For
   episodes it also has Download, and Mark with watched and unwatched. A watched one says "Watched" on its picture then, as a tick
   would look like the one of a picked row. What

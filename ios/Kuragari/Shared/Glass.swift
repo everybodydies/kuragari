@@ -170,8 +170,8 @@ extension View {
     }
 }
 
-/// Between a symbol and a word in the bar, which iOS 26 would otherwise put on
-/// one piece of glass.
+/// Between buttons in the bar that don't belong together, which iOS 26 would
+/// otherwise put on one piece of glass.
 struct BarGap: ToolbarContent {
     var body: some ToolbarContent {
         if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }

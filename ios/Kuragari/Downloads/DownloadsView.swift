@@ -24,7 +24,8 @@ struct DownloadsView: View {
             Group {
                 if let page, showsPosters {
                     DownloadPosters(page: page, zoom: zoom, isPicking: mode == .active, picked: $picked) { path.append($0) } top: {
-                        if hasStatus(page) { status(page).padding(.horizontal, Theme.margin) }
+                        // It belongs to the title over it, so it is closer to that.
+                        if hasStatus(page) { status(page).padding(.horizontal, Theme.margin).padding(.top, -6) }
                         if page.hiding, cards.isEmpty { nothing }
                     }
                     .transition(.opacity)
@@ -58,15 +59,23 @@ struct DownloadsView: View {
                 // Both stay while the filters hide everything: the open menu
                 // would go back to its top when its place changes.
                 if let page, mode != .active, page.hiding || !cards.isEmpty {
+                    // On its own, as it is about all downloads and not the list.
+                    if let queue = page.wholeQueue {
+                        ToolbarItem(placement: .topBarTrailing) { QueueButton(pauses: queue.pauses, ids: queue.ids) }
+                        BarGap()
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         DownloadFilterMenu(filters: page.filters, posters: showsPosters) { app.downloads.filter($0) } show: { posters in
                             withAnimation(Theme.appear) { showsPosters = posters }
                         }
                         .equatable()
                     }
-                    BarGap()
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Select") { withAnimation(Theme.move) { mode = .active } }.tint(.primary).disabled(cards.isEmpty)
+                        Button("Select", systemImage: "checkmark.circle") { withAnimation(Theme.move) { mode = .active } }
+                            .tint(.primary)
+                            .disabled(cards.isEmpty)
+                            // A checkmark says "selected" by itself.
+                            .accessibilityRemoveTraits(.isSelected)
                     }
                 }
             }
@@ -82,7 +91,7 @@ struct DownloadsView: View {
     private var list: some View {
         List(selection: $picked) {
             if let page {
-                if hasStatus(page) { status(page).plainRow().selectionDisabled() }
+                if hasStatus(page) { Section { status(page).plainRow(top: 2).selectionDisabled() }.listSectionSpacing(6) }
                 section("Series", page.shows)
                 section("Movies", page.films)
                 // A row, to scroll under the space line where large text needs the room.
@@ -124,7 +133,6 @@ struct DownloadsView: View {
                     .foregroundStyle(Theme.danger)
             }
             SpaceUsed()
-            if let whole = page.wholeQueue { QueueButton(pauses: whole.pauses, ids: whole.ids) }
         }
     }
 
@@ -164,17 +172,20 @@ private struct QueueButton: View {
 
     @Environment(AppModel.self) private var app
 
+    private var name: String { pauses ? "Pause All Downloads" : "Resume All Downloads" }
+    private var symbol: String { pauses ? "pause" : "arrow.down" }
+
     var body: some View {
         Button { if pauses { app.downloads.pause(ids) } else { app.downloads.resume(ids) } } label: {
-            Label(pauses ? "Pause All" : "Resume All", systemImage: pauses ? "pause" : "arrow.down")
-                .labelStyle(CloseLabelStyle())
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+            // In a stack, or the bar draws the symbol itself, and a tap's light
+            // goes out at once as it changes.
+            ZStack { Image(systemName: symbol).contentTransition(Theme.symbolChange) }
         }
-        // In a list the whole row would be the button.
-        .buttonStyle(CardButtonStyle())
+        // The bar shows only the symbol, so the name says what "all" is.
+        .accessibilityLabel(name)
+        .accessibilityShowsLargeContentViewer { Label(name, systemImage: symbol) }
+        .tint(.primary)
+        .animation(Theme.appear, value: pauses)
     }
 }
 
@@ -215,10 +226,10 @@ extension DownloadCard {
 
 extension View {
     /// A row of a list that looks like a part of a page.
-    func plainRow() -> some View {
+    func plainRow(top: CGFloat = 8) -> some View {
         listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
+            .listRowInsets(EdgeInsets(top: top, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
     }
 }
 
