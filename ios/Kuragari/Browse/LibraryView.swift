@@ -133,8 +133,7 @@ struct LibraryView: View {
                 }
             }
             .clearsFinishedCard()
-            .onAppear { isComingBack = !path.isEmpty }
-            .onDisappear { isComingBack = false }
+            .onSight { isComingBack = $0 && !path.isEmpty }
             .background {
                 Color.clear
                     .onGeometryChange(for: WholeBar.self) { [holds = app.tracking.connected && TabBar.holdsSwitch] in
