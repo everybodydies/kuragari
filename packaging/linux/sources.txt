@@ -11,7 +11,7 @@
 3bf55363f76c7250946441ab51d3a6cc0ae518055c0ff017324ab76cdefb327a libdrm http://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm_2.4.120.orig.tar.xz
 a5aeef57817916286526292ec816a5338c4d3c0094ce91e584fc82b57070a44f libdisplay-info http://archive.ubuntu.com/ubuntu/pool/universe/libd/libdisplay-info/libdisplay-info_0.1.1.orig.tar.gz
 0b4a3649ee8d683b9cce2ef094df4fb039d276c0cef7e49337c43d3b297b9f42 libva https://github.com/intel/libva/archive/refs/tags/2.24.1.tar.gz
-76ad07ab121d68407b64a6f50f540c90ca0b066d178bdc9adbea14acf4ce25a9 dav1d https://github.com/videolan/dav1d/archive/refs/tags/1.5.5.tar.gz
+e3793e721f13318e5793f6c6d38dd4584a53870b24a39af76f1ad2cb2c6d294a dav1d https://github.com/videolan/dav1d/archive/refs/tags/1.6.0.tar.gz
 1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f fribidi https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz
 e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb harfbuzz https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz
 caab4b993dd7be6187c55623b789ed75dddefea6e65938af134637c732fe094a libass https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.gz
