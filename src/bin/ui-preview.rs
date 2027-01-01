@@ -6580,6 +6580,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app = app_w.unwrap();
             let st = app.global::<AppState>();
             st.set_episode_target(st.get_download_show_play_id());
+            st.set_details_opened(st.get_details_opened().wrapping_add(1));
             n(Screen::Details);
         });
         let app_w = app.as_weak();

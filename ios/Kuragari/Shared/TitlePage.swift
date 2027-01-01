@@ -15,6 +15,7 @@ struct TitlePage<Content: View>: View {
     /// It starts with a `TitleBackdrop`.
     @ViewBuilder let content: (GeometryProxy) -> Content
 
+    @Environment(\.isNewPage) private var isNewPage
     /// The title has reached the bar, whose ground then keeps it off the clock.
     @State private var titleUnderBar = false
 
@@ -25,6 +26,8 @@ struct TitlePage<Content: View>: View {
                     VStack(alignment: .leading, spacing: 28) { content(room) }
                         .padding(.bottom, Theme.pageEnd)
                         .environment(\.titlePage, page)
+                        // The page still scrolls and closes.
+                        .allowsHitTesting(!isNewPage)
                 }
             }
             .clearsFinishedCard()

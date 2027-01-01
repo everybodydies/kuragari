@@ -5,7 +5,7 @@ import SwiftUI
 extension View {
     /// Opens a part of AniList's or Simkl's catalogue.
     func opensCatalogues(zoom: Namespace.ID, textSize: DynamicTypeSize) -> some View {
-        navigationDestination(for: CatalogueLink.self) { CatalogueView(link: $0, zoom: zoom).dynamicTypeSize(textSize) }
+        navigationDestination(for: CatalogueLink.self) { CatalogueView(link: $0, zoom: zoom).skipsSecondTap().dynamicTypeSize(textSize) }
     }
 }
 

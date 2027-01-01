@@ -95,24 +95,28 @@ private struct OpensTitles: ViewModifier {
         content
             .navigationDestination(for: Route.self) { route in
                 DetailsView(route: route, zoom: zoom)
+                    .skipsSecondTap()
                     .dynamicTypeSize(textSize)
                     .navigationTransition(.zoom(sourceID: route.source, in: zoom))
             }
             .navigationDestination(for: SeerrPick.self) { pick in
                 MissingTitleView(pick: .seerr(pick), zoom: zoom)
+                    .skipsSecondTap()
                     .dynamicTypeSize(textSize)
                     .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
             }
             .navigationDestination(for: FoundPick.self) { pick in
                 MissingTitleView(pick: .found(pick), zoom: zoom)
+                    .skipsSecondTap()
                     .dynamicTypeSize(textSize)
                     .navigationTransition(.zoom(sourceID: pick.source, in: zoom))
             }
             .opensCatalogues(zoom: zoom, textSize: textSize)
-            .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().dynamicTypeSize(textSize) }
-            .navigationDestination(for: SeasonRoute.self) { SeasonView(route: $0).dynamicTypeSize(textSize) }
+            .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().skipsSecondTap().dynamicTypeSize(textSize) }
+            .navigationDestination(for: SeasonRoute.self) { SeasonView(route: $0).skipsSecondTap().dynamicTypeSize(textSize) }
             .navigationDestination(for: PersonRoute.self) { route in
                 PersonView(route: route, zoom: zoom)
+                    .skipsSecondTap()
                     .dynamicTypeSize(textSize)
                     .navigationTransition(.zoom(sourceID: route.source, in: zoom))
             }

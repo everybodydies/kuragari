@@ -163,6 +163,12 @@ follow. On a series it is about the episode Play starts, which its tooltip names
 pick holds for the show's other episodes. The button cuts a name at 24
 characters; the menu has more room.
 
+### Opening
+
+For its first half second the page takes no clicks: the second click of a double-click
+on a card would press what comes in under the pointer, such as Play. The wheel and the
+keys work at once, and so do the arrows from one episode to the next.
+
 ### Loading
 
 A page that can't load says why in its place ("Couldn't load this
@@ -240,6 +246,9 @@ beside Back.
   TV app.
   It grows out of the card that was tapped and shows its picture, or for an
   episode's own one the show's, until the server has answered, and so does the page of a title from Seerr, AniList or Simkl. Home does so as the app starts, as it was last time.
+  For its first 0.4 s a tap on it does nothing, as on every page a card opens:
+  the second of two quick taps would start what comes in under the finger. Scrolling
+  and closing it work from the start.
   From Home's banner it opens whole on Wi-Fi, and the
   banner's picture and logo stay: neither changes into another on the way.
   A logo that is still in memory is there from the first frame, wherever the page is

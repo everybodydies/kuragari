@@ -134,7 +134,7 @@ export component DetailsScreen inherits Rectangle {
         // [ and ] go to the episode before or after this one.
         if (text == "[" || text == "]") && root.is-episode {
             let to = text == "]" ? AppState.details.after : AppState.details.before;
-            if to != "" && !repeat { AppState.open-neighbour(to); }
+            if to != "" && !repeat { root.step-to(to); }
             return true;
         }
         // [ and ] step through the seasons.
@@ -300,8 +300,32 @@ export component DetailsScreen inherits Rectangle {
     // The title the page still holds was opened again: it's all here, so
     // the arrival below plays at once, without the placeholders.
     property <int> opened: AppState.details-opened;
+    // The second click of a double-click on the card that led here: it would
+    // press what comes in under the pointer, such as Play. Not after a step to
+    // the episode beside it, as those arrows may be clicked quickly.
+    property <bool> just-opened: false;
+    property <bool> stepped: false;
+    second-click := Timer {
+        interval: 500ms;
+        running: root.just-opened;
+        triggered => { root.just-opened = false; }
+    }
+    // A step that was left before its page came must not count for the next one.
+    step := Timer {
+        interval: 200ms;
+        running: root.stepped;
+        triggered => { root.stepped = false; }
+    }
+    function step-to(episode: string) {
+        root.stepped = true;
+        step.restart();
+        AppState.open-neighbour(episode);
+    }
     changed opened => {
         root.start-over();
+        root.just-opened = !root.stepped;
+        root.stepped = false;
+        if root.just-opened { second-click.restart(); }
         // The control that had the keys can be gone (the next episode takes
         // this one's place on the same screen).
         if AppState.screen == Screen.details { root.refocus(); }
@@ -639,7 +663,7 @@ export component DetailsScreen inherits Rectangle {
                                                     icon-size: 18px;
                                                     icon-color: self.enabled ? Theme.text-secondary : Theme.text-tertiary;
                                                     enabled: to != "";
-                                                    clicked => { AppState.open-neighbour(to); }
+                                                    clicked => { root.step-to(to); }
                                                 }
                                             }
                                         }
@@ -1292,6 +1316,9 @@ export component DetailsScreen inherits Rectangle {
             }
         
     }
+
+    // Takes that second click. The wheel still scrolls the page under it.
+    TouchArea { enabled: root.just-opened; }
 
     // "Hide spoilers" hides nothing of the episode whose own page this is: it was
     // opened to be read. A show's page still doesn't name its next episode.
