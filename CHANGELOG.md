@@ -3,7 +3,7 @@
 For both apps, on Linux and on the iPhone. A change that is only in one of them
 says so.
 
-## Not released yet
+## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:
 
