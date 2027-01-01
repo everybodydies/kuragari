@@ -25,3 +25,9 @@ Only download it as the [README](../README.md#install) says. Files from other
 places aren't checked by the maintainer.
 
 Kuragari for Linux updates itself only to versions that the maintainer has signed.
+
+## Connections without encryption
+
+Both apps allow plain `http://`, because many Jellyfin servers at home have no
+certificate. Outside your home network, Kuragari only signs in to Jellyfin that way if
+you type `http://` yourself.

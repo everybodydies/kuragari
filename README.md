@@ -53,16 +53,34 @@
 Also: a calendar of what airs next, new anime by season, and watching together
 with friends. [All features](docs/FEATURES.md) · [User guide](docs/USER-GUIDE.md)
 
+## Still a beta
+
+Kuragari works, but few people have used it yet. This is how it's checked:
+
+- **Tests:** about 2,500 automatic tests, which have to pass before each release.
+- **AI reviews:** Claude checks each code change before it goes in. OpenAI's Codex
+  looks at many of the risky ones as well.
+- **Me:** I try the apps on my own Linux PC and iPhone. No person has read all of
+  the code.
+- **Not tested yet:** iPhones with iOS 18 to 26, and other people's servers and
+  libraries.
+
+Something doesn't work? [Tell me](docs/CONTRIBUTING.md#report-a-bug).
+
 ## Install
 
 By installing Kuragari you agree to its [privacy policy](docs/PRIVACY.md). In short:
 it collects nothing about you.
 
-**Linux** ([requirements and other ways](docs/USER-GUIDE.md#install-kuragari-on-linux))
+**Linux** ([requirements](docs/USER-GUIDE.md#install-kuragari-on-linux))
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/everybodydies/kuragari/main/scripts/install-linux.sh | sh
 ```
+
+Don't want to run a script? Download the AppImage from the
+[Releases page](https://github.com/everybodydies/kuragari/releases/latest) and
+[start it by hand](docs/USER-GUIDE.md#install-kuragari-on-linux).
 
 **iPhone:** get [Feather](https://github.com/claration/Feather), then
 [add Kuragari to it](https://altdirect.app/?r=feather&url=https://raw.githubusercontent.com/everybodydies/kuragari/main/ios/source.json)
