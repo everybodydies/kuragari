@@ -112,7 +112,9 @@ in [motion.md](motion.md).
 
 - **What the player offers** (skip, go back, the Up next card) sits at the right
   over the timeline's place, across from the title, and goes down to the edge
-  without the controls (220 ms, with them). A skip button nobody taps fades
+  without the controls (220 ms, with them). With subtitles on, the buttons stop
+  just above two lines of them, never higher than with the controls; the cards
+  don't (`OfferPlace`). A skip button nobody taps fades
   after 5 seconds, or as Settings say, and then comes and goes with the
   controls. A countdown never does, nor anything with VoiceOver or Switch
   Control on. The card counts down as

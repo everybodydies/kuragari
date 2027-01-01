@@ -50,11 +50,16 @@ struct PlayerView: View {
 
     /// The panels leave this much free at the right edge of the screen.
     @State private var safeEdge: CGFloat = 0
+    /// The same at the bottom, for what is offered.
+    @State private var safeBottom: CGFloat = 0
+    /// How the picture sits on the screen.
+    @State private var shownFit = Fit()
 
     var body: some View {
         ZStack {
             Color.clear
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { safeEdge = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
             Color.black.ignoresSafeArea()
             picture
             // Nothing to show or hide under the message. Hidden from VoiceOver,
@@ -327,7 +332,10 @@ struct PlayerView: View {
             MPVVideoPlayer(player: player)
                 .scaleEffect(fit.scale)
                 .animation(reduceMotion ? nil : Theme.move, value: fit.scale)
-                .onChange(of: fit, initial: true) { _, fit in model.placeSubtitles(within: fit.visible) }
+                .onChange(of: fit, initial: true) { _, fit in
+                    shownFit = fit
+                    model.placeSubtitles(within: fit.visible)
+                }
         }
         // The spot to mark must be in sight.
         .padding(.trailing, besidePicture)
@@ -338,6 +346,9 @@ struct PlayerView: View {
         var scale = 1.0
         /// The shares of its width and height that are on screen.
         var visible = CGSize(width: 1, height: 1)
+        /// All of its height, and what the screen has under it.
+        var height: CGFloat = 0
+        var under: CGFloat = 0
         /// Only there once the video is known.
         var known = false
     }
@@ -347,13 +358,14 @@ struct PlayerView: View {
         let whole = screen.width / screen.height > shape
             ? CGSize(width: screen.height * shape, height: screen.height)
             : CGSize(width: screen.width, height: screen.width / shape)
-        guard model.sitting.fills else { return Fit(known: true) }
+        guard model.sitting.fills else { return Fit(height: whole.height, under: (screen.height - whole.height) / 2, known: true) }
         let scale = max(screen.width / whole.width, screen.height / whole.height)
         let visible = CGSize(
             width: min(screen.width / (whole.width * scale), 1),
             height: min(screen.height / (whole.height * scale), 1)
         )
-        return Fit(scale: scale, visible: visible, known: true)
+        let height = whole.height * scale
+        return Fit(scale: scale, visible: visible, height: height, under: max(screen.height - height, 0) / 2, known: true)
     }
 
     // MARK: Touch
@@ -615,10 +627,11 @@ struct PlayerView: View {
             // They move up with the controls, and like them leave the second of
             // two taps to the picture.
             .allowsHitTesting(!settles)
-            .padding(.bottom, overControls)
+            .padding(.bottom, showsControls ? OfferPlace.overTimeline : overSubtitles)
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .padding(.bottom, Self.underOffers)
+        .animation(reduceMotion ? nil : PlayerLook.controls, value: overSubtitles)
         .animation(reduceMotion ? nil : PlayerLook.controls, value: showsControls)
         .animation(Theme.appear, value: scrubbing == nil)
         .animation(reduceMotion ? Theme.appear : Theme.move, value: model.showsNext)
@@ -706,9 +719,21 @@ struct PlayerView: View {
         }
     }
 
-    private static let overTimeline: CGFloat = 89
     /// What is offered goes down to the edge once there is room.
-    private var overControls: CGFloat { showsControls ? Self.overTimeline : 8 }
+    private var overControls: CGFloat { showsControls ? OfferPlace.overTimeline : OfferPlace.low }
+
+    /// The buttons don't go all the way down over subtitles.
+    private var overSubtitles: CGFloat {
+        guard shownFit.known, model.subtitles != nil else { return OfferPlace.low }
+        let picture = OfferPlace.Picture(
+            bottom: shownFit.under - safeBottom - Self.underOffers, height: shownFit.height * shownFit.visible.height,
+            whole: shownFit.height, scale: min(shownFit.visible.width, shownFit.visible.height)
+        )
+        return OfferPlace.clear(of: picture, size: model.subtitleSize, position: model.subtitlePosition)
+    }
+
+    /// Between what is offered at its lowest and the safe area.
+    private static let underOffers: CGFloat = 8
 
     /// Nobody is taken to the next episode while they're doing something.
     private var holdsCountdown: Bool {
