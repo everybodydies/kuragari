@@ -6,8 +6,14 @@
 </h1>
 
 <p align="center">
-  A native Jellyfin app for Linux and iPhone, made with Rust - and Claude, but doesn't look or feel like it.
+  A native Jellyfin app for Linux and iPhone, made with Rust.
 </p>
+
+> ⚠️ **Heads up: Kuragari is a passion project, and it's heavily vibe-coded.**
+>
+> The ideas and the design are mine. I decide how Kuragari looks, how it moves and how
+> it reacts, on the desktop as well as on the iPhone. The code behind it was mostly
+> written by Claude, so you may run into a bug or a rough edge here and there.
 
 <table>
   <tr>
@@ -66,10 +72,9 @@ curl -fsSL https://raw.githubusercontent.com/everybodydies/kuragari/main/scripts
 
 Made with [Slint](https://slint.dev), [mpv](https://mpv.io),
 [TMDB](https://www.themoviedb.org), [AniList](https://anilist.co),
-[MyAnimeList](https://myanimelist.net) and [Simkl](https://simkl.com), and written
-mostly by Claude. The films in the pictures are open movies by
-the [Blender Foundation](https://studio.blender.org/films/); their scores and list
-entries are examples. [All credits](docs/CREDITS.md)
+[MyAnimeList](https://myanimelist.net) and [Simkl](https://simkl.com). The films in
+the pictures are open movies by the [Blender Foundation](https://studio.blender.org/films/);
+their scores and list entries are examples. [All credits](docs/CREDITS.md)
 
 ## License
 
