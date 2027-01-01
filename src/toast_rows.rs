@@ -1,6 +1,6 @@
 //! The window's side of the toasts: brings the rows of the stack
 //! (`AppState.toasts`) in line with what is up. A row keeps its element, so
-//! it moves to its new place, and one that goes fades out first. Shared with
+//! it moves to its new place, and one that goes fades or flies out first. Shared with
 //! ui-preview (included by path).
 
 use std::rc::Rc;
@@ -68,9 +68,10 @@ pub fn show(w: &AppWindow, up: &[Shown]) {
     st.set_toast_undo(up.first().is_some_and(|t| t.undo));
     if !leaving.is_empty() {
         let weak = w.as_weak();
-        // A frame more than the fade.
-        let fade = std::time::Duration::from_millis(w.global::<Theme>().get_leave() as u64 + 20);
-        slint::Timer::single_shot(fade, move || {
+        // A frame more than the longest way out: one that is swiped away flies
+        // out of the window, the others fade sooner.
+        let out = std::time::Duration::from_millis(w.global::<Theme>().get_arrive() as u64 + 20);
+        slint::Timer::single_shot(out, move || {
             if let Some(w) = weak.upgrade() {
                 sweep(&w, &leaving);
             }
@@ -78,7 +79,7 @@ pub fn show(w: &AppWindow, up: &[Shown]) {
     }
 }
 
-/// Takes out the rows that have faded, unless they came back meanwhile.
+/// Takes out the rows that have gone, unless they came back meanwhile.
 fn sweep(w: &AppWindow, gone: &[i32]) {
     let held = w.global::<AppState>().get_toasts();
     if let Some(rows) = held.as_any().downcast_ref::<VecModel<ToastRow>>() {

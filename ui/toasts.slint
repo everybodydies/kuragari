@@ -41,7 +41,7 @@ component ToastCard inherits Rectangle {
 
     property <bool> action-focus: false;
     property <string> shown: root.toast.message;
-    property <bool> covered: root.toast.depth > 0 && !root.spread;
+    property <bool> covered: root.toast.depth > 0 && !root.spread && root.thrown == 0px;
     // Drawn at its start first, so the entrance animates.
     property <bool> entered: false;
     // Its words changed: they rise 4 px and brighten.
@@ -57,12 +57,42 @@ component ToastCard inherits Rectangle {
     }
     property <bool> up: root.entered && !root.toast.leaving;
     // Pulled aside by the pointer, to the left below 0. Far or fast enough, it
-    // goes on that way and is gone.
+    // flies on that way, out of the window.
     property <length> pulled: 0px;
-    property <duration> pulled-at;
-    property <length> slide: root.pulled + (!root.toast.leaving || root.pulled == 0px ? 0px
-        : root.pulled > 0px ? Theme.travel(48px) : -Theme.travel(48px));
-    animate slide { duration: root.pulled != 0px && !root.toast.leaving ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
+    // Where it flies to, 0 if it doesn't, how long that takes, and how far up
+    // it was: the others close up meanwhile.
+    property <length> thrown: 0px;
+    property <duration> flight;
+    property <bool> speeds-up;
+    property <length> thrown-lift;
+    property <length> slide: root.thrown != 0px ? root.thrown : root.pulled;
+    animate slide {
+        duration: root.thrown != 0px ? root.flight : root.pulled != 0px && !root.toast.leaving ? 0ms : Theme.ms(Theme.arrive);
+        easing: root.thrown == 0px ? ease-out-quint : root.speeds-up ? ease-in : linear;
+    }
+    // Lets go of it at `speed`, in px per ms.
+    function let-go(speed: float) {
+        let side = root.pulled < 0px ? -1 : 1;
+        let way = Math.abs(root.pulled);
+        // Pushed back as it was let go, it stays.
+        if speed * side < -0.3 || (way < 45px && (way <= 8px || speed * side < 0.3)) {
+            root.pulled = 0px;
+            return;
+        }
+        // With Reduce motion it fades where it is.
+        if !Prefs.reduce-motion {
+            // `room` is 48 px less than the window. 32 px more for the shadow.
+            let out = (root.room + 48px + root.width) / 2 + 32px;
+            let least = (out - way) / Theme.arrive * 1ms / 1px;
+            root.thrown-lift = root.lift;
+            root.speeds-up = Math.abs(speed) < least / 2;
+            root.flight = Math.min((out - way) / 1px / Math.max(Math.abs(speed), least), Theme.arrive / 1ms) * 1ms;
+            root.thrown = out * side;
+            // Its buttons keep their look and do nothing.
+            root.ready = false;
+        }
+        AppState.toast-dismissed(root.toast.number);
+    }
 
     // Its buttons and Delete wait a moment once it is in another place, or new:
     // the second press of a double click, or one that was meant for the toast
@@ -94,16 +124,16 @@ component ToastCard inherits Rectangle {
 
     // How far up it is: apart from `y`, since the stack it is measured in
     // changes its own height at once.
-    property <length> lift: (root.spread ? root.spread-up : root.toast.depth * 8px)
+    property <length> lift: root.thrown != 0px ? root.thrown-lift : (root.spread ? root.spread-up : root.toast.depth * 8px)
         - (root.up || root.toast.depth > 0 || root.pulled != 0px ? 0px : Theme.travel(12px));
-    animate lift { duration: Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
+    animate lift { duration: root.thrown != 0px ? 0ms : Theme.ms(root.toast.leaving ? Theme.leave : Theme.arrive); easing: root.toast.leaving ? ease-in : ease-out-quint; }
 
     width: root.covered ? root.front-width - root.toast.depth * 24px : root.own-width;
     height: root.covered ? root.front-height : root.own-height;
     x: (root.stack-width - self.width) / 2 + root.slide;
     y: root.stack-height - self.height - root.lift;
     visible: self.opacity > 0.01;
-    opacity: root.up ? 1 : 0;
+    opacity: root.up || root.thrown != 0px ? 1 : 0;
     animate opacity { duration: Theme.fade(root.up ? Theme.arrive : Theme.leave); easing: root.up ? ease-out-quint : ease-in; }
     animate width, height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
     border-radius: Theme.radius-panel;
@@ -126,26 +156,40 @@ component ToastCard inherits Rectangle {
         property <length> from;
         // By the left button: `moved` also comes for the others.
         property <bool> held: false;
+        // Where the pointer was a moment ago, for its speed: the one before the
+        // last mark, so that there is always some time between.
+        property <length> mark;
+        property <duration> mark-at;
+        property <length> mark-before;
+        property <duration> mark-before-at;
         pointer-event(event) => {
             if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                 self.held = true;
                 self.from = self.absolute-position.x + self.mouse-x;
-                root.pulled-at = animation-tick();
+                self.mark = self.from;
+                self.mark-at = animation-tick();
+                self.mark-before = self.mark;
+                self.mark-before-at = self.mark-at;
             } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
                 self.held = false;
-                let time = Math.max((animation-tick() - root.pulled-at) / 1ms, 1);
-                if Math.abs(root.pulled) >= 45px || (Math.abs(root.pulled) > 8px && Math.abs(root.pulled / 1px) / time > 0.3) {
-                    AppState.toast-dismissed(root.toast.number);
-                } else {
-                    root.pulled = 0px;
-                }
+                let time = Math.max((animation-tick() - self.mark-before-at) / 1ms, 1);
+                root.let-go((self.from + root.pulled - self.mark-before) / 1px / time);
             } else if event.kind == PointerEventKind.cancel {
                 self.held = false;
                 root.pulled = 0px;
             }
         }
         moved => {
-            if self.held { root.pulled = self.absolute-position.x + self.mouse-x - self.from; }
+            if self.held {
+                let now = self.absolute-position.x + self.mouse-x;
+                if animation-tick() - self.mark-at >= 40ms {
+                    self.mark-before = self.mark;
+                    self.mark-before-at = self.mark-at;
+                    self.mark = now;
+                    self.mark-at = animation-tick();
+                }
+                root.pulled = now - self.from;
+            }
         }
     }
     keys := FocusScope {
@@ -230,7 +274,7 @@ component ToastCard inherits Rectangle {
                     compact: true;
                     kind: "ghost";
                     text: root.toast.action;
-                    enabled: !root.toast.leaving && !root.covered;
+                    enabled: (!root.toast.leaving || root.thrown != 0px) && !root.covered;
                     changed has-focus => { root.action-focus = self.has-focus; }
                     property <int> call: root.action-call;
                     changed call => { self.focus-key(); }
@@ -247,7 +291,7 @@ component ToastCard inherits Rectangle {
                     size: 32px;
                     icon-size: 16px;
                     icon-color: Theme.text-secondary;
-                    enabled: !root.toast.leaving && !root.covered;
+                    enabled: (!root.toast.leaving || root.thrown != 0px) && !root.covered;
                     clicked => { root.dismiss(); }
                 }
             }

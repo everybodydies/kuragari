@@ -185,6 +185,11 @@ const OWN: &[(&str, &str, &str)] = &[
         "a message, as round as a pill on one line",
     ),
     (
+        "Shared/Toast.swift",
+        ".timingCurve(1 / 3, start / 3",
+        "a swiped message flies out as fast as the finger was, so the curve is another each time",
+    ),
+    (
         "Shared/AwayNotice.swift",
         "cornerRadius: 22",
         "half its sign, which is round, and the same as a message's",

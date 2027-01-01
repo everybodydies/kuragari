@@ -146,6 +146,8 @@ final class Toasts {
     }
 
     func take(_ offer: Offer) {
+        // A finger can still be on one whose time is up.
+        guard all.contains(where: { $0.offer == offer }) else { return }
         if let tookPlace, tookPlace.at.duration(to: .now) < Self.settling, all.first(where: { $0.id == tookPlace.id })?.offer == offer { return }
         end(offer: offer.id)
         offer.action()
@@ -267,7 +269,7 @@ private struct ShowsToasts: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay(alignment: isLow ? .bottom : .top) {
-            ToastStack(toasts: app.toasts, shown: app.toasts.isOnTop(place) ? app.toasts.shown : [], isLow: isLow)
+            ToastStack(toasts: app.toasts, shown: app.toasts.isOnTop(place) ? app.toasts.shown : [], isLow: isLow, beside: beside)
                 .padding(.top, isLow ? 0 : 56)
                 .padding(.bottom, bottom)
                 .padding(.trailing, beside)
@@ -290,12 +292,26 @@ private struct ToastStack: View {
     let toasts: Toasts
     let shown: [Toasts.Toast]
     let isLow: Bool
+    let beside: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     /// How large each is by itself.
     @State private var sizes: [Int: CGSize] = [:]
+    /// Those on their way out of the screen after a swipe. The others close up
+    /// meanwhile, and these keep the place they had.
+    @State private var flying: [Placed] = []
+
+    /// A message and where it is: how many are in front of it, and how far in
+    /// from the edge.
+    private struct Placed: Identifiable {
+        let toast: Toasts.Toast
+        let depth: Int
+        let way: CGFloat
+        var flies = false
+        var id: Int { toast.id }
+    }
 
     private static let gap: CGFloat = 8
 
@@ -314,16 +330,38 @@ private struct ToastStack: View {
 
     private func stack(isSpread: Bool) -> some View {
         ZStack(alignment: isLow ? .bottom : .top) {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { depth, toast in
+            ForEach(placed(isSpread: isSpread)) { one in
+                let (toast, depth) = (one.toast, one.depth)
                 ToastView(
-                    toasts: toasts, toast: toast,
-                    isCovered: depth > 0 && !isSpread, front: shown.first.flatMap { sizes[$0.id] }
+                    toasts: toasts, toast: toast, beside: beside,
+                    isCovered: depth > 0 && !isSpread && !one.flies, front: shown.first.flatMap { sizes[$0.id] },
+                    flies: { fly(one, for: $0) }
                 ) { sizes[toast.id] = $0 }
-                    .scaleEffect(isSpread ? 1 : 1 - 0.06 * CGFloat(depth), anchor: isLow ? .top : .bottom)
-                    .offset(y: (isLow ? -1 : 1) * way(depth, isSpread: isSpread))
-                    .zIndex(Double(-depth))
+                    .scaleEffect(isSpread || one.flies ? 1 : 1 - 0.06 * CGFloat(depth), anchor: isLow ? .top : .bottom)
+                    .offset(y: (isLow ? -1 : 1) * one.way)
+                    .zIndex(one.flies ? 1 : Double(-depth))
+                    .allowsHitTesting(!one.flies)
                     .transition(reduceMotion || depth > 0 ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: isLow ? 12 : -12)), removal: .opacity))
             }
+        }
+    }
+
+    private func placed(isSpread: Bool) -> [Placed] {
+        shown.enumerated().map { Placed(toast: $1, depth: $0, way: way($0, isSpread: isSpread)) }
+            .filter { one in !flying.contains { $0.id == one.id } } + flying
+    }
+
+    /// It is out of the stack at once, and seen until it is out of the screen.
+    private func fly(_ one: Placed, for time: Double) {
+        defer { toasts.dismiss(one.id) }
+        // Its time was up while the finger held it, or newer ones pushed it out.
+        guard shown.contains(where: { $0.id == one.id }) else { return }
+        var placed = one
+        placed.flies = true
+        flying.append(placed)
+        Task {
+            try? await Task.sleep(for: .seconds(time + 0.05))
+            flying.removeAll { $0.id == one.id }
         }
     }
 
@@ -337,18 +375,30 @@ private struct ToastStack: View {
 private struct ToastView: View {
     let toasts: Toasts
     let toast: Toasts.Toast
+    /// How much of the right end is a panel's.
+    let beside: CGFloat
     let isCovered: Bool
     /// The size of the front one, which those behind it take.
     let front: CGSize?
+    /// A swipe sends it out of the screen, in this many seconds.
+    let flies: (Double) -> Void
     let measured: (CGSize) -> Void
 
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How far a finger has moved it. Back at rest by itself, also when the
-    /// system takes the finger away.
-    @GestureState(resetTransaction: Transaction(animation: Theme.move)) private var pull: CGFloat = 0
-    /// Where a swipe sent it, so that it doesn't come back while it fades.
-    @State private var gone: CGFloat = 0
+    /// A finger is on it. Ends by itself, also when the system takes the finger away.
+    @GestureState private var isHeld = false
+    /// A finger is on its button.
+    @GestureState private var isPressed = false
+    /// That finger went too far for a tap, also if it came back.
+    @State private var isPastTap = false
+    /// How far aside it is, and how it gets there. One value for the finger, the
+    /// way back and the flight: of two, SwiftUI would add up the movements.
+    @State private var aside: (x: CGFloat, by: Animation?) = (0, nil)
+    /// A swipe sent it away.
+    @State private var isGone = false
+    /// Its right edge at rest: as far as that is from the left one of the screen.
+    @State private var end: CGFloat = 0
 
     var body: some View {
         Sized(size: isCovered ? front : nil) { words }
@@ -362,12 +412,13 @@ private struct ToastView: View {
                     .highPriorityGesture(swipe)
                     .accessibilityHidden(true)
             }
-            // And from the button, which goes first: a thumb that slips a little on
-            // Undo still takes back.
-            .gesture(swipe)
-            .offset(x: pull + gone)
+            .offset(x: aside.x)
+            // Nearer than the one of the stack, which is for the others.
+            .animation(aside.by, value: aside.x)
+            .onChange(of: isHeld) { if !isHeld, !isGone { comeBack() } }
             .frame(maxWidth: 480)
             .padding(.horizontal, Theme.margin)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { end = $0 }
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
@@ -387,19 +438,22 @@ private struct ToastView: View {
             // The tap is for what is behind it.
             .allowsHitTesting(false)
             if let offer = toast.offer {
-                Button { toasts.take(offer) } label: {
-                    Text(offer.label)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Theme.accent)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 8)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(toast.message)
-                .accessibilityAction(.escape) { toasts.dismiss(toast.id) }
+                // Not a `Button`: that keeps the finger for itself, and a swipe
+                // that starts here would only show once it is lifted.
+                Text(offer.label)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Theme.accent)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+                    .opacity(isPressed && !isPastTap ? 0.5 : 1)
+                    .gesture(press(of: offer))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(toast.message)
+                    .accessibilityAction { toasts.take(offer) }
+                    .accessibilityAction(.escape) { toasts.dismiss(toast.id) }
             }
         }
         .font(.subheadline)
@@ -423,18 +477,70 @@ private struct ToastView: View {
     private var swipe: some Gesture {
         // Not by its own place, which moves with the finger.
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .updating($pull) { drag, pull, _ in pull = drag.translation.width }
+            .updating($isHeld) { _, isHeld, _ in isHeld = true }
+            .onChanged { aside = ($0.translation.width, nil) }
             .onEnded { drag in
-                let side: CGFloat = drag.translation.width < 0 ? -1 : 1
-                let way = side * drag.translation.width
-                let thrown = side * drag.predictedEndTranslation.width
-                // Up or down, also a little aslant, is no swipe aside.
-                guard way > abs(drag.translation.height) else { return }
-                if way > 45 || thrown > 90 {
-                    withAnimation(Theme.move) { gone = side * (reduceMotion ? way : way + 48) }
-                    toasts.dismiss(toast.id)
-                }
+                if isThrown(drag, from: 8) { leave(drag) } else { comeBack() }
             }
+    }
+
+    /// This far aside, a finger on the button pulls the message and no longer taps.
+    private static let pullFromButton: CGFloat = 24
+
+    /// A tap on the button, or a swipe that starts there. A thumb that slips a
+    /// little still takes back.
+    private func press(of offer: Toasts.Offer) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isHeld) { _, isHeld, _ in isHeld = true }
+            .updating($isPressed) { _, isPressed, _ in isPressed = true }
+            .onChanged { drag in
+                // From where it starts to move on, it stays under the finger.
+                if aside.x != 0 || abs(drag.translation.width) >= 8 { aside = (drag.translation.width, nil) }
+                let slip = hypot(drag.translation.width, drag.translation.height)
+                if slip == 0 { isPastTap = false } else if slip >= 45 || abs(drag.translation.width) >= Self.pullFromButton { isPastTap = true }
+            }
+            .onEnded { drag in
+                if isThrown(drag, from: Self.pullFromButton) {
+                    leave(drag)
+                } else {
+                    comeBack()
+                    if !isPastTap { toasts.take(offer) }
+                }
+                isPastTap = false
+            }
+    }
+
+    /// Whether it was pulled far enough, or `from` this far on fast enough.
+    private func isThrown(_ drag: DragGesture.Value, from least: CGFloat) -> Bool {
+        let side: CGFloat = drag.translation.width < 0 ? -1 : 1
+        let way = side * drag.translation.width
+        // Up or down, also a little aslant, is no swipe aside. Pushed back as it
+        // was let go, it stays.
+        guard way > abs(drag.translation.height), side * drag.velocity.width > -200 else { return false }
+        return way > 45 || (way >= least && side * drag.predictedEndTranslation.width > 90)
+    }
+
+    /// Also asked for by `isHeld`, for a finger that the system takes away. That
+    /// alone would miss one that came and went between two frames.
+    private func comeBack() { aside = (0, Theme.move) }
+
+    /// Out of the screen on the side it was pulled to, as fast as the finger was.
+    private func leave(_ drag: DragGesture.Value) {
+        isGone = true
+        let pulled = drag.translation.width
+        // With Reduce Motion it fades where it is.
+        if reduceMotion { return toasts.dismiss(toast.id) }
+        let side: CGFloat = pulled < 0 ? -1 : 1
+        // It is in the middle of what a panel leaves free, so both ways are as far.
+        let out = side * (end + (side > 0 ? beside : 0))
+        let rest = max(abs(out) - abs(pulled), 1)
+        let speed = max(side * drag.velocity.width, 0)
+        // A slow one gets faster on the way.
+        let time = rest / max(speed, 1000)
+        // The curve starts with the finger's speed.
+        let start = min(speed * time / rest, 1)
+        aside = (out, .timingCurve(1 / 3, start / 3, 2 / 3, 2 / 3, duration: time))
+        flies(time)
     }
 }
 

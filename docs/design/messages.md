@@ -172,7 +172,7 @@ which has the focus. Enter or Esc closes it.
 | What | How |
 |---|---|
 | The offline notice | Its place in the rail opens and the panel grows out of the sign over 240 ms (out quint) while the words fade in; going back to the sign, the words fade first. When all are back it fades as it is (140 ms) while its place closes. While it tries, the arrow turns once in 900 ms. With Reduce motion it only fades |
-| Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled aside, it follows the pointer and glides back, or goes on that way by 48 px as it leaves. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
+| Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled aside, it follows the pointer and glides back, or flies on that way out of the window, without fading: as fast as the pointer was, in at most 400 ms, and one let go slowly gets faster on the way (ease-in). With Reduce motion it fades where it is. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
 
 ## iPhone
 
@@ -200,11 +200,12 @@ which has the focus. Enter or Esc closes it.
   the accent for what was done, a grey info sign for what only tells something
   ("Nothing here starts with X"), a red one for what failed. A change that fails
   says so in a message too, never in a window. A tap spreads them out for 6 seconds, another
-  closes them. A swipe to either side sends one away, 48 pt further that way as it
-  fades; up or down does nothing. One whose time is up fades in place. A button that takes the place of
+  closes them. A swipe to either side, also one that starts on the button, sends one away:
+  it flies on out of the screen as fast as the finger was, at least 1000 pt a second, and the others
+  close up at once. Up or down does nothing. A finger that slips less than 24 pt aside on the button still presses it. One whose time is up fades in place. A button that takes the place of
   another one waits 400 ms, so a double tap on Undo takes back one change. The time of one without
   a button runs only while it is in front and not spread out; that of a button
   always, since its change is carried out then. With VoiceOver or Switch Control
   they are always spread out. With Reduce Motion the closed and the spread stack
-  fade into each other and nothing travels. Only the readable ones are glass, as glass is never
+  fade into each other, a swiped one fades where it is, and nothing travels. Only the readable ones are glass, as glass is never
   on other glass. With a sheet open they show on the sheet alone.
