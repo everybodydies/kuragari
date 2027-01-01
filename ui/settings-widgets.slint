@@ -1508,20 +1508,18 @@ export global AfterWatching {
         return value < 0 ? "As in Settings" : value == 0 ? "Keep" : value == root.at-once ? "Delete right away"
             : value > root.later ? "Delete after " + root.time(value - root.later) : value == 1 ? "Keep the last one" : "Keep the last " + value;
     }
-    // A number of episodes the list doesn't have.
-    public pure function custom(value: int) -> bool {
-        return value > 0 && value < root.at-once && value != 1 && value != 3;
-    }
     pure function row(value: int) -> Opt { return { label: root.name(value), value: value }; }
-    pure function listed(hours: int) -> bool {
-        return hours == 6 || hours == 12 || hours == 24 || hours == 72 || hours == 168 || hours == 336 || hours == 720;
-    }
-    pure function after(hours: int) -> Opt { return root.row(root.later + hours); }
-    // A time of one's own (`now`) stands under the others.
+    // What Settings says, as one number.
+    pure function usual() -> int { return root.value(Prefs.delete-watched, Prefs.delete-watched-hours, Prefs.keep-watched); }
+    pure function as-in-settings() -> Opt { return { label: root.name(-1), value: -1, detail: root.name(root.usual()) }; }
+    pure function day() -> int { return root.later + 24; }
+    pure function week() -> int { return root.later + 168; }
+    // The usual ones: the two custom rows have the rest. A number or a time of one's
+    // own (`now`) stands under the others.
     public pure function options(now: int) -> [Opt] {
-        return now > root.later && !root.listed(now - root.later)
-            ? [root.row(-1), root.row(0), root.row(root.at-once), root.after(6), root.after(12), root.after(24), root.after(72), root.after(168), root.after(336), root.after(720), root.row(now), root.row(1), root.row(3)]
-            : [root.row(-1), root.row(0), root.row(root.at-once), root.after(6), root.after(12), root.after(24), root.after(72), root.after(168), root.after(336), root.after(720), root.row(1), root.row(3)];
+        return now <= 1 || now == root.at-once || now == root.day() || now == root.week()
+            ? [root.as-in-settings(), root.row(0), root.row(root.at-once), root.row(root.day()), root.row(root.week()), root.row(1)]
+            : [root.as-in-settings(), root.row(0), root.row(root.at-once), root.row(root.day()), root.row(root.week()), root.row(1), root.row(now)];
     }
 }
 

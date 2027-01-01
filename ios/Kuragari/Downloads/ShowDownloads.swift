@@ -12,9 +12,9 @@ enum DownloadChoice {
         let all = qualities.map(\.0)
         return all.contains(picked) ? all : [0] + (all.dropFirst() + [picked]).sorted(by: >)
     }
-    static let hours: [UInt32] = [6, 12]
-    static let days: [UInt32] = [1, 3, 7, 14, 30]
-    static let counts: [UInt32] = [1, 2, 3, 5, 10]
+    /// The usual ones after watching: the custom rows have the rest.
+    static let days: [UInt32] = [1, 7]
+    static let counts: [UInt32] = [1]
 
     static func next(_ n: UInt32) -> String { n == 0 ? "Off" : n == 1 ? "Next episode" : "Next \(n) episodes" }
 
@@ -71,7 +71,7 @@ struct AfterWatchingPicker: View {
     private var inSettings: String { "As in Settings (\(DownloadChoice.after(app.downloads.settings.afterWatching)))" }
 
     private var hours: [UInt32] {
-        if case let .afterHours(hours)? = choice { DownloadChoice.hours.with(hours) } else { DownloadChoice.hours }
+        if case let .afterHours(hours)? = choice { [hours] } else { [] }
     }
     private var days: [UInt32] {
         if case let .afterDays(days)? = choice { DownloadChoice.days.with(days) } else { DownloadChoice.days }

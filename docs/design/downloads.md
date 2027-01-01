@@ -81,8 +81,8 @@ as they apply, and in red "Delete all downloads" with the size, which asks on a 
 ("Delete 6 episodes (8.1 GB)"). Auto-download's choices are "As in Settings" (the number of
 "Episodes of each series", which the series then follows), Off, the next 1, 3, 6 or 12
 episodes, and a number of one's own. A press swaps the list for its
-choices; the row on top, Left or Esc goes back one list. After watching has as in Settings, Keep, Delete right away, after 6 or 12 hours, 1 or 3 days, 1 or 2 weeks or 1 month,
-Keep the last one or 3, and a number or a time of one's own. When a choice would delete something now, the
+choices; the row on top, Left or Esc goes back one list. After watching has as in Settings (with what that is on the right), Keep, Delete right away, after 1 day or 1 week,
+Keep the last one, and a number or a time of one's own, which gets a row while it is the choice. When a choice would delete something now, the
 question slides open under the page's buttons. While
 the show auto-downloads the button has the `auto-download` icon in the accent and its tooltip says "Auto-download: next 3"; only a failed
 download's alert goes before it. While anything runs the button reads

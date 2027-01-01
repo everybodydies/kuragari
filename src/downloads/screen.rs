@@ -236,7 +236,6 @@ pub(super) fn fill_rules(w: &AppWindow) {
     st.set_download_show_cleanup_mode(if r.cleanup.is_some() { mode } else { -1 });
     st.set_download_show_cleanup_hours(hours);
     st.set_download_show_cleanup_keep(keep);
-    st.set_download_show_cleanup_default(global.describe().into());
     st.set_watching_status(watching::status(crate::tracking::Service::AniList).into());
     st.set_watching_status_simkl(watching::status(crate::tracking::Service::Simkl).into());
     st.set_watching_status_mal(watching::status(crate::tracking::Service::MyAnimeList).into());

@@ -1455,7 +1455,6 @@ fn open_show(st: &AppState, saved: bool) {
             st.set_seasons(model(st.get_seasons().iter().take(2).collect()));
         }
     }
-    st.set_download_show_cleanup_default(s("Keep"));
     st.set_download_show_delete(s("6 episodes (8.1 GB)"));
     st.set_download_show_play_id(s("e1-4"));
     let row = |label: &str, value: i32, icon: &str| MenuAction { label: s(label), value, icon: s(icon), ..Default::default() };
@@ -5269,7 +5268,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         st.set_download_show_cleanup_mode(if on { 3 } else { -1 });
         st.set_download_show_cleanup_hours(7 * 24);
         st.set_download_show_cleanup_keep(2);
-        st.set_download_show_cleanup_default(s("Delete 1 week after watching"));
         let note = if on { "Only the last 2 watched episodes are kept." } else { "Watched episodes are kept." };
         st.set_details_cleanup(s(note));
         if let Ok(scope) = std::env::var("PREVIEW_CONFIRM") {

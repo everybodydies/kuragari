@@ -165,7 +165,7 @@ component SeriesDownloadButton inherits MenuButton {
     property <bool> on-delete: root.page == 3;
     more-label: root.on-auto ? "Auto-download" : root.on-after ? "After watching" : root.on-delete ? "Delete all downloads" : "Quality";
     more-heading: root.on-auto ? AutoDownload.heading
-        : root.on-after ? (root.after < 0 ? "As in Settings: " + AppState.download-show-cleanup-default + "." : "This series only. Settings has the default for every series.")
+        : root.on-after ? ""
         : root.on-delete ? "Deletes them from this device only."
         : "For new downloads of this series. Episodes you already have stay as they are.";
     more-note: root.on-auto && AppState.details-cleanup != "" ? AppState.details-cleanup + " Change it under After watching." : "";
@@ -179,8 +179,8 @@ component SeriesDownloadButton inherits MenuButton {
     more-time: root.on-after;
     time-from: AfterWatching.later;
     time-hint: "Counted from when an episode was watched.";
-    more-custom-checked: root.on-auto ? AutoDownload.custom(root.auto) : root.on-after ? AfterWatching.custom(root.after)
-        : !root.on-delete && DownloadQuality.custom(AppState.details-quality);
+    more-custom-checked: root.on-auto ? AutoDownload.custom(root.auto)
+        : !root.on-after && !root.on-delete && DownloadQuality.custom(AppState.details-quality);
     custom-lead: root.on-auto ? "Next" : root.on-after ? "Keep the last" : "";
     custom-unit: root.on-auto || root.on-after ? "episodes" : "Mbit/s";
     custom-max: root.on-auto || root.on-after ? 99 : 200;
