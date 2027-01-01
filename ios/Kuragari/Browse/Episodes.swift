@@ -949,6 +949,7 @@ struct EpisodeLine: View {
             still.frame(width: width, height: width * 9 / 16).framed(marked && !isOff)
             VStack(alignment: .leading, spacing: 2) {
                 Text(heading).font(.subheadline).foregroundStyle(Theme.text).lineLimit(textSize.isAccessibilitySize ? 3 : 2)
+                    .contentTransition(.identity)
                 facts.font(.footnote).modifier(GrowsCalmly())
                 NewerLine(text: mark?.newer ?? "", comes: mark?.newerComes ?? false)
             }
@@ -971,6 +972,7 @@ struct EpisodeLine: View {
                     .font(.headline)
                     .foregroundStyle(marked ? Theme.accent : Theme.text)
                     .lineLimit(textSize.isAccessibilitySize ? 4 : 2)
+                    .contentTransition(.identity)
                 facts.font(.subheadline)
                 NewerLine(text: mark?.newer ?? "", comes: mark?.newerComes ?? false)
                 if isComing {

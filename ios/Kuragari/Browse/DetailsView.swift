@@ -409,12 +409,17 @@ struct DetailsView: View {
                     // Not the server's next one while Play starts another.
                     let label = details.flatMap(goesOnHere) == nil ? named : ""
                     if !label.isEmpty {
-                        Group {
-                            if let left = secondsLeft { EndTime(before: label, secondsLeft: left) } else { Text(label) }
+                        ZStack {
+                            Group {
+                                if let left = secondsLeft { EndTime(before: label, secondsLeft: left) } else { Text(label) }
+                            }
+                            // The old words and the new ones at once can't be read. As a
+                            // view of their own, or they would glide in from beside the middle.
+                            .id(label)
+                            .transition(.identity)
                         }
                         .font(.headline)
                         .foregroundStyle(.white)
-                        .contentTransition(.opacity)
                     } else if awaits, route.keepsLine || (route.progress ?? 0) > 0 || local != nil {
                         // Its place, so Play doesn't move when it comes.
                         Text(" ").font(.headline).accessibilityHidden(true)

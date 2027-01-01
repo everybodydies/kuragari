@@ -114,6 +114,8 @@ shows an episode on a page of its own, from the series page.
   have needed one less for 2 seconds. A picture only fades while the episode
   can't play: without the server, all that isn't here. A download that the server no longer has stays where
   its number puts it, and a season that only downloads are left of is among the others.
+- **Hide spoilers** looks as on the desktop. When an episode is marked, only the blurred
+  picture fades, in or out over the clear one (250 ms), and its title changes at once.
 - **The filter of a season's list** stands left of the "…" and has the order, Watched (All,
   Unwatched, In Progress, Watched) and Only Downloaded, which has those on their way
   too. It stays on in another season and is off again once the list is left. The page of the

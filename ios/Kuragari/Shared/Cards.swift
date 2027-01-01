@@ -295,6 +295,8 @@ struct CardText: View {
             }
         }
         .multilineTextAlignment(.leading)
+        // "Hide spoilers" has other words once it is watched: both at once can't be read.
+        .contentTransition(.identity)
     }
 
     private var fitted: some View {

@@ -224,9 +224,15 @@ struct Artwork: View {
                     ground
                     if let image {
                         let picture = Image(uiImage: image).resizable().scaledToFill()
-                        Group {
+                        // Only the blurred one fades, over the clear one: two that are
+                        // both half there would let the dark ground through.
+                        ZStack {
                             // Not with a radius of 0 on all the others.
-                            if blurs { picture.blur(radius: side * 0.09, opaque: true) } else { picture }
+                            if blurs {
+                                picture.blur(radius: side * 0.09, opaque: true).transition(.opacity).zIndex(1)
+                            } else {
+                                picture.transition(StaysUnder())
+                            }
                         }
                         .transition(.opacity)
                     } else if address == nil || missing {
@@ -268,5 +274,16 @@ struct Artwork: View {
                     missing = image == nil
                 }
             }
+    }
+}
+
+/// There from the start, and until what comes over it has faded in.
+private struct StaysUnder: Transition {
+    /// Or Reduce Motion would have it fade after all.
+    static let properties = TransitionProperties(hasMotion: false)
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        // Something has to change, or it would go at once.
+        content.opacity(phase.isIdentity ? 1 : 0.99)
     }
 }
