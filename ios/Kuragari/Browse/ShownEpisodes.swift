@@ -14,6 +14,8 @@ nonisolated struct ShownEpisode: Equatable {
     /// The server lists it without having the file.
     var isMissing: Bool { episode.missing || isOnlyHere }
 
+    var isFiller: Bool { episode.filler == "Filler" }
+
     /// `mark`: `nil` if it isn't downloaded.
     func plays(_ mark: DownloadMark?) -> Bool { mark?.isHere == true || !isMissing }
 }
@@ -101,7 +103,7 @@ private nonisolated extension DownloadedEpisode {
     /// As in a list of the server's.
     var asEpisode: Episode {
         Episode(
-            id: id, number: number, title: title, safeTitle: safeTitle, overview: overview, runtime: runtime, imageUrl: imageUrl,
+            id: id, number: number, title: title, safeTitle: safeTitle, overview: overview, runtime: runtime, filler: filler, imageUrl: imageUrl,
             progress: watched, started: started, played: played, behind: behind, apart: false, missing: false
         )
     }
@@ -120,6 +122,8 @@ nonisolated struct EpisodeFilters: Equatable {
     /// `nil` for all.
     var seen: DownloadSeen?
     var downloaded = false
+    /// Without filler. Recaps stay.
+    var hidesFiller = false
 
     /// Some episodes are left out.
     var isOn: Bool { self != cleared }
@@ -128,7 +132,7 @@ nonisolated struct EpisodeFilters: Equatable {
     var cleared: Self { Self(descending: descending) }
 
     func of(_ list: [ShownEpisode], _ marks: [String: DownloadMark]) -> [ShownEpisode] {
-        let left = list.filter { (!downloaded || marks[$0.id] != nil) && shows($0.episode) }
+        let left = list.filter { (!downloaded || marks[$0.id] != nil) && !(hidesFiller && $0.isFiller) && shows($0.episode) }
         return descending ? left.reversed() : left
     }
 

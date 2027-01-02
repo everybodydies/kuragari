@@ -356,6 +356,7 @@ fn apply(app: &AppRef, w: &AppWindow, choose: impl FnOnce(&Sheet) -> Result<Opti
     app.toast_about(MessageGroup::Lists, applied.message);
     crate::extras::reload_trackers(app, w, &page.item, page.next_up.clone());
     crate::airing::match_changed(app, w, &page.item, page.next_up);
+    crate::library::filler_match_changed(app, &page.item.id);
     // Never offer the old entry while the new one is looked up.
     crate::ratings::match_changed(w, &page.item.id);
     crate::ratings::load(app, w, crate::ratings::Page::Details, &page.item, page.season_id, None);

@@ -425,6 +425,8 @@ pub struct DownloadedEpisode {
     pub safe_title: String,
     pub overview: String,
     pub runtime: String,
+    /// "Filler" or "Recap", or "".
+    pub filler: String,
     pub image_url: Option<String>,
     pub played: bool,
     pub watched: f32,
@@ -1138,6 +1140,7 @@ impl Desk {
         let seasons = seasons_of(&list);
         let next = core::next_of(&list).map(|e| season_of(&e.item));
         let done = list.iter().filter(|e| e.state == State::Done).count();
+        let filler = kuragari_core::filler::kept(&self.shelf.store, key);
         Some(DownloadedShow {
             meta: show_meta(done, list.len(), seasons.len(), list.iter().map(Entry::on_disk).sum()),
             backdrop_url: list.iter().find_map(|e| saved_art(e, "backdrop.jpg")),
@@ -1159,6 +1162,7 @@ impl Desk {
                             title: e.item.name.clone(),
                             safe_title: episode_name(e.item.index_number),
                             runtime: e.item.runtime_secs().filter(|s| *s > 0.0).map(format_duration).unwrap_or_default(),
+                            filler: filler.label(&e.id).into(),
                             image_url: e
                                 .still()
                                 .and_then(|t| file_url(Path::new(t)))

@@ -390,6 +390,7 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                     subtitle: d.details.subtitle.as_str().into(),
                     meta: d.details.meta.strip_suffix(genres.as_str()).map_or(d.details.meta.as_str(), |m| m.trim_end_matches(" · ")).into(),
                     genres: genres.into(),
+                    filler: filler::of_page(&app, &d.item),
                     overview: d.item.overview.clone().unwrap_or_default().into(),
                     poster: if keep_images { old.poster } else { Default::default() },
                     has_poster: keep_images && old.has_poster,
@@ -478,6 +479,7 @@ fn show_downloaded(app: &AppRef, w: &AppWindow, id: &str) -> bool {
     if key != id {
         app.settle_details(w, id, &key);
     }
+    filler::open(app, &key);
     let shows = crate::download_info::show(app, w, &key);
     // It is one of its episodes.
     if shows
@@ -620,6 +622,7 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
     let Some(season) = st.get_seasons().row_data(index.max(0) as usize) else {
         return;
     };
+    filler::open(app, &st.get_details().id);
     let client = app.jf().filter(|_| !season::is_here(&season.id));
     let Some(client) = client else {
         // Only its downloads are known.
@@ -652,6 +655,7 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
     }
     let away = st.get_offline();
     let app2 = app.clone();
+    let series = series_id.clone();
     app.spawn(
         async move {
             match ahead {
@@ -725,6 +729,7 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
                         return;
                     }
                 };
+                let ids = eps.iter().map(|e| e.id.clone()).collect();
                 // An episode before it is still to be watched.
                 let mut behind = crate::watched::left_before(&season.id);
                 let rows = eps
@@ -755,6 +760,9 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
                 // The same episodes again keep their cards and stills, so
                 // ones that are still arriving aren't cut short.
                 season::set_season(w, &season, Some(rows));
+                if let Some(client) = app.jf() {
+                    filler::look(&app, client, series, ids);
+                }
                 crate::downloads::decorate_details(w);
             };
             move |w, result| {

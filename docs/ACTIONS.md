@@ -97,7 +97,7 @@ Server under it, below a line.
 | Episode Details | Yes, or with a tap (a setting) | Yes, or with a tap (a setting) |
 | Delete from Server | Yes, if Jellyfin lets this account and has the episode. Its symbol differs from Delete Download's | The same |
 | Select several | No: a row to scroll sideways | Yes: Download, Pause, Resume, Mark, Delete |
-| Sort and filter | No: a row to scroll sideways | Yes, left of the "…": the order, watched or not, only downloaded |
+| Sort and filter | No: a row to scroll sideways | Yes, left of the "…": the order, watched or not, only downloaded, without filler |
 | Download Season | No: the title page's Download does it | Yes, in the "…" |
 | Auto-download, Download Settings | No: the title page has them | Yes, in the "…" |
 | Pause, resume or delete all downloads of the series | No: the title page's Download does it | No: the title page's Download and Downloads do it |
