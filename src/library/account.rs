@@ -3,6 +3,7 @@
 use anyhow::Context;
 
 use super::*;
+use kuragari_core::certificates::{self, Unsent};
 use kuragari_core::saved::save_sign_in;
 
 use crate::app::log_failure;
@@ -14,6 +15,7 @@ const TOKEN_SECRET: &str = "jellyfin.token";
 const QUICK_CONNECT_POLL: Duration = Duration::from_secs(2);
 
 /// How to sign in.
+#[derive(Clone)]
 pub(super) enum Way {
     Password { user: String, pass: String },
     /// A code, approved in a Jellyfin app that is signed in already.
@@ -55,7 +57,7 @@ pub fn restore_session(app: &AppRef, w: &AppWindow) {
         async move {
             let token = tokio::task::spawn_blocking(|| store::secrets::get(TOKEN_SECRET))
                 .await??
-                .context("no saved token")?;
+                .context("it isn't in the keychain")?;
             let client = Client::new(&acct.server_url, device)?;
             client.set_session(Some(jellyfin::Session {
                 access_token: token,
@@ -72,6 +74,7 @@ pub fn restore_session(app: &AppRef, w: &AppWindow) {
                 _ if !is_current(&GEN.signin, generation) => {}
                 Ok(client) => {
                     app.set_jf(Some(client));
+                    crate::certificates::show(&app, w);
                     show_own(&app, w);
                     crate::downloads::wake_sync();
                     crate::tracking::jellyfin_reachable(&app);
@@ -110,13 +113,13 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
         return;
     }
     // What a plain http connection would give away.
-    let sent = match way {
-        Way::Password { .. } => "password",
+    let (sent, unsent) = match way {
+        Way::Password { .. } => ("password", Unsent::Password),
         Way::QuickConnect => {
             // A new code is asked for from where the expired one shows.
             let expired = st.get_quick_connect() == QuickConnectStage::Expired;
             st.set_quick_connect(if expired { QuickConnectStage::Renewing } else { QuickConnectStage::Asking });
-            "sign-in"
+            ("sign-in", Unsent::SignIn)
         }
     };
     let generation = next_gen(&GEN.signin);
@@ -126,6 +129,7 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
     let device = app.device_info();
     let store = app.store.clone();
     let shown_address = url.trim().to_string();
+    let again = way.clone();
     let app2 = app.clone();
     app.spawn(
         async move {
@@ -234,13 +238,19 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
                 match result {
                     Ok(Err(refused)) => signin_failed(w, refused, "url"),
                     Ok(Ok((client, account, save_error))) => {
+                        let is_saved = save_error.is_none();
                         if let Some(e) = save_error {
                             app.toast(
                                 format!("Signed in, but this sign-in won't be remembered: {e}"),
                                 true,
                             );
                         }
+                        // Of the server before this one.
+                        if is_saved {
+                            certificates::tidy(&app.store);
+                        }
                         app.set_jf(Some(client));
+                        crate::certificates::show(&app, w);
                         show_own(&app, w);
                         crate::downloads::wake_sync();
                         crate::tracking::jellyfin_reachable(&app);
@@ -267,7 +277,13 @@ pub(super) fn sign_in(app: &AppRef, w: &AppWindow, url: String, way: Way) {
                             }
                             other => (signin_error_text(other, &shown_address, THIS_DEVICE, sent), "url"),
                         };
-                        signin_failed(w, msg, field);
+                        let Some(server) = e.refused_by() else { return signin_failed(w, msg, field) };
+                        // The same once more, or what it says without the question.
+                        let declined = msg.clone();
+                        let yes = move |app: &AppRef, w: &AppWindow| sign_in(app, w, shown_address, again);
+                        if !crate::certificates::ask(&app, w, &server, unsent, yes, move |_, w| signin_failed(w, declined, field)) {
+                            signin_failed(w, msg, field);
+                        }
                     }
                 }
             }
@@ -325,10 +341,17 @@ fn signin_failed(w: &AppWindow, msg: String, field: &str) {
 
 pub(super) fn sign_out(app: &AppRef, w: &AppWindow) {
     crate::player::stop(app, w);
-    if let Some(client) = app.jf() {
-        log_out(app, client);
-    }
+    let client = app.jf();
     leave_account(app, w);
+    let left = certificates::unused(&app.store);
+    let store = app.store.clone();
+    app.rt.spawn(async move {
+        // It can take a new connection.
+        if let Some(client) = client {
+            end_session(client).await;
+        }
+        certificates::forget(&store, left);
+    });
     let st = w.global::<AppState>();
     st.set_signin_error("".into());
     app.reset(w, Route::SignIn);
@@ -336,11 +359,13 @@ pub(super) fn sign_out(app: &AppRef, w: &AppWindow) {
 
 /// Ends the session on the server.
 fn log_out(app: &AppRef, client: Client) {
-    app.rt.spawn(async move {
-        if let Err(e) = client.logout().await {
-            log::debug!("logout: {e}");
-        }
-    });
+    app.rt.spawn(end_session(client));
+}
+
+async fn end_session(client: Client) {
+    if let Err(e) = client.logout().await {
+        log::debug!("logout: {e}");
+    }
 }
 
 /// Someone signed in: what is kept here for each user is theirs now.

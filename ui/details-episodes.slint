@@ -4,7 +4,7 @@ import { Theme } from "theme.slint";
 import { KeyLayout } from "key-cap.slint";
 import { AppState, Episode } from "state.slint";
 import { Prefs } from "prefs.slint";
-import { ArtPlaceholder, DownloadBar, DownloadLine, FocusRing, FocusTrack, Format, Icon, LongFade, OffscreenItem, PlayedBadge, PressArea, Pressable, RowsInView, SelectMark, Skeleton, SpoilerImage, StatusPill, UnsyncedMark, ZoomClip } from "components.slint";
+import { ArtPlaceholder, DownloadBar, DownloadLine, FallingArrow, Falls, FocusRing, FocusTrack, Format, Icon, LongFade, OffscreenItem, PlayedBadge, PressArea, Pressable, RowsInView, SelectMark, Skeleton, SpoilerImage, StatusPill, UnsyncedMark, ZoomClip } from "components.slint";
 
 // A press on a title's Download: starts it, or shows it in Downloads once
 // it has started. A double-click only starts it: the second press doesn't
@@ -425,7 +425,16 @@ export component EpisodeCard inherits Rectangle {
             background: dl-touch.pressed ? Theme.glass-pressed : dl-touch.has-hover ? Theme.glass-hover : Theme.glass;
             border-width: 1px;
             border-color: root.ep.download-state == "done" ? Theme.accent.with-alpha(0.5) : Theme.hairline;
-            Icon {
+            fell := Falls { icon: dl-icon.name; running: root.ep.download-state == "downloading"; of: root.ep.id; }
+            if fell.at < 1: FallingArrow {
+                name: dl-icon.name;
+                at: fell.at;
+                size: dl-icon.size;
+                ink: dl-icon.color;
+                before: Theme.text-secondary;
+            }
+            dl-icon := Icon {
+                visible: fell.at >= 1;
                 name: root.ep.download-state == "done" ? "downloaded" : root.ep.download-state == "failed" ? "alert"
                     : root.ep.download-state == "paused" ? "pause"
                     : root.ep.download-state == "queued" || root.ep.download-state == "no-space" ? "clock" : "download";
@@ -496,7 +505,8 @@ export component EpisodeCard inherits Rectangle {
             PlayedBadge {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                on: played-mark.on && !root.selecting;
+                // While picking, only the part around it hides: or it would pop in again after.
+                on: played-mark.on;
             }
         }
         pl-touch := TouchArea {

@@ -1,6 +1,6 @@
 # Jellyfin and other services
 
-Code: `crates/jellyfin/`, `crates/reach/`, `crates/core/src/away.rs`, `crates/core/src/again.rs`, `src/again.rs`, `src/late.rs`
+Code: `crates/jellyfin/`, `crates/reach/`, `crates/trust/`, `crates/core/src/certificates.rs`, `crates/core/src/away.rs`, `crates/core/src/again.rs`, `src/again.rs`, `src/late.rs`
 
 How both apps talk to Jellyfin, notice that a service is away and ask again.
 
@@ -51,6 +51,33 @@ How both apps talk to Jellyfin, notice that a service is away and ask again.
   be reached. Clones share it.
 - Errors (`error.rs`): typed (`NotSignedIn`, `Unauthorized`, `NotFound`,
   `Decode`, HTTP status, transport) with `is_transient()` for retry logic.
+
+## A server with its own certificate
+
+When the device doesn't trust a server's certificate, the user can (`crates/trust`,
+`kuragari_core::certificates`). This never turns the check off:
+
+- Trust is for one whole certificate (its SHA-256) at one server (host and port). The
+  device's own check comes first, so a certificate it trusts needs no question, also in
+  place of one that the user trusted. That the server has the certificate's key is
+  always checked.
+- `trust::secure` gives a `reqwest` client this check. Every client that talks to
+  Jellyfin or Seerr, or loads pictures, needs it. TLS sessions aren't resumed, as that would
+  skip the check.
+- A check isn't told the port. So `trust::is_beside` keeps Jellyfin's client from asking
+  another port of a server that only the user trusts.
+- A certificate that is turned down is noted, and `certificates::question` makes the
+  question of it. `Error::refused_by` and `seerr_link::State::refused` say when to ask:
+  before a password or key is sent. `certificates::on_news` tells when a server in use
+  has another one than was trusted, once for each, and the app then warns by itself.
+- mpv can't be told to accept one certificate. So `PlaybackStart::for_mpv` gives it an address on
+  this device for such a server, and `trust::relay` passes the video on over a
+  checked connection. Each address holds a random key and leads only to that server.
+- On the iPhone, iOS loads pictures and downloads itself and asks `TrustedByUser` about
+  a certificate that it doesn't trust.
+- Trust goes with the server: `certificates::tidy` runs after each sign-in, sign-out and
+  change of Seerr. Connections that are open outlive `certificates::stop`, so the apps then
+  make their clients anew (`Client::anew`).
 
 ## When a service can't be reached
 

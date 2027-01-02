@@ -1303,13 +1303,16 @@ struct ToolSymbol: View {
     let symbol: String
     var on = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Label {
             Text(name)
         } icon: {
-            Image(systemName: symbol)
+            Group {
+                if symbol == "checkmark" { tick } else { Image(systemName: symbol).foregroundStyle(on ? Theme.accent : Theme.text) }
+            }
                 .fontWeight(.semibold)
-                .foregroundStyle(on ? Theme.accent : Theme.text)
                 .contentTransition(Theme.symbolChange)
                 // All the same size, whatever symbol is in them.
                 .frame(maxWidth: .infinity, minHeight: 30)
@@ -1317,6 +1320,17 @@ struct ToolSymbol: View {
                 .accessibilityRemoveTraits(.isSelected)
         }
         .labelStyle(.iconOnly)
+    }
+
+    /// Switched on, it draws itself in the accent. Off, it is whole at once.
+    private var tick: some View {
+        ZStack {
+            Image(systemName: symbol).foregroundStyle(Theme.text).opacity(on ? 0 : 1).animation(nil, value: on)
+            Image(systemName: symbol)
+                .foregroundStyle(Theme.accent)
+                .modifier(Reveal(part: on ? 1 : 0))
+                .animation(on && !reduceMotion ? Theme.draw : nil, value: on)
+        }
     }
 }
 

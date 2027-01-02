@@ -109,6 +109,16 @@ export component Icon inherits Path {
     // A new colour fades in with the control's fill, as ControlText's does.
     // Set `fade` for another length; don't animate `color` as well.
     in property <duration> fade: Theme.fast;
+    // How much of the tick is drawn, for "check" and "check-circle" (see Once).
+    in property <float> drawn: 1;
+    // The tick's three corners, the last two as far as it is drawn: a third of
+    // it goes down, the rest up.
+    pure function tick(x1: float, y1: float, x2: float, y2: float, x3: float, y3: float) -> string {
+        let down = Math.min(1, root.drawn * 3);
+        let up = Math.max(0, root.drawn * 1.5 - 0.5);
+        return "M \{x1} \{y1} L \{x1 + (x2 - x1) * down} \{y1 + (y2 - y1) * down}"
+            + (up > 0 ? " L \{x2 + (x3 - x2) * up} \{y2 + (y3 - y2) * up}" : "");
+    }
     animate fill, stroke { duration: root.fade; easing: ease-out; }
     fill: solid ? color : transparent;
     stroke: solid ? color : color;
@@ -129,7 +139,7 @@ export component Icon inherits Path {
         name == "search" ? "M 4 10.5 A 6.5 6.5 0 1 0 17 10.5 A 6.5 6.5 0 1 0 4 10.5 Z M 15.5 15.5 L 20 20" :
         name == "home" ? "M 4 10.5 L 12 4 L 20 10.5 L 20 20 L 14.5 20 L 14.5 14 L 9.5 14 L 9.5 20 L 4 20 Z" :
         name == "settings" ? "M 4 7 L 13 7 M 19 7 L 20 7 M 4 17 L 5 17 M 11 17 L 20 17 M 13 7 A 3 3 0 1 0 19 7 A 3 3 0 1 0 13 7 Z M 5 17 A 3 3 0 1 0 11 17 A 3 3 0 1 0 5 17 Z" :
-        name == "check" ? "M 5 12.5 L 10 17.5 L 19 7" :
+        name == "check" ? root.drawn < 1 ? root.tick(5, 12.5, 10, 17.5, 19, 7) : "M 5 12.5 L 10 17.5 L 19 7" :
         // A keyboard: four keys above a space bar.
         name == "keyboard" ? "M 5 6 L 19 6 A 2 2 0 0 1 21 8 L 21 16 A 2 2 0 0 1 19 18 L 5 18 A 2 2 0 0 1 3 16 L 3 8 A 2 2 0 0 1 5 6 Z M 7 10.5 L 7.4 10.5 M 10.2 10.5 L 10.6 10.5 M 13.4 10.5 L 13.8 10.5 M 16.6 10.5 L 17 10.5 M 8 14.5 L 16 14.5" :
         // Bulleted lines: AniList lists.
@@ -157,9 +167,6 @@ export component Icon inherits Path {
         name == "folder" ? "M 3 6 L 9.5 6 L 11.5 8.5 L 21 8.5 L 21 18.5 L 3 18.5 Z" :
         name == "audio" ? "M 4 10 L 4 14 M 8 7 L 8 17 M 12 4 L 12 20 M 16 8 L 16 16 M 20 10.5 L 20 13.5" :
         name == "subtitles" ? "M 3 5.5 L 21 5.5 L 21 18.5 L 3 18.5 Z M 6.5 14.5 L 11 14.5 M 13.5 14.5 L 17.5 14.5 M 6.5 10.5 L 8.5 10.5 M 11 10.5 L 17.5 10.5" :
-        name == "volume" ? "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 Z M 15.5 9 A 4.2 4.2 0 0 1 15.5 15 M 18.2 6.3 A 8 8 0 0 1 18.2 17.7" :
-        name == "volume-low" ? "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 Z M 15.5 9 A 4.2 4.2 0 0 1 15.5 15" :
-        name == "volume-mute" ? "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 Z M 16 9.5 L 21 14.5 M 21 9.5 L 16 14.5" :
         name == "restart" ? "M 6 5 L 6 19 M 19 5.5 L 10 12 L 19 18.5 Z" :
         // A loop of two arrows: Rewatch.
         name == "repeat" ? "M 17 3 L 20.5 6.5 L 17 10 M 3.5 11.5 L 3.5 10 A 3.5 3.5 0 0 1 7 6.5 L 20.5 6.5 M 7 21 L 3.5 17.5 L 7 14 M 20.5 12.5 L 20.5 14 A 3.5 3.5 0 0 1 17 17.5 L 3.5 17.5" :
@@ -200,7 +207,7 @@ export component Icon inherits Path {
         // Watched: a check in a circle (the watched badge, outlined).
         // A ticked box, as Select turns the cards into.
         name == "check-box" ? "M 7 4 L 17 4 A 3 3 0 0 1 20 7 L 20 17 A 3 3 0 0 1 17 20 L 7 20 A 3 3 0 0 1 4 17 L 4 7 A 3 3 0 0 1 7 4 Z M 8.2 12.4 L 10.9 15 L 15.9 9.3" :
-        name == "check-circle" ? "M 3 12 A 9 9 0 1 0 21 12 A 9 9 0 1 0 3 12 Z M 7.8 12.4 L 10.8 15.3 L 16.3 9" :
+        name == "check-circle" ? "M 3 12 A 9 9 0 1 0 21 12 A 9 9 0 1 0 3 12 Z " + (root.drawn < 1 ? root.tick(7.8, 12.4, 10.8, 15.3, 16.3, 9) : "M 7.8 12.4 L 10.8 15.3 L 16.3 9") :
         // Playback settings: a dial, a magnifier with a plus, a moon, one and
         // two speakers, a wand, a lit screen, a bar chart.
         name == "speed" ? "M 5.6 18.4 A 9 9 0 1 1 18.4 18.4 M 12 13 L 15.8 8.8" :
@@ -231,6 +238,130 @@ export component Icon inherits Path {
         name == "trash" ? "M 4.5 7 L 19.5 7 M 9.5 7 L 9.5 4.5 L 14.5 4.5 L 14.5 7 M 6.5 7 L 7.5 20 L 16.5 20 L 17.5 7" :
         name == "offline" ? "M 3.5 3.5 L 20.5 20.5 M 2.5 9 A 14 14 0 0 1 7.5 6.2 M 11 5 A 14 14 0 0 1 21.5 9 M 5.8 12.5 A 9 9 0 0 1 10 10.3 M 14.5 10.8 A 9 9 0 0 1 18.2 12.5 M 9 16 A 4.5 4.5 0 0 1 15 16 M 12 19.5 L 12 19.6" :
         "";
+}
+
+// Plays an icon's movement once when something is switched on: `at` drops to 0
+// and goes to 1. Not when another title (`of`) comes that has it on already, nor
+// with Reduce motion.
+export component Once {
+    in property <bool> on;
+    in property <string> of;
+    in property <duration> time: Theme.arrive;
+    in property <easing> curve: ease-out-quint;
+    // Switched off halfway, it is whole at once.
+    out property <float> at: root.on ? root.way : 1;
+    property <float> way: root.playing ? 1 : 0;
+    property <bool> playing: true;
+    property <string> seen;
+    property <string> stands: root.of + (root.on ? " on" : " off");
+    width: 0px;
+    height: 0px;
+    init => { root.seen = root.of; }
+    // From its start again, also while it plays.
+    public function play() {
+        if !Prefs.reduce-motion { root.playing = false; }
+    }
+    changed stands => {
+        if root.on && root.seen == root.of { root.play(); }
+        root.seen = root.of;
+    }
+    animate way { duration: root.playing ? Theme.ms(root.time) : 0ms; easing: root.curve; }
+    // Reads the 0 before the timer below is due, also when no picture is drawn
+    // in between or the icon isn't there yet: else it has nowhere to start from.
+    changed way => {}
+    Timer {
+        interval: 1ms;
+        running: !root.playing;
+        triggered => { root.playing = true; }
+    }
+}
+
+// When a Download icon's arrow falls: `at` goes from 0 to 1 as the download
+// starts and as it is there. Only where the arrow stood before: a failed one
+// that is tried again just changes its icon, and so does another title (`of`).
+export component Falls {
+    in property <string> icon;
+    in property <bool> running;    // it is on its way, or waits for its turn
+    in property <bool> known: true;    // false while that still loads: nothing falls as it comes
+    in property <string> of;
+    out property <float> at: fall.at;
+    property <string> seen;
+    property <string> stands: root.of + (!root.known ? " unknown" : root.icon == "downloaded" ? " here" : root.icon != "download" ? " other" : root.running ? " runs" : " idle");
+    width: 0px;
+    height: 0px;
+    init => { root.seen = root.stands; }
+    changed stands => {
+        if (root.stands == root.of + " runs" && root.seen == root.of + " idle")
+            || (root.stands == root.of + " here" && (root.seen == root.of + " runs" || root.seen == root.of + " idle")) { fall.play(); }
+        root.seen = root.stands;
+    }
+    fall := Once {
+        on: true;
+        time: 450ms; // own value: far enough to follow, both arrows are on their way
+        curve: cubic-bezier(0.45, 0, 0.25, 1); // own value: falls evenly, and lands softly
+    }
+}
+
+// The icon "download" or "downloaded" while its arrow falls (Falls): one falls
+// out at the bottom as the next falls in from the top. For "downloaded" the
+// line below grows into the tray.
+export component FallingArrow inherits Rectangle {
+    in property <string> name;
+    in property <float> at;
+    in property <length> size: 20px;
+    in property <length> weight: 2px;
+    in property <color> ink: Theme.text;
+    in property <color> before: root.ink;    // what it was until now
+    property <bool> here: root.name == "downloaded";
+    property <color> tint: root.ink.mix(root.before, root.at);
+    property <length> unit: root.size / 24;
+    property <float> side: 19.5 - 6 * root.at;
+    width: root.size;
+    height: root.size;
+    Icon {
+        size: root.size;
+        weight: root.weight;
+        color: root.tint;
+        fade: 0ms;
+        commands: root.here ? "M 4.5 \{root.side} L 4.5 19.5 L 19.5 19.5 L 19.5 \{root.side}" : "M 5 19.5 L 19 19.5";
+    }
+    // The arrows are only seen above the line.
+    Rectangle {
+        y: root.unit;
+        height: 17 * root.unit;
+        clip: true;
+        Icon {
+            y: (17 * root.at - 1) * root.unit;
+            size: root.size;
+            weight: root.weight;
+            color: root.tint;
+            fade: 0ms;
+            commands: "M 12 4 L 12 15 M 7 10.5 L 12 15.5 L 17 10.5";
+        }
+        Icon {
+            y: (17 * root.at - 18) * root.unit;
+            size: root.size;
+            weight: root.weight;
+            color: root.tint;
+            fade: 0ms;
+            commands: root.here ? "M 12 3.5 L 12 12.5 M 8.5 9 L 12 12.5 L 15.5 9" : "M 12 4 L 12 15 M 7 10.5 L 12 15.5 L 17 10.5";
+        }
+    }
+}
+
+// A button's icon, which can also be a Download icon whose arrow falls. Apart from
+// the buttons, as those are built into every place that has one.
+component ButtonIcon inherits Rectangle {
+    in property <string> name;
+    in property <length> size;
+    in property <color> ink;
+    in property <color> before: Theme.text;    // see FallingArrow
+    in property <float> drawn: 1;
+    in property <float> fall: 1;
+    width: root.size;
+    height: root.size;
+    Icon { name: root.name; size: root.size; color: root.ink; drawn: root.drawn; visible: root.fall >= 1; }
+    if root.fall < 1: FallingArrow { name: root.name; at: root.fall; size: root.size; ink: root.ink; before: root.before; }
 }
 
 // The one press and hover animation. Every control that is clicked is built
@@ -725,6 +856,12 @@ export component IconButton inherits Pressable {
     in property <TipSide> tip-side: auto;
     // The icon's scale: set below 1 for a frame to pop it in (as Button's).
     in property <float> icon-scale: 1;
+    // How much of its tick is drawn, and how far it has turned in: half a turn,
+    // fading in (both from a Once).
+    in property <float> icon-drawn: 1;
+    in property <float> icon-turn: 1;
+    // How far its arrow has fallen (from a Falls).
+    in property <float> icon-fall: 1;
     // How far the download it stands for is, -1 while none is on its way.
     in property <float> download: -1;
     callback clicked();
@@ -746,10 +883,14 @@ export component IconButton inherits Pressable {
         : prominent || outlined ? Theme.fill-1 : transparent;
     pressed: touch.pressed && root.enabled;
 
-    Icon {
+    ButtonIcon {
         name: root.icon;
         size: root.icon-size;
-        color: root.enabled ? root.icon-color : Theme.text-tertiary;
+        ink: root.enabled ? root.icon-color : Theme.text-tertiary;
+        drawn: root.icon-drawn;
+        transform-rotation: (root.icon-turn - 1) * 180deg;
+        fall: root.icon-fall;
+        opacity: root.icon-turn;
         transform-scale: root.icon-scale;
         animate transform-scale { duration: root.icon-scale < 1 ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     }
@@ -846,6 +987,12 @@ export component Button inherits Pressable {
     out property <bool> key-focused: fs.has-focus;
     // The icon's scale: set below 1 for a frame to pop it in (Rated).
     in property <float> icon-scale: 1;
+    // How much of its tick is drawn, and how far it has turned in: half a turn,
+    // fading in (both from a Once).
+    in property <float> icon-drawn: 1;
+    in property <float> icon-turn: 1;
+    // How far its arrow has fallen (from a Falls).
+    in property <float> icon-fall: 1;
     // What it stands for is on: the icon takes the accent.
     in property <bool> active: false;
     // These three as IconButton's.
@@ -890,10 +1037,12 @@ export component Button inherits Pressable {
         }
         if root.icon != "" && !root.busy: Rectangle {
             width: root.compact ? 16px : 18px;
+            transform-rotation: (root.icon-turn - 1) * 180deg;
+            opacity: root.icon-turn;
             // Drops to a smaller size at once and grows back (a pop).
             transform-scale: root.icon-scale;
             animate transform-scale { duration: root.icon-scale < 1 ? 0ms : Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-            Icon { name: root.icon; size: parent.width; color: root.active && root.live ? Theme.accent : root.fg; }
+            ButtonIcon { name: root.icon; size: parent.width; ink: root.active && root.live ? Theme.accent : root.fg; before: self.ink; drawn: root.icon-drawn; fall: root.icon-fall; }
         }
         ControlText {
             text: root.text;
@@ -1228,8 +1377,11 @@ export component LateImage inherits Image {
 // Green check badge for fully watched items.
 export component PlayedBadge inherits Rectangle {
     in property <length> size: 22px;
-    // Marked watched or not: pops like a check (CheckMark).
+    // Marked watched or not: pops like a check (CheckMark), and its tick draws itself.
     in property <bool> on: true;
+    property <float> drawn: root.on || Prefs.reduce-motion ? 1 : 0;
+    // On the way out it stays whole until the badge has faded.
+    animate drawn { duration: root.on ? Theme.ms(Theme.arrive) : 0ms; delay: root.on ? 0ms : Theme.fast; easing: ease-out; }
     width: size;
     height: size;
     visible: self.opacity > 0.01;
@@ -1237,11 +1389,15 @@ export component PlayedBadge inherits Rectangle {
     transform-scale: root.on || Prefs.reduce-motion ? 1 : 0.6;
     animate opacity { duration: Theme.fast; easing: ease-out; }
     animate transform-scale { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    // Reads both while it is hidden, as nothing else does then: a value nobody
+    // has read has nowhere to start from, and would jump to its end.
+    property <float> moving: Math.min(root.drawn, root.transform-scale);
+    changed moving => {}
     border-radius: size / 2;
     background: Theme.accent;
     drop-shadow-blur: 6px;
     drop-shadow-color: #00000066;
-    Icon { name: "check"; size: root.size * 0.68; weight: 2.6px; color: Theme.on-accent; }
+    Icon { name: "check"; size: root.size * 0.68; weight: 2.6px; color: Theme.on-accent; drawn: root.drawn; }
 }
 
 // A word over a picture, such as "Watched" on an episode.
@@ -1271,6 +1427,8 @@ export component StatusPill inherits Rectangle {
 // reader has them from the card (CardWords).
 component StandMark inherits Rectangle {
     in property <string> mark;
+    // It is being asked for: the symbol turns, unless motion is reduced.
+    in property <bool> busy;
     in property <string> text;
     in property <bool> hovered;
     in property <bool> focused;
@@ -1304,6 +1462,8 @@ component StandMark inherits Rectangle {
             : root.mark == "alert" ? @image-url("../assets/symbols/alert.svg")
             : @image-url("../assets/symbols/clock.svg");
         colorize: Theme.on-art;
+        // As fast as the Spinner.
+        transform-rotation: root.busy && !Prefs.reduce-motion ? Math.mod(animation-tick() / 1ms, 900) / 900 * 360deg : 0deg;
     }
     HoverTip {
         text: root.text;
@@ -1767,6 +1927,7 @@ export component MediaCard inherits Rectangle {
         if root.stand-mark != "": StandMark {
             mark: root.stand-mark;
             text: root.standing;
+            busy: root.card.status == "requesting";
             hovered: touch.has-hover && touch.mouse-x < self.reach && touch.mouse-y < self.reach;
             focused: !touch.has-hover && (root.focused || (fs.has-focus && !root.arrow-focus));
             pressed: touch.pressed;

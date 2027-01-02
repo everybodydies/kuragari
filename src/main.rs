@@ -4,6 +4,7 @@
 //! Module map:
 //! - `app`       shared context (UI handle, runtime, store, navigation, toasts)
 //! - `calendar`  the Calendar screen: AniList airing, library episodes, Seerr requests
+//! - `certificates` "Trust this server?", for one with a certificate of its own
 //! - `downloads` offline downloads, the Downloads screen, offline progress sync
 //! - `images`    async image loading and caching
 //! - `library`   Jellyfin screens: sign-in, home, library, details, search
@@ -42,6 +43,7 @@ mod bonus;
 mod calendar;
 mod card_blocks;
 mod card_menu;
+mod certificates;
 mod discover;
 mod discover_choices;
 mod download_info;
@@ -169,7 +171,17 @@ fn show_startup_error(message: &str) -> Result<(), slint::PlatformError> {
     window.run()
 }
 
+/// mpv gets to a server whose certificate only the user trusts through this
+/// computer (`trust::relay`). With a proxy set, it would ask that one for it.
+fn leave_out_proxies_here() {
+    let known = std::env::var("no_proxy").or_else(|_| std::env::var("NO_PROXY")).unwrap_or_default();
+    let all = if known.is_empty() { "127.0.0.1".to_owned() } else { format!("{known},127.0.0.1") };
+    // SAFETY: nothing else runs yet.
+    unsafe { std::env::set_var("no_proxy", all) };
+}
+
 fn run() -> anyhow::Result<()> {
+    leave_out_proxies_here();
     // The video path needs an OpenGL renderer (FemtoVG on winit).
     slint::BackendSelector::new()
         .backend_name("winit".into())
@@ -193,6 +205,8 @@ fn run() -> anyhow::Result<()> {
     let _old_instance = old_name::carry_over(&paths)?;
     let db = paths.data_dir.join(DB_FILE);
     let store = saved::open(&db)?;
+    // Before anything connects.
+    kuragari_core::certificates::start(&store);
     let prefs = prefs::load(&store);
     old_name::remove_saved_tokens(&store);
     // Not before: they mustn't be in the copy.
@@ -219,6 +233,8 @@ fn run() -> anyhow::Result<()> {
     elsewhere::init(&app);
     // Before a saved Seerr connection comes back.
     request_list::init(&app, &window);
+    // Before anything connects: it hears of each certificate only once.
+    certificates::init(&app, &window);
     requests::init(&app, &window);
     lists::init(&app, &window);
     extras::init(&app, &window);
@@ -328,7 +344,8 @@ fn install_secrets() -> Option<String> {
         Err(e) => {
             log::warn!("no OS keychain: {e}");
             store::secrets::install(store::secrets::Secrets::in_memory());
-            Some("No system keychain found, so sign-ins won't be remembered after you quit.".into())
+            let help = if cfg!(target_os = "linux") { " Install GNOME Keyring, KWallet or KeePassXC to keep them." } else { "" };
+            Some(format!("No system keychain found, so sign-ins won't be remembered after you quit.{help}"))
         }
     }
 }

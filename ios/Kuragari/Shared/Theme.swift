@@ -98,6 +98,10 @@ enum Theme {
     static let hour = Animation.easeInOut(duration: 1.6)
     /// Something is picked.
     static let press = Animation.snappy(duration: 0.2)
+    /// A tick that draws itself.
+    static let draw = Animation.easeOut(duration: 0.4)
+    /// The arrow of a download: evenly, and it lands softly.
+    static let fall = Animation.timingCurve(0.45, 0, 0.25, 1, duration: 0.45)
 }
 
 private extension Color {

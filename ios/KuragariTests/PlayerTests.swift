@@ -257,6 +257,32 @@ struct PlayerTests {
         }
     }
 
+    @Test func aTimeFromBeforeASeekIsNoLanding() {
+        // Back at 10 right after a jump to 25, which mpv hasn't begun yet.
+        var landing = PlayerModel.Landing(target: 10, until: .now + .seconds(10), begun: false)
+        #expect(!landing.isOver(at: 10, isSeeking: false))
+        landing.begun = true
+        #expect(!landing.isOver(at: 10, isSeeking: true))
+        #expect(!landing.isOver(at: 25, isSeeking: false))
+        #expect(landing.isOver(at: 10.1, isSeeking: false))
+        #expect(PlayerModel.Landing(target: 10, until: .now - .seconds(1), begun: false).isOver(at: 40, isSeeking: false))
+    }
+
+    @Test func aQuickJumpThereAndBackStaysAndPlaysOn() async throws {
+        try await play { model, _ in
+            for gap in [0, 20] {
+                model.seek(to: 10)
+                try await eventually("it plays there") { model.player.state == .playing && model.position > 10 && model.position < 12 }
+                let here = model.position
+                model.seek(to: 30)
+                try await Task.sleep(for: .milliseconds(gap))
+                model.seek(to: here)
+                try await always("it stays there", for: .seconds(1)) { model.position < 20 }
+                try await eventually("the timeline moves on", within: .seconds(5)) { model.position > here + 0.5 }
+            }
+        }
+    }
+
     // MARK: Subtitles
 
     @Test func pictureSubtitlesComeBackAfterAJump() async throws {

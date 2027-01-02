@@ -39,7 +39,7 @@ What a Rust file does stands at its top.
 | Test all Rust code | `cargo test --workspace` |
 | Test one crate, much faster | `cargo test -p kuragari-core`, by the name in its `Cargo.toml` |
 | Build the Rust code for the iPhone app, on a Mac | `scripts/ios-rust.sh`, again after each change in Rust, then open `ios/Kuragari.xcodeproj` |
-| Test the iPhone app, on a Mac | `scripts/ios-test.sh` |
+| Test the iPhone app, on a Mac. Or tap through it for pictures and recordings, also without one | `scripts/ios-test.sh`. `scripts/ios-tour.py` or the workflow `iphone-tour` (`docs/DEVELOPMENT.md`) |
 | Check that the docs fit the code, before each commit | `scripts/docs-check.py`: fix what is wrong, and read what it says to look at |
 | Check that both apps name, order and mark things alike, before each commit | `cargo test -p kuragari-alike` |
 

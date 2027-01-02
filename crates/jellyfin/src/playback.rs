@@ -104,6 +104,18 @@ pub struct PlaybackStart {
 }
 
 impl PlaybackStart {
+    /// With the addresses mpv is to open: a way through this device where only the user
+    /// trusts the server's certificate. [`Client::get_bytes`] can't use those, as it
+    /// signs in only at the server itself.
+    pub fn for_mpv(mut self) -> Self {
+        let way = |url: &str| trust::relay::address(&tokio::runtime::Handle::current(), url);
+        self.stream_url = way(&self.stream_url);
+        for s in &mut self.external_subtitles {
+            s.url = way(&s.url);
+        }
+        self
+    }
+
     /// Audio tracks of the chosen source, in file order.
     pub fn audio_streams(&self) -> impl Iterator<Item = &MediaStream> {
         self.media_source
@@ -436,7 +448,6 @@ impl Client {
                 })
             })
             .collect();
-
         Ok(PlaybackStart {
             item_id: item_id.to_owned(),
             stream_url,

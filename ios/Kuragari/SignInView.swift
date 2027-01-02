@@ -15,6 +15,9 @@ struct SignInView: View {
     @State private var password = ""
     @State private var showsPassword = false
     @State private var problem: Problem?
+    /// Whether to trust the server, and what to say if the user doesn't.
+    @State private var asked: TrustQuestion?
+    @State private var declined: Problem?
     /// The sign-in under way.
     @State private var attempt: UUID?
     /// The one under way is with Quick Connect.
@@ -82,6 +85,12 @@ struct SignInView: View {
         .onChange(of: busy) {
             // Not before: a disabled field can't take the keyboard.
             if !busy, let field = problem?.field { focus = field }
+        }
+        .sheet(item: $asked, onDismiss: answered) { question in
+            TrustSheet(question: question) {
+                app.trust.trust(question)
+                declined = nil
+            }
         }
         .onChange(of: address) { edited() }
         .onChange(of: username) { edited() }
@@ -235,8 +244,16 @@ struct SignInView: View {
         }
     }
 
+    /// The sheet about its certificate is gone: signs in once more, or says why not.
+    private func answered() {
+        if let declined { problem = declined } else if asksForCode { quickConnect() } else { signIn() }
+        declined = nil
+    }
+
     private func show(_ error: any Error) {
-        if case let KuragariError.SignIn(message, field) = error {
+        if case let KuragariError.Untrusted(message, question) = error {
+            (declined, asked) = (Problem(message: message, field: .address), question)
+        } else if case let KuragariError.SignIn(message, field) = error {
             problem = Problem(message: message, field: field)
         } else {
             problem = Problem(message: app.failure(error, asked: app.session) ?? "Couldn't sign in. Check the address and try again.", field: nil)

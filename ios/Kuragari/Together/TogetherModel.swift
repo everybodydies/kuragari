@@ -94,11 +94,9 @@ final class TogetherModel {
     }
 
     private var isCovered: Bool {
-        let scenes = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }
-        guard let root = scenes.first?.keyWindow?.rootViewController else { return false }
+        let open = AppModel.overPages
         // The player is one of them.
-        let top = app?.playing == nil ? root.presentedViewController : root.presentedViewController?.presentedViewController
-        return top != nil
+        return (app?.playing == nil ? open : open?.presentedViewController) != nil
     }
 
     // MARK: What the user does

@@ -18,6 +18,8 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Feature | Desktop | iPhone |
 |---|---|---|
 | Sign in with a password | Yes | Yes |
+| Trust a server that made its certificate itself, after a question with its fingerprint; a warning once it has another one | Yes | Yes |
+| See that trust and take it back in Settings, for Jellyfin and Seerr | Yes, under the account and on Seerr's card | Yes, in Settings under your account, and in Settings > Seerr |
 | Quick Connect | Yes | Yes |
 | Home: Continue Watching, Next Up, Airing this week, Favourites, Recently Added for each library, and Seerr's rows | Yes | Yes |
 | Choose and order Home's rows, hide the banner | Yes | Yes |
@@ -195,7 +197,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | AniList scores out of 100, MyAnimeList's and Simkl's out of 10 | Yes | Yes |
 | Your own score on covers | Yes | Yes |
 | Average score on each service among the facts on a title's page | Yes, except on a downloaded series' page | Yes |
-| What a title is based on, beside those scores and among its details: a manga or novel with its AniList score for anime, for other titles only what kind of work it is | Yes, named on hover, and a click opens the work on AniList; except on a downloaded series' page | Yes, named with a tap, and a tap on that opens the work on AniList |
+| What a title is based on, beside those scores and among its details: a manga or novel with its AniList score for anime, for other titles only what kind of work it is | Yes, named on hover, and a click opens the work on AniList, or on MyAnimeList when only that is connected; except on a downloaded series' page | Yes, named with a tap, and a tap on that opens the work on the same site |
 | How a Japanese title is read, in Latin letters below it among the facts on a title's page: from AniList, or converted if it is all in katakana | Yes | Yes |
 | People you follow on AniList, on an anime's page | Yes | Yes |
 | Offer to rate what you finished | Yes | Yes |
@@ -324,6 +326,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Several messages about the same thing become one, such as synced episodes | Yes | Yes |
 | Send a message away early | Yes, with its button, by throwing it away with the mouse in any direction, or with `Delete` | Yes, by swiping it aside |
 | Reduce motion | Yes, own setting | Yes, follows iOS |
+| Icons that move when something is switched on: watched, auto-download, copied, requested, a download that starts or is there, volume, the player's jump buttons | Yes | Yes, except requested, whose change only fades |
 | Export and import settings, in one kind of file | Yes; of the mpv options in it, only harmless ones | Yes; mpv options in it don't count here |
 | Clear the image cache | Yes | Yes, in Settings > Downloads |
 | Saved pictures are forgotten after 150 days at the latest, as TMDB asks | Yes, each on its own | Yes, all together |
