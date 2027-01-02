@@ -11,11 +11,13 @@ says so.
   or YouTube, or copies its name. You find it in the menu of an anime's page and in the
   player's menu. If you turn on "Show songs while playing" in the settings, a note beside
   the skip button and the timeline name the song that plays.
+- Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better
 
 - On very wide screens, the big pictures on Home and on a title's page stay
   sharp: they stand at the right and melt into their own colours. (Linux)
+- The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 
 ## 0.9.0 (2027-01-02)
 

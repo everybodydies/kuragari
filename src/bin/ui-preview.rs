@@ -1810,7 +1810,7 @@ fn set_download_actions(app: &AppWindow) {
                 rows.push(row("up-to", "list", "Mark watched up to here", "", false));
             }
             if online {
-                rows.push(row("details", "info", "Episode details", "", false));
+                rows.push(row("details", "details", "Episode details", "", false));
             }
             match ep.download_state.as_str() {
                 _ if !online => {}
@@ -1838,7 +1838,7 @@ fn set_download_actions(app: &AppWindow) {
         rows.push(row(state, "check-circle", &if show { format!("Mark episodes {state}") } else { format!("Mark {state}") }, "", false));
         if online {
             rows.push(row("favourite", "heart", "Add to favourites", "", false));
-            rows.push(row("details", "info", if show { "Show all episodes" } else { "Open details" }, "", false));
+            rows.push(row("details", "details", if show { "Show all episodes" } else { "Open details" }, "", false));
         }
         if online && show {
             rows.push(row("pause", "pause", "Pause downloads", "", false));

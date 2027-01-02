@@ -123,8 +123,8 @@ Errors and the answers to a change made by hand are sentences and keep the names
   items to your trackers"), and the newest word on how something stands
   ("Nothing here starts with X"). It has its whole time again,
   and comes to the front.
-- **Closing**: the button, Delete on the keyboard, or pulling it aside by 45 px
-  or with a flick, to the left or the right.
+- **Closing**: the button, Delete on the keyboard, or throwing it away with the
+  mouse, in any direction. Let go slowly within 120 px, it glides back.
 - **One press, one toast**: the buttons and Delete of a toast that is new or has
   moved to another place wait 400 ms, so a double click doesn't also close or undo
   the next one. Holding Delete or Ctrl+Z acts once.
@@ -172,7 +172,7 @@ which has the focus. Enter or Esc closes it.
 | What | How |
 |---|---|
 | The offline notice | Its place in the rail opens and the panel grows out of the sign over 240 ms (out quint) while the words fade in; going back to the sign, the words fade first. When all are back it fades as it is (140 ms) while its place closes. While it tries, the arrow turns once in 900 ms. With Reduce motion it only fades |
-| Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled aside, it follows the pointer and glides back, or flies on that way out of the window, without fading: as fast as the pointer was, in at most 400 ms, and one let go slowly gets faster on the way (ease-in). With Reduce motion it fades where it is. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
+| Toast | Fades in and rises 12 px over 400 ms; leaves in 140 ms (ease-in). The ones behind move to their place over 400 ms (out quint) while their size eases (240 ms) and their words fade (180 ms), also when the stack spreads out or closes. New words in a shown one rise 4 px and brighten from 40 %. Pulled, it follows the pointer and tilts up to 10° towards the side it is on. Then it glides back (400 ms, out quint), or flies on as fast as the pointer was, turning a little and falling, until it is out of the window, without fading. One fast enough to get over the top doesn't fall. With Reduce motion it doesn't tilt, and fades where it is. An Undo toast's hairline drains in 100 ms linear steps (it steps without the glide under Reduce motion, and nothing travels) |
 
 ## iPhone
 
