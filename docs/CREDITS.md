@@ -18,6 +18,12 @@
 - Anime is matched with the community lists
   [Fribb/anime-lists](https://github.com/Fribb/anime-lists) and
   [Anime-Lists/anime-lists](https://github.com/Anime-Lists/anime-lists).
+- Which episodes of an anime are filler comes from
+  [FillerLists](https://fillerlists.com/data) and
+  [its sources](https://fillerlists.com/terms#data-credits), under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Kuragari has only the
+  numbers of the filler episodes, sorted by AniList's entries, in
+  [fillerlists.json](../crates/core/src/filler/fillerlists.json), under the same license.
 - The films in the README's pictures are by the Blender Foundation. Their posters and
   stills are shown in the app, cropped to fit:
 

@@ -6,7 +6,7 @@ import Testing
 struct ShownEpisodesTests {
     private func episode(_ number: Int, played: Bool = false, started: Bool = false, missing: Bool = false) -> Episode {
         Episode(
-            id: "e\(number)", number: "E\(number)", title: "", safeTitle: "", overview: "", runtime: "", imageUrl: nil, progress: started ? 0.5 : 0,
+            id: "e\(number)", number: "E\(number)", title: "", safeTitle: "", overview: "", runtime: "", filler: "", imageUrl: nil, progress: started ? 0.5 : 0,
             started: started, played: played, behind: false, apart: false, missing: missing
         )
     }
@@ -17,7 +17,7 @@ struct ShownEpisodesTests {
 
     private func download(_ number: Int, played: Bool = false, _ mark: DownloadMark) -> DownloadedEpisode {
         DownloadedEpisode(
-            id: "e\(number)", number: "E\(number)", title: "", safeTitle: "", overview: "", runtime: "", imageUrl: nil, played: played, watched: 0,
+            id: "e\(number)", number: "E\(number)", title: "", safeTitle: "", overview: "", runtime: "", filler: "", imageUrl: nil, played: played, watched: 0,
             started: false, behind: true, mark: mark
         )
     }
@@ -99,6 +99,14 @@ struct ShownEpisodesTests {
         #expect(ids(.init(seen: .watched)) == ["e1"])
         #expect(ids(.init(downloaded: true)) == ["e1", "e3"])
         #expect(ids(.init(seen: .unwatched, downloaded: true)) == ["e3"])
+    }
+
+    @Test func onlyFillerIsHidden() {
+        var list = [episode(1), episode(2), episode(3)].map { ShownEpisode(episode: $0, left: false) }
+        (list[1].episode.filler, list[2].episode.filler) = ("Filler", "Recap")
+        let filters = EpisodeFilters(hidesFiller: true)
+        #expect(filters.of(list, [:]).map(\.id) == ["e1", "e3"])
+        #expect(filters.isOn && !filters.cleared.hidesFiller)
     }
 
     @Test func theOrderIsNoFilter() {

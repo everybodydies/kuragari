@@ -733,7 +733,7 @@ export component DetailsScreen inherits Rectangle {
                                 // Too long, the genres are cut first.
                                 HorizontalLayout {
                                     Text {
-                                        text: AppState.details.meta;
+                                        text: (AppState.details.filler != "" ? AppState.details.filler + (AppState.details.meta != "" ? " · " : "") : "") + AppState.details.meta;
                                         color: Theme.text-secondary;
                                         font-size: Theme.size-caption;
                                         font-weight: 500;

@@ -37,6 +37,22 @@ something. `EntryId::AniList` names an anime on both; on whose list it is edited
 is a `Service` beside it (`edited_on`), and a card that means MyAnimeList's entry
 starts with `mal:`.
 
+## Filler episodes
+
+`filler` in core says which episodes are filler, from lists that come with the app
+(`crates/core/src/filler/`), so nothing is asked and no service has to be connected. An
+episode's entry and number on AniList come from the same mapping as for tracking, corrected
+matches included; one that can't be placed stays unmarked, also where that takes counting
+through a season that the library doesn't have. The list names its shows on TheTVDB and TMDB, so
+the anime lists aren't loaded for others. A show's marks are kept for a day, with the
+corrected matches they are for.
+
+The list is [FillerLists](https://fillerlists.com/data), made from fan wikis and Wikipedia.
+Anime Filler List has more shows but doesn't say that its data may be used, and most other
+lists copy it. AniFillerPedia's is for non-commercial use only, which doesn't fit the GPL.
+A second list goes into `LISTS` as a file of its own, and is only asked for the anime that
+the first doesn't have. FillerLists doesn't mark recaps.
+
 ## From watched to sent
 
 1. `tracking::on_finished` resolves what each connected service needs:

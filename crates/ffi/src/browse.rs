@@ -476,6 +476,8 @@ pub struct Episode {
     pub safe_title: String,
     pub overview: String,
     pub runtime: String,
+    /// "Filler" or "Recap", or "".
+    pub filler: String,
     pub image_url: Option<String>,
     pub progress: f32,
     /// It has a resume point, also if it was watched before, when `progress`
@@ -606,6 +608,21 @@ impl Kuragari {
     pub async fn remembered_episodes(&self, series_id: String, season_id: String) -> Option<Vec<Episode>> {
         let inner = self.inner.clone();
         self.remember(move |client| async move { load_episodes(&inner, &client, &series_id, &season_id).await }).await
+    }
+
+    /// Which episodes of a show are filler or a recap, by id with their label:
+    /// [`Kuragari::episodes`] may not have known them yet. `ids`: the ones on
+    /// the screen. It can take a moment, and without an answer nothing is said.
+    pub async fn filler_labels(&self, series_id: String, ids: Vec<String>) -> Option<HashMap<String, String>> {
+        let inner = self.inner.clone();
+        self.run(async move {
+            let client = inner.client()?;
+            let marks = kuragari_core::filler::look(&inner, &client, &series_id, &ids).await;
+            Ok(marks.map(|marks| marks.labels().map(|(id, label)| (id.to_owned(), label.to_owned())).collect()))
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     /// Plays and downloads the file `version` of the film or episode `id` from
@@ -856,7 +873,8 @@ async fn read_library_page(
 async fn load_episodes(inner: &Arc<Inner>, client: &Client, series: &str, season: &str) -> jellyfin::Result<Vec<Episode>> {
     let mut episodes = versions::episodes(client, series, Some(season)).await?;
     inner.show_kept_marks(&mut episodes);
-    Ok(season_episodes(client, episodes))
+    let marks = kuragari_core::filler::kept(&inner.store, series);
+    Ok(season_episodes(client, episodes, &marks))
 }
 
 async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin::Result<Details> {
@@ -994,7 +1012,7 @@ fn with_behind(seasons: Vec<Item>) -> impl Iterator<Item = (bool, Item)> {
     seasons.into_iter().map(move |s| (s.index_number.is_some_and(|n| left.iter().any(|l| *l < n)), s))
 }
 
-fn season_episodes(client: &Client, list: Vec<Item>) -> Vec<Episode> {
+fn season_episodes(client: &Client, list: Vec<Item>, marks: &kuragari_core::filler::Marks) -> Vec<Episode> {
     let specials = list.iter().all(is_special);
     let mut left = false;
     list.into_iter()
@@ -1002,7 +1020,7 @@ fn season_episodes(client: &Client, list: Vec<Item>) -> Vec<Episode> {
             let apart = is_special(&e) != specials;
             let behind = left && !apart;
             left |= left_to_mark(&e, specials);
-            Episode { behind, apart, ..episode(client, e) }
+            Episode { behind, apart, filler: marks.label(&e.id).into(), ..episode(client, e) }
         })
         .collect()
 }
@@ -1011,6 +1029,7 @@ fn episode(client: &Client, e: Item) -> Episode {
     Episode {
         behind: false,
         apart: false,
+        filler: String::new(),
         number: e.index_number.map(|n| format!("E{n}")).unwrap_or_default(),
         safe_title: cards::episode_name(e.index_number),
         runtime: e.runtime_secs().map(cards::format_duration).unwrap_or_default(),

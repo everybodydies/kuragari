@@ -161,7 +161,9 @@ fn filtered(all: &[Episode], filter: &Menu) -> Vec<Episode> {
         _ => true,
     };
     let downloaded = filter.has("only", "downloaded");
-    let mut rows: Vec<Episode> = all.iter().filter(|e| seen(e) && (!downloaded || !e.download_state.is_empty())).cloned().collect();
+    let no_filler = filter.has("hide", "filler");
+    let shows = |e: &&Episode| seen(e) && (!downloaded || !e.download_state.is_empty()) && !(no_filler && filler::is_filler(e));
+    let mut rows: Vec<Episode> = all.iter().filter(shows).cloned().collect();
     if filter.one("order") == "last" {
         rows.reverse();
     }
@@ -241,7 +243,7 @@ pub(crate) fn fill(w: &AppWindow, show: &[Entry]) {
 }
 
 /// The same after something else than the downloads changed.
-fn refill(w: &AppWindow, fresh: bool) {
+pub(super) fn refill(w: &AppWindow, fresh: bool) {
     let show = crate::downloads::marked_show(&w.global::<AppState>().get_details().id);
     fill_as(w, &show, fresh);
 }
@@ -254,6 +256,7 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
     }
     let seasons: Vec<Season> = st.get_seasons().iter().collect();
     let mut gone = false;
+    let mut filter_grew = false;
     let Some((mut rows, next, has_target, only_here, hides)) = LIST.with_borrow_mut(|list| {
         // The first one of a page that is made of its downloads.
         if list.season.is_empty() && st.get_details_saved() {
@@ -270,6 +273,7 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
         }
         let here: Vec<&Entry> = of_season(show, &seasons, &list.season).collect();
         let mut all = merged(list.server.as_deref(), &here, show);
+        filler::put(&st.get_details().id, &mut all);
         list.stills = still_sources(&all, list.server.as_deref(), &here);
         // Stills that have arrived stay, so they aren't loaded again.
         let old: HashMap<&str, &Episode> = list.all.iter().filter(|o| o.has_thumb).map(|o| (o.id.as_str(), o)).collect();
@@ -278,6 +282,8 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
                 (row.thumb, row.thumb_blurred, row.has_thumb) = (old.thumb.clone(), old.thumb_blurred.clone(), true);
             }
         }
+        let has_filler = all.iter().any(filler::is_filler);
+        filter_grew = FILTER.with_borrow_mut(|f| crate::filters::offer_hiding_filler(f, has_filler));
         let rows = FILTER.with_borrow(|f| filtered(&all, f));
         let next = next_in(&all).map(|e| e.id.clone());
         let hides = rows.is_empty() && !all.is_empty();
@@ -300,6 +306,9 @@ fn fill_as(w: &AppWindow, show: &[Entry], fresh: bool) {
         }
         return;
     };
+    if filter_grew {
+        show_filter(w);
+    }
     crate::downloads::mark_picked_episodes(&mut rows);
     let target = st.get_episode_target();
     let mark = rows.iter().position(|r| !target.is_empty() && r.id == target);
@@ -562,6 +571,24 @@ mod tests {
 
     fn row(id: &str, played: bool, progress: f32, here: bool) -> Episode {
         Episode { id: id.into(), played, progress, download_state: if here { "done" } else { "" }.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn hides_filler_and_keeps_recaps() {
+        let one = |id: &str, filler: &str| Episode { filler: filler.into(), ..row(id, false, 0.0, false) };
+        let all = [one("1", ""), one("2", "Filler"), one("3", "Recap")];
+        let mut m = crate::filters::episodes_menu();
+        assert!(!m.pick("hide", "filler"), "only offered where there is some");
+        assert!(crate::filters::offer_hiding_filler(&mut m, true));
+        assert!(!crate::filters::offer_hiding_filler(&mut m, true));
+        assert_eq!(ids(&filtered(&all, &m)), ["1", "2", "3"]);
+        assert!(m.pick("hide", "filler"));
+        assert_eq!((ids(&filtered(&all, &m)), m.active()), (vec!["1", "3"], 1));
+        // Another season without any keeps the pick, so it can be taken back.
+        assert!(!crate::filters::offer_hiding_filler(&mut m, false));
+        m.reset();
+        assert!(crate::filters::offer_hiding_filler(&mut m, false));
+        assert_eq!(m, crate::filters::episodes_menu());
     }
 
     fn ids(rows: &[Episode]) -> Vec<&str> {

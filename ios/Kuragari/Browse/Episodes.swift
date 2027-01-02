@@ -77,6 +77,25 @@ final class SeasonsModel {
             episodes[season] = list
             shown = season
         }
+        // By itself: the first time it takes seconds, and nothing waits for it.
+        Task { await label(season, of: show, key, app) }
+    }
+
+    /// The match of the show may have been corrected: its episodes may be
+    /// others now.
+    func labelAgain(_ season: String?, of show: String, _ app: AppModel) async {
+        guard let season else { return }
+        await label(season, of: show, app.ahead.key(season), app)
+    }
+
+    /// Says which episodes are filler, where that wasn't known yet.
+    private func label(_ season: String, of show: String, _ key: PagesAhead.Key, _ app: AppModel) async {
+        guard let ids = episodes[season]?.map(\.id), !ids.isEmpty, let labels = await app.rust?.fillerLabels(seriesId: show, ids: ids),
+              var list = episodes[season] else { return }
+        for at in list.indices { list[at].filler = labels[list[at].id] ?? "" }
+        guard list != episodes[season] else { return }
+        withAnimation(Theme.appear) { episodes[season] = list }
+        app.ahead.keep(list, for: key)
     }
 
     /// Shows them as the server had them last, if the app was told since it was opened.
@@ -398,6 +417,7 @@ struct ShowEpisodes: View {
         // Before the page is drawn, so what is there doesn't come in late.
         .onAppear { model.open(season, app) }
         .task(id: SeasonWanted(season: season, changes: app.changes)) { await load() }
+        .onChange(of: app.tracking.standings) { Task { await model.labelAgain(season, of: key, app) } }
         .keepsTrying(model.missed, for: season) { await model.load(season, of: key, app, quietly: true) }
         .onChange(of: retries) { if model.problem != nil { Task { await load() } } }
     }
@@ -567,7 +587,7 @@ struct SeasonView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if mode != .active {
-                ToolbarItem(placement: .topBarTrailing) { EpisodeFilterMenu(filters: filters, set: set).equatable() }
+                ToolbarItem(placement: .topBarTrailing) { EpisodeFilterMenu(filters: filters, hasFiller: shown?.episodes.contains(where: \.isFiller) == true, set: set).equatable() }
                 ToolbarItem(placement: .topBarTrailing) {
                     SeasonListMenu(key: route.show, title: route.title, select: usable.isEmpty ? nil : { withAnimation(Theme.move) { mode = .active } }, settings: { isSetting = true }) {
                         if shown?.isWhole == true, pickable(shown?.episodes ?? [], in: shown).contains(where: { marks[$0.id] == nil }) {
@@ -593,6 +613,7 @@ struct SeasonView: View {
         }
         .onDisappear { isInFront = false }
         .task(id: SeasonWanted(season: season, changes: app.changes)) { await model.load(season, of: route.show, app) }
+        .onChange(of: app.tracking.standings) { Task { await model.labelAgain(season, of: route.show, app) } }
         .keepsTrying(model.missed, for: season) { await model.load(season, of: route.show, app, quietly: true) }
         // Whether something is left to watch before a season, and all of them
         // once the server is back.
@@ -747,9 +768,10 @@ private struct EpisodeFacts: View {
     }
 
     private func words(_ mark: DownloadMark?) -> String {
-        guard let mark else { return shown.isMissing ? "Not on the server" : shown.episode.runtime }
-        if mark.isDone { return [shown.episode.runtime, mark.status].filter { !$0.isEmpty }.joined(separator: " · ") }
-        return isCard ? mark.status : shown.episode.runtime
+        let episode = shown.episode
+        guard let mark else { return shown.isMissing ? [episode.filler, "Not on the server"].dotted : episode.length }
+        if mark.isDone { return [episode.length, mark.status].dotted }
+        return isCard ? [episode.filler, mark.status].dotted : episode.length
     }
 }
 
@@ -1013,7 +1035,7 @@ struct EpisodeLine: View {
     }
 
     private var spoken: String {
-        var parts = [heading, isGone ? "Not on the server" : episode.runtime].filter { !$0.isEmpty }
+        var parts = [heading, episode.filler, isGone ? "Not on the server" : episode.runtime].filter { !$0.isEmpty }
         if episode.progress > 0 { parts.append("\(Int(episode.progress * 100))% watched") }
         if episode.played { parts.append("Watched") }
         return parts.joined(separator: ", ")
@@ -1029,7 +1051,13 @@ extension AppModel {
 
 private extension Episode {
     /// "E3 · Low Water", whatever that gives away.
-    var heading: String { [number, title].filter { !$0.isEmpty }.joined(separator: " · ") }
+    var heading: String { [number, title].dotted }
+    /// "Filler · 24 min".
+    var length: String { [filler, runtime].dotted }
+}
+
+private extension [String] {
+    var dotted: String { filter { !$0.isEmpty }.joined(separator: " · ") }
 }
 
 /// Marks an episode watched, or unwatched again.
@@ -1107,7 +1135,7 @@ struct EpisodeSheet: View {
                         .frame(maxWidth: 420)
                         .clipShape(.rect(cornerRadius: Theme.radius))
                         .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.edge) }
-                    if !episode.runtime.isEmpty { Text(episode.runtime).font(.subheadline).foregroundStyle(Theme.secondary) }
+                    if !episode.length.isEmpty { Text(episode.length).font(.subheadline).foregroundStyle(Theme.secondary) }
                     if plays {
                         Button {
                             starts = true
