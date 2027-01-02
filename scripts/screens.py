@@ -27,7 +27,7 @@ SIZE = "1280x800"
 # As ui-preview calls them. One for each page, and the states people see most.
 SCREENS = """
 signin home home-empty home-offline library library-filtered details details-series details-episode-page
-search search-none search-lists settings settings-connected lists lists-simkl lists-discover find browse
+search search-none search-lists settings settings-connected lists lists-simkl lists-discover browse
 anime title-film title-seerr person calendar calendar-month downloads downloads-show downloads-requests
 player-paused player-skip player-upnext player-error
 """.split()
