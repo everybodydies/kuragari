@@ -70,7 +70,7 @@ component SongLine inherits VerticalLayout {
                     wrap: word-wrap;
                 }
                 Text {
-                    text: (root.song.artist == "" ? "" : root.song.artist + " · ") + root.song.label + (root.song.episodes == "" ? "" : " · " + root.song.episodes);
+                    text: (root.song.artist == "" ? "" : "\u{2068}" + root.song.artist + "\u{2069} · ") + root.song.label + (root.song.episodes == "" ? "" : " · " + root.song.episodes);
                     color: Theme.text-secondary;
                     font-size: Theme.size-caption;
                     wrap: word-wrap;

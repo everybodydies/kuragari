@@ -188,7 +188,6 @@
 
 #[allow(dead_code)]
 #[path = "../title_menu.rs"]
-#[allow(dead_code)]
 mod title_menu;
 
 #[path = "../toasts.rs"]
@@ -7945,23 +7944,23 @@ fn set_songs(app: &AppWindow) {
     let songs = match mode.as_str() {
         "error" | "empty" => Vec::new(),
         "episode" => vec![
-            song("In this episode", "Opening 2", "Episodes 17–28", "Haru", "Yorushika"),
-            song("", "Ending 1", "Episodes 1–28", "Anytime Anywhere", "milet"),
-            song("Other songs", "Opening 1", "Episodes 1–16", "Yuusha", "YOASOBI"),
+            song("In this episode", "Opening 2", "Episodes 17\u{2060}–\u{2060}28", "Haru", "Yorushika"),
+            song("", "Ending 1", "Episodes 1\u{2060}–\u{2060}28", "Anytime Anywhere", "milet"),
+            song("Other songs", "Opening 1", "Episodes 1\u{2060}–\u{2060}16", "Yuusha", "YOASOBI"),
             song("", "Insert song", "Episode 1", "bliss", "milet"),
         ],
         "worst" => (1..=60)
             .map(|i| match i % 4 {
-                0 => song("", &format!("Ending {i} · English Version"), "Episodes 1–3, 5–12, 14, 17–25, 1157–1162, 1164 on", "Ano Hi Mita Hana no Namae o Bokutachi wa Mada Shiranai to Itta Kimi no Koe ga Kikoeru", "Extraordinarily Long Idol Unit Name feat. Sora Amamiya, Rika Mayama, Ayaka Ohashi, Miku Itou, Kaori Ishihara, 石原夏織"),
-                1 => song(if i == 1 { "Attack on the Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Final Season Part 2" } else { "" }, &format!("Opening {i}"), "", "勇者", ""),
+                0 => song("", &format!("Ending {i} · English Version"), "Episodes 1\u{2060}–\u{2060}3, 5\u{2060}–\u{2060}12, 14, 17\u{2060}–\u{2060}25, 1157\u{2060}–\u{2060}1162, 1164 on", "Ano Hi Mita Hana no Namae o Bokutachi wa Mada Shiranai to Itta Kimi no Koe ga Kikoeru", "Extraordinarily Long Idol Unit Name feat. Sora Amamiya, Rika Mayama, Ayaka Ohashi, Miku Itou, Kaori Ishihara, 石原夏織"),
+                1 => song(if i == 1 { "Attack on the Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Final Season Part 2" } else { "" }, &format!("Opening {i}"), "", "勇者", "مغني الأغاني"),
                 2 => song(if i == 30 { "Part 2" } else { "" }, "Insert song", "Episode 1100", "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnungsblattausgabestelle", "X"),
                 _ => song("", "Opening", "From episode 13", "أغنية البداية", "가수"),
             })
             .collect(),
         _ => vec![
-            song("", "Opening 1", "Episodes 1–16", "Yuusha", "YOASOBI"),
-            song("", "Opening 2", "Episodes 17–28", "Haru", "Yorushika"),
-            song("", "Ending", "Episodes 1–28", "Anytime Anywhere", "milet"),
+            song("", "Opening 1", "Episodes 1\u{2060}–\u{2060}16", "Yuusha", "YOASOBI"),
+            song("", "Opening 2", "Episodes 17\u{2060}–\u{2060}28", "Haru", "Yorushika"),
+            song("", "Ending", "Episodes 1\u{2060}–\u{2060}28", "Anytime Anywhere", "milet"),
         ],
     };
     st.set_songs_title(s(if mode == "worst" { "The Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Beyond the Unmapped Sea" } else { "Frieren: Beyond Journey's End" }));
