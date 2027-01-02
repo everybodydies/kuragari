@@ -268,11 +268,11 @@ fn runs(texts: &[String]) -> Vec<Run> {
     joined
 }
 
-/// "Episodes 1–4, 6–12", "From episode 13".
+/// "Episodes 1–4, 6–12", "From episode 13". No line ends within "6–12".
 fn episodes_text(runs: &[Run]) -> String {
     let one = |r: &Run| match r.to {
         Some(to) if to == r.from => to.to_string(),
-        Some(to) => format!("{}–{to}", r.from),
+        Some(to) => format!("{}\u{2060}–\u{2060}{to}", r.from),
         None => format!("{} on", r.from),
     };
     match runs {
@@ -370,11 +370,11 @@ mod tests {
 
     #[test]
     fn says_when_a_song_is_heard() {
-        assert_eq!(text(&["1-14"]), "Episodes 1–14");
+        assert_eq!(text(&["1-14"]), "Episodes 1\u{2060}–\u{2060}14");
         assert_eq!(text(&["7"]), "Episode 7");
         assert_eq!(text(&["13-"]), "From episode 13");
-        assert_eq!(text(&["1-3, 5-12"]), "Episodes 1–3, 5–12");
-        assert_eq!(text(&["1157-1162, 1164-"]), "Episodes 1157–1162, 1164 on");
+        assert_eq!(text(&["1-3, 5-12"]), "Episodes 1\u{2060}–\u{2060}3, 5\u{2060}–\u{2060}12");
+        assert_eq!(text(&["1157-1162, 1164-"]), "Episodes 1157\u{2060}–\u{2060}1162, 1164 on");
         // Two cuts of one song.
         assert_eq!(text(&["6-", "1-4", "5"]), "From episode 1");
         for unknown in [&[][..], &["TV"], &["1-4, ?"], &["9-2"], &["-3"]] {
@@ -431,7 +431,7 @@ mod tests {
         let found = [anime(1, "Part 1", twice), anime(2, "Nothing", Vec::new()), anime(3, "Part 2", vec![theme(ThemeKind::Opening, None, "O", &[], &[])])];
         let all = sections(&found, &Vec::new(), Split::None);
         assert_eq!(all.iter().map(|s| s.heading.as_str()).collect::<Vec<_>>(), ["Part 1", "Part 2"]);
-        assert_eq!(all[0].songs.iter().map(|s| (s.label.as_str(), s.episodes.as_str())).collect::<Vec<_>>(), [("Ending 1", "Episodes 1–3, 9")]);
+        assert_eq!(all[0].songs.iter().map(|s| (s.label.as_str(), s.episodes.as_str())).collect::<Vec<_>>(), [("Ending 1", "Episodes 1\u{2060}–\u{2060}3, 9")]);
         assert_eq!(sections(&[], &Vec::new(), Split::Episode), []);
     }
 }

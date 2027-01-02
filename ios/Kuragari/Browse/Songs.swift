@@ -159,9 +159,9 @@ extension SongPick {
 
     private var service: String { self == .youTube ? "YouTube" : "Spotify" }
 
-    @ViewBuilder var icon: some View {
+    @ViewBuilder func icon(size: CGFloat = 21) -> some View {
         switch self {
-        case .spotify, .youTube: Image(service).resizable().scaledToFit().frame(width: 21, height: 21)
+        case .spotify, .youTube: Image(service).resizable().scaledToFit().frame(width: size, height: size)
         case .copy: Image(systemName: "doc.on.doc")
         }
     }
@@ -175,7 +175,7 @@ private extension AppModel {
 private struct SongPickLabel: View {
     let pick: SongPick
 
-    var body: some View { Label { Text(pick.action) } icon: { pick.icon } }
+    var body: some View { Label { Text(pick.action) } icon: { pick.icon() } }
 }
 
 /// Kuragari knows the song of the opening or ending that plays. The first tap says
@@ -254,12 +254,15 @@ private struct SongRow: View {
     @Environment(\.openURL) private var openURL
     @State private var copies = 0
     @State private var copied = false
+    @ScaledMetric(relativeTo: .body) private var iconSize = 21.0
 
     static let source = "Names from AnimeThemes."
     static let none = "AnimeThemes has no opening or ending for this anime yet."
 
     private var picks: SongPick { app.songPick }
-    private var detail: String { [song.artist, song.label, song.episodes].filter { !$0.isEmpty }.joined(separator: " · ") }
+    /// An Arabic name would turn the order of the rest around.
+    private var artist: String { song.artist.isEmpty ? "" : "\u{2068}\(song.artist)\u{2069}" }
+    private var detail: String { [artist, song.label, song.episodes].filter { !$0.isEmpty }.joined(separator: " · ") }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -270,7 +273,7 @@ private struct SongRow: View {
                         Text(detail).font(.footnote).foregroundStyle(quiet)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if copied { Image(systemName: "checkmark") } else { picks.icon }
+                    if copied { Image(systemName: "checkmark") } else { picks.icon(size: iconSize) }
                 }
                 .contentShape(.rect)
             }
@@ -282,6 +285,8 @@ private struct SongRow: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(quiet)
+                    // Larger, it would outgrow its frame.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
