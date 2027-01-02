@@ -51,17 +51,30 @@ struct DownloadGlyph: View {
     let state: String
     let progress: Float
     @ScaledMetric private var size: CGFloat
+    /// Its arrow still falls, whatever `state` says already.
+    @State private var falls: Bool
+    /// It was on its way while this stood here, so its arrow lands.
+    @State private var wasComing: Bool
 
-    /// `size` is at the usual text size, and grows with the text.
-    init(state: String, progress: Float, size: CGFloat = 24, relativeTo style: Font.TextStyle = .body) {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// `size` is at the usual text size, and grows with the text. `starts`: it
+    /// comes in for the arrow that was just tapped.
+    init(state: String, progress: Float, size: CGFloat = 24, relativeTo style: Font.TextStyle = .body, starts: Bool = false) {
         self.state = state
         self.progress = progress
+        _falls = State(initialValue: starts && !UIAccessibility.isReduceMotionEnabled)
+        _wasComing = State(initialValue: Self.isComing(state))
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
     }
 
+    private static func isComing(_ state: String) -> Bool { state == "queued" || state == "downloading" }
+
     var body: some View {
+        let shown = falls ? "falls" : state
         ZStack {
-            switch state {
+            switch shown {
+            case "falls": FallingArrow().fontWeight(.semibold).foregroundStyle(Theme.text).transition(.opacity)
             // Inside is what comes next: the arrow goes on with one that is paused.
             case "downloading": ring("pause.fill", size * 0.36, .regular, Theme.accent)
             case "paused": ring("arrow.down", size * 0.46, .bold, Theme.text)
@@ -70,13 +83,23 @@ struct DownloadGlyph: View {
             case "retries": symbol("arrow.clockwise.circle", Theme.danger)
             case "queued", "no-space": symbol("clock", Theme.secondary)
             case "failed": symbol("exclamationmark.circle", Theme.danger)
-            case "done": symbol("arrow.down.circle.fill", Theme.accent)
+            case "done": symbol("arrow.down.circle.fill", Theme.accent, comes: wasComing ? .landed : .opacity)
             default: symbol("arrow.down.circle", Theme.text)
             }
         }
         .frame(width: size, height: size)
         // Whoever changes it, the signs fade: one that goes on would else be cut.
-        .animation(Theme.appear, value: state)
+        .animation(Theme.appear, value: shown)
+        .onChange(of: state) { old, new in
+            if old.isEmpty, Self.isComing(new), !reduceMotion { falls = true }
+            if new != "done" { wasComing = Self.isComing(new) }
+        }
+        .task(id: falls) {
+            guard falls else { return }
+            // As long as the fall, and a moment to see that it is an arrow again.
+            try? await Task.sleep(for: .seconds(0.6))
+            falls = false
+        }
         // Where the words beside it move it, the ring goes along whole.
         .geometryGroup()
         .accessibilityHidden(true)
@@ -95,12 +118,12 @@ struct DownloadGlyph: View {
             .foregroundStyle(colour)
     }
 
-    private func symbol(_ name: String, _ colour: Color) -> some View {
+    private func symbol(_ name: String, _ colour: Color, comes: AnyTransition = .opacity) -> some View {
         Image(systemName: name)
             .resizable()
             .scaledToFit()
             .foregroundStyle(colour)
-            .transition(.opacity)
+            .transition(comes)
     }
 }
 
@@ -115,6 +138,10 @@ struct DownloadButton: View {
     @State private var failed = false
     @State private var tries = 0
     @State private var isSetting = false
+    /// A moment ago: the menu that takes this button's place goes on from its arrow.
+    @State private var isTapped = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Wanted: Equatable {
         var changes: Int
@@ -152,11 +179,23 @@ struct DownloadButton: View {
                 Menu {
                     // How far it is would be old here.
                     Section(mark.state == "downloading" ? "Downloading" : mark.unsynced ? "\(mark.status) · \(Unsynced.words)" : mark.status) { DownloadActions(id: title.id, mark: mark) }
-                } label: { DownloadLabel(id: title.id, isShow: false) }
+                } label: { DownloadLabel(id: title.id, isShow: false, starts: isTapped) }
+                    .transition(isTapped ? .identity : .opacity)
             } else {
-                Button { app.downloads.download(title.id) } label: { DownloadLabel(id: title.id, isShow: false) }
+                Button {
+                    // With Reduce Motion no arrow falls, and the menu fades in.
+                    isTapped = !reduceMotion
+                    app.downloads.download(title.id)
+                } label: { DownloadLabel(id: title.id, isShow: false) }
                     .disabled(app.isCutOff)
+                    // The same arrow is in the menu, so a fade would only dim it.
+                    .transition(isTapped ? .identity : .opacity)
             }
+        }
+        .task(id: isTapped) {
+            guard isTapped else { return }
+            try? await Task.sleep(for: .seconds(1))
+            isTapped = false
         }
         .sheet(isPresented: $isSetting) { ShowDownloadsSheet(key: title.id, title: title.title) }
     }
@@ -187,8 +226,13 @@ struct DownloadButton: View {
 private struct DownloadLabel: View {
     let id: String
     let isShow: Bool
+    /// See `DownloadGlyph`.
+    var starts = false
 
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Auto-download's arrows, in degrees: they look the same after each half turn.
+    @State private var turned = 0.0
 
     var body: some View {
         if isShow {
@@ -208,13 +252,20 @@ private struct DownloadLabel: View {
     }
 
     private func face(_ state: String, _ progress: Float, isAuto: Bool, spoken: String?) -> some View {
-        Group {
-            if isAuto, state.isEmpty || state == "done" {
+        let hasArrows = isAuto && (state.isEmpty || state == "done")
+        return ZStack {
+            if hasArrows {
                 Image(systemName: "arrow.triangle.2.circlepath").fontWeight(.semibold).foregroundStyle(Theme.accent)
+                    .rotationEffect(.degrees(turned)).transition(.opacity)
             } else {
                 // As strong as the icons beside it while nothing is downloaded.
-                DownloadGlyph(state: state, progress: progress, size: 22).fontWeight(state.isEmpty ? .semibold : nil)
+                DownloadGlyph(state: state, progress: progress, size: 22, starts: starts).fontWeight(state.isEmpty ? .semibold : nil)
             }
+        }
+        .animation(Theme.move, value: hasArrows)
+        // Only as it is switched on, not each time its downloads are done.
+        .onChange(of: isAuto) {
+            if isAuto, !reduceMotion { withAnimation(Theme.move) { turned += 180 } }
         }
         .frame(maxWidth: .infinity, minHeight: 30)
         .accessibilityElement(children: .ignore)

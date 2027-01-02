@@ -27,7 +27,7 @@ struct ApprovalCode: View {
                 Button { copies += 1 } label: {
                     // Not a Label, which a list spreads out.
                     HStack(spacing: 6) {
-                        Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                        CopyMark(isCopied: isCopied)
                         Text(isCopied ? "Copied" : "Copy")
                     }
                         .contentTransition(.opacity)

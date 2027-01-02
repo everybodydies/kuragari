@@ -55,6 +55,8 @@
 //! downloads-movies and downloads-show (a show's page on its downloads) also take -offline;
 //! PREVIEW_DOWNLOADS=worst fills Downloads with awkward titles, missing posters,
 //! big numbers and many shows.
+//! PREVIEW_DOWNLOAD=plays has a press of Download on details and details-series wait,
+//! load and be there within two seconds, instead of doing nothing.
 //! PREVIEW_NEWER=1 puts newer files on the server for some downloads, and for
 //! the film on the movie page; =soon has them come by themselves.
 //! downloads-requests shows Downloads' Requests tab (its data is made up here);
@@ -1777,6 +1779,48 @@ fn show_requests(app: &AppWindow) {
     st.on_requests_open(|id| eprintln!("requests-open: {id}"));
 }
 
+fn download_plays() -> bool {
+    std::env::var("PREVIEW_DOWNLOAD").is_ok_and(|v| v == "plays")
+}
+
+/// PREVIEW_DOWNLOAD=plays: a pressed download goes through its states.
+fn play_downloads(app: &AppWindow) {
+    if !download_plays() {
+        return;
+    }
+    let st = app.global::<AppState>();
+    let steps = [(0, "queued", 0.0), (300, "downloading", 0.0), (700, "downloading", 0.4), (1100, "downloading", 0.8), (1500, "done", 1.0)];
+    let w = app.as_weak();
+    st.on_download(move |id| {
+        for (after, state, progress) in steps {
+            let (w, id) = (w.clone(), id.clone());
+            slint::Timer::single_shot(std::time::Duration::from_millis(after), move || {
+                let app = w.unwrap();
+                let st = app.global::<AppState>();
+                let mut d = st.get_details();
+                if d.id == id {
+                    (d.download_state, d.download_progress) = (s(state), progress);
+                    st.set_details(d);
+                }
+                change_episodes(&st, |e| e.id == id, |e| (e.download_state, e.download_progress) = (s(state), progress));
+            });
+        }
+    });
+    let w = app.as_weak();
+    st.on_download_season(move |_| {
+        for (after, state, progress) in steps {
+            let w = w.clone();
+            slint::Timer::single_shot(std::time::Duration::from_millis(after), move || {
+                let app = w.unwrap();
+                let st = app.global::<AppState>();
+                let done = state == "done";
+                let now = SeasonDownload { left: 0, active: if done { 0 } else { 3 }, state: s(state), progress: if done { -1.0 } else { progress }, ..st.get_season_download() };
+                st.set_season_download(now);
+            });
+        }
+    });
+}
+
 /// The Downloads menu and select mode, on the mock data. (The app's rows and
 /// words come from src/downloads/actions.rs.)
 fn set_download_actions(app: &AppWindow) {
@@ -2019,7 +2063,7 @@ fn movie_details(id: &str, played: bool) -> Details {
         can_play: true,
         can_restart: !played,
         can_download: true,
-        download_state: s(if std::env::var("PREVIEW_NEWER").is_ok() { "done" } else if played { "" } else { "downloading" }),
+        download_state: s(if std::env::var("PREVIEW_NEWER").is_ok() { "done" } else if played || download_plays() { "" } else { "downloading" }),
         download_progress: 0.62,
         download_newer: newer_file(newer_line()),
         ..Default::default()
@@ -5509,6 +5553,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     set_download_actions(&app);
+    play_downloads(&app);
     // PREVIEW_RESTART=1: downloads that broke off wait to start again.
     if std::env::var("PREVIEW_RESTART").is_ok() {
         change_episodes(&st, |e| e.download_state == "downloading", |e| (e.download_state, e.download_status) = (s("queued"), s(LONG_WAIT)));
@@ -7115,8 +7160,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     {
         let app_w = app.as_weak();
-        st.on_request_card(move |id| {
-            let app = app_w.unwrap();
+        // The server takes a moment to answer.
+        let set = |ui: &slint::Weak<AppWindow>, id: &str, status: &str| {
+            let app = ui.unwrap();
             let st = app.global::<AppState>();
             let mut models = vec![match st.get_screen() {
                 Screen::Lists => st.get_lists_missing(),
@@ -7128,19 +7174,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             models.extend(st.get_lists_discover().iter().map(|r| r.cards));
             let mut a = st.get_anime();
             if a.id == id {
-                a.request = s("requested");
+                a.request = s(status);
                 st.set_anime(a);
             }
             for cards in models {
                 for i in 0..cards.row_count() {
                     let mut c = cards.row_data(i).unwrap();
                     if c.id == id {
-                        c.status = s("requested");
-                        preview_toasts::say(&app, &format!("^Requested {}", c.title));
+                        c.status = s(status);
+                        if status == "requested" {
+                            preview_toasts::say(&app, &format!("^Requested {}", c.title));
+                        }
                         cards.set_row_data(i, c);
                     }
                 }
             }
+        };
+        st.on_request_card(move |id| {
+            set(&app_w, &id, "requesting");
+            let app_w = app_w.clone();
+            slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || set(&app_w, &id, "requested"));
         });
     }
     {

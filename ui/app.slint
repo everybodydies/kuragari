@@ -478,7 +478,7 @@ export component AppWindow inherits Window {
                     let large = event.modifiers.shift || event.text == "j" || event.text == "J" || event.text == "l" || event.text == "L";
                     let back = event.text == Key.LeftArrow || event.text == "j" || event.text == "J";
                     let d = (back ? -1 : 1) * (large ? Prefs.skip-large : Prefs.skip-small);
-                    player.show-seek(d);
+                    player.show-seek(d, event.repeat);
                     root.seek-relative(d, event.repeat);
                     return accept;
                 }

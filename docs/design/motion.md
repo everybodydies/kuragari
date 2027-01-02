@@ -37,7 +37,8 @@ page keep times of their own: each is one moment, not a habit.
 | Placeholders to page | On every page the placeholders fade out (180 ms) under what arrives instead of vanishing (`Placeholders` in `ui/arrive.slint`; Home, Library and Details keep their own, laid out like the page). Discover's rows then arrive one after another, as Home's do (`Arrival`). A library that was loaded ahead has no placeholders: its posters wave in as the page fades in |
 | Key hint pill | On a screen's first arrow press, a glass pill rises 8 px (240 ms, out quint) as it fades in (180 ms); it stays 6 s, longer while the pointer is on it, then fades over 400 ms, or as soon as the ring is hidden. While toasts are up it stands 12 px above them, gliding there and back (240 ms) (`ui/key-hint.slint`) |
 | Rail status | [The offline notice](messages.md#animations); badges pop in from 60 % (240 ms) and change colour in a 180 ms fade |
-| Check boxes | The check pops in from 60 % (240 ms) as the box fills (110 ms). Every check that turns on and off does the same (`CheckMark`: check boxes, filter choices, language chips, the player's tracks), and so does the watched badge (`PlayedBadge`) |
+| Check boxes | The check pops in from 60 % (240 ms) as the box fills (110 ms). Every check that turns on and off does the same (`CheckMark`: check boxes, filter choices, language chips, the player's tracks), and so does the watched badge (`PlayedBadge`), whose tick draws itself meanwhile |
+| Icons that move | Once, when you switch something on, and not when a page opens with it on already (`Once` in `ui/components.slint`). Switched off halfway, the icon is whole at once. Marked watched, the tick draws itself (400 ms, ease-out). Auto-download's two arrows come in with half a turn (400 ms, out quint). Copied's check and Requested's clock pop in from 60 % (240 ms, out quint). A Download icon's arrow falls out at the bottom as the next falls in from the top (450 ms), once as the download starts and once as it is there, when the line grows into the tray (`Falls`); at an episode only as it is there, since a clock stands there first. While a request is sent, the arrows of "Requesting…" turn as fast as the spinner. Icons in the rail, in menus and on toasts stay still. The movement belongs to the action, not to the icon: the two arrows of Audio sync don't turn. None with Reduce motion |
 | Control colours | Fill, border, icon and label change together in 110 ms, ease-out, for hover, press and on / off alike (`Pressable`, `Icon`, `ControlText`). "Newer file" under a download fades into "Download again" the same way, in place (`DownloadLine`), and its arrows turn once: half a turn for two arrows, a whole one for one, 400 ms out quint, back in 240 ms. No turn with Reduce motion |
 | Switch | The knob slides 140 ms, out quint, as the track changes colour (110 ms). There is one `Switch`; the list it's in must be updated in place (`sync_model`), or the switch is built again and jumps |
 | Poster hover | Artwork zooms to 105 % in 400 ms and settles back in 240 ms (stills 102 %) while its frame, edges and labels stay still (`ZoomClip` between the two); for things that play, a shade rises from the bottom with a Play (or "Resume · 62%") button, 180 ms |
@@ -70,6 +71,11 @@ adding times, curves, colours, spacing and corner sizes of their own
   bar keeps its place.
   The springs have names in `Theme.swift`, the player's in `PlayerGlass.swift`. A test
   keeps views from adding their own (`crates/alike/src/parts.rs`, with the exceptions).
+- **Icons that move** once, when something is switched on (`IconMotion.swift`): the
+  tick of Watched draws itself (0.4 s), on a title's page and on pictures.
+  Auto-download's arrows come in with half a turn. A download's arrow falls out of its
+  circle as the next falls in (0.45 s), and falls into the full circle once it is there.
+  Both Copy buttons turn into a tick that grows in from 60 %.
 - **Pull to refresh** (`pullsToRefresh`): iOS's own spinner. Only once the page
   is let go and rests under it does the page load, and only once what came in
   has settled does it go back up, so nothing jerks. What didn't change isn't
