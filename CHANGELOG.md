@@ -40,6 +40,8 @@ says so.
   the address of any of its pages. If it doesn't work, Kuragari says what to check.
 - The player's position no longer jumps ahead for a moment when you go back right
   after a skip. (iPhone)
+- "Tap on an Episode" in Settings says that on a series' page the first tap picks an
+  episode, and VoiceOver counts a single episode right. (iPhone)
 
 ## 0.9.0 (2027-01-02)
 
