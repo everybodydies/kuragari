@@ -97,7 +97,8 @@ their scores and list entries are examples. [All credits](docs/CREDITS.md)
 ## License
 
 Kuragari is free software under the [GPL, version 3 or later](LICENSE). It isn't
-made or endorsed by Jellyfin or any of these services.
+made or endorsed by Jellyfin or any of these services. Kuragari doesn't come with or
+host any films or series. It plays what's on your own Jellyfin server.
 
 The license covers the code, not the Kuragari name and logo. Unchanged copies and
 packages may use them; a changed version you share needs its own name and logo.
