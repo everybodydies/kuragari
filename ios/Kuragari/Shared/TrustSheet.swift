@@ -122,7 +122,9 @@ struct FingerprintRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            // Without this the fingerprint, which can shrink, leaves it one line.
             Text(name).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
             Text(lines)
                 .font(.subheadline.monospaced())
                 .lineSpacing(3)
@@ -158,9 +160,13 @@ struct TrustSection: View {
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                     }
-                    Button("Review") { asked = app.trust.question(seerr: seerr) }
+                    Button("Review") { asked = app.trust.review(seerr: seerr) }
                         .sheet(item: $asked) { question in
                             TrustSheet(question: question) { app.trust.trust(question) }
+                                // The server has a certificate again that is trusted.
+                                .onChange(of: app.trust.of(seerr: seerr)?.isRefused) { _, isRefused in
+                                    if isRefused != true { asked = nil }
+                                }
                         }
                 } footer: {
                     Text("Kuragari doesn't connect to \(server) until you trust the one it has now.")
