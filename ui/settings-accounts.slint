@@ -370,7 +370,8 @@ component SimklCard inherits ServiceCard {
     action-warning: AppState.sync-status != "" ? "Some updates haven't been sent yet. Disconnecting drops the ones waiting for Simkl." : "What you watch no longer reaches Simkl until you sign in there again.";
     action => { AppState.simkl-disconnect(); }
     description: AppState.simkl.connected && AppState.simkl-v1
-            ? "This sign-in still works, but Simkl plans to end it around April 2027. To move to the new one, disconnect and create a new app."
+            ? "This sign-in still works, but Simkl plans to end it around April 2027. To move to the new one, disconnect and "
+                + (AppState.simkl-has-app ? "connect again." : "create a new app.")
         : AppState.simkl.connected || AppState.simkl-pin != "" ? ""
         : root.own-app ? "Marks episodes and movies as watched on Simkl when you finish them. It needs a free app on your Simkl account, which you create once."
         : "Marks episodes and movies as watched on Simkl when you finish them. Connect opens Simkl in your browser to approve it.";
@@ -418,9 +419,9 @@ component SimklCard inherits ServiceCard {
         }
     }
 
-    if AppState.simkl-pin == "" && !AppState.simkl.connected && !root.own-app: HorizontalLayout {
-        alignment: start;
-        spacing: 16px;
+    if AppState.simkl-pin == "" && !AppState.simkl.connected && !root.own-app: FlexboxLayout {
+        spacing-horizontal: 16px;
+        spacing-vertical: Theme.sp-3;
         Button {
             kind: "primary";
             icon: "external";
@@ -516,9 +517,9 @@ component AniListCard inherits ServiceCard {
         : root.own-app ? "Updates your anime list when you finish an episode. It needs a free API client on your AniList account, which you create once."
         : "Updates your anime list when you finish an episode. Connect opens AniList in your browser to sign in.";
 
-    if !AppState.anilist.connected && !root.own-app: HorizontalLayout {
-        alignment: start;
-        spacing: 16px;
+    if !AppState.anilist.connected && !root.own-app: FlexboxLayout {
+        spacing-horizontal: 16px;
+        spacing-vertical: Theme.sp-3;
         Button {
             kind: "primary";
             icon: "external";

@@ -17,6 +17,8 @@ says so.
   the skip button and the timeline name the song that plays.
 - Filler episodes of an anime say so, and the episode filter can hide them.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
+- Connect Simkl and AniList without creating an app there first: press Connect and
+  approve it. If you use a client ID of your own, it stays.
 
 ### Better
 

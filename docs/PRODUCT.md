@@ -52,7 +52,7 @@ needed. It should feel polished and premium, with great animations.
 - Typical sessions: open the app, resume from Continue Watching / Next Up
   on Home, or browse a library, open details, play.
 - Talks to the user's own Jellyfin server, plus optional Simkl, AniList, MyAnimeList
-  and Seerr accounts the user registers themselves.
+  and Seerr accounts of the user.
 
 ## Capabilities and Constraints
 
@@ -66,7 +66,8 @@ needed. It should feel polished and premium, with great animations.
   <screen>` (the screens stand at the top of `src/bin/ui-preview.rs`).
 - `ui/state.slint` is the Rust <-> UI contract; `ui/theme.slint` holds
   tokens.
-- No keys are built into the app; users register their own.
+- No secrets are built into the app. The public client IDs of Kuragari's apps on Simkl and
+  AniList are; for MyAnimeList users register their own.
 - No code, icons or assets copied from other clients. Icons are drawn as
   Slint `Path` elements.
 - Undecided: platforms for the first public release beyond Linux x86_64.
