@@ -354,7 +354,7 @@ component HeroBanner inherits Rectangle {
                 changed has-focus => { root.buttons-focused = self.has-focus || details-btn.has-focus; }
             }
             details-btn := Button {
-                icon: "info";
+                icon: "details";
                 text: "Open details";
                 focused: root.focus-button == 1;
                 tip: self.text;

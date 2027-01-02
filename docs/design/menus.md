@@ -54,9 +54,10 @@ tabs, Discover and Browse), for a short menu (`ui/card-menu.slint`, one per scre
 side in `src/card_menu.rs`). It is the shared panel and rows of every
 pop-up menu (`MenuPanel` and `MenuRow` in `ui/menu.slint`):
 288 px on `paper`, 12 px corners, hairline, soft shadow, 4 px inside
-it, 36 px rows with a 16 px icon and the action in 14 / 500 `text`. A menu
+it, 36 px rows with a 16 px icon in `accent` and the action in 14 / 500 `text`. The row
+under the pointer or keyboard is filled with `accent-soft`, and what deletes is red. A menu
 that picks a value ticks the one that is set. The card's
-title heads it in 12 / 600 secondary, since the keyboard opens it away
+title heads it in 12 / 600 `accent`, since the keyboard opens it away
 from the pointer (over the artwork's top left; the pointer opens it where
 it is; it always stays inside the window).
 
