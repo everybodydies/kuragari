@@ -9,11 +9,10 @@ final class TrustModel {
     private(set) var jellyfin: ServerTrust?
     private(set) var seerr: ServerTrust?
     /// A server in use has another certificate than the user trusts.
-    var asked: TrustQuestion? {
-        // Both servers can have a new one.
-        didSet { if asked == nil, !waiting.isEmpty { asked = waiting.removeFirst() } }
-    }
+    var asked: TrustQuestion?
+    /// Both servers can have a new one, and none comes while something is open over the pages.
     @ObservationIgnored private var waiting: [TrustQuestion] = []
+    @ObservationIgnored private var asking: Task<Void, Never>?
 
     private let toasts: Toasts
     @ObservationIgnored private var rust: Kuragari?
@@ -40,8 +39,30 @@ final class TrustModel {
         // Those of servers that have a certificate again that is trusted.
         waiting.removeAll { !isRefused($0) }
         if let open = asked, !isRefused(open) { asked = nil }
-        guard let question, question.id != asked?.id else { return }
-        if asked == nil { asked = question } else { waiting.append(question) }
+        guard let question, question.id != asked?.id, !waiting.contains(where: { $0.id == question.id }) else { return }
+        waiting.append(question)
+        ask()
+    }
+
+    /// A sheet isn't closed for a question, as something may be half typed there,
+    /// and the player isn't either: it waits until they are gone.
+    private func ask() {
+        guard asking == nil else { return }
+        asking = Task { [weak self] in
+            // Between a menu and the sheet it opens nothing is open for a moment.
+            var wasFree = false
+            while let self, !waiting.isEmpty {
+                let isFree = asked == nil && AppModel.overPages == nil
+                if isFree, wasFree {
+                    // One may have been answered or left behind meanwhile.
+                    waiting.removeAll { !isRefused($0) }
+                    if !waiting.isEmpty { asked = waiting.removeFirst() }
+                }
+                wasFree = isFree
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            self?.asking = nil
+        }
     }
 
     private func isRefused(_ question: TrustQuestion) -> Bool {
@@ -62,8 +83,13 @@ final class TrustModel {
 
     func of(seerr isSeerr: Bool) -> ServerTrust? { isSeerr ? seerr : jellyfin }
 
-    /// What to ask about a server in use.
-    func question(seerr: Bool) -> TrustQuestion? { rust?.trustQuestion(seerr: seerr) }
+    /// What to ask about a server in use, because the user wants to see it. So it
+    /// doesn't come by itself as well.
+    func review(seerr: Bool) -> TrustQuestion? {
+        let question = rust?.trustQuestion(seerr: seerr)
+        waiting.removeAll { $0.id == question?.id }
+        return question
+    }
 
     func trust(_ question: TrustQuestion) {
         guard let rust else { return }

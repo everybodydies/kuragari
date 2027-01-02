@@ -424,9 +424,14 @@ final class AppModel {
 
     /// Closes what is over the pages, but not a sheet with changes in it.
     private func uncover() {
+        guard let sheet = Self.overPages, !sheet.isModalInPresentation else { return }
+        sheet.presentingViewController?.dismiss(animated: true)
+    }
+
+    /// What is open over the pages: a sheet, or the player.
+    static var overPages: UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }
-        guard let root = scenes.first?.keyWindow?.rootViewController, let sheet = root.presentedViewController, !sheet.isModalInPresentation else { return }
-        root.dismiss(animated: true)
+        return scenes.first?.keyWindow?.rootViewController?.presentedViewController
     }
 
     // MARK: Settings file
