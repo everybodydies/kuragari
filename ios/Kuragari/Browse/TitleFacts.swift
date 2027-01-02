@@ -181,7 +181,7 @@ private struct SourceScore: View {
                             tells = false
                         } label: { words(opens: true) }
                             .buttonStyle(.plain)
-                            .accessibilityHint("Opens it on AniList")
+                            .accessibilityHint("Opens it in \(basedOn.site)")
                     } else {
                         words(opens: false)
                     }
@@ -208,7 +208,7 @@ private struct SourceScore: View {
             if let score { Text(score).font(.footnote).foregroundStyle(Theme.secondary) }
             if opens {
                 HStack(spacing: 4) {
-                    Text("Open in AniList")
+                    Text("Open in \(basedOn.site)")
                     Image(systemName: "arrow.up.right").imageScale(.small)
                 }
                 .font(.footnote.weight(.semibold))

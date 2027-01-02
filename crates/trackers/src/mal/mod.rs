@@ -454,3 +454,8 @@ impl Client {
 pub fn website(id: u64) -> String {
     format!("https://myanimelist.net/anime/{id}")
 }
+
+/// The same of a manga or novel.
+pub fn manga_website(id: u64) -> String {
+    format!("https://myanimelist.net/manga/{id}")
+}
