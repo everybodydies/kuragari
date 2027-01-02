@@ -45,6 +45,8 @@ says so.
   cuts off a line (the keys: Linux).
 - Seerr at home connects with a short address such as `192.168.1.20:5055`, and with
   the address of any of its pages. If it doesn't work, Kuragari says what to check.
+- The player's position no longer jumps ahead for a moment when you go back right
+  after a skip. (iPhone)
 - "Tap on an Episode" in Settings says that on a series' page the first tap picks an
   episode, and VoiceOver counts a single episode right. (iPhone)
 
