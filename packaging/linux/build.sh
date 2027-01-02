@@ -15,4 +15,5 @@ mkdir -p target/appimage
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" \
     -e HOME=/tmp -e CARGO_HOME=/src/target/appimage/cargo-home -e CARGO_TERM_COLOR \
     -e CARGO_PROFILE_RELEASE_LTO \
+    -e KURAGARI_SIMKL_CLIENT_ID -e KURAGARI_ANILIST_CLIENT_ID \
     kuragari-linux-build bash packaging/linux/package.sh "${1:-dev}"
