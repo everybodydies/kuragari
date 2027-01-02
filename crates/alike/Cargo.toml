@@ -7,5 +7,8 @@ description = "Tests that both apps say, name and order the same things the same
 license = "GPL-3.0-or-later"
 publish = false
 
+[lints]
+workspace = true
+
 [dev-dependencies]
 regex = "1"

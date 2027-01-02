@@ -27,7 +27,8 @@ xcrun simctl bootstatus "$id" -b >/dev/null
 only=()
 if [ -n "${1:-}" ]; then only=("-only-testing:KuragariTests/$1"); fi
 
-result="$(mktemp -d)/tests.xcresult"
+# With a name of its own, because macOS otherwise leaves out TMPDIR.
+result="$(mktemp -d "${TMPDIR:-/tmp}/kuragari-tests.XXXXXX")/tests.xcresult"
 # macOS has bash 3, for which an empty list is an unset one.
 xcodebuild test -quiet \
     -project ios/Kuragari.xcodeproj -scheme Kuragari \

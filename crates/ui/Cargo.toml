@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "Kuragari's Slint screens, compiled once for the app and ui-preview"
 publish = false
 
+[lints]
+workspace = true
+
 # No tests here, and building the screens a second time for them takes minutes.
 [lib]
 test = false

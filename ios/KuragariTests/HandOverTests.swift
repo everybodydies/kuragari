@@ -106,7 +106,9 @@ struct HandOverTests {
     }
 
     private func arrives() async throws {
-        try await eventually("it arrives", within: .seconds(60)) { !ends.isEmpty }
+        // iOS decides when it begins. In a new simulator it first gets files of its own, and
+        // ours waited over two minutes for that.
+        try await eventually("it arrives", within: .seconds(300)) { !ends.isEmpty }
         #expect(ends == [.arrived])
         #expect(try Data(contentsOf: part) == SlowServer.video)
     }

@@ -293,7 +293,7 @@ impl LibraryIndex {
     ) -> Option<SeriesMatch<'_>> {
         // Matched by hand (Fix match), then unless ruled out by hand.
         for (item, season) in fixes.titles_for(anilist_id) {
-            if let Some(series) = self.series(&item) {
+            if let Some(series) = self.series(item) {
                 return Some(SeriesMatch { series, season: Some(season) });
             }
         }
@@ -309,7 +309,7 @@ impl LibraryIndex {
 
     fn series_for_simkl_with(&self, mapper: Option<&animemap::Mapper>, item: &ListItem, fixes: &Fixes) -> Option<&Item> {
         // Matched by hand (Fix match), then unless matched to another by hand.
-        let by_hand = fixes.titles_for_simkl(item.id).into_iter().find_map(|(id, _)| self.series(&id));
+        let by_hand = fixes.titles_for_simkl(item.id).into_iter().find_map(|(id, _)| self.series(id));
         if by_hand.is_some() {
             return by_hand;
         }

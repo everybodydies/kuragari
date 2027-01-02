@@ -7,6 +7,9 @@ description = "Kuragari local storage: SQLite (settings, response cache, tracker
 license = "GPL-3.0-or-later"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }

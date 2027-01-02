@@ -119,10 +119,8 @@ impl Beside {
             // On no list there, and nothing puts it on one.
             return (None, left);
         }
-        if sends(now.score != was.score) {
-            if tens(now.score) != tens(there.score) {
-                to.score = now.score;
-            }
+        if sends(now.score != was.score) && tens(now.score) != tens(there.score) {
+            to.score = now.score;
         }
         let count = |f: &Form| parse_count(&f.progress);
         if sends(count(now) != count(was)) && !again && let Some(n) = count(now) {

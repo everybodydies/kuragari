@@ -73,7 +73,12 @@ impl Kuragari {
     /// sees it there.
     pub async fn news_told(&self) {
         let inner = self.inner.clone();
-        let _ = self.run(async move { Ok(inner.news_told().await) }).await;
+        let _ = self
+            .run(async move {
+                inner.news_told().await;
+                Ok(())
+            })
+            .await;
     }
 
     pub fn news_settings(&self) -> NewsSettings {
