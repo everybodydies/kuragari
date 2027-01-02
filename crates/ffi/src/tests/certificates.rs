@@ -1,13 +1,15 @@
-//! Signing in to a server that made its certificate itself.
+//! Jellyfin and Seerr at servers that made their certificate themselves.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rustls::ServerConfig;
 use rustls::pki_types::PrivatePkcs8KeyDer;
+use serde_json::json;
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
-use wiremock::MockServer;
+use wiremock::matchers::path;
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{fresh, launch, server};
 use crate::{Error, TrustListener, TrustQuestion, is_trusted_certificate};
@@ -116,4 +118,38 @@ async fn the_password_waits_for_the_answer_and_a_change_is_told() {
     .expect("it goes with the server");
     let asked = server.received_requests().await.expect("recording");
     assert!(asked.iter().any(|r| r.url.path() == "/Sessions/Logout"), "the server still has the session");
+}
+
+#[tokio::test]
+async fn a_short_address_of_seerr_leads_to_the_question_before_the_key_is_sent() {
+    let server = MockServer::start().await;
+    for (at, answer) in [("status", json!({"version": "3.5.2"})), ("auth/me", json!({"id": 1, "displayName": "demo", "permissions": 2}))] {
+        Mock::given(path(format!("/api/v1/{at}"))).respond_with(ResponseTemplate::new(200).set_body_json(answer)).mount(&server).await;
+    }
+    let port = in_front(&server, Arc::new(Mutex::new(own_made().1))).await;
+    let (store, secrets) = fresh();
+    let app = launch(&store, &secrets);
+    let connect = async || {
+        app.connect_seerr(format!("localhost:{port}/settings/main"), "key".into());
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while app.seerr().busy {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("in time");
+        app.seerr()
+    };
+
+    let now = connect().await;
+    assert!(!now.connected && now.label.ends_with("connect again and compare the fingerprint."), "{}", now.label);
+    let question = now.asks.expect("a question");
+    assert_eq!((question.port, question.is_changed), (port, false));
+    assert_eq!(server.received_requests().await.expect("recording").len(), 0);
+
+    assert!(app.trust(question));
+    let now = connect().await;
+    assert!(now.connected && now.asks.is_none(), "{}", now.label);
+    assert_eq!(now.address, format!("https://localhost:{port}"));
+    assert!(!app.server_trust(true).since.is_empty());
 }

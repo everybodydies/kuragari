@@ -1067,13 +1067,15 @@ export component PlayerOverlay inherits Rectangle {
     property <bool> recently-active: true;
     property <string> hud-text;
     property <bool> hud-visible: false;
-    // Jumps show in their own pill above the seek bar; one of the two is up
-    // at a time, sharing the timer.
+    // Jumps, and what the Skip and Up next cards say, show in their own pill
+    // above the seek bar; one of the two is up at a time, sharing the timer.
     property <string> jump-text;
     property <string> jump-time;
     // Where the way back leads, "" without one.
     property <string> jump-back-to;
     property <bool> jump-visible: false;
+    // A card says something: it may still be fading out where the pill goes.
+    property <bool> jump-waits: false;
     // Kept up 4 s instead of 1.4 s (the undo offer after a long jump).
     property <bool> hud-long: false;
     // A brief swell when the HUD is already up and its text changes again.
@@ -1182,9 +1184,17 @@ export component PlayerOverlay inherits Rectangle {
         }
     }
 
-    // Track changes from Rust (A / S keys) show in the same HUD.
+    // Track changes from Rust (A / S keys) show in the same HUD. What the
+    // Skip and Up next cards say shows where the jumps are told.
     property <int> rust-hud: AppState.player-hud-seq;
-    changed rust-hud => { root.show-hud(AppState.player-hud); }
+    changed rust-hud => {
+        if AppState.player-hud-low {
+            root.show-jump(AppState.player-hud, "");
+            root.jump-waits = true;
+        } else {
+            root.show-hud(AppState.player-hud);
+        }
+    }
 
     public function poke() {
         root.recently-active = true;
@@ -1444,6 +1454,7 @@ export component PlayerOverlay inherits Rectangle {
         root.jump-text = text;
         root.jump-time = time;
         root.jump-back-to = "";
+        root.jump-waits = false;
         root.jump-visible = true;
         root.hud-visible = false;
         root.restart-hud(false);
@@ -1843,9 +1854,10 @@ export component PlayerOverlay inherits Rectangle {
         y: 96px - Theme.travel(8px) * self.away;
     }
 
-    // Jumps ("+10 s 27:35", "Chapter 3 2:51 | U Back to 1:23"), centred over
-    // the seek bar where the eye already is. It keeps the same height with the
-    // controls hidden, and makes room for whatever else sits down there.
+    // Jumps ("+10 s 27:35", "Chapter 3 2:51 | U Back to 1:23") and what
+    // the cards say ("Skip cancelled"), centred over the seek bar where the eye already is. It keeps
+    // the same height with the controls hidden, and makes room for whatever
+    // else sits down there.
     jump-hud := HudPill {
         property <length> gap: Theme.sp-3;
         property <length> right: self.x + self.width + self.gap;
@@ -1875,7 +1887,12 @@ export component PlayerOverlay inherits Rectangle {
         back-to: root.jump-back-to;
         // Not behind what reaches that high in a low window. U works all the
         // same.
-        open: root.jump-visible && self.over-all <= self.highest;
+        // What a card says as it goes, or as its "Cancel" does, waits until
+        // that has faded where it would come up over it.
+        property <bool> over-leaving: (!up.open && up.visible && self.right > up.x)
+            || (!cancel.open && cancel.visible && self.right > cancel.x)
+            || (!back.open && back.visible && self.right > back.x);
+        open: root.jump-visible && self.over-all <= self.highest && !(root.jump-waits && self.over-leaving);
         offers: root.undo-to >= 0;
         clicked => {
             root.undo-seek();

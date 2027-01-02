@@ -15,9 +15,18 @@ says so.
 
 ### Better
 
+- A cover opened from the Calendar now fades into your library's one while the
+  page opens, instead of changing once the page is there. (Linux)
 - On very wide screens, the big pictures on Home and on a title's page stay
   sharp: they stand at the right and melt into their own colours. (Linux)
 - The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
+- "Skip cancelled", "Countdown stopped" and "Stops when this ends" now show at the
+  bottom of the player, near the buttons they are about. (Linux)
+
+### Fixed
+
+- Seerr at home connects with a short address such as `192.168.1.20:5055`, and with
+  the address of any of its pages. If it doesn't work, Kuragari says what to check.
 
 ## 0.9.0 (2027-01-02)
 

@@ -58,6 +58,7 @@ pub mod romanized;
 pub mod saved;
 pub mod search_sections;
 pub mod season_end;
+pub mod seerr_address;
 pub mod seerr_link;
 pub mod server_delete;
 mod set_back;

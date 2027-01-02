@@ -133,7 +133,7 @@ async fn a_rejected_key_says_so_and_saves_nothing() {
     assert_eq!(secrets.get(SECRET_KEY).unwrap(), None);
     app.connect_seerr("".into(), "key".into());
     assert!(!app.seerr().busy);
-    assert!(app.seerr().label.starts_with("Invalid"), "{}", app.seerr().label);
+    assert!(app.seerr().label.contains("isn't an address"), "{}", app.seerr().label);
 }
 
 #[tokio::test]
