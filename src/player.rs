@@ -974,7 +974,7 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
                         }
                     });
                     if at == CardAt::Ending {
-                        show_hud(&w, "Stops when this ends");
+                        show_hud_low(&w, "Stops when this ends");
                     }
                     return;
                 }

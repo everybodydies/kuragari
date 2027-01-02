@@ -318,7 +318,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Black background, and hiding watched marks and episode counts | Yes, three settings | No settings, left out on purpose: always black, and marks always show |
 | Messages stack: the newest in front, two more behind it, none lost, and all to read by spreading them out | Yes, with the pointer or `F8`; Undo's time stops meanwhile | Yes, with a tap; Undo's time goes on |
 | Several messages about the same thing become one, such as synced episodes | Yes | Yes |
-| Send a message away early | Yes, with its button, by pulling it aside, or with `Delete` | Yes, by swiping it aside |
+| Send a message away early | Yes, with its button, by throwing it away with the mouse in any direction, or with `Delete` | Yes, by swiping it aside |
 | Reduce motion | Yes, own setting | Yes, follows iOS |
 | Export and import settings, in one kind of file | Yes; of the mpv options in it, only harmless ones | Yes; mpv options in it don't count here |
 | Clear the image cache | Yes | Yes, in Settings > Downloads |

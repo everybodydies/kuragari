@@ -947,10 +947,43 @@ export component AppWindow inherits Window {
             // or after a beat if the page's poster is slow (its placeholder
             // or the artwork then fades in on its own).
             property <bool> page-poster: AppState.details.has-poster && !AppState.details-loading;
+            // Off the card: from here on its picture turns into the page's own,
+            // where that is another (the library's for an anime that the
+            // Calendar shows AniList's of). Not while another page still
+            // fades out, or none opens: the poster there is would be that one's.
+            property <bool> lifted: false;
+            property <bool> turning: self.lifted && self.target-ok && AppState.details.has-poster && !AppState.details-leaving;
+            // On the clock, as the flight is: an animation of the opacity is over
+            // before the first frame where that one is heavy.
+            property <duration> turn-started: 0ms;
+            // Kept: the page can lose its poster for a moment as it loads.
+            property <image> turns-into;
+            property <bool> turn-begun: false;
+            property <bool> turned: false;
+            property <float> turn: !self.turn-begun ? 0 : self.turned ? 1 : Math.clamp((animation-tick() - self.turn-started) / Theme.appear, 0, 1);
+            function begin-turn() {
+                if self.turning && !self.turn-begun {
+                    self.turns-into = AppState.details.poster;
+                    self.turn-started = animation-tick();
+                    self.turn-begun = true;
+                    turning-over.running = true;
+                    turning-over.restart();
+                }
+            }
+            changed turning => { self.begin-turn(); }
+            turning-over := Timer {
+                interval: Theme.appear;
+                running: false;
+                triggered => { self.running = false; handoff.turned = true; }
+            }
             property <bool> held-long: false;
             property <bool> done: self.landed && (self.page-poster || self.held-long);
             changed serial => {
                 self.held-long = false;
+                self.lifted = false;
+                self.turn-begun = false;
+                self.turned = false;
+                turning-over.running = false;
                 // Held on the card until the new page's first frame is up
                 // (a heavy one), then on the clock: out quint covers most
                 // of the way early, so a late first frame would eat it.
@@ -966,6 +999,8 @@ export component AppWindow inherits Window {
                 triggered => {
                     self.running = false;
                     handoff.started = animation-tick();
+                    handoff.lifted = true;
+                    handoff.begin-turn();
                     flight.running = true;
                     flight.restart();
                 }
@@ -1001,14 +1036,14 @@ export component AppWindow inherits Window {
             width: Handoff.width + (self.to-w - Handoff.width) * self.t;
             height: Handoff.height + (self.to-w * 1.5 - Handoff.height) * self.t;
             visible: self.on && self.opacity > 0.01 && self.to-w > 0;
-            // Fades off after the page's own poster has faded up under it
-            // (300 ms), so the change can't be seen; a cancel is quicker.
+            // Fades off once it shows the page's own poster, and that has faded
+            // up under it, so the change can't be seen; a cancel is quicker.
             opacity: self.on && !self.done ? 1 : 0;
             animate opacity {
                 // Shown at once on a launch; a cancel is instant too (the
                 // page under it is changing anyway).
                 duration: self.flying || !self.on ? 0ms : 220ms;
-                delay: self.on && self.page-poster ? 280ms : 0ms;
+                delay: self.on && self.page-poster ? Theme.arrive : 0ms;
                 easing: ease-out;
             }
             border-radius: Theme.radius-card;
@@ -1026,6 +1061,15 @@ export component AppWindow inherits Window {
                     source: Handoff.image;
                     image-fit: cover;
                     transform-scale: Handoff.zoom + (1 - Handoff.zoom) * handoff.t;
+                }
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: handoff.turns-into;
+                    image-fit: cover;
+                    transform-scale: Handoff.zoom + (1 - Handoff.zoom) * handoff.t;
+                    // Slow at both ends (ease in-out).
+                    opacity: handoff.turn * handoff.turn * (3 - 2 * handoff.turn);
                 }
             }
             Rectangle {

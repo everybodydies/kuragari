@@ -110,7 +110,8 @@
 //! on the lists, Browse, a person, Calendar, Search and requests (a downloaded
 //! show: its pictures arrive then);
 //! PREVIEW_DETAILS_LOAD=<ms> makes Details load for that long (the poster
-//! handoff).
+//! handoff), and PREVIEW_DETAILS_POSTER=<ms> brings a poster that isn't the
+//! card's that long after the click, as from the Calendar.
 //! PREVIEW_OFFLINE_FLIPS=<ms>,<ms>,... makes the server go away or come back
 //! at each of those times.
 //! PREVIEW_ITEMS=<n> fills Library, Downloads, Requests and the open season with that many items,
@@ -2655,6 +2656,13 @@ fn mock_calendar(app: &AppWindow, month: bool, open: bool) {
         view(app, month, day);
     });
     on!(on_calendar_open_day, |app, day| view(app, false, day));
+    st.on_calendar_open({
+        let w = app.as_weak();
+        move |key| {
+            let app = w.unwrap();
+            app.global::<AppState>().invoke_open_item(key, s("series"));
+        }
+    });
     let w = app.as_weak();
     st.on_calendar_key(move |what| {
         let app = w.unwrap();
@@ -3785,6 +3793,14 @@ mod preview_toasts {
             });
         });
     }
+}
+
+/// Shows `text` in the player where the jumps are told.
+fn say_low(app: &AppWindow, text: &str) {
+    let st = app.global::<AppState>();
+    st.set_player_hud(text.into());
+    st.set_player_hud_low(true);
+    st.set_player_hud_seq(st.get_player_hud_seq() + 1);
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -5307,8 +5323,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let Some(app) = w.upgrade() else { return };
                     let st = app.global::<AppState>();
                     if !st.get_skip_done() {
-                        st.set_player_hud(s("Skip cancelled"));
-                        st.set_player_hud_seq(st.get_player_hud_seq() + 1);
+                        say_low(&app, "Skip cancelled");
                     }
                     // Two were skipped in a row: once more for the first.
                     if back.is_some_and(|ms| ms > 1) && st.get_skip_label() == "Skipped intro" {
@@ -5344,6 +5359,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if std::env::var("PREVIEW_ENDING").is_ok() {
                     st.set_up_next_ending(true);
                     st.set_up_next_note(s(""));
+                    let w = app.as_weak();
+                    st.on_up_next_cancel(move || {
+                        let app = w.unwrap();
+                        app.global::<AppState>().set_up_next_title(s(""));
+                        say_low(&app, "Stops when this ends");
+                    });
                 }
                 // PREVIEW_SEASON=1: the card asks for the next season too.
                 if std::env::var("PREVIEW_SEASON").is_ok() {
@@ -6737,6 +6758,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show_season(&st, false);
             st.set_details_opened(st.get_details_opened().wrapping_add(1));
             n(Screen::Details);
+            // PREVIEW_DETAILS_POSTER=<ms>: the library's own poster, which isn't
+            // the one on the card, arrives that long after the click.
+            let own = std::env::var("PREVIEW_DETAILS_POSTER").ok().and_then(|v| v.parse::<u64>().ok());
+            if let Some(ms) = own {
+                let w = app_w.clone();
+                slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || {
+                    let app = w.unwrap();
+                    let st = app.global::<AppState>();
+                    let mut d = st.get_details();
+                    d.poster = poster(5);
+                    d.has_poster = true;
+                    st.set_details(d);
+                });
+            }
             // PREVIEW_DETAILS_LOAD=<ms>: the page loads for that long, as
             // over the network, then shows the clicked card's artwork.
             if let Some(ms) = std::env::var("PREVIEW_DETAILS_LOAD").ok().and_then(|v| v.parse::<u64>().ok()) {
@@ -6763,6 +6798,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     st.set_details(d);
                     st.set_details_loading(false);
+                    if own.is_some() {
+                        return;
+                    }
                     let w = w.clone();
                     // The artwork arrives a moment after the page.
                     slint::Timer::single_shot(std::time::Duration::from_millis(120), move || {
@@ -7267,6 +7305,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app = app_w.unwrap();
             app.set_paused(!app.get_paused());
             eprintln!("paused: {}", app.get_paused());
+            let st = app.global::<AppState>();
+            // As in the app, except over the last seconds, which wait with the video.
+            if app.get_paused() && st.get_up_next_seconds() > 0 && !st.get_up_next_ending() {
+                st.set_up_next_seconds(0);
+                say_low(&app, "Countdown stopped");
+            }
         });
     }
     {

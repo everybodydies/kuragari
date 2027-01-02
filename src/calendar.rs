@@ -166,6 +166,7 @@ pub fn init(app: &AppRef, w: &AppWindow) {
         place(app, w);
     });
     on!(on_calendar_open, |app, w, key| open(app, w, &key));
+    on!(on_calendar_rested, |app, w, key| rested(app, w, &key));
     refit(w);
     let a = app.clone();
     let clock = Box::leak(Box::new(slint::Timer::default()));
@@ -994,10 +995,46 @@ pub(crate) fn title_of(id: &str) -> Option<String> {
     with_state(|s| s.entries.iter().find(|e| e.card().0 == id).map(|e| e.title.clone())).flatten()
 }
 
+/// The poster that the page of the library's title `id` has. Cards here can show
+/// another (AniList's or Seerr's), which turns into it on the way to the page.
+/// Asked for along with the page, it is there in time.
+fn library_poster(app: &AppRef, id: &str) -> Option<String> {
+    let client = app.jf()?;
+    let lib = with_state(|s| s.basis.as_ref()?.0.lib.clone()).flatten()?;
+    kuragari_core::cards::page_poster(&client, lib.get(id)?)
+}
+
+/// The pointer rests on an entry: the poster of its page is loaded already, if
+/// the card shows another one. It is kept, so each is only asked for once.
+fn rested(app: &AppRef, w: &AppWindow, key: &str) {
+    let shows = with_state(|s| {
+        let e = s.entries.iter().find(|e| e.key == key)?;
+        let Open::Item { id, .. } = &e.open else { return None };
+        Some((id.clone(), e.image.clone()))
+    });
+    let Some((id, image)) = shows.flatten() else { return };
+    let Some(client) = app.jf().filter(|_| !w.global::<AppState>().get_offline()) else { return };
+    if image.is_some_and(|i| i.starts_with(client.base_url())) {
+        return;
+    }
+    let Some(poster) = library_poster(app, &id) else { return };
+    let images = app.images.clone();
+    app.spawn(crate::downloads::link(), move |_, link| {
+        // Not over cellular, like what Home loads ahead.
+        if !matches!(link, Some(netcost::Link::Cellular | netcost::Link::Offline)) {
+            images.load(poster, |_| {});
+        }
+    });
+}
+
 fn open(app: &AppRef, w: &AppWindow, key: &SharedString) {
     let target = with_state(|s| s.entries.iter().find(|e| e.key == key.as_str()).map(|e| e.open.clone())).flatten();
     match target {
-        Some(Open::Item { id, kind }) => w.global::<AppState>().invoke_open_item(id.into(), kind.into()),
+        Some(Open::Item { id, kind }) => {
+            let poster = library_poster(app, &id);
+            w.global::<AppState>().invoke_open_item(id.as_str().into(), kind.into());
+            crate::library::load_poster_early(app, id, poster);
+        }
         Some(Open::Anime(id)) => crate::lists::open_anime(app, w, id),
         Some(Open::Title(id)) => crate::titles::open(app, w, &id),
         None => {}

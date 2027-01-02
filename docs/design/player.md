@@ -85,17 +85,20 @@ in [motion.md](motion.md).
   than the window has room for scrolls. Under 680 px the audio and subtitle
   lists stack, or, in windows under 520 px high, sit side by side, narrower.
 - One HUD pill at a time for transient changes. Volume, speed and the
-  audio and subtitle track show at the top centre; jumps show at the
-  bottom centre, 20 px over the controls. First what the jump was, in 600
-  ("−10 s", "50%", a chapter's name, which is cut when it is too long), beside it
-  in `text-secondary` where it landed. After a jump of more than 30 s the way
+  audio and subtitle track show at the top centre; jumps, and what
+  the Skip and Up next cards say ("Skip cancelled", "Countdown stopped"), show at the
+  bottom centre, 20 px over the controls. A jump says
+  first what it was, in 600 ("−10 s", "50%", a chapter's name, which is cut when
+  it is too long), beside it in `text-secondary` where it landed. After a jump of more than 30 s the way
   back stands apart behind a 1 px line for 4 s: the key `U` as a cap and "Back to
   27:25". A click on the seek bar shows only that part. `,` and `.` step one frame while paused and
   need no words; while it plays the pill says "Pause to step by frame".
   The jump pill keeps that height with the
   controls hidden, and moves up over the seek bar's hover preview, a toast,
   and any menu, Skip or Up next card or centre status it would touch. In a
-  window too low for that it stays away, and U still works.
+  window too low for that it stays away, and U still works. In a narrow
+  window, what a card says waits until the card, or its
+  "Cancel", has faded out from under it.
   Toasts are for things outside the player.
 - Holding Space or the left mouse button for 400 ms plays at 2× until it's
   let go, then returns to the chosen speed (the speed chip keeps showing
