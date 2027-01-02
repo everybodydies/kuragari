@@ -66,7 +66,8 @@ async fn the_password_waits_for_the_answer_and_a_change_is_told() {
     app.watch_trust(heard.clone());
     let sign_in = || app.sign_in(address.clone(), "demo".into(), "demo".into());
 
-    let Err(Error::Untrusted { question, .. }) = sign_in().await else { panic!("nobody trusts it yet") };
+    let Err(Error::Untrusted { question, message }) = sign_in().await else { panic!("nobody trusts it yet") };
+    assert!(message.ends_with("To trust it, sign in again and compare the fingerprint."), "{message}");
     assert!(!question.is_changed && question.note.contains("Your password hasn't been sent yet"), "{question:?}");
     assert_eq!(server.received_requests().await.expect("recording").len(), 0);
     assert!(!is_trusted_certificate("localhost".into(), port, certificate.clone()));
