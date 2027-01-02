@@ -18,6 +18,8 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Feature | Desktop | iPhone |
 |---|---|---|
 | Sign in with a password | Yes | Yes |
+| Trust a server that made its certificate itself, after a question with its fingerprint; a warning once it has another one | Yes | Yes |
+| See that trust and take it back in Settings, for Jellyfin and Seerr | Yes, under the account and on Seerr's card | Yes, in Settings under your account, and in Settings > Seerr |
 | Quick Connect | Yes | Yes |
 | Home: Continue Watching, Next Up, Airing this week, Favourites, Recently Added for each library, and Seerr's rows | Yes | Yes |
 | Choose and order Home's rows, hide the banner | Yes | Yes |

@@ -31,3 +31,9 @@ Kuragari for Linux updates itself only to versions that the maintainer has signe
 Both apps allow plain `http://`, because many Jellyfin servers at home have no
 certificate. Outside your home network, Kuragari only signs in to Jellyfin or Seerr
 that way if you type `http://` yourself.
+
+## Certificates you trust yourself
+
+A server can have a certificate that your device doesn't know. Kuragari then asks before it
+sends anything. A yes is for that one certificate at that one server. All others are still
+checked.

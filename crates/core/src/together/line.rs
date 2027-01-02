@@ -5,7 +5,7 @@
 //! An app calls [`keep`] once someone is signed in, and so hears what they
 //! watch or mark on other devices ([`Host::changed_elsewhere`]).
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, SystemTime};
 
@@ -72,6 +72,8 @@ pub struct Line {
     /// The last thing the server was told of this player: the next waits for it.
     last_state: Mutex<Option<Told>>,
     look: Notify,
+    /// The connection is to be closed and made again.
+    anew: AtomicBool,
 }
 
 struct Told {
@@ -123,6 +125,13 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Line {
     pub fn now(&self) -> Moment {
         Moment::now(self.clock.read().map(|c| c.clone()).unwrap_or_default())
+    }
+
+    /// Closes the connection and makes another: whoever is at the other end is to
+    /// be checked again.
+    pub fn connect_anew(&self) {
+        self.anew.store(true, Ordering::Relaxed);
+        self.woke();
     }
 
     /// The app may have slept: the connection is looked at now rather than in
@@ -305,6 +314,8 @@ async fn socket_loop<H: Host>(host: Arc<H>, client: Client, tok: String, connect
     // The app was away: it hears of it even if the connection doesn't come back.
     let mut away = false;
     while still_signed_in() {
+        // Before connecting: what is asked meanwhile may come after the check.
+        host.line().anew.store(false, Ordering::Relaxed);
         match client.connect_socket().await {
             Ok(mut socket) => {
                 backoff = Duration::from_secs(1);
@@ -345,7 +356,7 @@ async fn socket_loop<H: Host>(host: Arc<H>, client: Client, tok: String, connect
                             let slept = looked.elapsed().is_ok_and(|t| t > ASLEEP);
                             looked = SystemTime::now();
                             away = slept;
-                            if slept || !still_signed_in() {
+                            if slept || host.line().anew.swap(false, Ordering::Relaxed) || !still_signed_in() {
                                 let _ = tokio::time::timeout(CLOSE_WAIT, socket.close()).await;
                                 break;
                             }

@@ -33,6 +33,7 @@ import { RequestSheet } from "request-sheet.slint";
 import { RateSheet } from "rate-sheet.slint";
 import { EntrySheet } from "entry-sheet.slint";
 import { ServerDeleteSheet } from "server-delete-sheet.slint";
+import { TrustSheet } from "trust-sheet.slint";
 import { SongsSheet } from "songs-sheet.slint";
 import { MatchSheet } from "match-sheet.slint";
 import { RateOffer } from "rate-offer.slint";
@@ -140,6 +141,14 @@ export component AppWindow inherits Window {
             if AppState.screen == Screen.details { details.focus-options(); }
         }
     }
+    // Same for Trust this server?, which waits until the player is left.
+    property <bool> trust-showing: AppState.trust-open && !root.in-player;
+    changed trust-showing => {
+        if !trust-showing {
+            // It can have come up over another sheet.
+            if root.sheet-showing() { root.focus-sheet(); } else { root.focus-for-screen(); }
+        }
+    }
     // Same for Songs.
     property <bool> songs-open: AppState.songs-open;
     changed songs-open => {
@@ -237,7 +246,7 @@ export component AppWindow inherits Window {
     public pure function sheet-showing() -> bool {
         return KeysSheet.open || SyncPlay.sheet-open
             || AppState.seerr-sheet-open || AppState.rate-sheet-open || AppState.entry-open || AppState.match-sheet-open
-            || AppState.server-delete-open || AppState.songs-open;
+            || AppState.server-delete-open || AppState.songs-open || root.trust-showing;
     }
 
     // The page behind a sheet doesn't scroll to the sheet's controls.
@@ -245,7 +254,8 @@ export component AppWindow inherits Window {
     changed sheet-up => { FocusTrack.sheet = root.sheet-up; }
 
     function focus-sheet() {
-        if KeysSheet.open { shortcuts-sheet.take-focus(); }
+        if root.trust-showing { trust-sheet.take-focus(); }
+        else if KeysSheet.open { shortcuts-sheet.take-focus(); }
         else if SyncPlay.sheet-open { together-sheet.take-focus(); }
         else if AppState.match-sheet-open { match-sheet.take-focus(); }
         else if AppState.entry-open { entry-sheet.take-focus(); }
@@ -1158,6 +1168,8 @@ export component AppWindow inherits Window {
         match-sheet := MatchSheet { }
         together-sheet := WatchTogetherSheet { }
         shortcuts-sheet := ShortcutsSheet { }
+        // Over the others: it can come up by itself.
+        trust-sheet := TrustSheet { open: root.trust-showing; }
 
         toasts := ToastStack {
             return-focus => { if !root.sheet-showing() { root.focus-for-screen(); } }

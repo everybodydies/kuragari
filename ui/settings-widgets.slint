@@ -1669,6 +1669,7 @@ export component FadeIn inherits Rectangle {
 export component ConfirmButtons inherits FadeIn {
     in property <string> text;
     in property <string> icon: "trash";
+    in property <string> kind: "danger";
     in property <string> cancel-text: "Cancel";
     in property <bool> compact: true;
     // Off until it may be confirmed.
@@ -1699,7 +1700,7 @@ export component ConfirmButtons inherits FadeIn {
         yes := Button {
             text: root.text;
             icon: root.icon;
-            kind: "danger";
+            kind: root.kind;
             compact: root.compact;
             enabled: root.enabled;
             clicked => { if root.ready { root.confirmed(); } }

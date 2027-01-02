@@ -15,6 +15,7 @@ mod account;
 mod beside;
 mod browse;
 mod calendar;
+mod certificates;
 mod downloads;
 mod error;
 mod fix_match;
@@ -66,6 +67,7 @@ pub use about::*;
 pub use account::{Account, QuickConnectListener, SignedIn};
 pub use browse::*;
 pub use calendar::*;
+pub use self::certificates::*;
 pub use downloads::*;
 pub use error::{Again, KuragariError, Result, SignInField};
 use error::KuragariError as Error;
@@ -223,6 +225,7 @@ impl Kuragari {
             .enable_all()
             .build()
             .map_err(|e| Error::failed(format!("Kuragari couldn't start: {e}")))?;
+        kuragari_core::certificates::start(&store);
         let device = DeviceInfo {
             client: "Kuragari".into(),
             version: app_version,
