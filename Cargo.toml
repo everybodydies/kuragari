@@ -101,7 +101,7 @@ souvlaki = { version = "0.9", default-features = false }
 windows = { version = "0.62", features = ["Media", "Win32_Foundation", "Win32_System_Power", "Win32_System_WinRT"] }
 # System notifications (src/notify.rs), here and below. Linux talks to the
 # notification service itself, over the zbus that mpris-server brings.
-tauri-winrt-notification = "0.8"
+tauri-winrt-notification = "0.9"
 windows-registry = "0.101"
 
 [target.'cfg(target_os = "macos")'.dependencies]
