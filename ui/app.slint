@@ -141,7 +141,10 @@ export component AppWindow inherits Window {
     // Same for Trust this server?, which waits until the player is left.
     property <bool> trust-showing: AppState.trust-open && !root.in-player;
     changed trust-showing => {
-        if !trust-showing && !root.sheet-showing() { root.focus-for-screen(); }
+        if !trust-showing {
+            // It can have come up over another sheet.
+            if root.sheet-showing() { root.focus-sheet(); } else { root.focus-for-screen(); }
+        }
     }
     // Same for the Rate sheet.
     property <bool> rate-sheet-open: AppState.rate-sheet-open;
