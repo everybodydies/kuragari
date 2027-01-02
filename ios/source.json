@@ -15,8 +15,28 @@
       "iconURL": "https://raw.githubusercontent.com/everybodydies/kuragari/main/ios/Kuragari/Assets.xcassets/AppIcon.appiconset/icon.png",
       "tintColor": "#C7C2FF",
       "category": "entertainment",
-      "versions": [],
-      "appPermissions": {}
+      "versions": [
+        {
+          "version": "0.9.0",
+          "buildVersion": "2027010200",
+          "date": "2027-01-02",
+          "localizedDescription": "The first version, 0.9.0, and still a beta. What Kuragari can do:\n\n- Play your Jellyfin library with mpv, the video player inside it: resume, pick audio and subtitles, and skip intros, recaps, credits and previews. If a series has none marked, set them yourself.\n- Keep your lists on AniList, MyAnimeList and Simkl up to date when you finish an episode, and change them in one place.\n- Request what your library lacks through Seerr, down to the season.\n- Download movies, episodes and whole series, and have the next episodes arrive by themselves. What you watched offline is sent once you are back online.\n- Find new anime by season, and see in the calendar what airs next.\n- Watch together with friends, through Jellyfin's SyncPlay.\n\nIt runs on Linux and on iPhones with iOS 18 or later. All features: https://github.com/everybodydies/kuragari/blob/main/docs/FEATURES.md",
+          "downloadURL": "https://github.com/everybodydies/kuragari/releases/download/v0.9.0/Kuragari-0.9.0.ipa",
+          "size": 33301498,
+          "sha256": "3282f3d5bdd9f5d616595976a71f16ce40dcd6159255c5df91cb436f68a65e25",
+          "minOSVersion": "18.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Kuragari connects to the Jellyfin server on your network."
+        }
+      },
+      "version": "0.9.0",
+      "versionDate": "2027-01-02",
+      "size": 33301498,
+      "downloadURL": "https://github.com/everybodydies/kuragari/releases/download/v0.9.0/Kuragari-0.9.0.ipa"
     }
   ],
   "news": []
