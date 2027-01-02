@@ -111,6 +111,11 @@ impl Fixes {
         self.0.get(id)?.anilist.get(&season).cloned()
     }
 
+    /// It was matched to an entry on AniList, which only has anime.
+    pub fn is_anime(&self, id: &str) -> bool {
+        self.0.get(id).is_some_and(|t| t.anilist.values().any(|c| matches!(c, Choice::Use(_))))
+    }
+
     pub fn simkl(&self, id: &str, season: u32) -> Option<SimklChoice> {
         let t = self.0.get(id)?;
         if let Some(choice) = t.simkl_seasons.get(&season) {

@@ -32,6 +32,10 @@
 //! Seerr request sheet (PREVIEW_SEERR_TITLE="…" names its show or movie).
 //! PREVIEW_MATCH=open|picked|fixed|skip|searching|none|error opens the Fix match sheet
 //! on a details screen.
+//! PREVIEW_SONGS=few|episode|loading|error|empty|worst opens Songs, over a title's page or the player;
+//! =menu has it only in their menus.
+//! PREVIEW_SONG="Haru · Yorushika" the song that plays, with PREVIEW_SONG_SKIP=1 once the intro was
+//! skipped after 5 seconds, and with PREVIEW_SONG_OFFLINE=1 without internet.
 //! PREVIEW_SERVER_DELETE=show|movie|loading|error|worst opens Delete from server on a
 //! details screen, and =menu only lists it and Manage on Seerr in the options menu.
 //! PREVIEW_PLAYER_ERROR=file shows player-error for a file that can't be opened.
@@ -182,6 +186,7 @@
 //! through (navigation, search filtering, season switching, watched toggles,
 //! volume, track selection, requests).
 
+#[allow(dead_code)]
 #[path = "../title_menu.rs"]
 mod title_menu;
 
@@ -4017,17 +4022,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(q) = std::env::var("PREVIEW_SETTINGS_SEARCH") {
         app.global::<SettingsSearch>().set_query(q.into());
     }
-    if let Ok(j) = std::env::var("PREVIEW_SETTINGS_JUMP") {
-        if let Some((sec, title)) = j.split_once(':') {
-            let sec = settings_section(sec);
-            let title = SharedString::from(title);
-            let weak = app.as_weak();
-            slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
-                if let Some(app) = weak.upgrade() {
-                    app.global::<SettingsSearch>().invoke_open(sec, title.clone());
-                }
-            });
-        }
+    if let Ok(j) = std::env::var("PREVIEW_SETTINGS_JUMP")
+        && let Some((sec, title)) = j.split_once(':')
+    {
+        let sec = settings_section(sec);
+        let title = SharedString::from(title);
+        let weak = app.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
+            if let Some(app) = weak.upgrade() {
+                app.global::<SettingsSearch>().invoke_open(sec, title.clone());
+            }
+        });
     }
     // PREVIEW_REDUCE_MOTION=1: Settings > Appearance > Reduce motion on.
     if std::env::var("PREVIEW_REDUCE_MOTION").is_ok() {
@@ -4175,10 +4180,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let show = m[4].one("show");
             st.set_lists_filter(match show { "have" => 1, "missing" => 2, _ => 0 });
-            if simkl_only(&st) {
-                if st.get_list_tabs().row_count() > 1 {
-                    set_simkl_lists(&st, st.get_lists_tab(), m[4].one("type"));
-                }
+            if simkl_only(&st) && st.get_list_tabs().row_count() > 1 {
+                set_simkl_lists(&st, st.get_lists_tab(), m[4].one("type"));
             }
             st.set_browse_filters(m[5].to_ui());
             st.set_browse_filter_label(m[5].label("sort").into());
@@ -5106,10 +5109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "title-noseerr" => "absent",
                 _ => "missing",
             };
-            let look = match screen.strip_prefix("title-") {
-                Some(look @ ("film" | "seerr" | "worst")) => look,
-                _ => "simkl",
-            };
+            let look = screen.strip_prefix("title-").filter(|look| matches!(*look, "film" | "seerr" | "worst")).unwrap_or("simkl");
             set_title(&st, "Ember Kite Brigade", request, look);
             st.set_seerr_enabled(request != "absent");
         }
@@ -5950,6 +5950,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    set_songs(&app);
     set_server_delete(&app, !screen.starts_with("anime") && !screen.starts_with("title"));
 
     // Fix match via env var: PREVIEW_MATCH=open, picked, fixed, skip,
@@ -7765,7 +7766,7 @@ fn bench(app: &AppWindow, ms: u64) -> slint::Timer {
         }
         let size = app.window().size().to_logical(app.window().scale_factor());
         // Two seconds down, two seconds up.
-        let down = (run.as_millis() / 2000) % 2 == 0;
+        let down = (run.as_millis() / 2000).is_multiple_of(2);
         app.window().dispatch_event(WindowEvent::PointerScrolled {
             position: slint::LogicalPosition::new(size.width / 2.0, size.height / 2.0),
             delta_x: 0.0,
@@ -7891,6 +7892,111 @@ fn set_server_delete(app: &AppWindow, in_library: bool) {
         w.unwrap().global::<AppState>().set_server_delete_open(false);
     });
     st.on_server_delete_is_typed(|name, typed| kuragari_core::server_delete::is_typed(&name, &typed));
+}
+
+/// PREVIEW_SONGS: Songs in the menus and its sheet, which opens empty for a second.
+fn set_songs(app: &AppWindow) {
+    let st = app.global::<AppState>();
+    let mode = std::env::var("PREVIEW_SONGS").unwrap_or_default();
+    st.set_title_has_songs(!mode.is_empty());
+    st.set_playing_has_songs(!mode.is_empty());
+    let on = !mode.is_empty();
+    st.set_song_now(s(&std::env::var("PREVIEW_SONG").unwrap_or_default()));
+    st.on_song_now_picked(|| eprintln!("song"));
+    if !st.get_song_now().is_empty() {
+        st.set_song_copy(st.get_song_now());
+        st.set_song_parts(model(vec![
+            kuragari_ui::SongPart { from: 60.0, to: 150.0, name: st.get_song_now() },
+            kuragari_ui::SongPart { from: 1300.0, to: 1390.0, name: s("Suisei no Parade · yama") },
+        ]));
+    }
+    if std::env::var("PREVIEW_SONG_SKIP").is_ok() {
+        let song = st.get_song_now();
+        st.set_song_now(s(""));
+        let later = |ms: u64, change: Box<dyn FnOnce(&AppState)>| {
+            let w = app.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || change(&w.unwrap().global::<AppState>()));
+        };
+        later(5000, Box::new(move |st| {
+            st.set_song_now(song);
+            st.set_skip_label(s("Skipped intro"));
+            st.set_skip_done(true);
+        }));
+        later(11000, Box::new(|st| {
+            st.set_skip_label(s(""));
+        }));
+    }
+    if std::env::var("PREVIEW_SONG_OFFLINE").is_ok() {
+        st.set_offline(true);
+    }
+    st.on_is_on_anilist(move |_, _| on);
+    let song = |heading: &str, label: &str, episodes: &str, title: &str, artist: &str| SongRow {
+        heading: s(heading),
+        label: s(label),
+        episodes: s(episodes),
+        title: s(title),
+        artist: s(artist),
+        copy: s(&format!("{title} - {artist}")),
+        spotify: s("https://open.spotify.com/search/"),
+        spotify_app: s(""),
+        youtube: s("https://www.youtube.com/results?search_query="),
+    };
+    let songs = match mode.as_str() {
+        "error" | "empty" => Vec::new(),
+        "episode" => vec![
+            song("In this episode", "Opening 2", "Episodes 17\u{2060}–\u{2060}28", "Haru", "Yorushika"),
+            song("", "Ending 1", "Episodes 1\u{2060}–\u{2060}28", "Anytime Anywhere", "milet"),
+            song("Other songs", "Opening 1", "Episodes 1\u{2060}–\u{2060}16", "Yuusha", "YOASOBI"),
+            song("", "Insert song", "Episode 1", "bliss", "milet"),
+        ],
+        "worst" => (1..=60)
+            .map(|i| match i % 4 {
+                0 => song("", &format!("Ending {i} · English Version"), "Episodes 1\u{2060}–\u{2060}3, 5\u{2060}–\u{2060}12, 14, 17\u{2060}–\u{2060}25, 1157\u{2060}–\u{2060}1162, 1164 on", "Ano Hi Mita Hana no Namae o Bokutachi wa Mada Shiranai to Itta Kimi no Koe ga Kikoeru", "Extraordinarily Long Idol Unit Name feat. Sora Amamiya, Rika Mayama, Ayaka Ohashi, Miku Itou, Kaori Ishihara, 石原夏織"),
+                1 => song(if i == 1 { "Attack on the Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Final Season Part 2" } else { "" }, &format!("Opening {i}"), "", "勇者", "مغني الأغاني"),
+                2 => song(if i == 30 { "Part 2" } else { "" }, "Insert song", "Episode 1100", "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnungsblattausgabestelle", "X"),
+                _ => song("", "Opening", "From episode 13", "أغنية البداية", "가수"),
+            })
+            .collect(),
+        _ => vec![
+            song("", "Opening 1", "Episodes 1\u{2060}–\u{2060}16", "Yuusha", "YOASOBI"),
+            song("", "Opening 2", "Episodes 17\u{2060}–\u{2060}28", "Haru", "Yorushika"),
+            song("", "Ending", "Episodes 1\u{2060}–\u{2060}28", "Anytime Anywhere", "milet"),
+        ],
+    };
+    st.set_songs_title(s(if mode == "worst" { "The Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Beyond the Unmapped Sea" } else { "Frieren: Beyond Journey's End" }));
+    let w = app.as_weak();
+    let fill = move || {
+        let w = w.unwrap();
+        let st = w.global::<AppState>();
+        st.set_songs_open(true);
+        st.set_songs(model(Vec::new()));
+        st.set_songs_error(s(""));
+        st.set_songs_loading(true);
+        let (w, mode, songs) = (w.as_weak(), mode.clone(), songs.clone());
+        slint::Timer::single_shot(std::time::Duration::from_millis(900), move || {
+            let w = w.unwrap();
+            let st = w.global::<AppState>();
+            if mode == "loading" {
+                return;
+            }
+            if mode == "error" {
+                st.set_songs_error(s("AnimeThemes can't be reached. Try again in a moment."));
+            }
+            st.set_songs(model(songs.clone()));
+            st.set_songs_loading(false);
+        });
+    };
+    if on && std::env::var("PREVIEW_SONGS").as_deref() != Ok("menu") {
+        // Not before the screen is the picked one, which closes it.
+        slint::Timer::single_shot(std::time::Duration::from_millis(300), fill.clone());
+    }
+    let again = fill.clone();
+    st.on_songs_of_title(again);
+    let again = fill.clone();
+    st.on_songs_of_playing(again);
+    st.on_songs_retry(fill);
+    let w = app.as_weak();
+    st.on_songs_close(move || w.unwrap().global::<AppState>().set_songs_open(false));
 }
 
 fn change_request_row(rows: &slint::ModelRc<SeerrSeason>, id: i32, change: impl Fn(&mut SeerrSeason)) {

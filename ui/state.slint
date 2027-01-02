@@ -257,6 +257,7 @@ export struct Anime {
     plan: string,            // Add to Planning: "add" | "adding" | "" (on a list)
     other: string,           // the other service that has it: "AniList" | "Simkl" | ""
     other-url: string,       // its page there
+    anilist-id: string,      // "al:<AniList id>" of an anime on Simkl's page, connected or not
     mal-url: string,         // its page on MyAnimeList, beside AniList's
     other-note: string,      // said on that link: it isn't quite the same entry
     note: string,            // how the page was found, when it is of a part of the title opened
@@ -282,6 +283,26 @@ export struct DiscoverLink {
     text: string,
     key: string,
     service: string,     // whose Browse: "AniList" | "Simkl"
+}
+
+// An opening or ending, in the Songs sheet.
+// The opening or ending in the video that plays, in seconds.
+export struct SongPart {
+    from: float,
+    to: float,
+    name: string,
+}
+
+export struct SongRow {
+    heading: string,     // over it: "In this episode", "" for none
+    label: string,       // "Opening 1"
+    episodes: string,    // "Episodes 1–14", "" when not known
+    title: string,
+    artist: string,      // "" when not known
+    copy: string,        // what Copy copies
+    spotify: string,
+    spotify-app: string,     // the search for it there
+    youtube: string,
 }
 
 // One tracker a rating goes to, in the Rate sheet.
@@ -965,10 +986,35 @@ export global AppState {
     callback manage-on-seerr();
     // The menu behind the sliders on a title's page (src/title_menu.rs): the
     // web pages it can open (given if Seerr can know the title), and its rows
-    // under the line (given Fix match, Seerr, what waits there, the pages and Delete).
+    // under the line (given Fix match, Seerr, what waits there, Songs, the pages and
+    // Delete).
     pure callback title-sites([TrackerLine], bool) -> [Opt];
-    pure callback title-actions(bool, bool, string, [Opt], bool) -> [MenuAction];
+    pure callback title-actions(bool, bool, string, bool, [Opt], bool) -> [MenuAction];
     callback open-title-site(int);              // `Opt.value` of `title-sites`
+
+    // Songs of an anime (ui/songs-sheet.slint, src/songs.rs).
+    in property <bool> title-has-songs: false;      // the open title of the library
+    in property <bool> playing-has-songs: false;    // what the player shows
+    // The song that is heard in the player ("Haru · Yorushika"), "" for none.
+    in property <string> song-now;
+    // It is up by itself, not only with the controls or the skip button.
+    in property <bool> song-alone;
+    // Where the songs are heard in the video, for the timeline.
+    in property <[SongPart]> song-parts;
+    // What a click on it copies without internet, also once it is gone. "" for none.
+    in property <string> song-copy;
+    callback song-now-picked();                     // looks for it, or opens the sheet
+    callback song-find(SongRow, int);               // on that service, as `Prefs.song-pick`
+    pure callback is-on-anilist(string, string) -> bool;    // `Anime.id` and `anilist-id`: only that has songs
+    callback songs-of-title();                      // opens the sheet
+    callback songs-of-playing();
+    in property <bool> songs-open: false;
+    in property <bool> songs-loading: false;
+    in property <string> songs-error: "";
+    in property <string> songs-title: "";           // the anime's name
+    in property <[SongRow]> songs: [];
+    callback songs-retry();
+    callback songs-close();
 
     // Delete from server (ui/server-delete-sheet.slint, src/server_delete.rs).
     in property <bool> details-can-delete: false;   // the open title, says Jellyfin

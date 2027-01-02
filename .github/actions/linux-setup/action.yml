@@ -1,0 +1,29 @@
+# What a GitHub computer needs before it can compile the desktop app.
+name: Prepare Linux
+description: Installs the libraries and makes room for compiling the screens.
+runs:
+  using: composite
+  steps:
+    - name: Install libraries
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          libmpv-dev libfontconfig-dev libxkbcommon-dev libwayland-dev \
+          libx11-dev libgl-dev libegl-dev libdbus-1-dev pkg-config
+        # fontconfig's build script watches this folder. Fresh dates here would
+        # make Cargo rebuild it, and half of Slint, despite the cache.
+        sudo find /usr/lib/x86_64-linux-gnu -exec touch -h -d 2020-01-01 {} +
+    # Compiling the screens (crates/ui) takes 8.5 GB in one compiler process.
+    # Without enough memory the runner dies without a word, so this adds swap.
+    # The deleted SDKs aren't used here and make room.
+    - name: Make room and add swap
+      shell: bash
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android
+        sudo fallocate -l 8G /swapfile-build
+        sudo chmod 600 /swapfile-build
+        sudo mkswap /swapfile-build
+        sudo swapon /swapfile-build
+        free -h
+        df -h /

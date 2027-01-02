@@ -7,6 +7,10 @@ says so.
 
 ### New
 
+- Songs lists the openings and endings of an anime. One press finds a song on Spotify
+  or YouTube, or copies its name. You find it in the menu of an anime's page and in the
+  player's menu. If you turn on "Show songs while playing" in the settings, a note beside
+  the skip button and the timeline name the song that plays.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better
@@ -20,6 +24,11 @@ says so.
 - The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 - "Skip cancelled", "Countdown stopped" and "Stops when this ends" now show at the
   bottom of the player, near the buttons they are about. (Linux)
+
+### Fixed
+
+- Seerr at home connects with a short address such as `192.168.1.20:5055`, and with
+  the address of any of its pages. If it doesn't work, Kuragari says what to check.
 
 ## 0.9.0 (2027-01-02)
 

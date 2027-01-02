@@ -121,6 +121,11 @@ pub fn poster_file(id: &str) -> Option<PathBuf> {
 }
 
 /// The download of `id` is being opened: no clean-up takes it while it plays.
+/// The opening and ending saved with a download.
+pub fn songs_of(id: &str) -> kuragari_core::songs::Heard {
+    downloads().map(|list| list.songs_of(id)).unwrap_or_default()
+}
+
 pub fn note_playing(id: &str) {
     if let Some(d) = downloads() {
         d.note_playing(id);

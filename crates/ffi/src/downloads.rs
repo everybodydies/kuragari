@@ -817,12 +817,12 @@ async fn items_of(client: &Client, item: &Item) -> jellyfin::Result<Option<Vec<I
     Ok(match item.kind {
         ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::MusicVideo => Some(vec![item.clone()]),
         ItemKind::Series => {
-            let mut episodes = versions::episodes(&client, &item.id, None).await?;
+            let mut episodes = versions::episodes(client, &item.id, None).await?;
             episodes.retain(|e| has_file(e) && e.parent_index_number != Some(0));
             Some(episodes)
         }
         ItemKind::Season => {
-            let mut episodes = versions::episodes(&client, item.series_id.as_deref().unwrap_or_default(), Some(&item.id)).await?;
+            let mut episodes = versions::episodes(client, item.series_id.as_deref().unwrap_or_default(), Some(&item.id)).await?;
             episodes.retain(has_file);
             Some(episodes)
         }
@@ -1273,6 +1273,11 @@ impl Inner {
             found.item.user_data = self.with_unsent(item.clone()).user_data;
         }
         Some(found)
+    }
+
+    /// The opening and ending saved with a download.
+    pub(crate) fn saved_songs(&self, id: &str) -> kuragari_core::songs::Heard {
+        self.downloads.get().map(|d| d.shelf.list.songs_of(id)).unwrap_or_default()
     }
 
     /// The file (media source) a finished download of `id` is of.
