@@ -229,7 +229,7 @@ PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
   new one over it.
 - `scripts/ios-tour.py`, on a Mac: goes through the app in a simulator, by steps such as
   `tap Library` and `shot library`, and keeps pictures and recordings for you to look at. It
-  only fails when something a step names isn't there. `ios/KuragariTour` is its side in the app.
+  only fails when a step can't be done, not when something looks wrong. `ios/KuragariTour` is its side in the app.
 - `scripts/dev-jellyfin.sh` starts a local Jellyfin with test media;
   `JELLYFIN_TEST_URL=http://localhost:8096 cargo test -p jellyfin --test live`
   (and `--test syncplay_live`, and `changes_live` and `offline_live` of

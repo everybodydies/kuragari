@@ -116,12 +116,21 @@ def simulator():
     return simctl("create", name, kind).strip()
 
 
+def end_group(process):
+    """Ends a command of its own group and all that it started."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+
 class Mac:
     """Does what the app's side asks for, because only the Mac can record the simulator."""
 
     def __init__(self, device):
         self.device = device
         self.recording = None
+        self.film = None
         self.beside = []
         self.done = 0
 
@@ -130,8 +139,9 @@ class Mac:
         # A part before may have changed the size of the text and failed before it was set back.
         simctl("ui", self.device, "content_size", "large")
         (OUT / part).mkdir(exist_ok=True)
+        self.film = OUT / part / "recording.mp4"
         self.recording = subprocess.Popen(
-            ["xcrun", "simctl", "io", self.device, "recordVideo", "--codec", "h264", "--force", str(OUT / part / "recording.mp4")],
+            ["xcrun", "simctl", "io", self.device, "recordVideo", "--codec", "h264", "--force", str(self.film)],
             stderr=subprocess.PIPE, text=True,
         )
         # It says "Recording started" with the first picture. If it never does, it has to end
@@ -147,19 +157,30 @@ class Mac:
         raise RuntimeError("The recording didn't start.")
 
     def stop(self, _part=""):
-        if self.recording:
-            self.recording.send_signal(signal.SIGINT)
-            try:
-                self.recording.communicate(timeout=60)
-            except subprocess.TimeoutExpired:
-                self.recording.kill()
-            self.recording = None
+        recording, self.recording = self.recording, None
+        if not recording:
+            return
+        recording.send_signal(signal.SIGINT)
+        try:
+            recording.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            recording.kill()
+            raise RuntimeError("The recording didn't end, so it is broken.") from None
+        if not self.film.exists() or not self.film.stat().st_size:
+            raise RuntimeError("There is no recording.")
 
     def run(self, command):
-        done = subprocess.run(command, shell=True, cwd=ROOT, capture_output=True, text=True, timeout=600)
-        print(done.stdout + done.stderr, end="", flush=True)
-        if done.returncode:
-            raise RuntimeError(f"Ended with {done.returncode}: {command}")
+        process = subprocess.Popen(
+            command, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
+        )
+        try:
+            said, _ = process.communicate(timeout=600)
+        except subprocess.TimeoutExpired:
+            end_group(process)
+            raise RuntimeError(f"Took longer than 10 minutes: {command}") from None
+        print(said, end="", flush=True)
+        if process.returncode:
+            raise RuntimeError(f"Ended with {process.returncode}: {command}")
 
     def start(self, command):
         # A group of its own, so that at the end all it started ends too.
@@ -182,12 +203,12 @@ class Mac:
         return True
 
     def end(self):
-        self.stop()
         for process in self.beside:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            end_group(process)
+        try:
+            self.stop()
+        except RuntimeError as error:
+            print(error, file=sys.stderr)
 
 
 def main():

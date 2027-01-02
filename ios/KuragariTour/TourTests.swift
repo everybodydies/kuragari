@@ -35,7 +35,10 @@ final class TourTests: XCTestCase {
             }
             // A moment to see how the last step ends.
             Thread.sleep(forTimeInterval: 0.5)
-            try? mac.ask("stop", part.name)
+            do { try mac.ask("stop", part.name) } catch {
+                mac.log("   NO RECORDING: \(part.name): \(error)")
+                XCTFail("\(part.name): \(error)")
+            }
         }
     }
 }
@@ -150,7 +153,10 @@ private final class Walk {
         case "see":
             _ = try find(step.rest)
         case "gone":
-            _ = try wait("Still there: \(step.rest)") { try self.nodes(step.rest).isEmpty ? true : nil }
+            _ = try wait("Still there: \(step.rest)") {
+                let (words, number) = self.numbered(step.rest)
+                return try self.nodes(words).count < number ? true : nil
+            }
         case "wait":
             Thread.sleep(forTimeInterval: Double(step.rest) ?? 1)
         case "shot":
@@ -248,13 +254,13 @@ private final class Walk {
     }
 
     /// `Season 2 #3` is the third one with that text.
+    private func numbered(_ text: String) -> (words: String, number: Int) {
+        guard let at = text.range(of: " #", options: .backwards), let number = Int(text[at.upperBound...]) else { return (text, 1) }
+        return (String(text[..<at.lowerBound]), number)
+    }
+
     private func find(_ text: String) throws -> XCUIElementSnapshot {
-        var words = text
-        var number = 1
-        if let at = text.range(of: " #", options: .backwards), let given = Int(text[at.upperBound...]) {
-            words = String(text[..<at.lowerBound])
-            number = given
-        }
+        let (words, number) = numbered(text)
         return try wait("Not on the screen: \(text)") {
             let all = try self.nodes(words)
             return all.indices.contains(number - 1) ? all[number - 1] : nil
