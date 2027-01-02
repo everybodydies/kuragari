@@ -183,9 +183,7 @@ pub(super) async fn fetch_details(app: &AppRef, client: &Client, id: &str, episo
         .and_then(|opened| season_of(opened, &seasons))
         .unwrap_or(opens_at);
     let details = details_text(&item, next_up.as_ref());
-    let poster_url = item
-        .poster()
-        .map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(DETAILS_POSTER_W), Some(tag)));
+    let poster_url = page_poster(client, &item);
     let backdrop_url = item
         .backdrop()
         .map(|(id, tag)| client.image_url(id, ImageType::Backdrop, Some(BACKDROP_W), Some(tag)));
@@ -508,28 +506,48 @@ pub(crate) fn load_details_image(app: &AppRef, id: String, url: Option<String>, 
     let Some(url) = url else { return };
     let ui = app.ui.clone();
     app.images.load(url, move |img| {
-        let Some(w) = ui.upgrade() else { return };
-        let st = w.global::<AppState>();
-        let mut d = st.get_details();
-        if d.id != id.as_str() {
-            return;
+        if let Some(w) = ui.upgrade() {
+            show_details_image(&w, &id, img, poster);
         }
-        // The poster sets the accent; the backdrop only when there is no poster tint.
-        let no_tint = st.get_details_tint() == slint::Color::default();
-        if (poster || no_tint)
-            && let Some(tint) = crate::images::tint_of(&img) {
-                st.set_details_tint(tint);
-            }
-        if poster {
-            d.poster = img;
-            d.has_poster = true;
-        } else {
-            (d.wash, d.wash_edge) = crate::images::wash(&img);
-            d.backdrop = img;
-            d.has_backdrop = true;
-        }
-        st.set_details(d);
     });
+}
+
+/// Loads the poster that the page of `id` probably has, while the page itself is
+/// still loading. What the page says since then counts more: this can be outdated.
+pub(crate) fn load_poster_early(app: &AppRef, id: String, url: Option<String>) {
+    let Some(url) = url else { return };
+    let ui = app.ui.clone();
+    app.images.load(url, move |img| {
+        if let Some(w) = ui.upgrade()
+            && !w.global::<AppState>().get_details().has_poster
+        {
+            show_details_image(&w, &id, img, true);
+        }
+    });
+}
+
+fn show_details_image(w: &AppWindow, id: &str, img: slint::Image, poster: bool) {
+    let st = w.global::<AppState>();
+    let mut d = st.get_details();
+    if d.id != id {
+        return;
+    }
+    // The poster sets the accent; the backdrop only when there is no poster tint.
+    let no_tint = st.get_details_tint() == slint::Color::default();
+    if (poster || no_tint)
+        && let Some(tint) = crate::images::tint_of(&img)
+    {
+        st.set_details_tint(tint);
+    }
+    if poster {
+        d.poster = img;
+        d.has_poster = true;
+    } else {
+        (d.wash, d.wash_edge) = crate::images::wash(&img);
+        d.backdrop = img;
+        d.has_backdrop = true;
+    }
+    st.set_details(d);
 }
 
 pub(super) fn select_season(app: &AppRef, w: &AppWindow, index: i32) {

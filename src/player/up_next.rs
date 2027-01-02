@@ -220,7 +220,7 @@ pub(super) fn stop_countdown(w: &AppWindow) -> bool {
         // Nothing plays, but the controls should say "Play".
         w.set_paused(true);
     }
-    show_hud(w, "Countdown stopped");
+    show_hud_low(w, "Countdown stopped");
     true
 }
 

@@ -58,10 +58,7 @@ mod tests {
 
     fn movie(id: &str, name: &str) -> Entry {
         let item = Item { id: id.into(), name: name.into(), kind: ItemKind::Movie, ..Default::default() };
-        let mut e = Entry::default();
-        e.id = id.into();
-        e.item = item;
-        e
+        Entry { id: id.into(), item, ..Default::default() }
     }
 
     fn episode(id: &str, series: &str, name: &str) -> Entry {

@@ -38,7 +38,7 @@ fn one_start() {
     let app2 = app.clone();
     // As `start` reads it.
     let load = noting(async move { read(&app2, Key::Simkl(Catalog::Anime, 70), AnimeOn::TOGETHER, false).await });
-    let (opens, _) = rt.block_on(rt.spawn(async move { load.await })).unwrap();
+    let (opens, _) = rt.block_on(rt.spawn(load)).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     let Ok(Opens::AniList(id, Some(_), Some((from, note)))) = opens else { panic!("it isn't AniList's page") };
     assert_eq!((id, from), (2, (Catalog::Anime, 70)));

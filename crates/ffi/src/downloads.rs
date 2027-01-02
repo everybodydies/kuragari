@@ -819,12 +819,12 @@ async fn items_of(client: &Client, item: &Item) -> jellyfin::Result<Option<Vec<I
     Ok(match item.kind {
         ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::MusicVideo => Some(vec![item.clone()]),
         ItemKind::Series => {
-            let mut episodes = versions::episodes(&client, &item.id, None).await?;
+            let mut episodes = versions::episodes(client, &item.id, None).await?;
             episodes.retain(|e| has_file(e) && e.parent_index_number != Some(0));
             Some(episodes)
         }
         ItemKind::Season => {
-            let mut episodes = versions::episodes(&client, item.series_id.as_deref().unwrap_or_default(), Some(&item.id)).await?;
+            let mut episodes = versions::episodes(client, item.series_id.as_deref().unwrap_or_default(), Some(&item.id)).await?;
             episodes.retain(has_file);
             Some(episodes)
         }

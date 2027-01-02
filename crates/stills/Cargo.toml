@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "Small pictures of a video at any time, made with libmpv, for its timeline"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # Kept at the version the app's libmpv2 uses.
 libmpv2-sys = "4"
