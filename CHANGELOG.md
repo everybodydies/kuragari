@@ -12,6 +12,11 @@ says so.
   player's menu. If you turn on "Show songs while playing" in the settings, a note beside
   the skip button and the timeline name the song that plays.
 
+### Better
+
+- On very wide screens, the big pictures on Home and on a title's page stay
+  sharp: they stand at the right and melt into their own colours. (Linux)
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:

@@ -63,6 +63,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | A Home row that can't be loaded stays as it was | Yes | Yes |
 | Load a page again by hand | Yes, with `F5`, on Home, libraries, the Calendar, Lists and Requests | Yes, by pulling it down; on a title's or person's page that closes it, and they load again by themselves |
 | Banner on Home moves on by itself | Yes, every 8 seconds | Yes, every 8 seconds; not while a finger is on it or the page moves, with Reduce Motion, VoiceOver or Switch Control |
+| In a banner wider than 1920 px, the picture keeps its sharpness at the right and melts into its own colours | Yes, on Home and a title's page | Doesn't fit: no screen is that wide |
 | Remove from Continue Watching | Yes | Yes |
 | Delete a movie, series, season or episode from the server, if your Jellyfin account may. It asks first, a whole series for its name too, and Undo stops it for 10 seconds. With Seerr connected as someone who manages requests, a whole title leaves Sonarr or Radarr as well | Yes, in the menu behind the sliders button of the title's page, and in an episode's menu there | Yes, in the "…" of the title's page, and in an episode's menu there |
 | Favourites | Yes, a heart on the title's page | Yes, in the "…" of the title's page |
