@@ -530,7 +530,7 @@ struct JumpSign: View {
         }
         .foregroundStyle(.white)
         .frame(width: 108, height: 108)
-        .background(.ultraThinMaterial, in: .circle)
+        .signGlass(in: .circle)
         .onAppear { turned = number }
         .onChange(of: number) { turned = number }
         .accessibilityElement()

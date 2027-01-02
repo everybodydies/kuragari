@@ -13,6 +13,13 @@ extension View {
         modifier(ControlGlass(shape: shape, interactive: interactive))
     }
 
+    /// A sign that says for a moment what a finger does to the video. The glass of the
+    /// buttons, slightly darkened: a bright picture would drown its white symbol.
+    func signGlass(in shape: some InsettableShape) -> some View {
+        glass(tint: .black.opacity(0.35), in: shape, interactive: false)
+            .background { if #unavailable(iOS 26) { shape.fill(.ultraThinMaterial) } }
+    }
+
     /// A card over the video, for reading as much as for tapping: darker than
     /// a control's glass, or a bright picture would drown its words.
     func cardGlass(radius: CGFloat = PlayerLook.cardRadius) -> some View {

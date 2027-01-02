@@ -167,7 +167,9 @@ in [motion.md](motion.md).
 - **The player's glass**: every control is Liquid Glass, each piece coming and
   going by itself (`controlGlass`), since fading a parent flattens it. Panels
   and cards float inside the safe area on darker glass (`cardGlass`), with flat
-  buttons on them. The player's own notes, which nobody taps, have a plain blurred ground.
+  buttons on them. The signs of a double tap and of holding at 2× have the
+  buttons' glass, slightly darkened (`signGlass`). The player's other notes, which nobody
+  taps, have a plain blurred ground.
 - **The player's motion**: one tap shows or hides the controls at once; a
   second on the same half skips as far as the skip buttons do (Skip Length in
   Settings) and leaves the picture clear, and each further one adds as much.

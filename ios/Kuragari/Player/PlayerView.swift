@@ -112,8 +112,7 @@ struct PlayerView: View {
                         .padding(.trailing, besidePanel).transition(.opacity)
                 }
                 if let groupNote { note(groupNote).padding(.trailing, besidePanel).transition(.opacity) }
-                // The finger can still be there when the video is over.
-                if model.isHurried, model.phase == .open { hurryLabel.padding(.trailing, besidePanel).transition(.opacity) }
+                hurrySign.padding(.trailing, besidePanel)
                 jumpSigns.padding(.trailing, besidePanel)
                 offers.dynamicTypeSize(...Self.largestText)
                 // Above the video also while it goes.
@@ -467,19 +466,26 @@ struct PlayerView: View {
         jump = Jump(forward: forward, seconds: (goesOn ? jump?.seconds ?? 0 : 0) + step, number: jumps)
     }
 
-    /// At the top, clear of the finger and of the subtitles.
-    private var hurryLabel: some View {
-        Label("2×", systemImage: "forward.fill")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: .capsule)
-            .padding(.top, 16)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(false)
-            .dynamicTypeSize(...Self.largestText)
-            .accessibilityLabel("Double speed")
+    /// At the top, clear of the finger and of the subtitles. Only the sign itself fades,
+    /// as fading what is around it would flatten its glass.
+    private var hurrySign: some View {
+        ZStack {
+            // The finger can still be there when the video is over.
+            if model.isHurried, model.phase == .open {
+                Label("2×", systemImage: "forward.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .signGlass(in: .capsule)
+                    .accessibilityLabel("Double speed")
+                    .transition(.opacity)
+            }
+        }
+        .padding(.top, 16)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .allowsHitTesting(false)
+        .dynamicTypeSize(...Self.largestText)
     }
 
     /// On the half that was tapped. It is there all the time, so that only the sign
