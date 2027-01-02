@@ -35,6 +35,8 @@ struct PlayerView: View {
     @State private var waitsInVain = false
     /// Said for a moment after a double tap.
     @State private var jump: Jump?
+    /// Counts the skips by double tap, also those whose sign is gone.
+    @State private var jumps = 0
     /// The note beside the skip button says its song.
     @State private var songIsOpen = false
     @State private var openSong: Song?
@@ -112,7 +114,7 @@ struct PlayerView: View {
                 if let groupNote { note(groupNote).padding(.trailing, besidePanel).transition(.opacity) }
                 // The finger can still be there when the video is over.
                 if model.isHurried, model.phase == .open { hurryLabel.padding(.trailing, besidePanel).transition(.opacity) }
-                if let jump { jumpLabel(jump).padding(.trailing, besidePanel).transition(jumpEntrance(jump)) }
+                jumpSigns.padding(.trailing, besidePanel)
                 offers.dynamicTypeSize(...Self.largestText)
                 // Above the video also while it goes.
                 panels.dynamicTypeSize(...Self.largestText).zIndex(1)
@@ -461,7 +463,8 @@ struct PlayerView: View {
         let step = Int(model.settings.skipLength)
         model.seek(to: model.position + Double(forward ? step : -step))
         let goesOn = jump?.forward == forward
-        jump = Jump(forward: forward, seconds: (goesOn ? jump?.seconds ?? 0 : 0) + step, number: (jump?.number ?? 0) + 1)
+        jumps += 1
+        jump = Jump(forward: forward, seconds: (goesOn ? jump?.seconds ?? 0 : 0) + step, number: jumps)
     }
 
     /// At the top, clear of the finger and of the subtitles.
@@ -479,27 +482,23 @@ struct PlayerView: View {
             .accessibilityLabel("Double speed")
     }
 
-    private func jumpLabel(_ jump: Jump) -> some View {
-        Label {
-            Text("\(jump.seconds) s").contentTransition(reduceMotion ? .identity : .numericText(value: Double(jump.seconds)))
-        } icon: {
-            Image(systemName: jump.forward ? "forward.fill" : "backward.fill")
+    /// On the half that was tapped. It is there all the time, so that only the sign
+    /// itself comes and goes, and grows around its own middle.
+    private var jumpSigns: some View {
+        HStack {
+            jumpSign(forward: false)
+            Spacer()
+            jumpSign(forward: true)
         }
-        .font(.title3.weight(.semibold).monospacedDigit())
-        .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: .capsule)
-        .frame(maxWidth: .infinity, alignment: jump.forward ? .trailing : .leading)
         .padding(.horizontal, 48)
         .allowsHitTesting(false)
-        // The other way is another one.
-        .id(jump.forward)
     }
 
-    /// It comes in the way the video goes.
-    private func jumpEntrance(_ jump: Jump) -> AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .offset(x: jump.forward ? -20 : 20))
+    @ViewBuilder private func jumpSign(forward: Bool) -> some View {
+        if let jump, jump.forward == forward {
+            JumpSign(forward: forward, seconds: jump.seconds, number: jump.number)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
+        }
     }
 
     /// Under the button in the middle.

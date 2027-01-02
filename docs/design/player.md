@@ -171,8 +171,11 @@ in [motion.md](motion.md).
 - **The player's motion**: one tap shows or hides the controls at once; a
   second on the same half skips as far as the skip buttons do (Skip Length in
   Settings) and leaves the picture clear, and each further one adds as much.
-  The skip buttons' arrow goes round with every tap,
-  play and pause change in 110 ms. Subtitles stay where they are when the
+  The skip buttons' arrow goes round with every tap. A double tap shows the same
+  arrow, larger (`JumpSign`), on the half that was tapped: it goes round once for each
+  tap, the seconds add up in it (minutes from ten on, "10m"), and it leaves 700 ms
+  after the last one. With Reduce Motion it only fades. Play and pause change in
+  110 ms. Subtitles stay where they are when the
   controls come up, which may cover them for that long. The ring that says it
   loads only comes after 350 ms. The controls fade after 3 seconds, but not
   while a menu is open or a finger holds the timeline or the volume. Two

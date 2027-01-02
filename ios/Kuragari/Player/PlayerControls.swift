@@ -469,13 +469,7 @@ private struct SkipButton: View {
             if !reduceMotion { turns += forward ? 1 : -1 }
         } label: {
             ZStack {
-                Image(systemName: forward ? "goforward" : "gobackward")
-                    .font(.system(size: 32, weight: .medium))
-                    // Around the middle of the ring, which is 1.9 points below the
-                    // symbol's, as the arrowhead stands out above it.
-                    .frame(width: 60, height: 60)
-                    .rotationEffect(.degrees(turns * 360), anchor: UnitPoint(x: 0.5, y: 0.5 + 1.9 / 60))
-                    .animation(PlayerLook.turn, value: turns)
+                SkipArrow(forward: forward, size: 32, turns: turns)
                 Text("\(seconds)").font(.system(size: seconds < 100 ? 13 : 10, weight: .bold)).offset(y: 1)
             }
             .frame(width: 60, height: 60)
@@ -484,6 +478,69 @@ private struct SkipButton: View {
         .buttonStyle(PlayerSymbolStyle())
         .controlGlass(in: .circle)
         .accessibilityLabel("\(forward ? "Forward" : "Back") \(seconds) \(seconds == 1 ? "second" : "seconds")")
+    }
+}
+
+/// The round arrow of a skip, which goes round `turns` times, back if they are negative.
+private struct SkipArrow: View {
+    let forward: Bool
+    /// Of the symbol, as a font's.
+    let size: CGFloat
+    let turns: Double
+
+    var body: some View {
+        let room = size * 2
+        Image(systemName: forward ? "goforward" : "gobackward")
+            .font(.system(size: size, weight: .medium))
+            .frame(width: room, height: room)
+            // Around the middle of the ring, which is below the symbol's, as the
+            // arrowhead stands out above it: 1.9 points at a size of 32.
+            .rotationEffect(.degrees(turns * 360), anchor: UnitPoint(x: 0.5, y: 0.5 + size * 1.9 / 32 / room))
+            .animation(PlayerLook.turn, value: turns)
+    }
+}
+
+/// Said for a moment after a double tap: the arrow of the skip buttons, larger, goes round
+/// with every tap, and the seconds add up in it.
+struct JumpSign: View {
+    let forward: Bool
+    let seconds: Int
+    /// Another one with every tap.
+    let number: Int
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The tap the arrow has gone round for.
+    @State private var turned: Int
+
+    init(forward: Bool, seconds: Int, number: Int) {
+        self.forward = forward
+        self.seconds = seconds
+        self.number = number
+        // It also goes round for the tap that brings it.
+        _turned = State(initialValue: number - 1)
+    }
+
+    var body: some View {
+        ZStack {
+            SkipArrow(forward: forward, size: 60, turns: reduceMotion ? 0 : Double(forward ? turned : -turned))
+            Text(words)
+                .font(.system(size: words.count < 3 ? 25 : words.count < 4 ? 21 : 15, weight: .bold).monospacedDigit())
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(seconds)))
+                .offset(y: 3)
+        }
+        .foregroundStyle(.white)
+        .frame(width: 108, height: 108)
+        .background(.ultraThinMaterial, in: .circle)
+        .onAppear { turned = number }
+        .onChange(of: number) { turned = number }
+        .accessibilityElement()
+        .accessibilityLabel("\(seconds) \(seconds == 1 ? "second" : "seconds") \(forward ? "forward" : "back")")
+    }
+
+    /// Minutes from ten on, as the ring has no room for more digits.
+    private var words: String {
+        if seconds < 600 { return "\(seconds)" }
+        return seconds % 60 == 0 ? "\(seconds / 60)m" : clock(Double(seconds))
     }
 }
 
