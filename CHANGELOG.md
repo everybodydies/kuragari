@@ -7,6 +7,10 @@ says so.
 
 ### New
 
+- Kuragari can connect to a Jellyfin or Seerr server with its own security
+  certificate. It shows you the certificate and asks before it sends your password,
+  trusts only that one, and warns you if it changes. You can take this back in
+  Settings.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better

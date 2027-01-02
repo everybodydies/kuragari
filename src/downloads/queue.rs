@@ -466,6 +466,17 @@ pub fn hold_signed_out(app: &AppRef, w: &AppWindow) {
     }
 }
 
+/// Goes up with each [`ask_anew`], which ends the audio tracks that are loading too.
+pub(super) static ASKED_ANEW: AtomicU64 = AtomicU64::new(0);
+
+/// The server is to be asked anew: what runs goes back to the queue, and carries
+/// on once it answers.
+pub fn ask_anew(app: &AppRef, w: &AppWindow) {
+    ASKED_ANEW.fetch_add(1, Ordering::Relaxed);
+    hold_signed_out(app, w);
+    super::ask_server();
+}
+
 /// Starts queued downloads while there are free slots.
 pub(super) fn pump(app: &AppRef) {
     let Some(list) = downloads() else { return };

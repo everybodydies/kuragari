@@ -26,6 +26,9 @@ final class SeerrModel {
     /// How many of everyone's requests wait for this account's answer.
     private(set) var waiting = 0
 
+    /// It was connected or disconnected.
+    @ObservationIgnored var linkChanged: () -> Void = {}
+
     private let toasts: Toasts
     private var rust: Kuragari?
     private var listening: Task<Void, Never>?
@@ -57,6 +60,7 @@ final class SeerrModel {
     private func hear(_ heard: Heard) {
         switch heard {
         case let .changed(new):
+            defer { linkChanged() }
             withAnimation(Theme.appear) {
                 state = new
                 if !new.connected { take(nil) }
