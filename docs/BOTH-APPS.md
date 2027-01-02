@@ -324,6 +324,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Several messages about the same thing become one, such as synced episodes | Yes | Yes |
 | Send a message away early | Yes, with its button, by throwing it away with the mouse in any direction, or with `Delete` | Yes, by swiping it aside |
 | Reduce motion | Yes, own setting | Yes, follows iOS |
+| Icons that move when something is switched on: watched, auto-download, copied, requested, a download that starts or is there, volume, the player's jump buttons | Yes | Yes, except requested, whose change only fades |
 | Export and import settings, in one kind of file | Yes; of the mpv options in it, only harmless ones | Yes; mpv options in it don't count here |
 | Clear the image cache | Yes | Yes, in Settings > Downloads |
 | Saved pictures are forgotten after 150 days at the latest, as TMDB asks | Yes, each on its own | Yes, all together |
