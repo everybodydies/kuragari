@@ -163,6 +163,27 @@ thread_local! {
 
 /// The menu's row that loads the episodes again.
 const TRY_AGAIN: i32 = -2;
+/// The one for the episode that Play names.
+const NEXT: i32 = -3;
+
+/// Reads that row for the series on the page, if it has one.
+fn with_next_row<T>(series: &str, read: impl FnOnce(&SeasonRow) -> T) -> Option<T> {
+    let next = crate::library::next_named(series)?;
+    PAGE_SEASONS.with_borrow(|(id, seasons)| next_row(seasons, &next, &all_states(), &no_space()).filter(|_| id == series).map(|row| read(&row)))
+}
+
+/// A row of the Download button's menu; `value`: what a press is told by.
+fn season_option(row: &SeasonRow, value: i32) -> Opt {
+    Opt {
+        label: row.name.as_str().into(),
+        value,
+        detail: row.status.short.as_str().into(),
+        spoken: row.status.note.as_str().into(),
+        icon: season_mark(row.status.state).into(),
+        disabled: row.status.left == 0,
+        ..Opt::default()
+    }
+}
 
 /// Reads the rows for the series on the page; none until its episodes are
 /// known.
@@ -204,22 +225,13 @@ pub(super) fn show_season_rows(w: &AppWindow) {
             state: status.state.into(),
             progress: coming(&show_entries(&id)).unwrap_or(-1.0),
         };
-        let options: Vec<Opt> = rows
-            .iter()
-            .enumerate()
-            .map(|(i, r)| Opt {
-                label: r.name.as_str().into(),
-                value: i as i32,
-                detail: r.status.short.as_str().into(),
-                spoken: r.status.note.as_str().into(),
-                icon: season_mark(r.status.state).into(),
-                disabled: r.status.left == 0,
-                ..Opt::default()
-            })
-            .collect();
+        let options: Vec<Opt> = rows.iter().enumerate().map(|(i, r)| season_option(r, i as i32)).collect();
         (whole, options)
     });
     st.set_season_download_count(options.len() as i32);
+    if let Some(next) = with_next_row(&id, |row| season_option(row, NEXT)) {
+        options.insert(0, next);
+    }
     if failed && !known {
         options.push(Opt { label: "Try again".into(), value: TRY_AGAIN, detail: "Couldn't load episodes".into(), ..Default::default() });
     }
@@ -295,6 +307,15 @@ pub(super) fn download_season(app: &AppRef, w: &AppWindow, row: i32) {
     let d = w.global::<AppState>().get_details();
     if row == TRY_AGAIN {
         load_seasons(app, w, &d.id);
+        return;
+    }
+    if row == NEXT {
+        let hide = crate::prefs::get().hide_spoilers;
+        let item = with_next_row(&d.id, |row| row.left.first().map(|e| (*e).clone())).flatten();
+        if let Some(item) = item {
+            let title = shown_item_name(&item, hide);
+            download_one(app, w, Item { name: title.clone(), ..item }, &title);
+        }
         return;
     }
     with_season_rows(&d.id, |rows| {

@@ -1174,7 +1174,7 @@ struct DetailsView: View {
         guard let show = details, show.kind == "series", show.opened == nil, let known = await rust.rememberedDetails(id: show.id) else { return }
         guard !Task.isCancelled, known.opened == nil, known.nextEpisode != nil, var new = details, new.id == known.id, new.opened == nil,
               new.nextEpisode != known.nextEpisode else { return }
-        (new.nextEpisode, new.playLabel, new.canPlay, new.canRestart) = (known.nextEpisode, known.playLabel, known.canPlay, known.canRestart)
+        (new.nextEpisode, new.nextCode, new.playLabel, new.canPlay, new.canRestart) = (known.nextEpisode, known.nextCode, known.playLabel, known.canPlay, known.canRestart)
         (new.progress, new.progressLabel, new.safeProgressLabel) = (known.progress, known.progressLabel, known.safeProgressLabel)
         (new.badges, new.versions) = (known.badges, known.versions)
         withAnimation(Theme.appear) { details = new }

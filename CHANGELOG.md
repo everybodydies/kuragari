@@ -11,6 +11,8 @@ says so.
   or YouTube, or copies its name. You find it in the menu of an anime's page and in the
   player's menu. If you turn on "Show songs while playing" in the settings, a note beside
   the skip button and the timeline name the song that plays.
+- The Download menu of a series begins with the next episode, so one can be downloaded
+  without looking for it.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better

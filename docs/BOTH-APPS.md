@@ -250,6 +250,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Feature | Desktop | iPhone |
 |---|---|---|
 | Download a movie, an episode, a season or a whole series, and watch offline | Yes | Yes |
+| Download the next episode from the Download menu of a series | Yes | Yes |
 | See only your own progress in Downloads, not what another user watched of theirs | Yes | Yes |
 | Play a download of another user on this computer or iPhone without changing what that user has watched | Yes | Yes |
 | A download starts without waiting for a server that doesn't answer | Yes | Yes |

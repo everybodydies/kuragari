@@ -1246,8 +1246,9 @@ fn set_season_downloads(st: &AppState) {
     let options = seasons
         .iter()
         .enumerate()
-        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: short(note).into(), spoken: s(note), icon: mark(note), disabled: *left == 0, ..Opt::default() })
-        .collect();
+        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: short(note).into(), spoken: s(note), icon: mark(note), disabled: *left == 0, ..Opt::default() });
+    let next = Opt { label: s("Next episode"), value: -3, detail: s("S2 · E5"), spoken: s("S2 · E5"), ..Opt::default() };
+    let options = std::iter::once(next).chain(options).collect();
     st.set_season_downloads(model(options));
 }
 
