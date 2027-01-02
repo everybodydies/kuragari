@@ -7876,13 +7876,15 @@ fn set_trust(app: &AppWindow) {
         st.set_trust_title(s("This server's certificate has changed"));
         st.set_trust_text(s(&format!("{host} no longer has the certificate you trusted on 1 January 2027. That happens when you renew it or set up the server again. If you did neither, someone else could be answering in its place.")));
         st.set_trust_note(s("Kuragari doesn't connect to this server until you trust the new one, and has sent it nothing. Your downloads still play."));
-        (st.set_trust_no(s("Not now")), st.set_trust_yes(s("Trust new certificate")));
+        st.set_trust_no(s("Not now"));
+        st.set_trust_yes(s("Trust new certificate"));
     } else {
         facts.push(fact("Fingerprint (SHA-256)", old, true, false));
         st.set_trust_title(s("Trust this server?"));
         st.set_trust_text(s(&format!("This computer can't confirm that {host} is really your server, because the server made its security certificate itself. That's normal for one you set up at home. Anywhere else, someone could be answering in its place.")));
         st.set_trust_note(s("To be sure, compare the fingerprint with your server's. Your password hasn't been sent yet. Kuragari will trust only this certificate, and only for this server. You can take this back in Settings."));
-        (st.set_trust_no(s("Cancel")), st.set_trust_yes(s("Trust server")));
+        st.set_trust_no(s("Cancel"));
+        st.set_trust_yes(s("Trust server"));
     }
     st.set_trust_facts(model(facts));
     st.set_trust_changed(changed);
