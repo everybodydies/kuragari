@@ -1,6 +1,6 @@
 # Settings and signing in
 
-Code: `ui/settings.slint`, `ui/settings-widgets.slint`, `ui/signin.slint`, `ui/reorder-list.slint`, `ios/Kuragari/Settings/`, `ios/Kuragari/SignInView.swift`
+Code: `ui/settings.slint`, `ui/settings-widgets.slint`, `ui/signin.slint`, `ui/reorder-list.slint`, `ui/trust-sheet.slint`, `ios/Kuragari/Settings/`, `ios/Kuragari/Shared/TrustSheet.swift`, `ios/Kuragari/SignInView.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
@@ -155,6 +155,17 @@ beside it. The step 1 button is primary until there is an ID, then
 secondary, so the card has one next action. An AniList ID that isn't a
 number gets a red line under the field; Connect still works.
 
+### Trust this server?
+
+`ui/trust-sheet.slint` over any screen but the player, which it waits for: the reason in a
+sentence, then a card with the server, issuer, last day and fingerprint, then what wasn't
+sent yet. The focus starts on Cancel, and Esc means the same. In a low window the middle scrolls. When a
+trusted certificate has changed it has a red warning sign and a red "Trust new certificate", and
+shows both fingerprints, the old one dimmed. "Not now" lasts until the server shows yet another
+one. `TrustRow` under the account and on Seerr's card says since when a certificate is
+trusted, with "Stop trusting", which asks in place. While the one it has isn't trusted it is
+red and has "Review" instead.
+
 ### Animations
 
 | What | How |
@@ -182,3 +193,10 @@ number gets a red line under the field; Connect still works.
   accent, also on a sheet's glass, and goes under the name, in line with it, when
   both don't fit beside each other. Only the first
   page of Settings has symbols, in accent, and Sign out is its last row.
+
+Trust this server? (`TrustSheet`) is a sheet with the words centred, a list of facts and the
+answer at the bottom. A fingerprint has four lines of eight pairs. When the certificate has
+changed, only the server and both fingerprints show, and the answer is red; that question
+waits until no sheet or player is open. The account at the top of
+Settings opens the page Jellyfin, with the server, its address and the certificate that is
+trusted (`TrustSection`, also on Seerr's page).

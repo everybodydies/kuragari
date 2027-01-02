@@ -14,6 +14,7 @@ use ::seerr::{Client, Error as SeerrError, MediaRequest, MediaStatus, MediaType,
 use jellyfin::ItemKind;
 use kuragari_core::again::{self, Passes, said};
 use kuragari_core::cards::{self, CardData};
+use kuragari_core::certificates::Unsent;
 use kuragari_core::errors::log_failure;
 use kuragari_core::lists::{EntryId, Of, Sources, Target, Wish, library_for_search, page_on_seerr};
 use kuragari_core::lists::pages::{edited, pages_of};
@@ -32,7 +33,7 @@ use store::secrets::Secrets;
 use tokio::runtime::Handle;
 
 use crate::people::Face;
-use crate::{Again, BasedOn, Card, Error, Inner, Kuragari, MessageGroup, Party, Result};
+use crate::{Again, BasedOn, Card, Error, Inner, Kuragari, MessageGroup, Party, Result, TrustQuestion};
 
 pub(crate) const SETTINGS_KEY: &str = "seerr.settings";
 /// Titles with the same name to look through for one in the library.
@@ -85,6 +86,10 @@ pub struct Seerr {
     pub changes: u32,
     /// Goes up when Seerr has taken a request.
     pub sent: u32,
+    /// It was to be connected, and the iPhone doesn't trust its certificate.
+    /// Once the user does, connect again.
+    #[uniffi(default = None)]
+    pub asks: Option<TrustQuestion>,
 }
 
 /// Where a title stands.
@@ -458,6 +463,7 @@ impl Desk {
                 requested: Vec::new(),
                 changes: 0,
                 sent: 0,
+                asks: None,
             },
             leaving: false,
             unsaid: Vec::new(),
@@ -1208,6 +1214,7 @@ impl Host for Inner {
     }
 
     fn seerr_changed(self: &Arc<Self>, now: State, news: News) {
+        let asks = now.refused.and_then(|server| self.trust_question(&server, Unsent::ApiKey));
         self.show_seerr(|d| {
             match news {
                 News::Looks => {}
@@ -1215,7 +1222,7 @@ impl Host for Inner {
                 News::Back => d.shown.changes += 1,
             }
             let s = &mut d.shown;
-            (s.connected, s.busy, s.label, s.address) = (now.connected, now.busy, now.label, now.address);
+            (s.connected, s.busy, s.label, s.address, s.asks) = (now.connected, now.busy, now.label, now.address, asks);
         });
         self.set_away(Party::Seerr, now.away);
         if news == News::Other {

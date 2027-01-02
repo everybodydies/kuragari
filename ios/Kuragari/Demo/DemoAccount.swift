@@ -22,6 +22,47 @@ nonisolated class DemoAccount: DemoBase, @unchecked Sendable {
         return SignedIn(account: Self.account, notRemembered: nil)
     }
 
+    private var isTrusted = true
+
+    override func watchTrust(listener: any TrustListener) {
+        guard ProcessInfo.processInfo.arguments.contains("-demo-changed") else { return }
+        isTrusted = false
+        listener.changed(question: trustQuestion(seerr: false))
+    }
+
+    override func serverTrust(seerr: Bool) -> ServerTrust {
+        ServerTrust(since: kind == .empty ? "" : "1 January 2027", fingerprint: Self.print, isRefused: !isTrusted)
+    }
+
+    override func trustQuestion(seerr: Bool) -> TrustQuestion? {
+        guard !isTrusted else { return nil }
+        let host = kind == .worst ? "media-server-in-the-basement.a-rather-long-name.example.com" : "jellyfin.home"
+        let new = Self.print.split(separator: ":").reversed().joined(separator: ":")
+        return TrustQuestion(
+            title: "This server's certificate has changed",
+            text: "\(host) no longer has the certificate you trusted on 1 January 2027. That happens when you renew it or set up the server again. If you did neither, someone else could be answering in its place.",
+            facts: [
+                TrustFact(name: "Server", value: "\(host):8920", isPrint: false, isOld: false),
+                TrustFact(name: "New fingerprint", value: new, isPrint: true, isOld: false),
+                TrustFact(name: "The one you trusted", value: Self.print, isPrint: true, isOld: true),
+            ],
+            note: "Kuragari doesn't connect to this server until you trust the new one, and has sent it nothing. Your downloads still play.",
+            no: "Not now", yes: "Trust new certificate", isChanged: true, host: host, port: 8920, fingerprint: new
+        )
+    }
+
+    override func trust(question: TrustQuestion) -> Bool {
+        isTrusted = true
+        return true
+    }
+
+    override func stopTrusting(seerr: Bool) -> Bool {
+        isTrusted = false
+        return true
+    }
+
+    private static let print = "4B:0E:91:C7:5A:D2:38:F6:1D:A4:73:0C:E9:5F:B8:26:97:3C:E1:08:AB:64:F2:5D:10:C9:7E:43:B6:8A:2F:D5"
+
     override func cancelSignIn() -> Bool { true }
 
     override func signOut() async throws {}

@@ -63,6 +63,10 @@ Rows and search results come as Seerr gave them;
 ("tv:1429/4") and entries of them, and the screens put that on top
 (`ListCard::asked_as`).
 
+`certificates.rs` passes on the question whether to trust a server. Signing in ends in
+`KuragariError::Untrusted` with it, and `Seerr::asks` has it for Seerr. `TrustListener` hears
+when a server in use has another certificate (`TrustModel`).
+
 `calendar.rs` keeps the weeks of the Calendar that are loaded. What there is on
 a day comes from `kuragari_core::calendar`, which both apps share, along with
 `anime_match` (which library title an AniList entry is) and `followed` (the

@@ -135,6 +135,11 @@ pub fn long(d: Date) -> String {
     d.strftime("%-d %b %Y").to_string()
 }
 
+/// "12 March 2020", where there is room and it stands in a sentence.
+pub fn full(d: Date) -> String {
+    d.strftime("%-d %B %Y").to_string()
+}
+
 /// "18:05".
 pub fn clock(at: DateTime) -> String {
     at.strftime("%H:%M").to_string()

@@ -9,6 +9,7 @@ use reqwest::{Method, RequestBuilder, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::json;
+use trust::For;
 use url::Url;
 
 use crate::error::{Error, Result};
@@ -172,9 +173,17 @@ fn server_address(url: &Url, path: &str) -> String {
     format!("{}{prefix}", url.origin().ascii_serialization())
 }
 
+/// The address of the server that a request for `path` was to be sent on to. Only a
+/// redirect that [`redirect_policy`] stopped at still has this status.
+fn stopped_at(resp: &reqwest::Response, path: &str) -> Option<String> {
+    let location = resp.headers().get(reqwest::header::LOCATION).filter(|_| resp.status().is_redirection())?;
+    Some(server_address(&resp.url().join(location.to_str().ok()?).ok()?, path))
+}
+
 /// Like reqwest's default, but a sign-in isn't followed to another server:
 /// a 307 or 308 would send it the password or the Quick Connect secret. (The access token is a standard
-/// header, which reqwest drops by itself.)
+/// header, which reqwest drops by itself.) Nor is anything to another port where the
+/// user's trust in a certificate is for this one.
 fn redirect_policy() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
         let sign_in = attempt
@@ -182,11 +191,21 @@ fn redirect_policy() -> reqwest::redirect::Policy {
             .first()
             .is_some_and(|u| SIGN_IN_PATHS.iter().any(|path| u.path().ends_with(path)));
         let leaves = attempt.previous().last().is_some_and(|from| !same_server(from, attempt.url()));
-        if sign_in && leaves {
+        // Its certificate would be taken for that of the server before it.
+        let beside = attempt.previous().last().is_some_and(|from| {
+            let probes = attempt.previous()[0].path().ends_with(PUBLIC_INFO_PATH);
+            let https = from.scheme() == "https" && attempt.url().scheme() == "https";
+            (probes && leaves && https && from.host_str() == attempt.url().host_str())
+                || trust::is_beside(from.as_str(), attempt.url().as_str())
+        });
+        if (sign_in && leaves) || beside {
             attempt.stop()
         } else if attempt.previous().len() > 10 {
             attempt.error("too many redirects")
         } else {
+            if let Some(first) = attempt.previous().first().filter(|_| !leaves) {
+                trust::sent_on(first.as_str(), attempt.url().as_str());
+            }
             attempt.follow()
         }
     })
@@ -265,10 +284,10 @@ impl Client {
                 // before it, and some carry the access token.
                 .referer(false)
         };
-        let http = builder().redirect(redirect_policy()).timeout(TIMEOUT).build()?;
+        let http = trust::secure(builder(), For::address(&base)).redirect(redirect_policy()).timeout(TIMEOUT).build()?;
         // Same settings, but HTTP/1.1 only and no overall timeout: the
         // websocket stays open for hours.
-        let ws_http = builder().http1_only().build()?;
+        let ws_http = trust::secure_http1(builder(), For::address(&base)).redirect(redirect_policy()).build()?;
         Ok(Self::with_http(http, &base, device).with_socket_http(ws_http))
     }
 
@@ -352,6 +371,7 @@ impl Client {
         // The https attempt reached a TLS server and failed (bad
         // certificate...): don't retry the same address over plain http.
         let mut stopped: Option<Error> = None;
+        let mut elsewhere: Option<Error> = None;
         for (i, c) in candidates.into_iter().enumerate() {
             if stopped.is_some() && i == 1 {
                 continue;
@@ -367,11 +387,13 @@ impl Client {
                 Ok((info, answered_at)) => return Ok((client.moved_to(&answered_at)?, info)),
                 Err(Error::Http(e)) if !crate::error::may_fall_back(&e) => {
                     if i > 0 {
-                        return Err(Error::Http(e));
+                        return Err(elsewhere.unwrap_or(Error::Http(e)));
                     }
                     stopped = Some(Error::Http(e));
                 }
                 Err(e @ Error::Http(_)) => last_err = Some(e),
+                // Maybe not to Jellyfin, such as a NAS's own pages.
+                Err(e @ Error::Redirected(_)) => elsewhere = elsewhere.or(Some(e)),
                 // Something answered, but not like Jellyfin (404, a web
                 // page, an error status...): try the next address.
                 Err(e) => {
@@ -380,7 +402,7 @@ impl Client {
                 }
             }
         }
-        if let Some(e) = stopped {
+        if let Some(e) = stopped.or(elsewhere) {
             return Err(e);
         }
         Err(match last_err {
@@ -392,7 +414,7 @@ impl Client {
 
     /// This client with the base URL that `/System/Info/Public` was
     /// redirected to, if it was.
-    fn moved_to(mut self, answered_at: &Url) -> Result<Self> {
+    fn moved_to(self, answered_at: &Url) -> Result<Self> {
         let asked = self.url(PUBLIC_INFO_PATH);
         let asked = Url::parse(&asked).map_err(|e| Error::InvalidUrl(e.to_string()))?;
         let address = server_address(answered_at, PUBLIC_INFO_PATH);
@@ -405,7 +427,8 @@ impl Client {
             // never has them.
             let _ = base.set_username(asked.username());
             let _ = base.set_password(asked.password());
-            self.base = Arc::from(base.as_str().trim_end_matches('/'));
+            // Anew, as each only accepts the certificate of its own server.
+            return Self::new(base.as_str(), DeviceInfo::clone(&self.device));
         }
         Ok(self)
     }
@@ -434,6 +457,13 @@ impl Client {
             on_its_way: OnItsWay::default(),
             remembers: false,
         }
+    }
+
+    /// The same for the same session, on connections of its own: the ones of
+    /// this client stay open after the user stops trusting its certificate.
+    pub fn anew(&self) -> Result<Client> {
+        let Client { http, ws_http, .. } = Self::new(&self.base, DeviceInfo::clone(&self.device))?;
+        Ok(Client { http, ws_http, ..self.clone() })
     }
 
     /// This client as the server left it: it asks nobody, and answers with what
@@ -664,6 +694,9 @@ impl Client {
     /// any redirects.
     async fn probe(&self) -> Result<(PublicSystemInfo, Url)> {
         let resp = self.request(Method::GET, PUBLIC_INFO_PATH).send().await?;
+        if let Some(to) = stopped_at(&resp, PUBLIC_INFO_PATH) {
+            return Err(Error::Redirected(to));
+        }
         let answered_at = resp.url().clone();
         let info: PublicSystemInfo = Self::read_json(resp).await?;
         if info.id.as_deref().is_none_or(str::is_empty) && info.version.is_none() {
@@ -702,12 +735,8 @@ impl Client {
             .header(reqwest::header::AUTHORIZATION, self.auth_header_for(None))
             .header(reqwest::header::ACCEPT, "application/json");
         let resp = with(rb).send().await?;
-        // Only a redirect the policy stopped at still has this status.
-        let location = resp.headers().get(reqwest::header::LOCATION).and_then(|l| l.to_str().ok());
-        if resp.status().is_redirection()
-            && let Some(to) = location.and_then(|l| resp.url().join(l).ok())
-        {
-            return Err(Error::Redirected(server_address(&to, path)));
+        if let Some(to) = stopped_at(&resp, path) {
+            return Err(Error::Redirected(to));
         }
         Ok(resp)
     }
@@ -1372,6 +1401,9 @@ impl Client {
         } else {
             url.to_owned()
         };
+        if trust::is_beside(&self.base, &full) {
+            return Err(Error::Redirected(full));
+        }
         let mut rb = self.http.get(&full);
         let own = self.is_same_origin(&full);
         if own {

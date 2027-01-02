@@ -12,6 +12,7 @@ mod about;
 mod anilist_saved;
 mod away;
 mod browse;
+mod certificates;
 mod demo;
 mod downloads;
 mod home;

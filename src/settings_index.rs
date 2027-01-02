@@ -52,7 +52,7 @@ pub const SECTIONS: [&str; 13] = [
 /// "show" for what the app calls a series.
 const INDEX: &[(usize, &str, &str, &str)] = &[
     // General
-    (section::GENERAL, "Jellyfin", "Your server and user. Sign out here.", "server account sign out"),
+    (section::GENERAL, "Jellyfin", "Your server and user. Sign out here.", "server account sign out trust certificate https self-signed"),
     (section::GENERAL, "Notifications", "What your system tells you about while Kuragari is open.", "notify alert desktop"),
     (section::GENERAL, "New episodes", "When your server gets an episode of a series you've started watching.", "notify alert desktop show shows"),
     (section::GENERAL, "Arrived requests", "When something you requested on Seerr is on your server.", "notify alert desktop seerr available"),

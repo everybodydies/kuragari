@@ -134,7 +134,7 @@ pub fn stream_options(limit: Option<u64>, convert: bool) -> PlaybackOptions {
     }
 }
 
-/// What to play of the server's answer to [`stream_options`]. A converted
+/// What mpv is to play of the server's answer to [`stream_options`]. A converted
 /// video has only one audio track, so it asks again if that isn't the one
 /// `audio` picks. One that plays as it is has its own subtitles.
 pub async fn settle_stream(
@@ -145,13 +145,13 @@ pub async fn settle_stream(
 ) -> PlaybackStart {
     if start.play_method != PlayMethod::Transcode {
         start.external_subtitles.retain(|s| !s.inside_video);
-        return start;
+        return start.for_mpv();
     }
     let source = &start.media_source;
-    let Some(audio) = audio(source).filter(|i| Some(*i) != source.default_audio_stream_index) else { return start };
+    let Some(audio) = audio(source).filter(|i| Some(*i) != source.default_audio_stream_index) else { return start.for_mpv() };
     with_audio(client, &start, options, audio).await.unwrap_or_else(|e| {
         log::info!("the audio stays the video's own: {e}");
-        start
+        start.for_mpv()
     })
 }
 
@@ -165,7 +165,7 @@ pub async fn with_audio(
 ) -> jellyfin::Result<PlaybackStart> {
     let source = Some(start.media_source.id.clone());
     let options = PlaybackOptions { audio_stream_index: Some(audio), media_source_id: source, ..options };
-    client.playback_info_with(&start.item_id, &options).await
+    Ok(client.playback_info_with(&start.item_id, &options).await?.for_mpv())
 }
 
 /// mpv's option for how many seconds before a spot it starts to read.

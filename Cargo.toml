@@ -42,6 +42,7 @@ animemap = { path = "crates/animemap" }
 store = { path = "crates/store" }
 netcost = { path = "crates/netcost" }
 stills = { path = "crates/stills" }
+trust = { path = "crates/trust" }
 
 glow = "0.18"
 libmpv2 = "7"
