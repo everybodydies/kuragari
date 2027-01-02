@@ -142,7 +142,7 @@ fn menu_rows(list: &[Entry], offline: bool, auto: bool, marking: Marking) -> Vec
         rows.push(plain(action, icon, text));
     }
     if !offline && (!show || first.item.series_id.is_some()) {
-        rows.push(plain("details", "info", if show { "Show all episodes" } else { "Open details" }));
+        rows.push(plain("details", "details", if show { "Show all episodes" } else { "Open details" }));
     }
     rows.extend(transfer_rows(list, show, offline));
     if show && auto {
@@ -195,7 +195,7 @@ fn episode_rows(ep: &Episode, e: Option<&Entry>, on: &OnPage) -> Vec<DownloadAct
         }
     }
     if there && !on.click_opens {
-        rows.push(plain("details", "info", "Episode details"));
+        rows.push(plain("details", "details", "Episode details"));
     }
     // The download's rows stay together, down to its delete.
     match e {

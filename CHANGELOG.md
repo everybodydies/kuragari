@@ -5,10 +5,15 @@ says so.
 
 ## Not released yet
 
+### New
+
+- Messages can be thrown away with the mouse, in any direction. (Linux)
+
 ### Better
 
 - On very wide screens, the big pictures on Home and on a title's page stay
   sharp: they stand at the right and melt into their own colours. (Linux)
+- The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 - "Skip cancelled", "Countdown stopped" and "Stops when this ends" now show at the
   bottom of the player, near the buttons they are about. (Linux)
 
