@@ -20,6 +20,8 @@ says so.
 
 ### Better
 
+- Where you connect Simkl, AniList, MyAnimeList or Seerr, there is now a link to the
+  privacy policy.
 - A cover opened from the Calendar now fades into your library's one while the
   page opens, instead of changing once the page is there. (Linux)
 - On very wide screens, the big pictures on Home and on a title's page stay
