@@ -162,7 +162,7 @@ async fn refresh(app: &AppRef, client: &jellyfin::Client, acct: &(String, String
     let mut reached = true;
     let list = downloads()?;
     for key in keys {
-        let episodes = match crate::versions::episodes(&client, &key, None).await {
+        let episodes = match crate::versions::episodes(client, &key, None).await {
             Ok(e) => e,
             Err(e) if e.is_away() || matches!(e, jellyfin::Error::Unauthorized) => {
                 log::debug!("watched check of {key}: {e}");

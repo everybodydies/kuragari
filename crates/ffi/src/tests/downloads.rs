@@ -2417,5 +2417,5 @@ async fn a_film_ended_with_the_app_in_its_credits_is_watched_at_the_next_start()
     assert_eq!(ended_at(&[1.0, 585.0], false).await, (true, 0, true));
     let back = ended_at(&[1.0, 585.0, 200.0], false).await;
     assert_eq!(back, (false, jellyfin::secs_to_ticks(200.0), true), "went back before the credits");
-    assert_eq!(ended_at(&[1.0, 200.0], true).await.0, false, "closed as usual");
+    assert!(!ended_at(&[1.0, 200.0], true).await.0, "closed as usual");
 }

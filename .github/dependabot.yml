@@ -1,6 +1,5 @@
 # Dependabot opens one grouped pull request a month per ecosystem.
-# The build workflow only runs when started by hand, so these PRs
-# do not start any builds on their own.
+# They go through the same checks as every other pull request.
 version: 2
 updates:
   - package-ecosystem: "cargo"

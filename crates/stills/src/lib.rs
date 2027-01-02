@@ -90,7 +90,7 @@ impl Still {
         }
         // From the bottom up, blue first.
         for line in self.rgb.chunks_exact(row.max(1)).rev() {
-            out.extend(line.chunks_exact(3).flat_map(|p| [p[2], p[1], p[0]]));
+            out.extend(line.as_chunks::<3>().0.iter().flat_map(|p| [p[2], p[1], p[0]]));
             out.extend(std::iter::repeat_n(0, padding));
         }
         out

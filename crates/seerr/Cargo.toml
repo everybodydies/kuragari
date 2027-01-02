@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "Seerr (Overseerr / Jellyseerr) API client for Kuragari"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 prose = { path = "../prose" }
 reach = { path = "../reach" }
