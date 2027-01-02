@@ -469,7 +469,7 @@ private struct SkipButton: View {
             if !reduceMotion { turns += forward ? 1 : -1 }
         } label: {
             ZStack {
-                SkipArrow(forward: forward, size: 32, turns: turns)
+                SkipArrow(forward: forward, size: 32, drop: 1.9, turns: turns)
                 Text("\(seconds)").font(.system(size: seconds < 100 ? 13 : 10, weight: .bold)).offset(y: 1)
             }
             .frame(width: 60, height: 60)
@@ -486,6 +486,9 @@ private struct SkipArrow: View {
     let forward: Bool
     /// Of the symbol, as a font's.
     let size: CGFloat
+    /// How far the middle of the ring is below the symbol's, as the arrowhead stands
+    /// out above it. Measured, as it doesn't grow evenly with the size.
+    let drop: CGFloat
     let turns: Double
 
     var body: some View {
@@ -493,9 +496,7 @@ private struct SkipArrow: View {
         Image(systemName: forward ? "goforward" : "gobackward")
             .font(.system(size: size, weight: .medium))
             .frame(width: room, height: room)
-            // Around the middle of the ring, which is below the symbol's, as the
-            // arrowhead stands out above it: 1.9 points at a size of 32.
-            .rotationEffect(.degrees(turns * 360), anchor: UnitPoint(x: 0.5, y: 0.5 + size * 1.9 / 32 / room))
+            .rotationEffect(.degrees(turns * 360), anchor: UnitPoint(x: 0.5, y: 0.5 + drop / room))
             .animation(PlayerLook.turn, value: turns)
     }
 }
@@ -522,9 +523,9 @@ struct JumpSign: View {
 
     var body: some View {
         ZStack {
-            SkipArrow(forward: forward, size: 60, turns: reduceMotion ? 0 : Double(forward ? turned : -turned))
+            SkipArrow(forward: forward, size: 60, drop: 3.1, turns: reduceMotion ? 0 : Double(forward ? turned : -turned))
             Text(words)
-                .font(.system(size: words.count < 3 ? 25 : words.count < 4 ? 21 : 15, weight: .bold).monospacedDigit())
+                .font(.system(size: wordsSize, weight: .bold).monospacedDigit())
                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(seconds)))
                 .offset(y: 3)
         }
@@ -536,6 +537,9 @@ struct JumpSign: View {
         .accessibilityElement()
         .accessibilityLabel("\(seconds) \(seconds == 1 ? "second" : "seconds") \(forward ? "forward" : "back")")
     }
+
+    /// Clear of the arrowhead as it passes.
+    private var wordsSize: CGFloat { words.count < 3 ? 25 : words.count > 3 ? 12 : words.hasSuffix("m") ? 15 : 19 }
 
     /// Minutes from ten on, as the ring has no room for more digits.
     private var words: String {
