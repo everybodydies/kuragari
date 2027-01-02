@@ -181,12 +181,13 @@ impl Finds {
     /// `p` with what was learned of it since. Its line and place stay.
     fn follow(&mut self, store: &store::Store, lists: &Views, p: &mut Pick) {
         let Some(Known { pick: known, read }) = self.known.get_mut(&p.entry) else { return };
-        if matches!(known.entry, EntryId::Simkl(..)) && (known.unchecked || known.average.is_none()) {
-            if let Some(page) = scores::page(store, &known.entry.card_id()) {
-                known.average = Some(u32::from(page.score)).filter(|s| *s > 0).or(known.average);
-                if let Some(matcher) = self.matcher.as_ref().filter(|_| known.unchecked) {
-                    matcher.learn(known, page.ids);
-                }
+        if matches!(known.entry, EntryId::Simkl(..))
+            && (known.unchecked || known.average.is_none())
+            && let Some(page) = scores::page(store, &known.entry.card_id())
+        {
+            known.average = Some(u32::from(page.score)).filter(|s| *s > 0).or(known.average);
+            if let Some(matcher) = self.matcher.as_ref().filter(|_| known.unchecked) {
+                matcher.learn(known, page.ids);
             }
         }
         if let Some(Lists { view: (listed, on_seerr, scores), asked }) = &lists[at(known.entry.on())] {

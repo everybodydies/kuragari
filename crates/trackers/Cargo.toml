@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "Simkl and AniList watch-status clients for Kuragari"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 prose = { path = "../prose" }
 reach = { path = "../reach" }

@@ -16,6 +16,22 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.9.0"
 
+# For `cargo clippy`, which every pull request has to pass. These are off because
+# the code does them on purpose: what Clippy suggests instead reads worse here.
+[workspace.lints.clippy]
+large_enum_variant = "allow"
+needless_range_loop = "allow"
+neg_cmp_op_on_partial_ord = "allow" # !(x > 0.0) is also true for NaN
+new_without_default = "allow"
+result_large_err = "allow"
+some_filter = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+wrong_self_convention = "allow"
+
+[lints]
+workspace = true
+
 [dependencies]
 jellyfin = { path = "crates/jellyfin" }
 kuragari-core = { path = "crates/core" }

@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "What Kuragari's desktop and iOS apps show alike: cards, details texts, errors, address checks, downloads and Seerr requests"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 animemap = { path = "../animemap" }

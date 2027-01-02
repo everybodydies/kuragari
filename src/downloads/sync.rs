@@ -65,11 +65,11 @@ pub(super) async fn sync_worker(app: AppRef) {
             looked = Instant::now();
         }
         count_left(&app, &mut left);
-        if let Some(host) = Desk::new(&app) {
-            if look_at_disk(&host).await {
-                let app2 = app.clone();
-                app.on_ui(move |w| refresh_ui(&app2, w));
-            }
+        if let Some(host) = Desk::new(&app)
+            && look_at_disk(&host).await
+        {
+            let app2 = app.clone();
+            app.on_ui(move |w| refresh_ui(&app2, w));
         }
         // Queued downloads waiting for the server, e.g. after sign-in, or for room.
         pump(&app);
