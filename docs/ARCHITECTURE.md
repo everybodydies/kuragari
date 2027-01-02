@@ -23,9 +23,10 @@ testing [DEVELOPMENT.md](DEVELOPMENT.md).
 | `crates/core` | What both apps show or decide alike (`kuragari-core`) | the file of its subject |
 | `crates/jellyfin` | Jellyfin's HTTP API, websocket, SyncPlay, downloads | [servers.md](architecture/servers.md) |
 | `crates/reach` | Whether a service answers, as its client's requests tell | [servers.md](architecture/servers.md) |
+| `crates/trust` | Certificates that only the user trusts, each for one server | [servers.md](architecture/servers.md#a-server-with-its-own-certificate) |
 | `crates/prose` | Descriptions as plain text: each client reads its service's through it, so neither app sees HTML | the top of `crates/prose/src/lib.rs` |
 | `crates/seerr` | Seerr's (Overseerr's, Jellyseerr's) API | [seerr.md](architecture/seerr.md) |
-| `crates/trackers` | Clients and sign-in for Simkl, AniList and MyAnimeList | [tracking.md](architecture/tracking.md) |
+| `crates/trackers` | Clients and sign-in for Simkl, AniList and MyAnimeList, and a client for AnimeThemes | [tracking.md](architecture/tracking.md) |
 | `crates/animemap` | TVDB, TMDB and IMDb ids to AniList's ids and episodes | [tracking.md](architecture/tracking.md) |
 | `crates/store` | The SQLite database and the OS keychain | [data.md](architecture/data.md) |
 | `crates/netcost` | Whether the connection is cellular, a hotspot or metered | [downloads.md](architecture/downloads.md) |

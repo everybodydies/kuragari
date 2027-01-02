@@ -96,6 +96,12 @@ final class PlayerModel: Identifiable {
     /// The same as the server said it, also while it can't be reached.
     @ObservationIgnored private var named: [NextEpisode]?
     var next: NextEpisode? { following.first }
+    /// Whose openings and endings can be looked up, if it is anime.
+    private(set) var songs: SongsOf?
+    /// The song of the opening or ending that plays or was just skipped.
+    private(set) var songNow: SongNow?
+    /// Where they are heard in the video, for the timeline.
+    private(set) var songParts: [SongPart] = []
     /// The episode before this one.
     private(set) var previous: NextEpisode?
     /// There are episodes after it, or it isn't known yet.
@@ -231,6 +237,7 @@ final class PlayerModel: Identifiable {
     /// What plays once that is answered.
     @ObservationIgnored private var held: Playback?
     @ObservationIgnored private var watching: [Task<Void, Never>] = []
+    @ObservationIgnored private var findingSongs: Task<Void, Never>?
     /// For what takes the sound: also while the next episode is about to start.
     @ObservationIgnored private var listening: [Task<Void, Never>] = []
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -331,6 +338,7 @@ final class PlayerModel: Identifiable {
         self.init(rust: rust, id: next.id, fromStart: false, before: before, sitting: before.sitting, readsAhead: readsAhead)
         title = next.title
         subtitle = next.subtitle
+        rules.goesOnFrom(last: before.rules)
         safeSubtitle = next.safeSubtitle
         wentOnTo = next
     }
@@ -543,6 +551,7 @@ final class PlayerModel: Identifiable {
     }
 
     private func watch(_ playback: Playback, _ source: PlayerSource) {
+        findSongs()
         audioDone = source.audioFiles.isEmpty
         knowDownloads(around: playback)
         lookup = Task { [weak self] in
@@ -550,6 +559,11 @@ final class PlayerModel: Identifiable {
             self?.know(found)
         }
         watching = [
+            Task { [weak self] in
+                let found = await playback.songsOf()
+                guard !Task.isCancelled else { return }
+                self?.songs = found
+            },
             Task { [weak self, events = player.makeEventStream()] in
                 for await event in events { self?.handle(event.change) }
             },
@@ -754,6 +768,7 @@ final class PlayerModel: Identifiable {
             // One that is the whole video says nothing.
             chapters = found.chapters.count > 1 ? found.chapters : []
             rules.setParts(parts: found.segments, changedAt: nil)
+            placeSongs()
             look()
             partChanges += 1
         })
@@ -1387,6 +1402,39 @@ final class PlayerModel: Identifiable {
         }
         let near = offer == .nothing && acts ? playback?.partAhead(position: position) : nil
         if ahead != near { ahead = near }
+        followSong(passed: elapsed.seconds)
+    }
+
+    private func followSong(passed: Double) {
+        // It comes and goes with the button beside it.
+        let button = wayBack != nil || skippable != nil && !skipIsOld || showsNext
+        let song = rules.song(position: position, button: button, counts: skipsIn != nil, passed: passed)
+        if songNow != song { songNow = song }
+    }
+
+    /// Also when "Show Songs While Playing" is switched, which this goes by.
+    func findSongs() {
+        findingSongs?.cancel()
+        findingSongs = Task { [weak self, playback] in
+            let heard = await playback?.heardSongs()
+            guard let self, !Task.isCancelled else { return }
+            if let heard { rules.setSongs(songs: heard) }
+            placeSongs()
+            // While it is paused, no new position asks for it.
+            followSong(passed: 0)
+        }
+    }
+
+    func hideSongs() {
+        findingSongs?.cancel()
+        rules.clearSongs()
+        songNow = nil
+        placeSongs()
+    }
+
+    private func placeSongs() {
+        let parts = rules.songParts()
+        if songParts != parts { songParts = parts }
     }
 
     /// What to offer to skip.
@@ -1498,6 +1546,7 @@ final class PlayerModel: Identifiable {
         try playback.closeQuestion(kind: doubt.kind)
         // They are where they were, only without the question.
         rules.setParts(parts: playback.skippedParts(), changedAt: nil)
+        placeSongs()
     }
 
     /// Jumps over the part that is somewhere around here.
@@ -1526,6 +1575,7 @@ final class PlayerModel: Identifiable {
     func changeParts(_ change: (Playback) throws -> [Segment]) throws {
         guard let playback else { return }
         rules.setParts(parts: try change(playback), changedAt: position)
+        placeSongs()
         // Whatever was to be asked is answered by the change.
         doubt = nil
         look()
@@ -1679,6 +1729,11 @@ final class PlayerModel: Identifiable {
         }
     }
 
+    /// Another app opens. A group isn't stopped for one of them.
+    func pauseToLeave() {
+        if phase == .open || phase == .opening, !inGroup, !player.isPaused { pause() }
+    }
+
     private func pause() {
         pausingCallsOff()
         gate.pausedByHand()
@@ -1801,6 +1856,7 @@ final class PlayerModel: Identifiable {
 
     private func finish(goesOn: Bool = false) {
         watching.forEach { $0.cancel() }
+        findingSongs?.cancel()
         watching = []
         nowPlaying.end()
         player.stop()

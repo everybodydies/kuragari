@@ -448,6 +448,16 @@ pub(super) async fn fill_in(app: &AppRef) {
     if list.fill_markers(&client, &acct, now_unix(), || server() == Server::Up).await {
         save(app);
     }
+    if crate::prefs::get().show_songs {
+        let last = Arc::new(kuragari_core::songs::LastSeries::default());
+        let heard = |item: Item| {
+            let (app, last) = (app.clone(), last.clone());
+            async move { kuragari_core::songs::heard(&app, &item, &last, crate::library::THIS_DEVICE).await }
+        };
+        if list.fill_songs(&acct, now_unix(), || server() == Server::Up, heard).await {
+            save(app);
+        }
+    }
     list.fill_previews(&client, &acct, || may_start() && server() == Server::Up).await;
 }
 
@@ -464,6 +474,17 @@ pub fn hold_signed_out(app: &AppRef, w: &AppWindow) {
         save(app);
         refresh_ui(app, w);
     }
+}
+
+/// Goes up with each [`ask_anew`], which ends the audio tracks that are loading too.
+pub(super) static ASKED_ANEW: AtomicU64 = AtomicU64::new(0);
+
+/// The server is to be asked anew: what runs goes back to the queue, and carries
+/// on once it answers.
+pub fn ask_anew(app: &AppRef, w: &AppWindow) {
+    ASKED_ANEW.fetch_add(1, Ordering::Relaxed);
+    hold_signed_out(app, w);
+    super::ask_server();
 }
 
 /// Starts queued downloads while there are free slots.

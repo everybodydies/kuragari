@@ -124,6 +124,12 @@ nonisolated final class BackgroundTransfers: NSObject, Transfers, @unchecked Sen
         queue.addOperation { self.isInFront = false }
     }
 
+    /// What starts from now on connects anew: the user no longer trusts a server.
+    /// Rust stops what is running.
+    func connectAnew() {
+        queue.addOperation { for session in self.sessions { session.flush {} } }
+    }
+
     /// The app stays awake: until `handOver`, it does itself what starts in the
     /// background.
     func stayAwake() {
@@ -442,6 +448,12 @@ extension BackgroundTransfers: URLSessionDownloadDelegate {
             return .notSaved(reason: error.localizedDescription)
         default: return .lost
         }
+    }
+
+    /// iOS asks for its own transfers too, and starts the app for it if need be.
+    func urlSession(_: URLSession, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let (answer, credential) = TrustedByUser.answer(challenge)
+        completionHandler(answer, credential)
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

@@ -1061,7 +1061,7 @@ export component CalendarScreen inherits Rectangle {
             title: AppState.calendar-hiding ? "Nothing here matches" : AppState.calendar-lacking ? "Nothing to show right now" : "Nothing on your calendar yet";
             message: AppState.calendar-hiding ? "Your filters hide everything on your calendar."
                 : AppState.calendar-lacking ? "Some titles couldn't be loaded."
-                : "Airing anime you follow on AniList, new episodes of your library's series and your Seerr requests show up here.";
+                : "Airing anime you follow on AniList or MyAnimeList, new episodes of your library's series and your Seerr requests show up here.";
             if AppState.calendar-hiding: HorizontalLayout {
                 alignment: center;
                 padding-top: 8px;

@@ -4,6 +4,7 @@
 
 use kuragari_core::skipping::{Moment, Offer};
 use kuragari_core::skips::save_show_skips;
+use kuragari_core::songs::Beside;
 
 use super::*;
 
@@ -256,7 +257,18 @@ pub(super) fn update_segments(app: &AppRef, w: &AppWindow, mpv: &Mpv, position: 
         let ahead = moving.map(|part| (session.season_marks.skip_label(&[part.kind]), part));
         let old = session.skipping.hides_button(p.hide_skip_after);
         let skip = turn.jump.map(|to| (to, session.duration));
-        Some((turn.offer, session.skip_cards(label, seconds), ahead, next, skip, turn.ask, old))
+        let cards = session.skip_cards(label, seconds);
+        let beside = if seconds > 0 {
+            Beside::Countdown
+        } else if cards.done || !cards.label.is_empty() && !old || turn.offer == Offer::Next {
+            Beside::Button
+        } else {
+            Beside::Nothing
+        };
+        let skipped = session.skipping.way_back().map(|step| step.kinds.as_slice()).unwrap_or_default();
+        let passed = if held { Duration::ZERO } else { POLL_INTERVAL };
+        crate::songs::follow(app, w, position, session.skipping.parts(), skipped, beside, passed);
+        Some((turn.offer, cards, ahead, next, skip, turn.ask, old))
     }) else {
         return;
     };

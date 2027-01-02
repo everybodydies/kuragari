@@ -8,13 +8,13 @@ use serde_json::{Value, json};
 
 use super::saved::Kind;
 use super::{Client, Title};
-use crate::Result;
+use crate::{Result, mal};
 
 /// What [`Source::read`] goes by, besides the anime's own fields.
 macro_rules! source_fields {
     () => {
         "source(version: 3) sources: relations { edges { relationType(version: 2) node { \
-id type format isAdult countryOfOrigin popularity averageScore title { romaji english native userPreferred } } } }"
+id idMal type format isAdult countryOfOrigin popularity averageScore title { romaji english native userPreferred } } } }"
     };
 }
 pub(super) use source_fields;
@@ -31,6 +31,8 @@ pub struct Source {
 pub struct Work {
     /// Its page on AniList.
     pub url: String,
+    /// The same on MyAnimeList, or "" when AniList doesn't know it.
+    pub mal_url: String,
     pub title: String,
     /// `MediaFormat`: "MANGA", "NOVEL" or "ONE_SHOT".
     pub format: String,
@@ -68,6 +70,7 @@ fn best_work(anime: &Value, kind: &str) -> Option<Work> {
     let title: Title = serde_json::from_value(node["title"].clone()).unwrap_or_default();
     Some(Work {
         url: node["id"].as_u64().map(|id| format!("https://anilist.co/manga/{id}")).unwrap_or_default(),
+        mal_url: node["idMal"].as_u64().map(mal::manga_website).unwrap_or_default(),
         title: title.display()?.to_owned(),
         format: text("format"),
         country: text("countryOfOrigin"),
@@ -118,8 +121,11 @@ mod tests {
 
     #[test]
     fn the_work_has_its_page() {
-        let work = read("MANGA", &[edge("SOURCE", "MANGA", "The manga", 30013, None)]).and_then(|s| s.work);
-        assert_eq!(work.map(|w| w.url).as_deref(), Some("https://anilist.co/manga/30013"));
+        let mut manga = edge("SOURCE", "MANGA", "The manga", 30013, None);
+        let pages = |manga: &Value| read("MANGA", std::slice::from_ref(manga)).and_then(|s| s.work).map(|w| (w.url, w.mal_url)).unwrap();
+        assert_eq!(pages(&manga), ("https://anilist.co/manga/30013".into(), String::new()));
+        manga["node"]["idMal"] = json!(13);
+        assert_eq!(pages(&manga), ("https://anilist.co/manga/30013".into(), "https://myanimelist.net/manga/13".into()));
     }
 
     #[test]

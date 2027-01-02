@@ -272,7 +272,7 @@ pub(super) fn show_hud(w: &AppWindow, text: &str) {
 }
 
 /// Shows `text` above the seek bar, where the jumps are told.
-pub(super) fn show_hud_low(w: &AppWindow, text: &str) {
+pub(crate) fn show_hud_low(w: &AppWindow, text: &str) {
     put_hud(w, text, true);
 }
 

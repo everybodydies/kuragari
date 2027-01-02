@@ -11,9 +11,10 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 
 use crate::away;
+use crate::certificates::{self, Server};
 use crate::requests::{RestoreFailure, check, connected_label, restore_failure};
 use crate::saved::save_sign_in;
-use crate::seerr_address::{connect_error_text, find};
+use crate::seerr_address::{Trouble, connect_error_text, find};
 
 pub const URL_KEY: &str = "seerr.url";
 pub const SECRET_KEY: &str = "seerr.api_key";
@@ -58,6 +59,9 @@ pub struct State {
     pub address: String,
     /// It can't be reached.
     pub away: bool,
+    /// It was to be connected, and its certificate was turned down: the user
+    /// can be asked about it.
+    pub refused: Option<Server>,
 }
 
 impl State {
@@ -75,6 +79,7 @@ impl State {
 
     fn says(&mut self, connected: bool, busy: bool, label: impl Into<String>) {
         (self.connected, self.busy, self.label) = (connected, busy, label.into());
+        self.refused = None;
     }
 }
 
@@ -114,7 +119,7 @@ fn usable<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Link {
     pub const fn new() -> Self {
-        let state = State { connected: false, busy: false, label: String::new(), address: String::new(), away: false };
+        let state = State { connected: false, busy: false, label: String::new(), address: String::new(), away: false, refused: None };
         Link {
             now: Mutex::new(Now { state, client: None, user: None, generation: 0, forget: false }),
             telling: Mutex::new(()),
@@ -251,6 +256,7 @@ pub fn disconnect<H: Host>(app: &Arc<H>) {
             if usable(&app.seerr_link().now).forget {
                 app.store().delete(URL_KEY)?;
                 app.secrets()?.delete(SECRET_KEY)?;
+                certificates::tidy(app.store());
             }
             Ok(())
         });
@@ -274,7 +280,10 @@ async fn saving<H: Host>(app: &Arc<H>, work: impl FnOnce(&H) -> store::Result<()
 async fn first<H: Host>(app: Arc<H>, address: String, api_key: String, generation: u64) {
     let checked = async {
         let client = find(&address, &api_key).await?;
-        check(&client).await.map(|(status, user)| (client, status, user))
+        match check(&client).await {
+            Ok((status, user)) => Ok((client, status, user)),
+            Err(why) => Err(Trouble::new(why, &client)),
+        }
     };
     let checked = checked.await;
     let connected = checked.as_ref().ok().map(|(client, ..)| client.clone());
@@ -287,8 +296,9 @@ async fn first<H: Host>(app: Arc<H>, address: String, api_key: String, generatio
             News::Other
         }
         Err(e) => {
-            log::warn!("seerr: connecting: {e}");
-            now.state.says(false, false, connect_error_text(&e));
+            log::warn!("seerr: connecting: {}", e.why);
+            now.state.says(false, false, e.text());
+            now.state.refused = e.refused();
             News::Looks
         }
     });
@@ -302,6 +312,7 @@ async fn first<H: Host>(app: Arc<H>, address: String, api_key: String, generatio
             return Ok(());
         }
         save_sign_in(&app.secrets()?, app.store(), SECRET_KEY, api_key.trim(), URL_KEY, &base)?;
+        certificates::tidy(app.store());
         let mut now = usable(&link.now);
         // Not if it was disconnected while this was saved.
         now.forget &= now.generation != generation;

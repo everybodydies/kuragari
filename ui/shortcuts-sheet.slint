@@ -175,6 +175,7 @@ component PlayerKeysRight inherits VerticalLayout {
             { keys: [["Q"]], action: "Up next" },
             { keys: [["Enter"]], action: "Skip intro, play up next, try again" },
             { keys: [["G"]], action: "Watch Together" },
+            { keys: [["H"]], action: "Find the song that plays" },
             { keys: [["F"]], action: "Fullscreen (or double-click)" },
             { keys: [["Esc"]], action: "Close, exit fullscreen, leave" },
         ];
@@ -345,7 +346,7 @@ export component ShortcutsSheet inherits Rectangle {
         { keys: [["Ctrl", "1"]], action: "Home" },
         { keys: [["Ctrl", "2"], ["Ctrl", "9"]], sep: "to", action: "Your libraries, in rail order" },
         { keys: [["Ctrl", "K"]], action: "Calendar" },
-        { keys: [["Ctrl", "L"]], action: "Lists (once a tracking service is connected)" },
+        { keys: [["Ctrl", "L"]], action: "Lists (with a tracking service)" },
         { keys: [["Ctrl", "D"]], action: "Downloads" },
         { keys: [["Ctrl", ","]], action: "Settings" },
         { keys: [["Ctrl", "G"]], action: "Watch Together" },

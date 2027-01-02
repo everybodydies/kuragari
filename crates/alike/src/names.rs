@@ -175,7 +175,6 @@ const NOT_FOUND_ON_IPHONE: &[&str] = &["Episodes in total", "Continue with next 
 
 /// Settings that only one app has. `docs/BOTH-APPS.md` says why, or that it is to come.
 const ONLY_DESKTOP: &[&str] = &[
-    "Jellyfin",
     "Notifications",
     "New versions",
     "Messages in the app",

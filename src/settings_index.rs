@@ -52,7 +52,7 @@ pub const SECTIONS: [&str; 13] = [
 /// "show" for what the app calls a series.
 const INDEX: &[(usize, &str, &str, &str)] = &[
     // General
-    (section::GENERAL, "Jellyfin", "Your server and user. Sign out here.", "server account sign out"),
+    (section::GENERAL, "Jellyfin", "Your server and user. Sign out here.", "server account sign out trust certificate https self-signed"),
     (section::GENERAL, "Notifications", "What your system tells you about while Kuragari is open.", "notify alert desktop"),
     (section::GENERAL, "New episodes", "When your server gets an episode of a series you've started watching.", "notify alert desktop show shows"),
     (section::GENERAL, "Arrived requests", "When something you requested on Seerr is on your server.", "notify alert desktop seerr available"),
@@ -79,6 +79,8 @@ const INDEX: &[(usize, &str, &str, &str)] = &[
     (section::PLAYBACK, "Wait before skipping", "For automatic skips, here or on a series' page. The skip button shows the countdown.", "delay countdown seconds automatic intro credits show shows"),
     (section::PLAYBACK, "Skip connected parts together", "One countdown and one jump when automatic parts follow straight on each other.", "joined at once in one go automatic preview recap intro credits"),
     (section::PLAYBACK, "Hide skip button after", "If you don't press it. It comes back with the controls, and Enter still skips.", "fade disappear seconds intro credits never"),
+    (section::PLAYBACK, "Show songs while playing", "A note in the player when Kuragari knows the anime's opening or ending.", "music song opening op ending ed animethemes note name spotify youtube"),
+    (section::PLAYBACK, "Picking a song", "Finds it on Spotify or YouTube, or copies its name.", "music song opening ending search open clicking copy"),
     (section::PLAYBACK, "Use chapter names when the server has no marks", "Finds these parts by chapters named Opening, Ending and so on. Server marks need Jellyfin 10.10 or newer and a plugin.", "chapters segments markers plugin intro opening op ending ed credits recap preview"),
     (section::PLAYBACK, "Count as watched at", "How much of an episode or movie you need to see before it counts as watched: on Jellyfin and the tracking services, and for Delete after watching.", "played threshold percent scrobble"),
     (section::PLAYBACK, "Count as watched when the credits start", "Where your server or a chapter name marks the credits. Everything else counts at 90 %.", "played ending outro segments markers scrobble"),

@@ -296,6 +296,10 @@ const TWO_WAYS: &[(&str, &str)] = &[
         "adb",
         "patterns for dates, with the month short and in full",
     ),
+    (
+        "dby",
+        "the same with the year: in full where the date stands in a sentence",
+    ),
     ("ioerror", "only in the log"),
     ("jsonerror", "only in the log"),
 ];

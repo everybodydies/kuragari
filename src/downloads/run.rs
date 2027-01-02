@@ -143,7 +143,9 @@ fn finish_run(app: &AppRef, list: &Downloads, id: &str, flag: &Arc<RunFlag>, res
 pub(super) async fn run_audio(app: AppRef, client: jellyfin::Client, job: AudioJob) {
     let Some(list) = downloads() else { return };
     let started_by = account(&app);
-    let end = list.fetch_audio(&client, &job, || app.jf().is_some() && account(&app) == started_by && may_start()).await;
+    let asked_anew = || super::queue::ASKED_ANEW.load(Ordering::Relaxed);
+    let before = asked_anew();
+    let end = list.fetch_audio(&client, &job, || asked_anew() == before && app.jf().is_some() && account(&app) == started_by && may_start()).await;
     if list.audio_ended(&job.key, Some(&job.part), end).await {
         save(&app);
         app.on_ui({

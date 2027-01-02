@@ -19,6 +19,7 @@ reach = { path = "../reach" }
 seerr = { path = "../seerr" }
 store = { path = "../store" }
 trackers = { path = "../trackers" }
+trust = { path = "../trust" }
 anyhow = "1"
 jiff = "1.1"
 iana-time-zone = "0.1.65"

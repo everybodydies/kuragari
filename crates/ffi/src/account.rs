@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use jellyfin::{Client, QuickConnect};
 use kuragari_core::address::is_local_address;
+use kuragari_core::certificates::{self, Unsent};
 use kuragari_core::errors::signin_error_text;
 use kuragari_core::tracking::{ANILIST_TOKEN, SIMKL_TOKEN};
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,13 @@ impl Way {
         match self {
             Way::Password { .. } => "password",
             Way::QuickConnect { .. } => "sign-in",
+        }
+    }
+
+    fn unsent(&self) -> Unsent {
+        match self {
+            Way::Password { .. } => Unsent::Password,
+            Way::QuickConnect { .. } => Unsent::SignIn,
         }
     }
 }
@@ -129,9 +137,13 @@ impl Kuragari {
             out.end_group();
             out.hold_downloads();
             kuragari_core::next_season::forget(&out);
-            if let Some(client) = client {
-                tokio::spawn(log_out(client));
-            }
+            tokio::spawn(async move {
+                let left = certificates::unused(&out.store);
+                if let Some(client) = client {
+                    log_out(client).await;
+                }
+                certificates::forget(&out.store, left);
+            });
             forgotten
         })
         .await
@@ -194,7 +206,7 @@ impl Inner {
             .secrets
             .get(TOKEN_SECRET)
             .map_err(|e| unreadable(e.to_string()))?
-            .ok_or_else(|| unreadable("no saved token".into()))?;
+            .ok_or_else(|| unreadable("it isn't in the Keychain".into()))?;
         let client = Client::new(&account.server_url, self.device.clone()).map_err(|e| unreadable(e.to_string()))?;
         client.set_session(Some(jellyfin::Session {
             access_token: token,
@@ -239,7 +251,7 @@ impl Inner {
     }
 
     async fn sign_in(self: Arc<Self>, attempt: u64, address: String, way: Way) -> Result<SignedIn> {
-        let sent = way.sent();
+        let (sent, unsent) = (way.sent(), way.unsent());
         let failed = |e: jellyfin::Error| match e {
             jellyfin::Error::Unauthorized => {
                 Error::sign_in("Wrong username or password.", Some(SignInField::Password))
@@ -248,7 +260,11 @@ impl Inner {
             e => {
                 // Nothing is wrong with the address when Quick Connect is off.
                 let field = (!matches!(e, jellyfin::Error::QuickConnectOff)).then_some(SignInField::Address);
-                Error::sign_in(signin_error_text(&e, &address, &self.this_device, sent), field)
+                let message = signin_error_text(&e, &address, &self.this_device, sent);
+                match e.refused_by().and_then(|server| self.trust_question(&server, unsent)) {
+                    Some(question) => Error::Untrusted { message, question },
+                    None => Error::sign_in(message, field),
+                }
             }
         };
         let typed_http = address.to_ascii_lowercase().starts_with("http://");
@@ -321,6 +337,10 @@ impl Inner {
             // The account before this one could come back at the next launch.
             log::warn!("forgetting the last account: {e}");
         }
+        if saved.is_ok() {
+            // Of the server before this one.
+            certificates::tidy(&self.store);
+        }
         // The older copy's account doesn't go with this token.
         store::rescue::copy_anew(&self.store);
         if let Err(e) = self.store.set(LAST_SERVER_KEY, &account.server_url) {
@@ -359,6 +379,7 @@ impl Inner {
         if let Err(e) = forgotten {
             log::warn!("forgetting an expired session: {e}");
         }
+        certificates::tidy(&self.store);
     }
 
     /// Deletes the saved account and its token. `_session`: locked, so no

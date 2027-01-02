@@ -25,6 +25,7 @@ copies the one from when the app was called rfin.
 | Their seasons on the lists, to go on after one that is finished | settings key `downloads.watching_seasons` |
 | Jellyfin server and account | settings keys `jellyfin.last_server`, `jellyfin.account` |
 | Seerr address, tracker client ids | settings keys `seerr.url`, `simkl.client_id`, `anilist.client_id`, `mal.client_id` |
+| Certificates that the user trusts, each with its server | settings key `trusted.certificates` |
 | Corrected tracker matches | settings key `tracker.matches` (one JSON value, by Jellyfin item id and season) |
 | What was watched at the last look, and what was played here since | settings keys `elsewhere.known`, `elsewhere.here`, `elsewhere.looked` |
 | Simkl lists as last read | settings key `simkl_library` (one JSON value, with whose they are) |

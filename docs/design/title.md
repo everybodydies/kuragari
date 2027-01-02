@@ -43,11 +43,11 @@ same grey: an icon for the kind of work and its own score, or without one the
 icon alone. The icons are comic panels for manga and comics, a quill for light
 and web novels, an open book for books, a gamepad for games and visual novels,
 and layers for anything else. The tooltip says the rest: "Based on the manga
-Frieren", with the score written out below. If the work is known, icon and
-score turn white on hover, and a click or Enter opens its page on AniList; the
-tooltip doesn't say so. Under 540 px of info column it is
-left to the Details panel. An original story is named in that panel alone, where
-every title has the line "Based on", with the kind of work and its name.
+Frieren", with the score and site below. If the work is known, icon and
+score turn white on hover, and a click or Enter opens its page on AniList, or on
+MyAnimeList if only that is connected. Under 540 px of
+info column it is left to the Details panel. Every title has the line "Based on"
+there, also an original story, with the kind of work and its name.
 
 An airing anime (AniList) adds one more pill of the same kind: a clock,
 "Episode 8 of 12 airs" in 500 secondary, the countdown ("in 3 days", "tomorrow",
@@ -133,7 +133,7 @@ seasons have none.
 
 ### The sliders menu
 
-What is set once, if ever, is behind the 50 px sliders icon at the end, also
+What is set once is behind the 50 px sliders icon at the end, also
 among named buttons: "More for this series" or "More for this movie". For a series,
 its menu starts with "What to skip in this series." and a row each for intros,
 recaps, credits and previews with the choice on the right; a row opens "As in
@@ -142,16 +142,16 @@ automatically", and a pick goes back to the list. Any choice of its own lights
 the icon in the accent and adds "Use Settings for all". Parts set in the player
 follow under "Set by you while watching", one row each with "Remove" (and Undo).
 Last, under a line, are Fix match and Manage on Seerr, with "1 waiting" on the
-right while a request there waits for this account's answer, and Open in. That
-leads to the title's web pages on AniList, MyAnimeList, Simkl and Seerr, each
+right while a request there waits for this account's answer, [Songs](songs.md) for anime, and Open
+in. That leads to the title's web pages on AniList, MyAnimeList, Simkl and Seerr, each
 with its logo, as far as they are connected and have it. A
 single one is named instead: "Open in Simkl". Delete from server
-stands by itself at the very end, in `danger`, for an account that Jellyfin lets
-delete the title. A movie has only what is under the line, so without any of it it
-has no sliders. Every row has its icon: a note, a clock going back, rolling lines
+stands by itself at the end, in `danger`, for an account that Jellyfin lets
+delete the title. A movie has only what is under the line, and without that
+no sliders. Every row has its icon: a note, a clock going back, rolling lines
 and an eye for the four parts, the sliders for "Use Settings for all", a part
-between two ends for what was set in the player, the magnifier for Fix match, a
-list for Manage on Seerr, the arrow out of a box for Open in and the bin for Delete.
+between two ends for what was set in the player, a magnifier for Fix match, a
+list for Manage on Seerr, a note for Songs, an arrow out of a box for Open in and a bin for Delete.
 
 ### Version
 
@@ -287,5 +287,6 @@ beside Back.
   it was made from: an icon for the kind of work with its score, or alone without
   one. They are the desktop's, as system symbols, with a closed book for the
   quill. A tap opens a small popover, where the desktop has its tooltip: "Based
-  on the manga Frieren". If the work is known, it ends with "Open in AniList ↗"
-  in the accent, and a tap anywhere on it opens the work's page in the app. The details at the end of the page say it too.
+  on the manga Frieren". If the work is known, it ends with "Open in AniList ↗",
+  or "Open in MyAnimeList ↗", in the accent, and a tap anywhere on it opens
+  the page in the app. The details say it too.

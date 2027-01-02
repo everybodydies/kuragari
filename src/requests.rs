@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use kuragari_core::certificates::Unsent;
 use kuragari_core::again::{Again, Passes, said};
 use kuragari_core::lists::{EntryId, Sources, Target, Wanted, Wish, page_on_seerr, plain_name};
 use kuragari_core::next_season::{self, Next};
@@ -301,6 +302,13 @@ impl Host for App {
         let app = self.clone();
         self.on_ui(move |w| {
             show_link(w, &now);
+            crate::certificates::show(&app, w);
+            if let Some(server) = &now.refused {
+                let st = w.global::<AppState>();
+                let (url, key) = (st.get_seerr_url(), st.get_seerr_api_key());
+                let again = move |app: &AppRef, _: &AppWindow| seerr_link::connect(app, &url, key.to_string());
+                crate::certificates::ask(&app, w, server, Unsent::ApiKey, again, |_, _| {});
+            }
             match news {
                 News::Looks => {}
                 News::Other => {

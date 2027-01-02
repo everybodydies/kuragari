@@ -172,7 +172,9 @@ export component MenuRow inherits Rectangle {
             if root.service != "": ServiceIcon {
                 service: root.service;
                 size: 16px;
-                color: root.enabled ? Theme.accent : Theme.text-secondary;
+                // Spotify and YouTube want theirs in plain white.
+                color: !root.enabled ? Theme.text-secondary
+                    : root.service == "Spotify" || root.service == "YouTube" ? Theme.on-art : Theme.accent;
             }
             if root.icon != "": Icon {
                 name: root.icon;

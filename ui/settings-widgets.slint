@@ -1553,8 +1553,8 @@ export component SyncButton inherits MenuButton {
 
 // What is set once for a title, if ever, on its page: an icon among the named
 // tools. A show's own say over the "Skip ..." settings, one row for each part
-// with its choices behind it, then Fix match, Manage on Seerr, Open in and
-// Delete from server. A movie has only what is under the line.
+// with its choices behind it, then Fix match, Manage on Seerr, Songs, Open
+// in and Delete from server. A movie has only what is under the line.
 export component TitleOptionsButton inherits MenuButton {
     in property <string> key;    // the title's id
     in property <string> title;
@@ -1565,13 +1565,15 @@ export component TitleOptionsButton inherits MenuButton {
     // Seerr can know the title, and what waits for an answer there.
     in property <bool> on-seerr;
     in property <string> waiting;
+    // It is anime, whose openings and endings can be looked up.
+    in property <bool> has-songs;
     // This account may delete it from the server.
     in property <bool> can-delete;
     // A row under the line opens a sheet, and if it was picked with the
     // keyboard.
     callback sheet-opened(bool);
     property <[Opt]> sites: AppState.title-sites(AppState.tracker-lines, root.on-seerr);
-    foot: AppState.title-actions(root.can-match && !AppState.offline, root.on-seerr && !AppState.seerr-away, root.waiting, root.sites, root.can-delete && !AppState.offline);
+    foot: AppState.title-actions(root.can-match && !AppState.offline, root.on-seerr && !AppState.seerr-away, root.waiting, root.has-songs, root.sites, root.can-delete && !AppState.offline);
     // Without the server a film may have nothing left in it.
     enabled: root.is-series || root.foot.length > 0;
     // The choices of "Open in" show, not those of a part to skip.
@@ -1583,7 +1585,8 @@ export component TitleOptionsButton inherits MenuButton {
             return;
         }
         root.sheet-opened(root.by-key);
-        if v == 0 { AppState.match-open(); } else if v == 1 { AppState.manage-on-seerr(); } else { AppState.server-delete(root.key, root.title); }
+        if v == 0 { AppState.match-open(); } else if v == 1 { AppState.manage-on-seerr(); }
+        else if v == 3 { AppState.songs-of-title(); } else { AppState.server-delete(root.key, root.title); }
     }
     extra-heading: "Set by you while watching";
     extra-removed(m) => { AppState.remove-mark(root.key, m.season, m.part); }
@@ -1656,6 +1659,7 @@ export component FadeIn inherits Rectangle {
 export component ConfirmButtons inherits FadeIn {
     in property <string> text;
     in property <string> icon: "trash";
+    in property <string> kind: "danger";
     in property <string> cancel-text: "Cancel";
     in property <bool> compact: true;
     // Off until it may be confirmed.
@@ -1686,7 +1690,7 @@ export component ConfirmButtons inherits FadeIn {
         yes := Button {
             text: root.text;
             icon: root.icon;
-            kind: "danger";
+            kind: root.kind;
             compact: root.compact;
             enabled: root.enabled;
             clicked => { if root.ready { root.confirmed(); } }

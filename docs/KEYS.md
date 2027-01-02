@@ -57,6 +57,7 @@ Search page, they type as usual.
 | `U` | Undo a long jump or automatic skip |
 | `Ctrl`+`Z` | Press Undo on a message, such as after removing a part to skip |
 | `G` | Watch Together |
+| `H` | Find the song of the opening or ending, or open Songs |
 | `Enter` | Skip intro, play up next, try again, start a rewatch, save a marked part; held down, it counts once |
 | `Esc` | Close, exit fullscreen, leave |
 

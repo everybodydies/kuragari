@@ -196,10 +196,14 @@ export component TipLayer inherits Rectangle {
     // Kept this far inside the window.
     property <length> margin: 8px;
     property <bool> beside: root.info.side == TipSide.beside;
-    // Room for a tip of two lines, from the control's middle.
-    property <length> room: 84px;
+    // Room for it, from the control's middle: for a tip of two lines, or for a
+    // taller one.
+    property <length> two-lines: 84px;
+    property <length> room: Math.max(root.two-lines, root.info.h / 2 + root.info.gap + tip.height + root.margin);
     property <length> middle: root.info.y + root.info.h / 2;
-    property <bool> below: root.middle < root.room
+    // A tall one that fits on neither side goes to the roomier.
+    property <bool> below: root.middle < root.two-lines
+        || (root.middle < root.room && root.middle < root.height / 2)
         || (root.info.side == TipSide.below && root.middle <= root.height - root.room);
     property <bool> left: root.info.x + root.info.w + root.info.gap + tip.width + root.margin > root.width;
 

@@ -38,7 +38,8 @@ in [motion.md](motion.md).
   keeps it and goes back, 0 sets it back to 0. A switch
   that is on tints its icon `accent`. The button carries the 2 px accent
   mark while the sleep timer runs. Speed, zoom, sleep timer, sync, audio
-  output, shaders and the overlay live only here; autoplay, loudness and
+  output, shaders and the overlay live only here, and Songs, for anime, opens the
+  [sheet of its page](songs.md); autoplay, loudness and
   channels are the same settings as in Settings.
 - Up next list (Q, episodes only): a 400 px list with the episode playing on
   top ("Now playing" in `accent`), then those after it: 96 px still, title,
@@ -86,7 +87,7 @@ in [motion.md](motion.md).
   lists stack, or, in windows under 520 px high, sit side by side, narrower.
 - One HUD pill at a time for transient changes. Volume, speed and the
   audio and subtitle track show at the top centre; jumps, and what
-  the Skip and Up next cards say ("Skip cancelled", "Countdown stopped"), show at the
+  the Skip and Up next cards and the song's note say ("Skip cancelled", "Countdown stopped"), show at the
   bottom centre, 20 px over the controls. A jump says
   first what it was, in 600 ("−10 s", "50%", a chapter's name, which is cut when
   it is too long), beside it in `text-secondary` where it landed. After a jump of more than 30 s the way
@@ -96,7 +97,7 @@ in [motion.md](motion.md).
   The jump pill keeps that height with the
   controls hidden, and moves up over the seek bar's hover preview, a toast,
   and any menu, Skip or Up next card or centre status it would touch. In a
-  window too low for that it stays away, and U still works. In a narrow
+  window too low for that it stays away, and U still works; what a card says stands at the top then. In a narrow
   window, what a card says waits until the card, or its
   "Cancel", has faded out from under it.
   Toasts are for things outside the player.
@@ -157,7 +158,7 @@ in [motion.md](motion.md).
   finger is 50 points away from it, and a quarter from 100. Under it are capsules with
   words: Up Next, Chapters, Skip Parts, and at the right end one with speed,
   audio and subtitles, and "…" (previous episode, sleep timer, sync, file
-  info). They say what is on: the
+  info and, for anime, Songs in a panel at the side). They say what is on: the
   speed stands there as "1.5×", the subtitles' symbol is filled in, and a small
   moon is on the "…" while the sleep timer runs. All of it is there from the
   start, dimmed until the video is, so no button comes in late.
