@@ -252,6 +252,8 @@ These run by themselves. Each file in `.github/workflows` says at its top what i
 - A stranger's pull request runs its own version of these files. So none of them gets a
   secret or may change anything here, and they must use `pull_request`, never
   `pull_request_target`.
+- GitHub often has no free Mac. `iphone-again` then starts `iphone` again, for an hour and a
+  half, so "The job was not acquired by Runner" needs nothing from you until then.
 - A known hole that doesn't touch Kuragari goes into `deny.toml`, with the reason.
 
 App files are only built when started by hand, under Actions > Run workflow:
