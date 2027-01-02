@@ -104,6 +104,18 @@ pub struct PlaybackStart {
 }
 
 impl PlaybackStart {
+    /// With the addresses mpv is to open: a way through this device where only the user
+    /// trusts the server's certificate. [`Client::get_bytes`] can't use those, as it
+    /// signs in only at the server itself.
+    pub fn for_mpv(mut self) -> Self {
+        let way = |url: &str| trust::relay::address(&tokio::runtime::Handle::current(), url);
+        self.stream_url = way(&self.stream_url);
+        for s in &mut self.external_subtitles {
+            s.url = way(&s.url);
+        }
+        self
+    }
+
     /// Audio tracks of the chosen source, in file order.
     pub fn audio_streams(&self) -> impl Iterator<Item = &MediaStream> {
         self.media_source
@@ -297,12 +309,6 @@ fn url_extension(url: &str) -> Option<String> {
 
 /// Compared on the text itself, not a parsed URL: parsing drops spaces and
 /// control characters that mpv would still see.
-/// What mpv is to open for `url`: itself, or a way through here if only the user trusts
-/// the server's certificate.
-fn for_mpv(url: &str) -> String {
-    trust::relay::address(&tokio::runtime::Handle::current(), url)
-}
-
 fn is_web_url(url: &str) -> bool {
     ["http://", "https://"].iter().any(|p| url.get(..p.len()).is_some_and(|start| start.eq_ignore_ascii_case(p)))
 }
@@ -440,12 +446,11 @@ impl Client {
                     is_forced: st.is_forced,
                     inside_video: !st.is_external,
                 })
-            });
-
-        let external_subtitles = external_subtitles.map(|s: ExternalSubtitle| ExternalSubtitle { url: for_mpv(&s.url), ..s }).collect();
+            })
+            .collect();
         Ok(PlaybackStart {
             item_id: item_id.to_owned(),
-            stream_url: for_mpv(&stream_url),
+            stream_url,
             play_session_id,
             media_source_id: source.id.clone(),
             play_method,

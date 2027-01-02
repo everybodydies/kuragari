@@ -249,6 +249,14 @@ pub fn behind(url: &str) -> Option<Server> {
     Server::of(url).or_else(|| known().sent_on.get(&Server::without_https(url)?).cloned())
 }
 
+/// Whether `to` is another https server at the host of `from`, whose certificate only
+/// the user trusts: a check isn't told the port, so that one mustn't be asked over the
+/// connections of this one.
+pub fn is_beside(from: &str, to: &str) -> bool {
+    let (Some(from), Some(to)) = (behind(from), Server::of(to)) else { return false };
+    from.host == to.host && from.port != to.port && trusted(&from).is_some()
+}
+
 /// Calls `told` when a server's certificate is turned down, for each certificate
 /// once, and with `None` when one is accepted again. From any thread. With
 /// [`Refused::instead_of`] the server has another than the one trusted for it.
@@ -346,7 +354,13 @@ impl Verifier {
             For::Host(own) if own.host != host => false,
             For::Host(_) | For::Any => {
                 let print = Fingerprint::of(certificate);
-                known().trusted.iter().any(|(server, trusted)| server.host == host && *trusted == print)
+                let known = known();
+                if let For::Host(own) = &self.whom
+                    && let Some(server) = known.sent_on.get(own)
+                {
+                    return known.trusted.get(server) == Some(&print);
+                }
+                known.trusted.iter().any(|(server, trusted)| server.host == host && *trusted == print)
             }
         }
     }

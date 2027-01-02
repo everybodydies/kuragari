@@ -64,11 +64,13 @@ When the device doesn't trust a server's certificate, the user can (`crates/trus
 - `trust::secure` gives a `reqwest` client this check. Every client that talks to
   Jellyfin or Seerr, or loads pictures, needs it. TLS sessions aren't resumed, as that would
   skip the check.
+- A check isn't told the port. So `trust::is_beside` keeps Jellyfin's client from asking
+  another port of a server that only the user trusts.
 - A certificate that is turned down is noted, and `certificates::question` makes the
   question of it. `Error::refused_by` and `seerr_link::State::refused` say when to ask:
   before a password or key is sent. `certificates::on_news` tells when a server in use
   has another one than was trusted, once for each, and the app then warns by itself.
-- mpv can't be told to accept one certificate. So `playback_info` gives it an address on
+- mpv can't be told to accept one certificate. So `PlaybackStart::for_mpv` gives it an address on
   this device for such a server, and `trust::relay` passes the video on over a
   checked connection. Each address holds a random key and leads only to that server.
 - On the iPhone, iOS loads pictures and downloads itself and asks `TrustedByUser` about

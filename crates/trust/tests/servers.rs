@@ -62,6 +62,10 @@ impl ResolvesServerCert for Shown {
     }
 }
 
+fn json(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+}
+
 struct Site {
     url: String,
     server: Server,
@@ -90,7 +94,18 @@ impl Site {
                         head.push(stream.read_u8().await?);
                     }
                     let head = String::from_utf8_lossy(&head).into_owned();
-                    let answer = if head.starts_with("GET /away") {
+                    // "/beside-8921": the service at that port.
+                    let beside = head.split_once("/beside-").map(|(_, at)| at.chars().take_while(char::is_ascii_digit).collect::<String>());
+                    let beside = beside.map(|port| {
+                        format!("HTTP/1.1 302 Found\r\nLocation: https://localhost:{port}/there\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    });
+                    let playback = json(r#"{"PlaySessionId":"p","MediaSources":[{"Id":"1","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[
+                        {"Type":"Subtitle","Index":2,"Codec":"srt","IsExternal":true,"DeliveryUrl":"/Videos/1/1/Subtitles/2/0/Stream.srt"}]}]}"#);
+                    let answer = if let Some(beside) = &beside {
+                        beside
+                    } else if head.contains("/PlaybackInfo") {
+                        &playback
+                    } else if head.starts_with("GET /away") {
                         "HTTP/1.1 302 Found\r\nLocation: http://example.com/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     } else if head.to_ascii_lowercase().contains("range: bytes=1-2") {
                         "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 1-2/5\r\nContent-Length: 2\r\nConnection: close\r\n\r\nel"
@@ -370,4 +385,47 @@ async fn two_services_at_one_host_are_not_mixed_up() {
     assert_eq!(trust::behind(at_jellyfin), Some(jellyfin.server.clone()));
     assert!(trust::refused(&seerr.server).is_some());
     assert_eq!(trust::refused(&jellyfin.server), None);
+}
+
+#[tokio::test]
+async fn trust_ends_at_the_port() {
+    // The same certificate, as a service beside it can have.
+    let made = own_made(params("localhost"));
+    let (site, other) = (Site::start(made.clone()).await, Site::start(made.clone()).await);
+    trust::trust(site.server.clone(), made.print());
+    let device = || jellyfin::DeviceInfo { client: "c".into(), version: "1".into(), device: "d".into(), device_id: "i".into() };
+    let to_other = format!("{}/beside-{}", site.url, other.server.port());
+
+    let client = jellyfin::Client::new(&site.url, device()).unwrap();
+    assert!(client.get_bytes(&format!("{}/there", site.url)).await.is_ok());
+    assert!(client.get_bytes(&to_other).await.is_err(), "sent on to it");
+    assert!(client.get_bytes(&other.url).await.is_err(), "asked for it");
+    // Without https:// it tries further addresses, and says this if none is Jellyfin.
+    for typed in [to_other.as_str(), to_other.trim_start_matches("https://")] {
+        let Err(e) = jellyfin::Client::discover(typed, device()).await else { panic!("it is another server") };
+        assert!(matches!(&e, jellyfin::Error::Redirected(to) if to.starts_with(&other.url)), "{e:?}");
+    }
+    assert_eq!(other.asked(), 0);
+    assert_eq!((trust::refused(&site.server), trust::refused(&other.server)), (None, None));
+}
+
+#[tokio::test]
+async fn only_mpv_goes_through_here() {
+    let made = own_made(params("localhost"));
+    let site = Site::start(made.clone()).await;
+    trust::trust(site.server.clone(), made.print());
+    let device = jellyfin::DeviceInfo { client: "c".into(), version: "1".into(), device: "d".into(), device_id: "i".into() };
+    let client = jellyfin::Client::new(&site.url, device).unwrap();
+    client.set_session(Some(jellyfin::Session { access_token: "token".into(), user_id: "u".into(), ..Default::default() }));
+    let start = client.playback_info("1").await.unwrap();
+
+    // A download gets its subtitles itself, signed in.
+    client.get_bytes(&start.external_subtitles[0].url).await.unwrap();
+    let asked = site.asked.lock().unwrap().last().unwrap().to_lowercase();
+    assert!(asked.contains("stream.srt") && asked.contains("authorization: "), "{asked}");
+
+    let start = start.for_mpv();
+    for url in [&start.stream_url, &start.external_subtitles[0].url] {
+        assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+    }
 }
