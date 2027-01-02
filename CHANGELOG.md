@@ -24,6 +24,8 @@ says so.
 
 - The Calendar's hint names MyAnimeList beside AniList, and the list of keys no longer
   cuts off a line (the keys: Linux).
+- Seerr at home connects with a short address such as `192.168.1.20:5055`, and with
+  the address of any of its pages. If it doesn't work, Kuragari says what to check.
 
 ## 0.9.0 (2027-01-02)
 
