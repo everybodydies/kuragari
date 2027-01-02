@@ -1,8 +1,8 @@
 # HTTPS in front of the made-up Jellyfin (server.py), with the certificates from start.sh.
-# $ROUND/cert-8443 names the one it has now: another name closes every open connection, as a
+# $ROUND/cert-8443 (and cert-8444, for the made-up Seerr) names the one it has now: another name closes every open connection, as a
 # server that was started anew does. $ROUND/tls.log: each connection, and each request without its query.
 import os, re, select, socket, ssl, sys, threading, time
-D = os.environ["ROUND"]; LOG = open(D + "/tls.log", "a", buffering=1); TO = {8443: 8134}; OPEN = {p: set() for p in TO}; N = [0]
+D = os.environ["ROUND"]; LOG = open(D + "/tls.log", "a", buffering=1); TO = {8443: 8134, 8444: 8126}; OPEN = {p: set() for p in TO}; N = [0]
 def say(*a): t = time.time(); LOG.write(time.strftime("%H:%M:%S", time.localtime(t)) + f".{int(t % 1 * 1000):03d} " + " ".join(map(str, a)) + "\n")
 def name(port):
     try: return open(f"{D}/cert-{port}").read().strip()

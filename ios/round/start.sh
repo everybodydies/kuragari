@@ -6,6 +6,7 @@
 #   ios/round/start.sh          makes the videos and certificates, then serves until it is ended
 #   ios/round/start.sh ready    waits until it answers
 #   ios/round/start.sh cert b   gives the HTTPS side another certificate: a, b, expired or othername
+#   ios/round/start.sh cert b 8444    the same for the made-up Seerr, whose key is "good"
 #   ios/round/start.sh log      what reached the HTTPS side
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -14,7 +15,7 @@ case "${1:-}" in
 ready)
     for _ in $(seq 600); do curl -skf https://127.0.0.1:8443/System/Info/Public >/dev/null && exit 0; sleep 1; done
     echo "The made-up server didn't come up." >&2; exit 1 ;;
-cert) printf '%s' "$2" >"$ROUND/cert-8443"; sleep 1; exit 0 ;;
+cert) printf '%s' "$2" >"$ROUND/cert-${3:-8443}"; sleep 1; exit 0 ;;
 log) cat "$ROUND/tls.log"; exit 0 ;;
 esac
 
@@ -54,7 +55,10 @@ own b "$here_too" 20260601000000Z 20280601000000Z
 own expired "$here_too" 20240101000000Z 20261215000000Z
 own othername "DNS:media.example.com" 20260101000000Z 20271231000000Z
 printf a >cert-8443
+printf a >cert-8444
 
 python3 "$here/server.py" &
-trap 'kill $! 2>/dev/null' EXIT
+server=$!
+python3 "$here/seerr.py" &
+trap 'kill $server $! 2>/dev/null' EXIT
 python3 "$here/front.py" 7000
