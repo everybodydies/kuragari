@@ -44,15 +44,7 @@ struct AboutView: View {
     }
 
     private func link(_ title: String, _ address: String) -> some View {
-        Button { page = WebPage(address) } label: {
-            HStack {
-                Text(title).foregroundStyle(Theme.text)
-                Spacer(minLength: 8)
-                arrow
-            }
-            .contentShape(.rect)
-        }
-        .id(title)
+        PageRow(title: title, address: address, page: $page).id(title)
     }
 
     private func credit(_ name: String, _ part: String, _ address: String, logo: String? = nil) -> some View {
@@ -71,14 +63,10 @@ struct AboutView: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                arrow
+                PageArrow()
             }
             .contentShape(.rect)
         }
-    }
-
-    private var arrow: some View {
-        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
     }
 }
 
