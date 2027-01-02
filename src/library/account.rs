@@ -57,7 +57,7 @@ pub fn restore_session(app: &AppRef, w: &AppWindow) {
         async move {
             let token = tokio::task::spawn_blocking(|| store::secrets::get(TOKEN_SECRET))
                 .await??
-                .context("no saved token")?;
+                .context("it isn't in the keychain")?;
             let client = Client::new(&acct.server_url, device)?;
             client.set_session(Some(jellyfin::Session {
                 access_token: token,

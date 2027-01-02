@@ -30,6 +30,7 @@ says so.
 - The icon for the manga or novel an anime is based on opens MyAnimeList if that is
   connected and AniList isn't. Point at it to see where a click leads; on the iPhone,
   tap it.
+- Without a keychain, Kuragari says which programs keep your sign-ins. (Linux)
 
 ### Fixed
 
@@ -37,6 +38,8 @@ says so.
 
 ### Fixed
 
+- The Calendar's hint names MyAnimeList beside AniList, and the list of keys no longer
+  cuts off a line (the keys: Linux).
 - Seerr at home connects with a short address such as `192.168.1.20:5055`, and with
   the address of any of its pages. If it doesn't work, Kuragari says what to check.
 

@@ -344,7 +344,8 @@ fn install_secrets() -> Option<String> {
         Err(e) => {
             log::warn!("no OS keychain: {e}");
             store::secrets::install(store::secrets::Secrets::in_memory());
-            Some("No system keychain found, so sign-ins won't be remembered after you quit.".into())
+            let help = if cfg!(target_os = "linux") { " Install GNOME Keyring, KWallet or KeePassXC to keep them." } else { "" };
+            Some(format!("No system keychain found, so sign-ins won't be remembered after you quit.{help}"))
         }
     }
 }

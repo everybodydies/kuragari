@@ -206,7 +206,7 @@ impl Inner {
             .secrets
             .get(TOKEN_SECRET)
             .map_err(|e| unreadable(e.to_string()))?
-            .ok_or_else(|| unreadable("no saved token".into()))?;
+            .ok_or_else(|| unreadable("it isn't in the Keychain".into()))?;
         let client = Client::new(&account.server_url, self.device.clone()).map_err(|e| unreadable(e.to_string()))?;
         client.set_session(Some(jellyfin::Session {
             access_token: token,
