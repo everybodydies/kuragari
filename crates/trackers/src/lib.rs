@@ -3,12 +3,14 @@
 //! Written from the public API documentation only:
 //! - Simkl: <https://api.simkl.org> (AUTH V2 device flow, `/sync/history`, `/users/settings`)
 //! - AniList: <https://docs.anilist.co> (implicit grant, GraphQL schema, rate limiting)
+//! - AnimeThemes: <https://api-docs.animethemes.moe/graphql/> (songs of anime, no account)
 //!
 //! No client ids or secrets live in this crate: they are constructor arguments.
 //! All clients are async, `Clone + Send + Sync`, and accept a base URL so they
 //! can be pointed at a mock server.
 
 pub mod anilist;
+pub mod animethemes;
 mod cancel;
 mod error;
 mod limit;

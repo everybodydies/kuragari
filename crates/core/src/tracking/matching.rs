@@ -3,11 +3,11 @@
 
 use super::*;
 
-fn parse_id<T: std::str::FromStr>(item: &Item, name: &str) -> Option<T> {
+pub(super) fn parse_id<T: std::str::FromStr>(item: &Item, name: &str) -> Option<T> {
     item.provider_id(name)?.trim().parse().ok()
 }
 
-fn imdb_id(item: &Item) -> Option<String> {
+pub(super) fn imdb_id(item: &Item) -> Option<String> {
     item.provider_id("Imdb")
         .map(str::trim)
         .filter(|s| s.starts_with("tt"))

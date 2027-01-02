@@ -8,7 +8,9 @@ use std::time::Duration;
 use jellyfin::{MediaSegment, SegmentKind};
 use kuragari_core::marks::in_a_row;
 use kuragari_core::skipping::{self, Step};
+use kuragari_core::songs::{Beside, SongCard};
 
+use crate::songs::{HeardSongs, Song, SongPart};
 use crate::{PartKind, Segment};
 
 /// How things stand. See [`SkipRules::follow`].
@@ -41,6 +43,14 @@ pub struct SkipMoment {
     pub speed: Option<f64>,
     /// What the card over the credits still counts, if it does.
     pub credits_left: Option<u32>,
+}
+
+/// The song to show that it is known.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SongNow {
+    pub song: Song,
+    /// Also without the controls.
+    pub alone: bool,
 }
 
 /// What to show.
@@ -111,6 +121,7 @@ struct State {
     parts: Vec<Segment>,
     /// The last one that moves which was jumped over, for the way back's words.
     jumped: Option<Segment>,
+    song: SongCard,
 }
 
 impl State {
@@ -212,6 +223,49 @@ impl SkipRules {
         let State { rules, parts, .. } = &mut *state;
         let offer = rules.offer(&moment(now), modes(parts));
         state.shown(offer)
+    }
+
+    /// The song of the opening or ending that plays or was just skipped. Call it
+    /// after [`Self::follow`], with `button`: whether the button for a part, the
+    /// way back or the next episode is in sight. `passed`: seconds since the last
+    /// time.
+    pub fn song(&self, position: f64, button: bool, counts: bool, passed: f64) -> Option<SongNow> {
+        let State { rules, song, .. } = &mut *self.state();
+        let at = rules.parts().iter().filter(|p| (p.start_secs..p.end_secs).contains(&position)).map(|p| p.kind);
+        let skipped = rules.way_back().map(|step| step.kinds.as_slice()).unwrap_or_default();
+        let beside = if counts {
+            Beside::Countdown
+        } else if button {
+            Beside::Button
+        } else {
+            Beside::Nothing
+        };
+        song.follow(at, skipped, beside, Duration::try_from_secs_f64(passed).unwrap_or_default());
+        song.shown().map(|s| SongNow { song: s.song.clone().into(), alone: s.alone })
+    }
+
+    /// They can come late, when the opening is over already.
+    pub fn set_songs(&self, songs: Arc<HeardSongs>) {
+        self.state().song.set_songs(songs.0.clone());
+    }
+
+    /// The settings say not to show them any more.
+    pub fn clear_songs(&self) {
+        self.state().song = SongCard::default();
+    }
+
+    /// Where the songs are heard, for the timeline.
+    pub fn song_parts(&self) -> Vec<SongPart> {
+        let State { rules, song, .. } = &mut *self.state();
+        let parts = song.songs().parts(rules.parts());
+        parts.map(|(part, song)| SongPart { name: song.name(), start: part.start_secs, end: part.end_secs }).collect()
+    }
+
+    /// For the next video, after `last`: the song of an ending that was skipped
+    /// stays its time.
+    pub fn goes_on_from(&self, last: Arc<Self>) {
+        let song = last.state().song.clone().next();
+        self.state().song = song;
     }
 
     /// The skip button was tapped: where to jump. `length`: of the video, 0:

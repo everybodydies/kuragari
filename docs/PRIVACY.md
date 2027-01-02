@@ -25,11 +25,14 @@ Kuragari also asks these for data. Like any website, they see your IP address:
 - with only MyAnimeList connected, AniList, for airing times, Discover, searches and
   which anime is which. AniList then sees which anime are asked for, what you search
   for and the filters you pick, but not your MyAnimeList name.
+- AnimeThemes, for the names of openings and endings, when you open Songs. With "Show
+  songs while playing" on (Settings > Playback, off at first), also for the anime you
+  watch or have downloaded. It then sees which anime are asked for.
 - TMDB, AniList, MyAnimeList and Simkl, for some posters (Simkl's through the image
   service wsrv.nl)
 
-Trailers on other sites and links to a title's page open only when you choose them.
-Those sites then see your visit like any other.
+Trailers on other sites, searches for a song and links to a title's page open only when
+you choose them. Those sites then see your visit like any other.
 
 Each service handles what it gets by its own privacy policy:
 [Simkl](https://simkl.com/about/policies/privacy/), [AniList](https://anilist.co/terms),

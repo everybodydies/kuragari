@@ -55,6 +55,7 @@ struct MissingTitleView: View {
     @State private var loadingStandings = Loading()
     @State private var friends: Friends?
     @State private var loadingFriends = Loading()
+    @State private var songs: SongsPick?
     /// It is being put on a list.
     @State private var isAdding = false
     @State private var adds = 0
@@ -236,6 +237,7 @@ struct MissingTitleView: View {
             // Which one it is on Seerr may be known now.
             .onChange(of: opener.asked?.entry) { read() }
             .sheet(item: $asked) { RequestSheet(pick: $0.pick, title: $0.title, only: $0.season, isOnPage: true) }
+            .sheet(item: $songs) { SongsSheet(pick: $0) }
             .sheet(item: $rating) { rating in
                 RateSheet(title: name, rating: rating, outOfHundred: ratesOutOfHundred) {
                     // The service may not answer now.
@@ -460,16 +462,26 @@ struct MissingTitleView: View {
                     .menuOrder(.fixed)
                 }
             }
-            Section { openIn }
+            Section {
+                if let entry = songsEntry(entries: entries.map(\.entry) + (standings ?? []).map(\.entry)) {
+                    SongsButton { songs = SongsPick(of: .entry(id: entry), title: name) }
+                }
+                openIn
+            }
         }
         .menuOrder(.fixed)
         .tint(.primary)
     }
 
-    private var openIn: some View {
+    /// Its pages on the services.
+    private var webPages: [(service: String, url: String)] {
         let own = isFromSeerr ? pages.map { (service: $0.service, url: $0.url) } : entries.map { (service: $0.service, url: $0.url) }
         let others = (standings ?? []).filter { one in !one.url.isEmpty && !own.contains { $0.service == one.service } }.map { (service: $0.service, url: $0.url) }
-        let all = (own + others).compactMap { one in WebPage(one.url).map { (service: one.service, page: $0) } }
+        return own + others
+    }
+
+    private var openIn: some View {
+        let all = webPages.compactMap { one in WebPage(one.url).map { (service: one.service, page: $0) } }
         let onSeerr: (() -> Void)? = isFromSeerr || app.seerr.connected ? { openOnSeerr() } : nil
         return OpenInMenu(pages: all, visit: visit, onSeerr: onSeerr)
     }

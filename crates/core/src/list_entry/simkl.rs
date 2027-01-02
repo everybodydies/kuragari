@@ -318,8 +318,8 @@ mod tests {
         let k = show(0, Some(ListName::Watching));
         let e = edit(&k, |f| f.notes = " Good \n".into()).unwrap();
         assert_eq!((e.note.as_deref(), e.new_note), (Some("Good"), true));
-        assert!(edit(&k, |f| f.notes = "é".repeat(140).into()).is_ok());
-        assert_eq!(edit(&k, |f| f.notes = "é".repeat(141).into()).unwrap_err(), "Simkl keeps notes of up to 140 characters. This one has 141.");
+        assert!(edit(&k, |f| f.notes = "é".repeat(140)).is_ok());
+        assert_eq!(edit(&k, |f| f.notes = "é".repeat(141)).unwrap_err(), "Simkl keeps notes of up to 140 characters. This one has 141.");
     }
 
     #[test]

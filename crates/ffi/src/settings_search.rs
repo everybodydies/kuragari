@@ -121,6 +121,8 @@ const INDEX: &[(P, &str, There, &str)] = &[
     (P::Playback, "Skip Connected Parts Together", Always, "joined at once in one go automatic preview recap intro credits"),
     (P::Playback, "Hide Skip Button After", Always, "fade disappear seconds intro credits never"),
     (P::Playback, "Use Chapter Names", Always, "skip intro"),
+    (P::Playback, "Show Songs While Playing", Always, "music opening op ending ed animethemes note name spotify youtube"),
+    (P::Playback, "Picking a Song", Always, "music opening op ending ed spotify youtube copy name"),
     (P::Playback, "Count as Watched At", Always, "percent finished played scrobble"),
     (P::Playback, "Count as Watched When the Credits Start", Always, "finished played scrobble"),
     (P::Playback, "Skip Length", Always, "seconds seek jump forward back double tap lock screen 10 30"),

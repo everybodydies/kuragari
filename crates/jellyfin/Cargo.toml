@@ -7,6 +7,9 @@ description = "Async Jellyfin HTTP API client for Kuragari"
 license = "GPL-3.0-or-later"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 prose = { path = "../prose" }
 reach = { path = "../reach" }

@@ -35,6 +35,9 @@ struct PlayerView: View {
     @State private var waitsInVain = false
     /// Said for a moment after a double tap.
     @State private var jump: Jump?
+    /// The note beside the skip button says its song.
+    @State private var songIsOpen = false
+    @State private var openSong: Song?
 
     init(model: PlayerModel) {
         self.model = model
@@ -96,7 +99,7 @@ struct PlayerView: View {
                 .background(.black)
             } else {
                 PlayerControls(
-                    model: model, shown: controlsUp, name: name, countdownRoom: countdownRoom, settles: settles, marks: marks, lags: lags, scrubbing: $scrubbing, menuOpen: $menuOpen, volumeHeld: $volumeHeld,
+                    model: model, shown: controlsUp, name: name, countdownRoom: countdownRoom, settles: settles, marks: marks, lags: lags, songIsOpen: songIsOpen, scrubbing: $scrubbing, menuOpen: $menuOpen, volumeHeld: $volumeHeld,
                     panel: $panel, touches: $touches
                 ) { dismiss() }
                     .padding(.trailing, besidePanel)
@@ -206,6 +209,10 @@ struct PlayerView: View {
             // when the next one starts at once.
             if phase == .ending || phase == .ended, panel != .following || phase == .ended && model.countdown == 0 { panel = nil }
         }
+        // It would stand beside the empty place of the skip button.
+        .onChange(of: showsControls) { _, shows in if !shows { songIsOpen = false } }
+        .onChange(of: songIsOpen) { _, opens in openSong = opens ? model.songNow?.song : nil }
+        .onChange(of: app.playerSettings.showSongs) { _, shows in if shows { model.findSongs() } else { model.hideSongs() } }
         .onChange(of: model.showsNext) { _, shows in if shows { model.offerNextSeason() } }
         // The question after going back leads there too.
         .onChange(of: model.marking != nil) { _, marks in
@@ -336,7 +343,7 @@ struct PlayerView: View {
 
     /// The controls leave by themselves while the video plays untouched.
     private var hidesControls: Bool {
-        showsControls && !voiceOver && !switches && !menuOpen && !volumeHeld && !app.together.shows && panel == nil && scrubbing == nil && player.state.isPlaying
+        showsControls && !voiceOver && !switches && !menuOpen && !volumeHeld && !songIsOpen && !app.together.shows && panel == nil && scrubbing == nil && player.state.isPlaying
     }
 
     private var controlsUp: Bool { showsControls && panel == nil || marks }
@@ -429,7 +436,7 @@ struct PlayerView: View {
             settles = showsControls && !voiceOver
         // A stray tap mustn't lose what was marked.
         case .marking: break
-        case .sync, .following, .parts, .info:
+        case .sync, .following, .parts, .info, .songs:
             panel = nil
             settles = showsControls && !voiceOver
         }
@@ -533,6 +540,12 @@ struct PlayerView: View {
             InfoPanel(facts: model.fileInfo) { panel = nil }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .transition(fromTheRight)
+        case .songs:
+            if let of = model.songs {
+                SongsPanel(of: of, leaves: model.pauseToLeave) { panel = nil }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(fromTheRight)
+            }
         case .parts:
             PartsPanel(model: model) { panel = nil }
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -571,31 +584,40 @@ struct PlayerView: View {
         let counts = part != nil && model.skipsIn != nil
         // The part skipped just before this one.
         let earlier = counts && pulledFrom == nil ? model.wayBack : nil
+        // While a skip counts down, its buttons need the room.
+        let song = panel == nil && scrubbing == nil && doubt == nil && !counts ? shownSong : nil
         return ZStack(alignment: .bottomTrailing) {
             Color.clear.allowsHitTesting(false)
             if let next {
-                VStack(alignment: .trailing, spacing: 8) {
-                    if let pulledFrom { pullButton(from: pulledFrom) }
-                    NextCard(next: next, over: model.phase == .ended, skipped: skippedEnd, seconds: model.countdown, endsIn: model.endsIn, held: holdsCountdown) {
-                        // The server may have named another since it began to count.
-                        app.playNext(model.next ?? next)
-                    } decline: {
-                        if skippedEnd != nil {
-                            app.watchSkippedEnd()
-                        } else if model.phase == .ended {
-                            dismiss()
-                        } else if model.endsIn != nil {
-                            model.stopAfterThis()
-                            app.toasts.say("Stops when this ends", error: false, info: true)
-                        } else {
-                            model.watchCredits()
+                // On a phone on its side there is room only beside the card: at its
+                // top over the subtitles, or at its foot under the play button.
+                let isBeside = height == .compact
+                let layout = isBeside ? AnyLayout(HStackLayout(alignment: showsControls ? .bottom : .top, spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                layout {
+                    if let song { SongNote(song: song, isOpen: $songIsOpen, leaves: model.pauseToLeave).transition(entrance) }
+                    VStack(alignment: .trailing, spacing: 8) {
+                        if let pulledFrom { pullButton(from: pulledFrom) }
+                        NextCard(next: next, over: model.phase == .ended, skipped: skippedEnd, seconds: model.countdown, endsIn: model.endsIn, held: holdsCountdown) {
+                            // The server may have named another since it began to count.
+                            app.playNext(model.next ?? next)
+                        } decline: {
+                            if skippedEnd != nil {
+                                app.watchSkippedEnd()
+                            } else if model.phase == .ended {
+                                dismiss()
+                            } else if model.endsIn != nil {
+                                model.stopAfterThis()
+                                app.toasts.say("Stops when this ends", error: false, info: true)
+                            } else {
+                                model.watchCredits()
+                            }
+                        } close: { dismiss() } counting: {
+                            if model.phase == .open, model.endsIn == nil { model.creditsLeft = $0 }
                         }
-                    } close: { dismiss() } counting: {
-                        if model.phase == .open, model.endsIn == nil { model.creditsLeft = $0 }
+                            // On a phone on its side, a larger one would push the
+                            // button over the volume.
+                            .dynamicTypeSize(pulledFrom != nil && height == .compact ? ...DynamicTypeSize.large : ...DynamicTypeSize.accessibility5)
                     }
-                        // On a phone on its side, a larger one would push the
-                        // button over the volume.
-                        .dynamicTypeSize(pulledFrom != nil && height == .compact ? ...DynamicTypeSize.large : ...DynamicTypeSize.accessibility5)
                 }
                 .padding(.bottom, overControls)
                 .transition(entrance)
@@ -616,6 +638,7 @@ struct PlayerView: View {
             }
             // Not in one container of glass, in which it doesn't fade.
             HStack(spacing: 8) {
+                if next == nil, let song { SongNote(song: song, isOpen: $songIsOpen, leaves: model.pauseToLeave).transition(entrance) }
                 if let back {
                     Button { model.goBack() } label: {
                         HStack(spacing: 12) {
@@ -668,6 +691,7 @@ struct PlayerView: View {
         .animation(reduceMotion ? Theme.appear : Theme.move, value: model.pulledFrom)
         .animation(reduceMotion ? Theme.appear : Theme.move, value: shownAhead)
         .animation(reduceMotion ? Theme.appear : Theme.move, value: shownDoubt)
+        .animation(reduceMotion ? Theme.appear : Theme.move, value: song)
         .animation(reduceMotion ? Theme.appear : Theme.move, value: model.skipsIn == nil)
     }
 
@@ -678,6 +702,8 @@ struct PlayerView: View {
     }
 
     private func offersWidth(counts: Bool) -> CGFloat {
+        // The note says its song, and the title has made room.
+        if songIsOpen { return .infinity }
         if name == .shown, counts { return countdownRoom - 16 }
         if name != .shown, counts || !showsControls { return .infinity }
         return max(PlayerLook.room(for: model, in: textSize), PlayerLook.offerRoom) - 16
@@ -728,6 +754,12 @@ struct PlayerView: View {
         .allowsHitTesting(!isAway)
         .accessibilityHidden(isAway)
         .transition(entrance)
+    }
+
+    /// The one opened by a tap stays until it closes, also when its time is over.
+    private var shownSong: Song? {
+        if songIsOpen, let openSong { return openSong }
+        return model.songNow.flatMap { $0.alone || showsControls ? $0.song : nil }
     }
 
     /// A countdown must be in sight, so the question waits for it.

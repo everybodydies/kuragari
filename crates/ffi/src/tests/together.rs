@@ -250,7 +250,8 @@ async fn a_mark_on_one_device_is_heard_of_on_the_other() {
     let told = |p: &Player| std::mem::take(&mut p.seat().elsewhere);
     // Without any group: signing in is enough.
     tokio::time::sleep(Duration::from_secs(2)).await;
-    (told(&screen), told(&tv));
+    told(&screen);
+    told(&tv);
     ada.set_played(film.clone(), true, 0).await.expect("mark");
     until("kim hears", || told(&tv) == 1).await;
     tokio::time::sleep(Duration::from_secs(2)).await;
