@@ -473,14 +473,23 @@ async fn shows_endpoints() {
         .await;
     Mock::given(path("/Items"))
         .and(query_param("searchTerm", "big test"))
-        .and(query_param("includeItemTypes", "Movie,Series,Episode"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"Items": [{"Id": "m"}], "TotalRecordCount": 1})))
+        .and(query_param("includeItemTypes", "Movie,Series"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"Items": [{"Id": "m"}, {"Id": "ser"}], "TotalRecordCount": 2})))
+        .mount(&server)
+        .await;
+    // Named "Big Test S01E01" and so on: they match as well as the series does.
+    Mock::given(path("/Items"))
+        .and(query_param("searchTerm", "big test"))
+        .and(query_param("includeItemTypes", "Episode"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"Items": [{"Id": "e1"}, {"Id": "e2"}], "TotalRecordCount": 2})))
         .mount(&server)
         .await;
     assert_eq!(client.seasons("ser").await.expect("seasons")[0].index_number, Some(1));
     let eps = client.episodes("ser", Some("s1")).await.expect("episodes");
     assert_eq!(eps[0].parent_index_number, Some(1));
-    assert_eq!(client.search("big test", 20).await.expect("search")[0].id, "m");
+    let found = client.search("big test", 2).await.expect("search");
+    let found: Vec<&str> = found.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(found, ["m", "ser", "e1", "e2"], "episodes don't push their series out");
 }
 
 #[tokio::test]

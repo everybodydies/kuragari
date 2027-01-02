@@ -1212,16 +1212,27 @@ impl Client {
         self.search_kinds(term, &[ItemKind::Movie, ItemKind::Series, ItemKind::Episode], limit).await
     }
 
-    /// Search items of these kinds by name.
+    /// Search items of these kinds by name. Episodes come last and have a
+    /// `limit` of their own: many have the name of their series in theirs, and
+    /// would leave no room for the series itself.
     pub async fn search_kinds(&self, term: &str, kinds: &[ItemKind], limit: u32) -> Result<Vec<Item>> {
-        let q = ItemsQuery::new()
-            .search(term)
-            .for_page()
-            .types(kinds.iter().copied())
-            .recursive(true)
-            .sort([SortBy::SortName], SortOrder::Ascending)
-            .limit(limit);
-        Ok(self.items(&q).await?.items)
+        let (episodes, titles): (Vec<_>, Vec<_>) = kinds.iter().partition(|k| **k == ItemKind::Episode);
+        let find = async |kinds: Vec<ItemKind>| {
+            if kinds.is_empty() {
+                return Ok::<Vec<Item>, Error>(Vec::new());
+            }
+            let q = ItemsQuery::new()
+                .search(term)
+                .for_page()
+                .types(kinds)
+                .recursive(true)
+                .sort([SortBy::SortName], SortOrder::Ascending)
+                .limit(limit);
+            Ok(self.items(&q).await?.items)
+        };
+        let (mut found, episodes) = tokio::try_join!(find(titles), find(episodes))?;
+        found.extend(episodes);
+        Ok(found)
     }
 
     /// `GET /Items/{id}/Ancestors`: the item's parents, nearest first

@@ -18,6 +18,8 @@ says so.
 - The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 - "Skip cancelled", "Countdown stopped" and "Stops when this ends" now show at the
   bottom of the player, near the buttons they are about. (Linux)
+- Search in your library shows movies and series first and episodes after them, so a
+  series no longer goes missing behind episodes with the same name.
 
 ## 0.9.0 (2027-01-02)
 
