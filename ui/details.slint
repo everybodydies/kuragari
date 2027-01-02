@@ -1,6 +1,7 @@
 // Details: full-bleed backdrop, poster, title, meta, overview and actions.
 // Series also get season chips and an episode list.
 
+import { BannerArt } from "banner-art.slint";
 import { Theme } from "theme.slint";
 import { AppState, Screen } from "state.slint";
 import { Prefs } from "prefs.slint";
@@ -435,20 +436,17 @@ export component DetailsScreen inherits Rectangle {
                 Rectangle {
                     background: @linear-gradient(170deg, #202020 0%, Theme.bg 85%);
                 }
-                Rectangle {
+                BannerArt {
+                    picture: AppState.details.backdrop;
+                    wash: AppState.details.wash;
+                    wash-edge: AppState.details.wash-edge;
+                    crop: 0;
                     opacity: root.backdrop-in ? 1 : 0;
-                    transform-scale: root.backdrop-in || Prefs.reduce-motion ? 1 : 1.05;
+                    zoom: root.backdrop-in || Prefs.reduce-motion ? 1 : 1.05;
                     animate opacity { duration: root.backdrop-in ? Theme.fade(600ms) : 0ms; easing: ease-out; }
-                    animate transform-scale { duration: root.backdrop-in ? Theme.ms(1100ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    animate zoom { duration: root.backdrop-in ? Theme.ms(1100ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                     // The size is read for the same reason as in HomeBanner's slides.
-                    visible: self.opacity > 0.01 || self.transform-scale < 0;
-                    Image {
-                        width: parent.width;
-                        height: parent.height;
-                        source: AppState.details.backdrop;
-                        image-fit: cover;
-                        vertical-alignment: top;
-                    }
+                    visible: self.opacity > 0.01 || self.zoom < 0;
                 }
                 Rectangle {
                     // Dark under the whole info column (meta, pills, time

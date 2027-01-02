@@ -1,0 +1,92 @@
+// Renovate opens a pull request when a library in packaging/linux/sources.txt has a
+// new version. Dependabot can't read that list; it does the Rust crates and the GitHub
+// actions (dependabot.yml), so nothing else is switched on here.
+//
+// Renovate only changes the addresses. Before the merge, packaging/linux/update-sources.py
+// has to fill in the checksums. Until then the Linux build stops at the old ones.
+// It doesn't look for security holes, only for new versions.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  enabledManagers: ["custom.regex"],
+  dependencyDashboard: { enabled: false },
+  automerge: false,
+
+  // At most one look a week, on Sunday, and two open pull requests: one for all small
+  // updates, one for new major versions. A version has to be out for a week.
+  timezone: "Europe/Berlin",
+  schedule: ["* * * * 0"],
+  prConcurrentLimit: 2,
+  minimumReleaseAge: "7 days",
+  rebaseWhen: "conflicted",
+
+  semanticCommits: "enabled",
+  semanticCommitType: "build",
+  semanticCommitScope: "desktop",
+
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^packaging/linux/sources\\.txt$/"],
+      matchStrings: [
+        "[a-f0-9]{64} (?<depName>\\S+) https://github\\.com/(?<packageName>[^/\\s]+/[^/\\s]+)/(?:archive/refs/tags|releases/download)/(?:v|n|[a-z]+-)?(?<currentValue>\\d+(?:\\.\\d+)*)(?:/\\S+|\\.tar\\.gz)",
+      ],
+      datasourceTemplate: "github-tags",
+      // Only finished versions: a tag with anything after the number is left out.
+      extractVersionTemplate: "^(?:v|n|[a-z]+-)?(?<version>\\d+(?:\\.\\d+)*)$",
+      versioningTemplate: "loose",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^packaging/linux/sources\\.txt$/"],
+      matchStrings: [
+        "after (?<currentValue>n[\\d.]+\\d)\\.\\n[a-f0-9]{64} (?<depName>ffmpeg) https://github\\.com/(?<packageName>FFmpeg/FFmpeg)/archive/(?<currentDigest>[a-f0-9]{40})\\.tar\\.gz",
+      ],
+      datasourceTemplate: "github-tags",
+      versioningTemplate: "regex:^n(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?$",
+    },
+  ],
+
+  packageRules: [
+    {
+      matchManagers: ["custom.regex"],
+      groupName: "bundled libraries",
+    },
+    {
+      // appimage-runtime is built with it: update-sources.py takes it from there.
+      matchDepNames: ["runtime-libfuse"],
+      enabled: false,
+    },
+    {
+      // Its versions are dates, and from one to the next is more than Renovate expects.
+      matchPackageNames: ["AppImage/type2-runtime"],
+      maxMajorIncrement: 0,
+    },
+    {
+      // Our commit is newer than the version named above it. Without this, Renovate
+      // would put that version's own commit back, without the fixes.
+      matchDepNames: ["ffmpeg"],
+      matchUpdateTypes: ["digest", "pin", "pinDigest"],
+      enabled: false,
+    },
+    {
+      // Another release branch doesn't contain our commit: change to it by hand.
+      matchDepNames: ["ffmpeg"],
+      allowedVersions: "/^n8\\.1\\./",
+    },
+    {
+      // The line with fixes until 2030.
+      matchDepNames: ["openssl"],
+      allowedVersions: "/^3\\.5\\./",
+    },
+    {
+      // Newer headers ask for a newer NVIDIA driver: 13.0 for 570, 13.1 for 610.
+      matchDepNames: ["nv-codec-headers"],
+      allowedVersions: "/^13\\.0\\./",
+    },
+    {
+      // 17.99.1 and the like are test versions of 18.0.
+      matchDepNames: ["pulseaudio"],
+      allowedVersions: "!/\\.99\\./",
+    },
+  ],
+}

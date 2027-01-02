@@ -12,6 +12,11 @@ says so.
   trusts only that one, and warns you if it changes. You can take this back in
   Settings.
 
+### Better
+
+- On very wide screens, the big pictures on Home and on a title's page stay
+  sharp: they stand at the right and melt into their own colours. (Linux)
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:

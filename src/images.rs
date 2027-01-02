@@ -449,24 +449,74 @@ fn pixels_of(img: &Image) -> Option<Picture> {
 }
 
 fn blur(pixels: Picture) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    tiny(pixels, 3.5).as_ref().map(to_pixels)
+}
+
+/// The colours of `img`, blurred further and dimmed, for the part of a
+/// banner its picture doesn't reach on a wide screen (`BannerArt` in
+/// ui/banner-art.slint): mirrored, to stand left of it, and the right way round but
+/// fading out from the left, to lie on it. Empty when it can't be read.
+pub fn wash(img: &Image) -> (Image, Image) {
+    /// How much of the light stays: at the window's left edge, where the
+    /// picture begins, and where the colours are gone. It rises evenly, so
+    /// there is no step in brightness on the way into the picture.
+    const LIGHT: [f32; 3] = [0.45, 0.7, 1.0];
+    /// Where on the picture the colours are gone.
+    const GONE: f32 = 0.65;
+    let Some(small) = pixels_of(img).and_then(|p| tiny(p, 0.0)) else { return Default::default() };
+    // In fractions, or whole steps of so little colour would show as stripes.
+    let small = image::DynamicImage::ImageRgba8(small).into_rgba32f();
+    let small = image::imageops::blur(&small, 9.0);
+    let (w, h) = (small.width() * 4, small.height() * 4);
+    let mut edge = image::imageops::resize(&small, w, h, image::imageops::FilterType::CatmullRom);
+    let mut left = image::imageops::flip_horizontal(&edge);
+    let along = |x: u32| x as f32 / (w - 1) as f32;
+    let dim = |p: &mut image::Rgba<f32>, light: f32| p.0[..3].iter_mut().for_each(|c| *c *= light);
+    for (x, _, p) in left.enumerate_pixels_mut() {
+        dim(p, LIGHT[0] + (LIGHT[1] - LIGHT[0]) * along(x));
+        p.0[3] = 1.0;
+    }
+    for (x, _, p) in edge.enumerate_pixels_mut() {
+        let t = (along(x) / GONE).min(1.0);
+        dim(p, LIGHT[1] + (LIGHT[2] - LIGHT[1]) * t);
+        // Slow at both ends.
+        p.0[3] = 1.0 - t * t * t * (t * (6.0 * t - 15.0) + 10.0);
+    }
+    let done = |img| Image::from_rgba8(to_pixels(&image::DynamicImage::ImageRgba32F(img).into_rgba8()));
+    (done(left), done(edge))
+}
+
+/// A copy 64 px wide, blurred by `sigma` if that isn't 0.
+fn tiny(pixels: Picture, sigma: f32) -> Option<image::RgbaImage> {
     const WIDTH: u32 = 64;
-    const SIGMA: f32 = 3.5;
-    let buf = match pixels {
-        Picture::Clear(p) => p,
-        Picture::Opaque(p) => {
-            let mut buf = SharedPixelBuffer::new(p.width(), p.height());
-            buf.make_mut_slice().iter_mut().zip(p.as_slice()).for_each(|(to, p)| *to = Rgba8Pixel::new(p.r, p.g, p.b, 255));
-            buf
-        }
+    let (w, h) = match &pixels {
+        Picture::Opaque(p) => (p.width(), p.height()),
+        Picture::Clear(p) => (p.width(), p.height()),
     };
-    let (w, h) = (buf.width(), buf.height());
-    let view = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, buf.as_bytes())?;
     if w == 0 || h == 0 {
         return None;
     }
+    // Four pixels for each that is left are plenty, and all of a large one
+    // would take half a frame. This runs while a page moves in.
+    let step = (w / (4 * WIDTH)).max(1);
+    let at = |x: u32, y: u32| (y * step * w + x * step) as usize;
+    let few = image::RgbaImage::from_fn(w.div_ceil(step), h.div_ceil(step), |x, y| match &pixels {
+        Picture::Opaque(p) => {
+            let p = p.as_slice()[at(x, y)];
+            image::Rgba([p.r, p.g, p.b, 255])
+        }
+        Picture::Clear(p) => {
+            let p = p.as_slice()[at(x, y)];
+            image::Rgba([p.r, p.g, p.b, p.a])
+        }
+    });
     let height = (WIDTH as f32 * h as f32 / w as f32).round().clamp(1.0, 4.0 * WIDTH as f32) as u32;
-    let small = image::imageops::blur(&image::imageops::thumbnail(&view, WIDTH, height), SIGMA);
-    Some(SharedPixelBuffer::clone_from_slice(small.as_raw(), WIDTH, height))
+    let small = image::imageops::thumbnail(&few, WIDTH, height);
+    Some(if sigma > 0.0 { image::imageops::blur(&small, sigma) } else { small })
+}
+
+fn to_pixels(img: &image::RgbaImage) -> SharedPixelBuffer<Rgba8Pixel> {
+    SharedPixelBuffer::clone_from_slice(img.as_raw(), img.width(), img.height())
 }
 
 /// Accent colour taken from artwork, like a music app tinting itself to the
@@ -696,6 +746,22 @@ mod blur_tests {
     }
 
     #[test]
+    fn the_wash_meets_the_picture_and_fades_out_on_it() {
+        // Red on the left, blue on the right.
+        let (w, h) = (400u32, 225u32);
+        let px: Vec<u8> = (0..w * h).flat_map(|i| if i % w < w / 2 { [250, 0, 0, 255] } else { [0, 0, 250, 255] }).collect();
+        let (left, edge) = wash(&Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&px, w, h)));
+        let (left, edge) = (left.to_rgba8().unwrap(), edge.to_rgba8().unwrap());
+        assert_eq!((left.width(), left.height(), edge.width(), edge.height()), (256, 144, 256, 144));
+        let (last, first) = (left.as_slice()[72 * 256 + 255], edge.as_slice()[72 * 256]);
+        assert!(last.r > 100 && last.b < 20, "mirrored: its right end has the picture's left colour");
+        assert!(last.r.abs_diff(first.r) < 4 && first.a == 255, "no line where the two meet");
+        assert!(left.as_slice().iter().all(|p| p.a == 255 && p.r.max(p.b) <= 176), "all there, and dimmed");
+        let row = &edge.as_slice()[72 * 256..73 * 256];
+        assert!(row.windows(2).all(|p| p[0].a >= p[1].a) && row[167..].iter().all(|p| p.a == 0), "clear by 65 %");
+    }
+
+    #[test]
     fn a_picture_without_transparency_blurs_the_same() {
         let (w, h) = (320u32, 180u32);
         let clear: Vec<u8> = (0..w * h).flat_map(|i| [(i % 251) as u8, (i / w) as u8, (i % 7) as u8 * 30, 255]).collect();
@@ -708,5 +774,6 @@ mod blur_tests {
     #[test]
     fn nothing_to_blur_is_empty() {
         assert_eq!(blurred(&Image::default()).size().width, 0);
+        assert_eq!(wash(&Image::default()).0.size().width, 0);
     }
 }

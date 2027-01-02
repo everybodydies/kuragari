@@ -25,7 +25,9 @@
 //! person, person-loading, person-error, person-empty (nothing by them), person-seerr-error,
 //! person-noseerr (library only), person-worst (long names, many titles),
 //! signin-unreachable, startup-error (its own small window).
-//! Env: PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie|insonarr|noquality|movie-one (one quality)|worst|movie-worst|notyet|part|unclear|nothing
+//! Env: PREVIEW_ART=<picture>[:<picture>…] gives the banner on Home real
+//! pictures, and a title's page the first (none: a title without one).
+//! PREVIEW_SEERR_SHEET=open|loading|busy|error|failed|movie|insonarr|noquality|movie-one (one quality)|worst|movie-worst|notyet|part|unclear|nothing
 //! |requests|own|requests-worst|movie-requests|movie-none (with requests to answer) opens the
 //! Seerr request sheet (PREVIEW_SEERR_TITLE="…" names its show or movie).
 //! PREVIEW_MATCH=open|picked|fixed|skip|searching|none|error opens the Fix match sheet
@@ -585,6 +587,34 @@ fn thumb(seed: u32) -> Image {
 }
 fn backdrop(seed: u32) -> Image {
     art(1600, 900, seed)
+}
+
+/// The pictures in PREVIEW_ART, each with whether there is one.
+fn own_art() -> Vec<(Image, bool)> {
+    let paths = std::env::var("PREVIEW_ART").unwrap_or_default();
+    paths
+        .split(':')
+        .filter(|p| !p.is_empty())
+        .map(|path| {
+            if path == "none" {
+                return (Image::default(), false);
+            }
+            let img = Image::load_from_path(std::path::Path::new(path));
+            let img = img.unwrap_or_else(|_| panic!("PREVIEW_ART: can't read {path}"));
+            (img, true)
+        })
+        .collect()
+}
+
+/// The banner's titles.
+fn set_heroes(st: &AppState, mut heroes: Vec<Hero>) {
+    for (hero, art) in heroes.iter_mut().zip(own_art()) {
+        (hero.backdrop, hero.has_backdrop) = art;
+    }
+    for hero in &mut heroes {
+        (hero.wash, hero.wash_edge) = images::wash(&hero.backdrop);
+    }
+    st.set_heroes(model(heroes));
 }
 
 /// A stand-in headshot: a soft silhouette (head and shoulders) on a tinted ground.
@@ -2338,6 +2368,16 @@ fn seerr_results() -> Vec<SeerrResult> {
 fn set_details_tinted(st: &AppState<'_>, d: Details) {
     let art = if d.has_poster { d.poster.clone() } else { d.backdrop.clone() };
     st.set_details_tint(images::tint_of(&art).unwrap_or_default());
+    set_washed(st, d);
+}
+
+/// Sets details with the colours its backdrop melts into, and with the first
+/// picture in PREVIEW_ART.
+fn set_washed(st: &AppState<'_>, mut d: Details) {
+    if let Some(art) = own_art().into_iter().next() {
+        (d.backdrop, d.has_backdrop) = art;
+    }
+    (d.wash, d.wash_edge) = images::wash(&d.backdrop);
     st.set_details(d);
 }
 
@@ -3793,6 +3833,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             meta: s("S2 · E5 · Low Water · 24 min left"),
             safe_meta: s("S2 · E5 · Low Water · 24 min left"),
             backdrop_blurred: Default::default(),
+            wash: Default::default(),
+            wash_edge: Default::default(),
             overview: s("The tide goes out further than anyone has seen in years, and something old is left on the sand. Mara and the ferry crew argue over who gets to look first."),
             backdrop: backdrop(1),
             has_backdrop: true,
@@ -3807,6 +3849,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             meta: s("2021 · 1 h 12 min left"),
             safe_meta: s("2021 · 1 h 12 min left"),
             backdrop_blurred: Default::default(),
+            wash: Default::default(),
+            wash_edge: Default::default(),
             overview: s("A night-shift surveyor maps a valley that seems to grow a little every evening."),
             backdrop: backdrop(2),
             has_backdrop: true,
@@ -3821,6 +3865,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             meta: s("S1 · E3 · The Garden Wall · 12 min left"),
             safe_meta: s("S1 · E3 · The Garden Wall · 12 min left"),
             backdrop_blurred: Default::default(),
+            wash: Default::default(),
+            wash_edge: Default::default(),
             overview: s("Iris finds the gate to the walled garden unlocked for the first time since spring."),
             backdrop: backdrop(4),
             has_backdrop: true,
@@ -3831,7 +3877,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ];
     st.set_has_hero(true);
     st.set_hero(heroes[0].clone());
-    st.set_heroes(model(heroes));
+    set_heroes(&st, heroes);
     let continue_row = continue_cards();
     st.set_home_rows(model(vec![
         HomeRow { key: s("continue"), title: s("Continue Watching"), wide: true, cards: model(continue_row), ..Default::default() },
@@ -4266,7 +4312,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             hero.progress = 0.0;
             hero.backdrop = thumb(7);
             hero.backdrop_blurred = images::blurred(&thumb(7));
-            st.set_heroes(model(vec![hero]));
+            set_heroes(&st, vec![hero]);
             let mut added = show_cards(20);
             added.insert(0, card("e2-5", "episode", "Slack Tide", "Meridian · S2 · E6", Some(thumb(7))));
             added[0].safe_title = s("Meridian");
@@ -4290,7 +4336,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show.safe_meta = s("2024 · Drama, Mystery");
             show.backdrop = backdrop(4);
             st.set_hero(hero.clone());
-            st.set_heroes(model(vec![hero, show]));
+            set_heroes(&st, vec![hero, show]);
             st.set_home_rows(model(vec![
                 HomeRow { key: s("latest:lib-movies"), title: s("Recently Added in Movies"), wide: false, cards: model(movie_cards(14, 0)), ..Default::default() },
                 HomeRow { key: s("latest:lib-shows"), title: s("Recently Added in Shows"), wide: false, cards: model(show_cards(20)), ..Default::default() },
@@ -7564,6 +7610,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             banner.set_swaps(banner.get_swaps() + 1);
             if !keep {
                 banner.set_ghost(shown.backdrop.clone());
+                banner.set_ghost_wash(shown.wash.clone());
+                banner.set_ghost_wash_edge(shown.wash_edge.clone());
                 banner.set_ghost_title(shown.title.clone());
                 banner.set_ghost_meta(shown.meta.clone());
                 banner.set_ghost_on(true);
@@ -7584,6 +7632,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let requests = some.iter().cycle().take(n).cloned().collect();
         app.global::<AppState>().set_requests_list(model(requests));
     }
+    // Pages that were filled without `set_details_tinted`.
+    set_washed(&app.global(), app.global::<AppState>().get_details());
     let _bench = std::env::var("PREVIEW_BENCH").ok().and_then(|v| v.parse::<u64>().ok()).map(|ms| bench(&app, ms));
     #[cfg(target_os = "linux")]
     if let Ok(kind) = std::env::var("PREVIEW_BENCH_OPEN") {

@@ -1,0 +1,58 @@
+// The artwork of a banner: Home's slides and a title's own page. A 16:9 picture stretched over a very wide banner is
+// blurred and shows only a strip of itself, so it gets no wider than it needs
+// to and stands at the right. Its own colours (`wash` in src/images.rs) go on
+// to the left of it and over its left part, where they fade out.
+export component BannerArt inherits Rectangle {
+    in property <image> picture;
+    in property <image> wash;
+    in property <image> wash-edge;
+    in property <float> zoom: 1;
+    // How much of what doesn't fit in the height is cut off at the top. Heads
+    // are in the upper part.
+    in property <float> crop: 0.2;
+    // Servers keep most backdrops 1920 px wide. AniList's banners are flat
+    // enough to show whole.
+    property <length> art-w: Math.min(root.width, Math.max(1920px, root.height * 3.5, root.height * root.ratio));
+    property <length> art-x: root.width - root.art-w;
+    // How far the wash reaches over the picture. It grows with the first bit
+    // of room, so nothing jumps while the window is resized.
+    property <float> washed: Math.min(1, root.art-x / 96px);
+    property <float> ratio: root.picture.height > 0 ? root.picture.width / root.picture.height : 16 / 9;
+    property <length> pic-w: Math.max(root.art-w, root.height * root.ratio);
+    property <length> pic-h: root.pic-w / root.ratio;
+    property <length> pic-y: (root.height - root.pic-h) * root.crop;
+
+    clip: true;
+    Rectangle {
+        x: root.art-x;
+        width: root.art-w;
+        // From the middle, or with the wash from the right edge.
+        transform-origin: { x: self.width * (1 + root.washed) / 2, y: self.height / 2 };
+        transform-scale: root.zoom;
+        Image {
+            x: (parent.width - self.width) / 2;
+            y: root.pic-y;
+            width: root.pic-w;
+            height: root.pic-h;
+            source: root.picture;
+            image-fit: fill;
+        }
+    }
+    if root.art-x > 0px: Image {
+        x: 0;
+        y: root.pic-y;
+        // A hair over the edge, or a line could show between the two.
+        width: root.art-x + 1px;
+        height: root.pic-h;
+        source: root.wash;
+        image-fit: fill;
+    }
+    if root.art-x > 0px: Image {
+        x: root.art-x;
+        y: root.pic-y;
+        width: root.art-w * root.washed;
+        height: root.pic-h;
+        source: root.wash-edge;
+        image-fit: fill;
+    }
+}
