@@ -297,6 +297,12 @@ fn url_extension(url: &str) -> Option<String> {
 
 /// Compared on the text itself, not a parsed URL: parsing drops spaces and
 /// control characters that mpv would still see.
+/// What mpv is to open for `url`: itself, or a way through here if only the user trusts
+/// the server's certificate.
+fn for_mpv(url: &str) -> String {
+    trust::relay::address(&tokio::runtime::Handle::current(), url)
+}
+
 fn is_web_url(url: &str) -> bool {
     ["http://", "https://"].iter().any(|p| url.get(..p.len()).is_some_and(|start| start.eq_ignore_ascii_case(p)))
 }
@@ -434,12 +440,12 @@ impl Client {
                     is_forced: st.is_forced,
                     inside_video: !st.is_external,
                 })
-            })
-            .collect();
+            });
 
+        let external_subtitles = external_subtitles.map(|s: ExternalSubtitle| ExternalSubtitle { url: for_mpv(&s.url), ..s }).collect();
         Ok(PlaybackStart {
             item_id: item_id.to_owned(),
-            stream_url,
+            stream_url: for_mpv(&stream_url),
             play_session_id,
             media_source_id: source.id.clone(),
             play_method,

@@ -529,6 +529,15 @@ export struct ServiceStatus {
     label: string,       // "Signed in as mia", "Not connected", error text
 }
 
+// A line about a server's certificate. `mono`: a fingerprint, `dim`: of the one before.
+export struct TrustFact { name: string, value: string, mono: bool, dim: bool }
+
+// How it stands with a server whose certificate only the user trusts.
+export struct ServerTrust {
+    since: string,       // "1 January 2027", or "" when none is trusted
+    refused: bool,       // the one it has now isn't trusted
+}
+
 // One row of the Seerr season picker.
 // A season on Seerr, or a request and the seasons it is for.
 export struct SeerrSeason {
@@ -981,6 +990,22 @@ export global AppState {
     callback server-delete-retry();
     callback server-delete-close();
     pure callback server-delete-is-typed(string, string) -> bool;   // the name, what was typed
+
+    // Trust this server? (ui/trust-sheet.slint, src/certificates.rs).
+    in property <bool> trust-open: false;
+    in property <string> trust-title: "";
+    in property <string> trust-text: "";
+    in property <[TrustFact]> trust-facts: [];
+    in property <string> trust-note: "";
+    in property <string> trust-no: "";
+    in property <string> trust-yes: "";
+    in property <bool> trust-changed: false;        // a warning: another was trusted before
+    callback trust-answer(bool);
+    in property <ServerTrust> jellyfin-trust;
+    in property <ServerTrust> seerr-trust;
+    callback trust-review(bool);                    // true for Seerr: asks about its certificate
+    callback trust-stop(bool);                      // true for Seerr
+
     // Opens its page on Seerr in the browser, or Seerr's search for its name.
     callback open-on-seerr(string);             // `Anime.id`
     in property <string> seerr-opening: "";     // the one Seerr is asked about, "" for none

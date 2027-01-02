@@ -46,7 +46,7 @@ pub enum Error {
     Status { status: u16, body: String },
 
     /// Network, TLS or timeout error. The request URL is stripped from the
-    /// inner error (see the `From<reqwest::Error>` impl), so the text is safe
+    /// inner error, but for the server (see the `From<reqwest::Error>` impl), so the text is safe
     /// to log even for URLs that carry the access token.
     #[error("network error: {0}")]
     Http(#[source] reqwest::Error),
@@ -84,9 +84,19 @@ pub enum Error {
 impl From<reqwest::Error> for Error {
     /// Wraps the error without its URL: reqwest's `Display` ends with
     /// `for url (...)`, and download, stream and subtitle URLs carry the
-    /// access token (`ApiKey=`), which must not end up in logs.
+    /// access token (`ApiKey=`), which must not end up in logs. Only the server
+    /// stays if its certificate was turned down, for [`Error::refused_by`].
     fn from(e: reqwest::Error) -> Self {
-        Error::Http(e.without_url())
+        let server = e.url().and_then(|url| url.join("/").ok()).and_then(|mut url| {
+            url.set_username("").ok()?;
+            url.set_password(None).ok()?;
+            Some(url)
+        });
+        let e = e.without_url();
+        match server {
+            Some(server) if is_certificate(&e) => Error::Http(e.with_url(server)),
+            _ => Error::Http(e),
+        }
     }
 }
 
@@ -144,14 +154,20 @@ impl Error {
     /// expired, wrong host name), as opposed to a handshake that failed for
     /// another reason, such as a server that only speaks plain http.
     pub fn is_certificate(&self) -> bool {
+        matches!(self, Error::Http(e) if is_certificate(e))
+    }
+
+    /// The server whose certificate was turned down: [`trust::refused`] has it.
+    pub fn refused_by(&self) -> Option<trust::Server> {
         match self {
-            Error::Http(e) => matches!(
-                tls_error(e),
-                Some(rustls::Error::InvalidCertificate(_) | rustls::Error::NoCertificatesPresented)
-            ),
-            _ => false,
+            Error::Http(e) if self.is_certificate() => trust::behind(e.url()?.as_str()),
+            _ => None,
         }
     }
+}
+
+fn is_certificate(e: &reqwest::Error) -> bool {
+    matches!(tls_error(e), Some(rustls::Error::InvalidCertificate(_) | rustls::Error::NoCertificatesPresented))
 }
 
 /// The next error in the chain. `io::Error::source` skips the error it

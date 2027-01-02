@@ -96,6 +96,11 @@ pub fn listen(app: &AppRef) {
     line::keep(app);
 }
 
+/// Closes the connection to the server and makes another.
+pub fn connect_anew() {
+    LINE.connect_anew();
+}
+
 pub fn init(app: &AppRef, w: &AppWindow) {
     let _ = APP.set(app.clone());
     let sp = w.global::<SyncPlay>();

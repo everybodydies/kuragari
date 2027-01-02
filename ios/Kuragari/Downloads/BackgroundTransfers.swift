@@ -444,6 +444,12 @@ extension BackgroundTransfers: URLSessionDownloadDelegate {
         }
     }
 
+    /// iOS asks for its own transfers too, and starts the app for it if need be.
+    func urlSession(_: URLSession, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let (answer, credential) = TrustedByUser.answer(challenge)
+        completionHandler(answer, credential)
+    }
+
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         guard let name = session.configuration.identifier else { return }
         if handlers[name] == nil { finished.insert(name) } else { answer(name) }

@@ -9,6 +9,7 @@ use reqwest::{Method, RequestBuilder, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::json;
+use trust::For;
 use url::Url;
 
 use crate::error::{Error, Result};
@@ -187,6 +188,9 @@ fn redirect_policy() -> reqwest::redirect::Policy {
         } else if attempt.previous().len() > 10 {
             attempt.error("too many redirects")
         } else {
+            if let Some(first) = attempt.previous().first().filter(|_| !leaves) {
+                trust::sent_on(first.as_str(), attempt.url().as_str());
+            }
             attempt.follow()
         }
     })
@@ -265,10 +269,10 @@ impl Client {
                 // before it, and some carry the access token.
                 .referer(false)
         };
-        let http = builder().redirect(redirect_policy()).timeout(TIMEOUT).build()?;
+        let http = trust::secure(builder(), For::address(&base)).redirect(redirect_policy()).timeout(TIMEOUT).build()?;
         // Same settings, but HTTP/1.1 only and no overall timeout: the
         // websocket stays open for hours.
-        let ws_http = builder().http1_only().build()?;
+        let ws_http = trust::secure_http1(builder(), For::address(&base)).build()?;
         Ok(Self::with_http(http, &base, device).with_socket_http(ws_http))
     }
 
@@ -392,7 +396,7 @@ impl Client {
 
     /// This client with the base URL that `/System/Info/Public` was
     /// redirected to, if it was.
-    fn moved_to(mut self, answered_at: &Url) -> Result<Self> {
+    fn moved_to(self, answered_at: &Url) -> Result<Self> {
         let asked = self.url(PUBLIC_INFO_PATH);
         let asked = Url::parse(&asked).map_err(|e| Error::InvalidUrl(e.to_string()))?;
         let address = server_address(answered_at, PUBLIC_INFO_PATH);
@@ -405,7 +409,8 @@ impl Client {
             // never has them.
             let _ = base.set_username(asked.username());
             let _ = base.set_password(asked.password());
-            self.base = Arc::from(base.as_str().trim_end_matches('/'));
+            // Anew, as each only accepts the certificate of its own server.
+            return Self::new(base.as_str(), DeviceInfo::clone(&self.device));
         }
         Ok(self)
     }
@@ -434,6 +439,13 @@ impl Client {
             on_its_way: OnItsWay::default(),
             remembers: false,
         }
+    }
+
+    /// The same for the same session, on connections of its own: the ones of
+    /// this client stay open after the user stops trusting its certificate.
+    pub fn anew(&self) -> Result<Client> {
+        let Client { http, ws_http, .. } = Self::new(&self.base, DeviceInfo::clone(&self.device))?;
+        Ok(Client { http, ws_http, ..self.clone() })
     }
 
     /// This client as the server left it: it asks nobody, and answers with what

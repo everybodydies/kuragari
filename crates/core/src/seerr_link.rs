@@ -11,6 +11,7 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 
 use crate::away;
+use crate::certificates::{self, Server};
 use crate::requests::{RestoreFailure, check, connected_label, restore_failure};
 use crate::saved::save_sign_in;
 
@@ -57,6 +58,9 @@ pub struct State {
     pub address: String,
     /// It can't be reached.
     pub away: bool,
+    /// It was to be connected, and its certificate was turned down: the user
+    /// can be asked about it.
+    pub refused: Option<Server>,
 }
 
 impl State {
@@ -74,6 +78,7 @@ impl State {
 
     fn says(&mut self, connected: bool, busy: bool, label: impl Into<String>) {
         (self.connected, self.busy, self.label) = (connected, busy, label.into());
+        self.refused = None;
     }
 }
 
@@ -113,7 +118,7 @@ fn usable<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Link {
     pub const fn new() -> Self {
-        let state = State { connected: false, busy: false, label: String::new(), address: String::new(), away: false };
+        let state = State { connected: false, busy: false, label: String::new(), address: String::new(), away: false, refused: None };
         Link {
             now: Mutex::new(Now { state, client: None, user: None, generation: 0, forget: false }),
             telling: Mutex::new(()),
@@ -250,6 +255,7 @@ pub fn disconnect<H: Host>(app: &Arc<H>) {
             if usable(&app.seerr_link().now).forget {
                 app.store().delete(URL_KEY)?;
                 app.secrets()?.delete(SECRET_KEY)?;
+                certificates::tidy(app.store());
             }
             Ok(())
         });
@@ -270,8 +276,15 @@ async fn saving<H: Host>(app: &Arc<H>, work: impl FnOnce(&H) -> store::Result<()
     done.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
-async fn first<H: Host>(app: Arc<H>, client: Client, api_key: String, generation: u64) {
-    let checked = check(&client).await;
+async fn first<H: Host>(app: Arc<H>, mut client: Client, api_key: String, generation: u64) {
+    let mut checked = check(&client).await;
+    // From here on without the detour, and it is known which server's certificate it is.
+    if let Some(Ok(moved)) = client.moved_to().map(|to| Client::new(&to, &api_key)) {
+        let found = check(&moved).await;
+        if found.is_ok() || checked.is_err() {
+            (client, checked) = (moved, found);
+        }
+    }
     let there = checked.is_ok();
     let base = client.base_url().to_owned();
     let current = change(&app, generation, |now| match checked {
@@ -284,6 +297,7 @@ async fn first<H: Host>(app: Arc<H>, client: Client, api_key: String, generation
         Err(e) => {
             log::warn!("seerr: connecting: {e}");
             now.state.says(false, false, e.to_string());
+            now.state.refused = Server::of(&base).filter(|s| e.is_away() && trust::refused(s).is_some());
             News::Looks
         }
     });
@@ -296,6 +310,7 @@ async fn first<H: Host>(app: Arc<H>, client: Client, api_key: String, generation
             return Ok(());
         }
         save_sign_in(&app.secrets()?, app.store(), SECRET_KEY, api_key.trim(), URL_KEY, &base)?;
+        certificates::tidy(app.store());
         let mut now = usable(&link.now);
         // Not if it was disconnected while this was saved.
         now.forget &= now.generation != generation;

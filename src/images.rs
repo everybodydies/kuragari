@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -141,7 +141,7 @@ impl MemoryCache {
 #[derive(Clone)]
 pub struct ImageLoader {
     rt: tokio::runtime::Handle,
-    http: reqwest::Client,
+    http: Arc<RwLock<reqwest::Client>>,
     dir: PathBuf,
     limit: Arc<Semaphore>,
 }
@@ -151,18 +151,26 @@ impl ImageLoader {
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log::warn!("image cache dir {}: {e}", dir.display());
         }
-        let http = reqwest::Client::builder()
+        Self {
+            rt,
+            http: Arc::new(RwLock::new(Self::http())),
+            dir,
+            limit: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
+        }
+    }
+
+    fn http() -> reqwest::Client {
+        trust::secure(reqwest::Client::builder(), trust::For::Any)
             .user_agent(concat!("kuragari/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .build()
-            .unwrap_or_default();
-        Self {
-            rt,
-            http,
-            dir,
-            limit: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
-        }
+            .unwrap_or_default()
+    }
+
+    /// Lets go of the connections that are open.
+    pub fn connect_anew(&self) {
+        *self.http.write().unwrap_or_else(PoisonError::into_inner) = Self::http();
     }
 
     /// Loads `url` and calls `done` on the UI thread. Call from the UI
@@ -300,7 +308,8 @@ impl ImageLoader {
                 }
             }
         }
-        let resp = self.http.get(url).send().await?;
+        let http = self.http.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let resp = http.get(url).send().await?;
         if !resp.status().is_success() {
             anyhow::bail!("HTTP {}", resp.status());
         }

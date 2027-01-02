@@ -3,6 +3,15 @@
 For both apps, on Linux and on the iPhone. A change that is only in one of them
 says so.
 
+## Not released yet
+
+### New
+
+- Kuragari can connect to a Jellyfin or Seerr server with its own security
+  certificate. It shows you the certificate and asks before it sends your password,
+  trusts only that one, and warns you if it changes. You can take this back in
+  Settings.
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:
