@@ -126,6 +126,25 @@ fn own_title(t: &Track) -> Option<&str> {
     t.title.as_deref().filter(|_| !t.external)
 }
 
+/// How Jellyfin calls the formats of subtitles in the names it makes up.
+const FORMATS: [&str; 15] = [
+    "SUBRIP", "SRT", "ASS", "SSA", "WEBVTT", "VTT", "TTML", "SMI", "SUB", "MOV_TEXT", "PGSSUB", "HDMV_PGS_SUBTITLE", "DVDSUB", "DVD_SUBTITLE",
+    "DVBSUB",
+];
+
+/// The names of a video's subtitles without their format: "German" instead of
+/// "German - SUBRIP", unless two would look the same then.
+pub fn subtitle_names(names: &[String]) -> Vec<String> {
+    let short = |name: &String| {
+        let mut parts = name.split(" - ");
+        let first = parts.next().unwrap_or_default();
+        let rest = parts.filter(|p| !FORMATS.iter().any(|f| f.eq_ignore_ascii_case(p)));
+        std::iter::once(first).chain(rest).collect::<Vec<_>>().join(" - ")
+    };
+    let all: Vec<String> = names.iter().map(short).collect();
+    names.iter().zip(&all).map(|(name, s)| if all.iter().filter(|o| *o == s).count() > 1 { name } else { s }.clone()).collect()
+}
+
 pub fn key_of(tracks: &[Track], t: &Track) -> TrackKey {
     let alike = |o: &&Track| {
         o.kind == t.kind
@@ -287,6 +306,14 @@ mod tests {
     use jellyfin::StreamKind;
 
     use super::*;
+
+    #[test]
+    fn subtitles_say_their_format_only_when_two_look_the_same() {
+        let names = |all: &[&str]| subtitle_names(&all.iter().map(ToString::to_string).collect::<Vec<_>>());
+        assert_eq!(names(&["German - SUBRIP", "English - Default - PGSSUB", "SRT", ""]), ["German", "English - Default", "SRT", ""]);
+        assert_eq!(names(&["German - SUBRIP", "German - ASS", "English - ASS"]), ["German - SUBRIP", "German - ASS", "English"]);
+        assert_eq!(names(&["German - SUBRIP - External"]), ["German - External"]);
+    }
 
     #[test]
     fn remembered_tracks_match_by_language_then_title() {

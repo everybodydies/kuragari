@@ -833,11 +833,10 @@ fn jellyfin_entries(c: &jellyfin::Client, lib: Option<&LibraryIndex>, mapper: Op
 /// "S2 · E5 · Low Water", or without the name when not `named`.
 fn episode_detail(it: &Item, named: bool) -> String {
     let mut parts = Vec::new();
-    if let Some(s) = it.parent_index_number {
-        parts.push(format!("S{s}"));
-    }
-    if let Some(e) = it.index_number {
-        parts.push(format!("E{e}"));
+    match (it.parent_index_number, it.index_number) {
+        (Some(s), None) => parts.push(format!("S{s}")),
+        (None, None) => {}
+        _ => parts.push(crate::cards::episode_code(it)),
     }
     if named && !it.name.is_empty() && !it.name.starts_with("Episode ") {
         parts.push(it.name.clone());
@@ -1010,7 +1009,7 @@ async fn seerr_info(c: &seerr::Client, r: &seerr::MediaRequest) -> Option<SeerrI
         if let Some(n) = &d.next_episode
             && let Some(day) = n.air_date.as_deref().and_then(day_of)
         {
-            let code = format!("S{} · E{}", n.season, n.episode);
+            let code = crate::cards::code(n.season, n.episode);
             let mut detail = code.clone();
             if !n.name.is_empty() && !n.name.starts_with("Episode ") {
                 detail = format!("{detail} · {}", n.name);

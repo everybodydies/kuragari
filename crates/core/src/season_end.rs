@@ -75,7 +75,7 @@ pub fn place<T>(facts: &mut Vec<T>, label: impl Fn(&T) -> &str, line: Option<T>)
 }
 
 fn text(last: Finale, day: Date, today: Date) -> String {
-    format!("S{} · E{} · {}", last.season, last.episode, day_text(day, today))
+    format!("{} · {}", crate::cards::code(last.season, last.episode), day_text(day, today))
 }
 
 /// The one of yesterday too, as Simkl's day can be the one before.

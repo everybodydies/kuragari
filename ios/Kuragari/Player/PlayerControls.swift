@@ -204,7 +204,7 @@ struct PlayerControls: View {
             .controlGlass(interactive: false)
         }
         if model.parts != nil {
-            capsule("Skip Parts") { open(.parts) }.disabled(model.phase != .open)
+            capsule("Parts to Skip") { open(.parts) }.disabled(model.phase != .open)
         }
     }
 

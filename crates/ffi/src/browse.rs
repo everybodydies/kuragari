@@ -999,10 +999,17 @@ fn season_episodes(client: &Client, list: Vec<Item>) -> Vec<Episode> {
     let mut left = false;
     list.into_iter()
         .map(|e| {
-            let apart = is_special(&e) != specials;
+            let special = is_special(&e);
+            let apart = special != specials;
             let behind = left && !apart;
             left |= left_to_mark(&e, specials);
-            Episode { behind, apart, ..episode(client, e) }
+            let number = e.index_number;
+            let mut shown = Episode { behind, apart, ..episode(client, e) };
+            if special && apart {
+                shown.number = cards::number_in_season(number, true);
+                shown.safe_title = cards::name_in_season(number, true);
+            }
+            shown
         })
         .collect()
 }
@@ -1011,7 +1018,7 @@ fn episode(client: &Client, e: Item) -> Episode {
     Episode {
         behind: false,
         apart: false,
-        number: e.index_number.map(|n| format!("E{n}")).unwrap_or_default(),
+        number: cards::number_in_season(e.index_number, false),
         safe_title: cards::episode_name(e.index_number),
         runtime: e.runtime_secs().map(cards::format_duration).unwrap_or_default(),
         image_url: e

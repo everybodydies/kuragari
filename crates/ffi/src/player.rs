@@ -343,6 +343,12 @@ impl Kuragari {
     }
 }
 
+/// What the player's menu calls a video's subtitles, all of them together.
+#[uniffi::export]
+pub fn subtitle_names(names: Vec<String>) -> Vec<String> {
+    kuragari_core::tracks::subtitle_names(&names)
+}
+
 /// Whether to hide these subtitles during a seek, or lines would be missing
 /// after it. `codec`: as mpv calls it.
 #[uniffi::export]

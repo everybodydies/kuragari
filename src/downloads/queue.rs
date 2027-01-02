@@ -26,7 +26,7 @@ fn hides_name(played: bool, progress: f32) -> bool {
 /// among the show's downloads from the start.
 pub(super) fn item_on_page(w: &AppWindow, e: &Episode) -> Item {
     let d = w.global::<AppState>().get_details();
-    let home = crate::library::season::home_of(&e.id);
+    let (home, number) = crate::library::season::place_of(&e.id);
     Item {
         id: e.id.to_string(),
         name: if hides_name(e.played, e.progress) { &e.safe_title } else { &e.title }.to_string(),
@@ -35,7 +35,7 @@ pub(super) fn item_on_page(w: &AppWindow, e: &Episode) -> Item {
         series_name: Some(d.title.to_string()),
         season_id: home.id,
         parent_index_number: home.number,
-        index_number: e.number.strip_prefix('E').and_then(|n| n.parse().ok()),
+        index_number: number,
         ..Item::default()
     }
 }
