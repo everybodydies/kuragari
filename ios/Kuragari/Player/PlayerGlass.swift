@@ -44,12 +44,14 @@ enum PlayerLook {
     static let cardRoom: CGFloat = 356
     /// Two buttons in larger text, one with a time over an hour.
     static let largeRoom: CGFloat = 490
+    /// The song's note beside those two or the card, with its gap.
+    static func noteRoom(for model: PlayerModel) -> CGFloat { model.songNow == nil ? 0 : 52 }
     static func pairRoom(in size: DynamicTypeSize) -> CGFloat { size > .xLarge ? largeRoom : cardRoom }
     /// Nothing while there is no button. The way back from a long pull stands
     /// beside the button that skips.
     static func room(for model: PlayerModel, in size: DynamicTypeSize) -> CGFloat {
-        if model.pulledFrom != nil, model.skippable != nil { return pairRoom(in: size) }
-        return model.pulledFrom != nil || model.skippable != nil || model.wayBack != nil || model.ahead != nil ? offerRoom : 0
+        if model.pulledFrom != nil, model.skippable != nil { return pairRoom(in: size) + noteRoom(for: model) }
+        return model.pulledFrom != nil || model.skippable != nil || model.wayBack != nil || model.ahead != nil || model.songNow != nil ? offerRoom : 0
     }
     /// The controls come and go.
     static let controls = Animation.smooth(duration: 0.22)

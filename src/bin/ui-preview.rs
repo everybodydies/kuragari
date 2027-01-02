@@ -32,6 +32,10 @@
 //! Seerr request sheet (PREVIEW_SEERR_TITLE="…" names its show or movie).
 //! PREVIEW_MATCH=open|picked|fixed|skip|searching|none|error opens the Fix match sheet
 //! on a details screen.
+//! PREVIEW_SONGS=few|episode|loading|error|empty|worst opens Songs, over a title's page or the player;
+//! =menu has it only in their menus.
+//! PREVIEW_SONG="Haru · Yorushika" the song that plays, with PREVIEW_SONG_SKIP=1 once the intro was
+//! skipped after 5 seconds, and with PREVIEW_SONG_OFFLINE=1 without internet.
 //! PREVIEW_SERVER_DELETE=show|movie|loading|error|worst opens Delete from server on a
 //! details screen, and =menu only lists it and Manage on Seerr in the options menu.
 //! PREVIEW_TRUST=first|changed|worst opens "Trust this server?" over any screen; on settings,
@@ -185,6 +189,7 @@
 //! volume, track selection, requests).
 
 #[path = "../title_menu.rs"]
+#[allow(dead_code)]
 mod title_menu;
 
 #[path = "../toasts.rs"]
@@ -5952,6 +5957,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    set_songs(&app);
     set_server_delete(&app, !screen.starts_with("anime") && !screen.starts_with("title"));
     set_trust(&app);
 
@@ -7950,6 +7956,111 @@ fn set_server_delete(app: &AppWindow, in_library: bool) {
         w.unwrap().global::<AppState>().set_server_delete_open(false);
     });
     st.on_server_delete_is_typed(|name, typed| kuragari_core::server_delete::is_typed(&name, &typed));
+}
+
+/// PREVIEW_SONGS: Songs in the menus and its sheet, which opens empty for a second.
+fn set_songs(app: &AppWindow) {
+    let st = app.global::<AppState>();
+    let mode = std::env::var("PREVIEW_SONGS").unwrap_or_default();
+    st.set_title_has_songs(!mode.is_empty());
+    st.set_playing_has_songs(!mode.is_empty());
+    let on = !mode.is_empty();
+    st.set_song_now(s(&std::env::var("PREVIEW_SONG").unwrap_or_default()));
+    st.on_song_now_picked(|| eprintln!("song"));
+    if !st.get_song_now().is_empty() {
+        st.set_song_copy(st.get_song_now());
+        st.set_song_parts(model(vec![
+            kuragari_ui::SongPart { from: 60.0, to: 150.0, name: st.get_song_now() },
+            kuragari_ui::SongPart { from: 1300.0, to: 1390.0, name: s("Suisei no Parade · yama") },
+        ]));
+    }
+    if std::env::var("PREVIEW_SONG_SKIP").is_ok() {
+        let song = st.get_song_now();
+        st.set_song_now(s(""));
+        let later = |ms: u64, change: Box<dyn FnOnce(&AppState)>| {
+            let w = app.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || change(&w.unwrap().global::<AppState>()));
+        };
+        later(5000, Box::new(move |st| {
+            st.set_song_now(song);
+            st.set_skip_label(s("Skipped intro"));
+            st.set_skip_done(true);
+        }));
+        later(11000, Box::new(|st| {
+            st.set_skip_label(s(""));
+        }));
+    }
+    if std::env::var("PREVIEW_SONG_OFFLINE").is_ok() {
+        st.set_offline(true);
+    }
+    st.on_is_on_anilist(move |_, _| on);
+    let song = |heading: &str, label: &str, episodes: &str, title: &str, artist: &str| SongRow {
+        heading: s(heading),
+        label: s(label),
+        episodes: s(episodes),
+        title: s(title),
+        artist: s(artist),
+        copy: s(&format!("{title} - {artist}")),
+        spotify: s("https://open.spotify.com/search/"),
+        spotify_app: s(""),
+        youtube: s("https://www.youtube.com/results?search_query="),
+    };
+    let songs = match mode.as_str() {
+        "error" | "empty" => Vec::new(),
+        "episode" => vec![
+            song("In this episode", "Opening 2", "Episodes 17–28", "Haru", "Yorushika"),
+            song("", "Ending 1", "Episodes 1–28", "Anytime Anywhere", "milet"),
+            song("Other songs", "Opening 1", "Episodes 1–16", "Yuusha", "YOASOBI"),
+            song("", "Insert song", "Episode 1", "bliss", "milet"),
+        ],
+        "worst" => (1..=60)
+            .map(|i| match i % 4 {
+                0 => song("", &format!("Ending {i} · English Version"), "Episodes 1–3, 5–12, 14, 17–25, 1157–1162, 1164 on", "Ano Hi Mita Hana no Namae o Bokutachi wa Mada Shiranai to Itta Kimi no Koe ga Kikoeru", "Extraordinarily Long Idol Unit Name feat. Sora Amamiya, Rika Mayama, Ayaka Ohashi, Miku Itou, Kaori Ishihara, 石原夏織"),
+                1 => song(if i == 1 { "Attack on the Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Final Season Part 2" } else { "" }, &format!("Opening {i}"), "", "勇者", ""),
+                2 => song(if i == 30 { "Part 2" } else { "" }, "Insert song", "Episode 1100", "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnungsblattausgabestelle", "X"),
+                _ => song("", "Opening", "From episode 13", "أغنية البداية", "가수"),
+            })
+            .collect(),
+        _ => vec![
+            song("", "Opening 1", "Episodes 1–16", "Yuusha", "YOASOBI"),
+            song("", "Opening 2", "Episodes 17–28", "Haru", "Yorushika"),
+            song("", "Ending", "Episodes 1–28", "Anytime Anywhere", "milet"),
+        ],
+    };
+    st.set_songs_title(s(if mode == "worst" { "The Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Beyond the Unmapped Sea" } else { "Frieren: Beyond Journey's End" }));
+    let w = app.as_weak();
+    let fill = move || {
+        let w = w.unwrap();
+        let st = w.global::<AppState>();
+        st.set_songs_open(true);
+        st.set_songs(model(Vec::new()));
+        st.set_songs_error(s(""));
+        st.set_songs_loading(true);
+        let (w, mode, songs) = (w.as_weak(), mode.clone(), songs.clone());
+        slint::Timer::single_shot(std::time::Duration::from_millis(900), move || {
+            let w = w.unwrap();
+            let st = w.global::<AppState>();
+            if mode == "loading" {
+                return;
+            }
+            if mode == "error" {
+                st.set_songs_error(s("AnimeThemes can't be reached. Try again in a moment."));
+            }
+            st.set_songs(model(songs.clone()));
+            st.set_songs_loading(false);
+        });
+    };
+    if on && std::env::var("PREVIEW_SONGS").as_deref() != Ok("menu") {
+        // Not before the screen is the picked one, which closes it.
+        slint::Timer::single_shot(std::time::Duration::from_millis(300), fill.clone());
+    }
+    let again = fill.clone();
+    st.on_songs_of_title(again);
+    let again = fill.clone();
+    st.on_songs_of_playing(again);
+    st.on_songs_retry(fill);
+    let w = app.as_weak();
+    st.on_songs_close(move || w.unwrap().global::<AppState>().set_songs_open(false));
 }
 
 fn change_request_row(rows: &slint::ModelRc<SeerrSeason>, id: i32, change: impl Fn(&mut SeerrSeason)) {

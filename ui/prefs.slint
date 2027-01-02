@@ -54,6 +54,8 @@ export global Prefs {
     in-out property <int> skip-preview: 1;         // 0 off, 1 show a button, 2 skip automatically
     in-out property <int> skip-delay: 0;           // seconds before an automatic skip, 0 = straight away
     in-out property <bool> skip-joined: true;      // parts straight after each other in one skip
+    in-out property <bool> show-songs: false;      // the player shows that it knows the opening or ending
+    in-out property <int> song-pick: 0;            // picking a song: 0 finds it on Spotify, 1 on YouTube, 2 copies its name
     in-out property <int> hide-skip-after: 5;      // seconds until an unused skip button leaves, 0 = it stays
     in-out property <bool> skip-by-chapters: true; // chapter names, where the server marked nothing
     in-out property <int> rewind-on-resume: 0;     // seconds

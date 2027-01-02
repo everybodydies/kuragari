@@ -90,6 +90,7 @@ mod row_choices;
 mod search_choices;
 mod server_delete;
 mod sign;
+mod songs;
 mod syncplay;
 mod title_menu;
 mod titles;
@@ -256,6 +257,7 @@ fn run() -> anyhow::Result<()> {
     next_season::init(&app, &window);
     matches::init(&app, &window);
     server_delete::init(&app, &window);
+    songs::init(&app, &window);
     rewatch::init(&app, &window);
     versions::init(&app, &window);
     watched::init(&app, &window);

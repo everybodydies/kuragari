@@ -14,6 +14,7 @@
 - Posters and details of titles from Seerr come from
   [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not
   endorsed or certified by TMDB.
+- The names of openings and endings come from [AnimeThemes](https://animethemes.moe).
 - Anime is matched with the community lists
   [Fribb/anime-lists](https://github.com/Fribb/anime-lists) and
   [Anime-Lists/anime-lists](https://github.com/Anime-Lists/anime-lists).
@@ -44,7 +45,7 @@ Most of Kuragari's code and documentation was written by Claude, an AI model,
 at the direction of the maintainer.
 
 Kuragari is an independent project. It isn't made or endorsed by Jellyfin,
-Seerr, Simkl, AniList or MyAnimeList. The name (暗がり) is Japanese for a dark place.
+Seerr, Simkl, AniList, MyAnimeList, AnimeThemes, Spotify or YouTube. The name (暗がり) is Japanese for a dark place.
 
 ## Licenses
 

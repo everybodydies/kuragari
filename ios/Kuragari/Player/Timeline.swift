@@ -10,6 +10,7 @@ struct Timeline: View {
     let position: Double
     let length: Double
     let chapters: [Chapter]
+    let songs: [SongPart]
     let previews: Previews
     /// Where it is held, while it is.
     @Binding var scrubbing: Double?
@@ -30,6 +31,7 @@ struct Timeline: View {
     static let height: CGFloat = 44
 
     private var shown: Double { min(scrubbing ?? position, length) }
+    private var song: SongPart? { songs.first { $0.start <= shown && shown < $0.end } }
     private var chapter: Int? { chapters.lastIndex { $0.start <= shown } }
 
     var body: some View {
@@ -97,12 +99,12 @@ struct Timeline: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { bar = $0 }
     }
 
-    /// The picture, time and chapter of the place it is held at, over the bar.
+    /// The picture, time and chapter or song of the place it is held at, over the bar.
     private var bubble: some View {
         let size = previews.size(width: 192)
         let wide = max(size?.width ?? 0, 200)
         let x = bar.minX + (length > 0 ? bar.width * shown / length : 0)
-        return VStack(spacing: 6) {
+        return VStack(spacing: 4) {
             if let size {
                 ZStack {
                     Theme.raised
@@ -113,12 +115,28 @@ struct Timeline: View {
             }
             VStack(spacing: 0) {
                 Text(clock(shown)).font(.headline.monospacedDigit())
-                if let chapter { Text(chapters[chapter].name).font(.caption).lineLimit(1) }
+                // One place for both names. It stays without one, or the picture
+                // would jump where a song starts or ends.
+                if !songs.isEmpty || !chapters.isEmpty {
+                    ZStack {
+                        Text(" ")
+                        if let song {
+                            HStack(spacing: 5) {
+                                Image(systemName: SongsPick.symbol)
+                                Text(song.name)
+                            }
+                        } else if let chapter {
+                            Text(chapters[chapter].name)
+                        }
+                    }
+                    .font(.caption)
+                    .lineLimit(1)
+                    .frame(maxWidth: size?.width)
+                }
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 5)
-            .background(.ultraThinMaterial, in: .capsule)
+            // The controls darken the picture under it.
+            .shadow(color: .black.opacity(0.7), radius: 2)
         }
         .frame(width: wide)
         // Clear of the finger, on top of the bar.
@@ -161,6 +179,7 @@ struct Timeline: View {
 
     private var spoken: String {
         let place = "\(clock(shown)) of \(clock(length))"
+        if let song { return "\(place), song: \(song.name)" }
         return chapter.map { "\(place), \(chapters[$0].name)" } ?? place
     }
 
