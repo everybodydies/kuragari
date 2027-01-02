@@ -407,7 +407,7 @@ fn clock(at: DateTime, days: i64) -> String {
 /// "S2 · E8 · Today 18:30".
 pub fn card_label(next: Upcoming, now: Now) -> String {
     let ep = match next.season {
-        Some(season) => crate::cards::code(season, next.episode),
+        Some(season) => format!("S{season} · E{}", next.episode),
         None => format!("Ep {}", next.episode),
     };
     let Some(at) = dates::at(next.airing_at) else { return ep };

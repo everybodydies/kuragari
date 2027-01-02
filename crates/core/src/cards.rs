@@ -110,18 +110,10 @@ pub fn done_with(item: &Item) -> bool {
     item.played() && item.resume_position_ticks() == 0
 }
 
-/// "S1 · E3", or "Special 3" for one of season 0.
-pub fn code(season: impl Into<i64>, episode: impl Into<i64>) -> String {
-    match (season.into(), episode.into()) {
-        (0, e) => format!("Special {e}"),
-        (s, e) => format!("S{s} · E{e}"),
-    }
-}
-
-/// The same for an episode, or nothing without a number.
+/// "S1 · E3"
 pub fn episode_code(item: &Item) -> String {
     match (item.parent_index_number, item.index_number) {
-        (Some(s), Some(e)) => code(s, e),
+        (Some(s), Some(e)) => format!("S{s} · E{e}"),
         (None, Some(e)) => format!("E{e}"),
         _ => String::new(),
     }
@@ -136,21 +128,6 @@ pub fn not_started(item: &Item) -> bool {
 /// What an episode is called under "Hide spoilers": "Episode 3".
 pub fn episode_name(number: Option<i32>) -> String {
     number.map_or_else(|| "Episode".to_string(), |n| format!("Episode {n}"))
-}
-
-/// What stands before an episode's name in its season: "E3". `special`: one that
-/// is listed inside a regular season, which has an E3 of its own.
-pub fn number_in_season(number: Option<i32>, special: bool) -> String {
-    if special { "Special".into() } else { number.map(|n| format!("E{n}")).unwrap_or_default() }
-}
-
-/// What it is called there under "Hide spoilers".
-pub fn name_in_season(number: Option<i32>, special: bool) -> String {
-    match number {
-        Some(n) if special => code(0, n),
-        None if special => "Special".into(),
-        _ => episode_name(number),
-    }
 }
 
 /// The item's name, or nothing for an episode that isn't started.
@@ -522,7 +499,6 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(episode_code(&item), "S2 · E5");
-        assert_eq!(episode_code(&Item { parent_index_number: Some(0), ..item.clone() }), "Special 5");
         assert_eq!(join(&["a".into(), "".into(), "b".into()]), "a · b");
     }
 }

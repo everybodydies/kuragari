@@ -376,9 +376,6 @@ pub struct Details {
     pub based_on: Option<BasedOn>,
     /// The episode that Play starts.
     pub next_episode: Option<String>,
-    /// "S2 · E5" of it, or "".
-    #[uniffi(default = "")]
-    pub next_code: String,
     /// The files to choose from, if it or that episode has more than one.
     pub versions: Option<Versions>,
     /// A connected service may have it: keep a place for where it stands
@@ -937,7 +934,6 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
         trailer: bonus::trailer(&item).map(Into::into),
         has_songs: kuragari_core::tracking::known_anime(&item),
         can_delete: item.can_delete && matches!(item.kind, ItemKind::Movie | ItemKind::Series),
-        next_code: next_up.as_ref().map(cards::episode_code).unwrap_or_default(),
         next_episode: next_up.map(|e| e.id),
         kind: cards::kind_str(item.kind).into(),
         played: item.played(),
@@ -1003,17 +999,10 @@ fn season_episodes(client: &Client, list: Vec<Item>) -> Vec<Episode> {
     let mut left = false;
     list.into_iter()
         .map(|e| {
-            let special = is_special(&e);
-            let apart = special != specials;
+            let apart = is_special(&e) != specials;
             let behind = left && !apart;
             left |= left_to_mark(&e, specials);
-            let number = e.index_number;
-            let mut shown = Episode { behind, apart, ..episode(client, e) };
-            if special && apart {
-                shown.number = cards::number_in_season(number, true);
-                shown.safe_title = cards::name_in_season(number, true);
-            }
-            shown
+            Episode { behind, apart, ..episode(client, e) }
         })
         .collect()
 }
@@ -1022,7 +1011,7 @@ fn episode(client: &Client, e: Item) -> Episode {
     Episode {
         behind: false,
         apart: false,
-        number: cards::number_in_season(e.index_number, false),
+        number: e.index_number.map(|n| format!("E{n}")).unwrap_or_default(),
         safe_title: cards::episode_name(e.index_number),
         runtime: e.runtime_secs().map(cards::format_duration).unwrap_or_default(),
         image_url: e

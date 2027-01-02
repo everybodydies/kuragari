@@ -587,8 +587,6 @@ pub(super) struct EpisodeData {
     left: bool,
     /// A special listed inside a regular season.
     apart: bool,
-    /// The same, and not the other way round.
-    special: bool,
 }
 
 /// `specials`: it is the season of Specials.
@@ -602,8 +600,7 @@ pub(super) async fn fetch_episodes(app: &AppRef, client: &Client, series: &str, 
             number: e.index_number,
             home: season::Home { number: e.parent_index_number, id: e.season_id.clone() },
             title: e.name.clone(),
-            special: crate::watched::is_special(e) && !specials,
-            safe_title: name_in_season(e.index_number, crate::watched::is_special(e) && !specials),
+            safe_title: episode_name(e.index_number),
             overview: e.overview.clone().unwrap_or_default(),
             runtime: e.runtime_secs().map(format_duration).unwrap_or_default(),
             thumb_url: e.image_tag(ImageType::Primary).map(|tag| {
@@ -735,7 +732,7 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
                     .map(|e| season::Listed {
                         row: Episode {
                             id: e.id.as_str().into(),
-                            number: number_in_season(e.number, e.special).into(),
+                            number: e.number.map(|n| format!("E{n}")).unwrap_or_default().into(),
                             title: e.title.as_str().into(),
                             safe_title: e.safe_title.as_str().into(),
                             overview: e.overview.as_str().into(),

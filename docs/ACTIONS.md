@@ -170,8 +170,7 @@ or starts a download needs a tap on its button instead.
 | Action | iPhone, the button under Play | Desktop, the Download button or `D` |
 |---|---|---|
 | Download a movie | Yes, at once | Yes, at once |
-| Download the episode that Play names | Yes, first in a series' menu: "Next Episode", or "This Episode" where one was opened | Yes, first in a series' menu: "Next episode". An episode's own page has its own button |
-| Download all seasons, or one | Yes, below it | Yes, below it |
+| Download all seasons, or one | Yes, first in a series' menu | Yes, first in a series' menu |
 | Auto-download: as in Settings, off, the next 1, 3, 6 or 12 episodes, or another number | Yes, below the seasons; another number in Download Settings | Yes, in Download settings |
 | Quality | Yes, in Download Settings | Yes, in Download settings |
 | After watching | Yes, in Download Settings | Yes, in Download settings |

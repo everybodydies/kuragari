@@ -11,8 +11,6 @@ says so.
   or YouTube, or copies its name. You find it in the menu of an anime's page and in the
   player's menu. If you turn on "Show songs while playing" in the settings, a note beside
   the skip button and the timeline name the song that plays.
-- The Download menu of a series begins with the next episode, so one can be downloaded
-  without looking for it.
 - Kuragari can connect to a Jellyfin or Seerr server with its own security
   certificate. It shows you the certificate and asks before it sends your password,
   trusts only that one, and warns you if it changes. You can take this back in
@@ -31,18 +29,13 @@ says so.
 - The icon for the manga or novel an anime is based on opens MyAnimeList if that is
   connected and AniList isn't. Point at it to see where a click leads; on the iPhone,
   tap it.
-- A special is called "Special 1" instead of "S0 · E1", and one that stands among the
-  episodes of a season says "Special" there.
-- The subtitles in the player's menu are named by their language, and by their format
-  only where two would look the same. The button "Skip Parts" under the timeline is
-  now "Parts to Skip". (iPhone)
-- If a server can't be reached, the message also names the port to check.
 - Icons move as you switch something on: the tick of Watched draws itself, the arrow of
   a download falls in as it starts and as it is done, auto-download's arrows make half a
   turn, and Copied's tick pops in. Nothing moves with Reduce motion.
 - The volume's icon changes wave by wave, the arrows of the jump buttons go round with
   each jump, and the arrows of a request turn while it is sent. (Linux)
 - The arrow of a jump button turns around the middle of its ring. (iPhone)
+- If a server can't be reached, the message also names the port to check.
 - Without a keychain, Kuragari says which programs keep your sign-ins. (Linux)
 
 ### Fixed

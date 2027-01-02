@@ -126,8 +126,6 @@ async fn episodes_know_what_is_left_before_them() {
         .await;
     let episodes = app.episodes("show".into(), "s1".into()).await.expect("episodes");
     assert_eq!(episodes.iter().map(|e| (e.behind, e.apart)).collect::<Vec<_>>(), [(false, false), (false, false), (false, true), (true, false)]);
-    let special = &episodes[2];
-    assert_eq!((&*special.number, special.safe_title.starts_with("Special ")), ("Special", true), "not another E1: {special:?}");
 }
 
 /// As on the desktop, and as a whole season does.

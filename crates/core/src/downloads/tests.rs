@@ -1045,15 +1045,6 @@ fn season_menu_says_what_a_press_downloads() {
         "Season 2|Paused|Paused|0",
         "Specials|1 episode|1|1",
     ]);
-    // What Play names, over them.
-    let next = |id: &str, states: &[(&str, State)]| {
-        let states = states.iter().map(|(id, s)| (id.to_string(), *s)).collect();
-        next_row(&seasons, id, &states, &HashSet::new()).map(|r| format!("{}|{}|{}|{}", r.name, r.status.note, r.status.short, r.left.len()))
-    };
-    assert_eq!(next("s1e2", &[]).as_deref(), Some("Next episode|S1 · E1|S1 · E1|1"));
-    assert_eq!(next("s1e2", &[("s1e2", State::Done)]).as_deref(), Some("Next episode|S1 · E1, downloaded|S1 · E1|0"));
-    assert_eq!(next("s2e2", &[]), None, "it has no file");
-    assert!(next_row(&by_season(&eps[1..2]), "s1e1", &HashMap::new(), &HashSet::new()).is_none(), "the only one");
     // One season: its row alone, for a button without a menu.
     let one = by_season(&eps[1..3]);
     assert_eq!(season_rows(&one, &HashMap::new(), &HashSet::new()).len(), 1);

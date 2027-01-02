@@ -151,7 +151,7 @@ skip button says that Kuragari knows the opening or ending that plays:
   Next card it stands at the top, clear of the subtitles, and with the controls at the
   foot, clear of the play button. While the timeline is dragged, the time and the name
   stand under the picture without a bubble, a song with the note before it.
-- **Parts to skip** under the timeline slides in from the right like
+- **Parts to skip** under the timeline ("Skip Parts") slides in from the right like
   Up next: the four parts, the user's own and "Add a Part", then a page for each
   with its chapters, and marking by hand. While a part is marked the picture moves beside the panel, with the
   timeline and the play buttons under and over it, a tap beside the panel does

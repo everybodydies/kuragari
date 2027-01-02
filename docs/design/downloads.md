@@ -69,8 +69,7 @@ page; offline, its menu.
 ### A show's Download button
 
 A series' button says "Download" and opens a menu with everything about its
-downloads, also with one season: "Next episode" with its number on the right (the one
-Play names; not for a show of one episode), "All seasons"
+downloads, also with one season: "All seasons"
 (Specials aside), each season, then Specials, with what each would add on
 the right ("12", "4 more"). A season that is all in
 downloads is quiet, can't be picked and has the mark of an episode's card in front:
@@ -138,7 +137,7 @@ opens from Continue Watching and from "Open details" in a card's menu; elsewhere
   same. Delete from Server is in that menu too, with a drive as its symbol, so the two aren't mixed up.
   A swipe shows Delete, which has to be tapped; holding a row or poster offers everything, also
   marking a film or a show's downloaded episodes watched, and favourites while the server is there. On a title the arrow under
-  Play downloads a film at once, and for a show opens a menu: the next episode, the seasons, then Auto-download and
+  Play downloads a film at once, and for a show opens a menu: the seasons, then Auto-download and
   Download Settings, then what is here already. While a show auto-downloads and nothing is on its way, that
   button has Auto-download's two arrows in the accent. A download's
   icon is the state everywhere: arrow (not here), clock (waiting), filling ring

@@ -210,17 +210,6 @@ struct DownloadButton: View {
         } else {
             Text("Loading episodes")
         }
-        // Not for a show of one episode, whose season says the same.
-        if let next = title.nextEpisode, let options, options.count > 1 || options.contains(where: { $0.ids != [next] }) {
-            // Not its steps, which would close the menu.
-            let mark = app.downloads.page?.marks[next]
-            let state = mark.map { $0.state == "done" ? "Downloaded" : "In Downloads" }
-            Button { app.downloads.download(next) } label: {
-                Text(title.opened == nil ? "Next Episode" : "This Episode")
-                Text([title.nextCode, state ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-            }
-            .disabled(mark != nil || app.isCutOff)
-        }
         ForEach(options ?? [], id: \.name) { option in
             Button { app.downloads.download(option) } label: {
                 Text(option.name)

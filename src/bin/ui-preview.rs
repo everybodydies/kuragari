@@ -1250,9 +1250,8 @@ fn set_season_downloads(st: &AppState) {
     let options = seasons
         .iter()
         .enumerate()
-        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: short(note).into(), spoken: s(note), icon: mark(note), disabled: *left == 0, ..Opt::default() });
-    let next = Opt { label: s("Next episode"), value: -3, detail: s("S2 · E5"), spoken: s("S2 · E5"), ..Opt::default() };
-    let options = std::iter::once(next).chain(options).collect();
+        .map(|(i, (name, note, left))| Opt { label: s(name), value: i as i32, detail: short(note).into(), spoken: s(note), icon: mark(note), disabled: *left == 0, ..Opt::default() })
+        .collect();
     st.set_season_downloads(model(options));
 }
 
@@ -4883,7 +4882,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_server_url(s("192.168.1.20"));
             st.set_username(s("mara"));
             st.set_password(s("hunter22"));
-            st.set_signin_error(s("Couldn't reach 192.168.1.20. Check the address and port, that the server is running, and that this computer is online."));
+            st.set_signin_error(s("Couldn't reach 192.168.1.20. Check the address and its port, that the server is running, and that this computer is online."));
             st.set_signin_error_field(s("url"));
             st.set_signin_attempts(1);
         }

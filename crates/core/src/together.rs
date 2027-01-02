@@ -635,7 +635,7 @@ fn title_with(item: &Item, name: String) -> String {
     if let Some(series) = item.series_name.clone().filter(|s| !s.is_empty()) {
         parts.push(series);
         if let (Some(s), Some(e)) = (item.parent_index_number, item.index_number) {
-            parts.push(crate::cards::code(s, e));
+            parts.push(format!("S{s} · E{e}"));
         }
     }
     if !name.is_empty() {

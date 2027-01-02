@@ -28,8 +28,8 @@ struct PartsPanel: View {
                     .listRowBackground(Theme.field)
                 }
             }
-            .partsList { PanelHeader(title: "Parts to Skip", close: close) }
-            .navigationTitle("Parts to Skip")
+            .partsList { PanelHeader(title: "Skip Parts", close: close) }
+            .navigationTitle("Skip Parts")
             .navigationDestination(for: PartKind.self) { PartView(model: model, kind: $0, close: close) }
         }
         .tint(Theme.accent)

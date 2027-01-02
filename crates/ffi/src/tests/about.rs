@@ -51,7 +51,6 @@ async fn a_show_has_the_quality_of_the_episode_play_starts() {
     answer(&server, "GET", "/Items/e2", json!({ "Id": "e2", "Name": "Lies", "Type": "Episode", "MediaStreams": streams() })).await;
     let show = app.details("s1".into()).await.expect("details");
     assert_eq!((show.next_episode.as_deref(), show.seconds_left), (Some("e2"), None));
-    assert_eq!(show.play_label, format!("Play {}", show.next_code), "the Download menu names the same one");
     assert!(show.badges.is_empty());
     assert!(show.facts.iter().any(|f| f.label == "Status" && f.value == "Ended"));
     assert_eq!(app.quality("e2".into()).await.expect("quality"), ["4K", "HDR10", "5.1"]);
