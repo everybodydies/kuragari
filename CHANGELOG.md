@@ -16,6 +16,8 @@ says so.
   trusts only that one, and warns you if it changes. You can take this back in
   Settings.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
+- Connect Simkl and AniList without creating an app there first: press Connect and
+  approve it. If you use a client ID of your own, it stays.
 
 ### Better
 

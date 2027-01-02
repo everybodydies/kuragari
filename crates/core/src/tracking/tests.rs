@@ -2995,3 +2995,22 @@ async fn a_film_that_just_finished_waits_for_its_library_while_jellyfin_is_away(
     let sent = outcome(&app).0;
     assert_eq!(sent.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["simkl:film"]);
 }
+
+#[test]
+fn an_own_client_id_goes_before_the_built_in_one() {
+    assert_eq!(id_to_use("", Some("built-in")), "built-in");
+    assert_eq!(id_to_use(" ", Some("built-in")), "built-in");
+    assert_eq!(id_to_use(" own ", Some("built-in")), "own");
+    assert_eq!(id_to_use("", None), "");
+    // Saved before there was a built-in one, it stays the user's own.
+    assert_eq!(typed_id("own".into(), Some("built-in")), "own");
+    assert_eq!(typed_id("built-in".into(), Some("built-in")), "");
+    assert_eq!(typed_id(String::new(), Some("built-in")), "");
+}
+
+/// AniList shows the secret right beside the ID, which is only digits.
+#[test]
+fn the_built_in_anilist_id_is_no_secret() {
+    assert!(ANILIST_REGISTERED.bytes().all(|b| b.is_ascii_digit()), "not AniList's ID, maybe its secret");
+    assert!(SIMKL_REGISTERED.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')));
+}
