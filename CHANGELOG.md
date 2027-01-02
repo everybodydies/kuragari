@@ -3,6 +3,13 @@
 For both apps, on Linux and on the iPhone. A change that is only in one of them
 says so.
 
+## Not released yet
+
+### Better
+
+- On very wide screens, the big pictures on Home and on a title's page stay
+  sharp: they stand at the right and melt into their own colours. (Linux)
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:
