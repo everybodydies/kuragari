@@ -1,0 +1,188 @@
+# The round after 0.9.0: filler episodes, songs, manga on MyAnimeList and the question
+# about a certificate. How a step is written: scripts/ios-tour.py
+
+# Filler episodes
+part filler
+tap Library
+wait 1
+tap Meridian
+wait 2
+shot page
+swipe up
+wait 1
+texts page
+see Filler
+shot page-episodes
+tap See all
+wait 1
+texts season
+shot season
+tap Filter and sort
+wait 1
+shot filter-open
+texts filter
+tap Filler
+wait 0.3
+shot hiding
+wait 1
+shot hidden
+see Recap
+# On and off in a hurry
+tap Filter and sort
+tap Filler
+tap Filter and sort
+tap Filler
+wait 1
+shot after-hurry
+swipe up
+tap Filter and sort
+wait 0.5
+tap Filler
+wait 1
+shot scrolled
+part filler-worst -demo worst
+run xcrun simctl ui booted content_size accessibility-extra-extra-extra-large
+tap Library
+wait 1
+tap 0.25,0.5
+wait 2
+swipe up
+swipe up
+wait 1
+texts page
+shot largest-text
+run xcrun simctl ui booted content_size large
+
+# Songs
+part songs
+tap Library
+wait 1
+tap Meridian
+wait 2
+texts page
+tap More
+wait 1
+shot menu
+texts menu
+tap Songs
+wait 1
+shot songs
+texts songs
+swipe up
+wait 1
+shot songs-large
+part songs-worst -demo worst
+tap Library
+wait 1
+tap 0.25,0.5
+wait 2
+texts page
+tap More
+wait 1
+tap Songs
+wait 1
+shot songs
+
+# Manga on MyAnimeList
+part manga-mal -demo -demo-mal
+tap Library
+wait 1
+tap Meridian
+wait 2
+texts page
+tap 87
+wait 1
+shot window
+see Open in MyAnimeList
+part manga-anilist
+tap Library
+wait 1
+tap Meridian
+wait 2
+tap 87
+wait 1
+see Open in AniList
+shot window
+
+# The question about a certificate, with the demo
+part changed -demo -demo-changed
+see has changed
+wait 1
+shot warning
+texts warning
+drag 0.5,0.2 0.5,0.4
+wait 1
+shot pulled-halfway
+tap Close
+wait 1
+shot closed
+part changed-largest -demo worst -demo-changed
+run xcrun simctl ui booted content_size accessibility-extra-extra-extra-large
+see has changed
+wait 1
+shot warning
+swipe up
+wait 1
+shot warning-below
+texts warning
+run xcrun simctl ui booted content_size large
+
+# The same with a made-up server that has a certificate of its own
+part trust plain
+start ios/round/start.sh
+run ios/round/start.sh ready
+shot sign-in
+tap 192.168
+type 127.0.0.1:8443
+tap Your username
+type mara
+tap Your password
+type harbour
+tap Sign In #1
+wait 2
+texts question
+shot question
+tap Close
+wait 1
+shot not-trusted
+texts not-trusted
+run ios/round/start.sh log
+tap Sign In
+wait 2
+see Trust
+texts question-again
+tap Trust
+wait 4
+shot home
+texts home
+run ios/round/start.sh log
+# Another certificate while Settings is open: it stays, and Review shows there
+tap Settings
+wait 1
+texts settings
+tap Jellyfin
+wait 1
+shot jellyfin
+run ios/round/start.sh cert b
+wait 25
+shot changed-in-settings
+texts changed-in-settings
+see Review
+tap Review
+wait 1
+shot review
+# The old one again: the sheet closes by itself
+run ios/round/start.sh cert a
+gone fingerprint
+wait 1
+shot closed-by-itself
+# Another one again, and then Settings is left: now the question may come
+run ios/round/start.sh cert b
+wait 25
+back
+wait 1
+tap Close
+wait 2
+shot question-after-settings
+texts question-after-settings
+run ios/round/start.sh log
