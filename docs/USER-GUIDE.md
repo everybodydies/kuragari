@@ -4,7 +4,7 @@ Only what the app doesn't show you by itself. In the desktop app, press `?` on
 any screen for its keys, and `/` in Settings to search all settings.
 
 **Install:** [Linux](#install-kuragari-on-linux) · [iPhone](#install-kuragari-on-an-iphone)<br>
-**Connect:** [Simkl, AniList and MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr)<br>
+**Connect:** [Simkl, AniList and MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr) · [A server with its own certificate](#trust-a-server-with-its-own-certificate)<br>
 **Fix:** [Wrong title tracked](#a-service-tracks-the-wrong-title) · [Skipping](#intros-or-credits-arent-skipped) · [Report a problem](#report-a-problem)<br>
 **Do:** [Answer or delete a request](#answer-or-delete-a-request) · [Delete from the server](#delete-a-title-from-the-server)<br>
 **More:** [Shaders](#use-shaders) · [Move your settings](#move-your-settings-to-another-computer)
@@ -74,6 +74,33 @@ server's address in Settings > Seerr. Overseerr and Jellyseerr work too.
 **Have the next season in time:** near the end of a season Kuragari asks whether to
 request the next one. In Settings > Seerr, under **While you watch**, set it to
 **Automatic** or **Off**, and pick how many episodes before the last.
+
+## Trust a server with its own certificate
+
+If your server uses https with a certificate that your device doesn't know, Kuragari
+asks **Trust this server?** before it sends your password.
+
+1. Compare the fingerprint with your server's. On the server, this prints it:
+
+   ```sh
+   openssl x509 -noout -sha256 -fingerprint -in certificate.pem
+   ```
+
+   For a `.pfx` file, which Jellyfin itself uses, get the `.pem` first:
+   `openssl pkcs12 -nokeys -clcerts -in certificate.pfx -out certificate.pem`
+2. If they are the same, press **Trust server**.
+
+Kuragari then trusts only this certificate, and only for this server. When the server
+gets another one, Kuragari stops connecting and asks again.
+
+**It asks again and again:** some tools renew the certificate often. Caddy does so
+about twice a day when it issues its own. Install the certificate of its authority on your
+device instead, and Kuragari needs no question. In Caddy's data folder it is
+`pki/authorities/local/root.crt`.
+
+**Take it back:** open Settings > General in the desktop app, or Settings and your account on
+the iPhone, and press **Stop trusting**. For Seerr it is in Settings > Seerr. Signing
+out does it too.
 
 ## Answer or delete a request
 

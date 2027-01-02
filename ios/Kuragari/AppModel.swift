@@ -32,12 +32,14 @@ final class AppModel {
         didSet {
             readHome()
             readWaiting()
+            trust.read()
             // The next account starts on Home, with nothing open of the last.
             guard case .signedOut = stage else { return }
             (tab, opened, wishedLibrary, question) = (.home, nil, nil, nil)
             // Library is gone too soon to say so itself.
             (parts, toasts.lift) = (LibraryParts(), 0)
             together.signedOut()
+            trust.signedOut()
         }
     }
     /// Said once on the first screen after signing in.
@@ -45,6 +47,7 @@ final class AppModel {
     private(set) var rust: Kuragari?
     let toasts: Toasts
     let reach = ReachModel()
+    let trust: TrustModel
     let tracking: TrackingModel
     let seerr: SeerrModel
     let downloads: DownloadsModel
@@ -123,11 +126,17 @@ final class AppModel {
         self.rust = rust
         let toasts = Toasts()
         self.toasts = toasts
+        trust = TrustModel(toasts: toasts)
         tracking = TrackingModel(toasts: toasts)
         seerr = SeerrModel(toasts: toasts)
         downloads = DownloadsModel(toasts: toasts)
         together = TogetherModel(toasts: toasts)
         deletes = ServerDeletes(toasts: toasts)
+        trust.moved = { [weak self] in
+            self?.downloads.connectAnew()
+            self?.reload()
+        }
+        seerr.linkChanged = { [weak self] in self?.trust.read() }
         downloads.app = self
         deletes.app = self
         together.app = self
@@ -153,6 +162,7 @@ final class AppModel {
         if let demo = Demo.asked {
             rust = demo
             reach.start(demo)
+            trust.start(demo)
             look = demo.lookSettings()
             news = demo.newsSettings()
             toasts.settings = demo.messageSettings()
@@ -168,6 +178,7 @@ final class AppModel {
             let rust = try rust ?? open()
             self.rust = rust
             reach.start(rust)
+            trust.start(rust)
             playerSettings = rust.playerSettings()
             look = rust.lookSettings()
             news = rust.newsSettings()
@@ -413,9 +424,14 @@ final class AppModel {
 
     /// Closes what is over the pages, but not a sheet with changes in it.
     private func uncover() {
+        guard let sheet = Self.overPages, !sheet.isModalInPresentation else { return }
+        sheet.presentingViewController?.dismiss(animated: true)
+    }
+
+    /// What is open over the pages: a sheet, or the player.
+    static var overPages: UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }
-        guard let root = scenes.first?.keyWindow?.rootViewController, let sheet = root.presentedViewController, !sheet.isModalInPresentation else { return }
-        root.dismiss(animated: true)
+        return scenes.first?.keyWindow?.rootViewController?.presentedViewController
     }
 
     // MARK: Settings file
@@ -802,7 +818,7 @@ final class AppModel {
 
     static func message(of error: any Error) -> String {
         switch error {
-        case let KuragariError.Failed(message, _, _), let KuragariError.SignIn(message, _): message
+        case let KuragariError.Failed(message, _, _), let KuragariError.SignIn(message, _), let KuragariError.Untrusted(message, _): message
         default: error.localizedDescription
         }
     }

@@ -26,7 +26,10 @@ pub fn signin_error_text(e: &jellyfin::Error, address: &str, device: &str, sent:
         }
         e @ jellyfin::Error::Http(h) => {
             if e.is_certificate() {
-                format!("{address} has a security certificate {device} doesn't trust. Use the address the certificate is for, or http:// on your home network.")
+                // A broken one, or one that was called back, isn't asked about.
+                let is_asked = e.refused_by().is_some_and(|server| trust::refused(&server).is_some());
+                let hint = if is_asked { " To trust it, sign in again and compare the fingerprint." } else { "" };
+                format!("{address} has a security certificate {device} doesn't trust.{hint}")
             } else if e.is_tls() {
                 format!("Couldn't make a secure connection to {address}. If the server doesn't use https, start the address with http://.")
             } else if h.is_timeout() {

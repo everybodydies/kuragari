@@ -17,6 +17,7 @@ pub mod bonus;
 pub mod browse;
 pub mod calendar;
 pub mod cards;
+pub mod certificates;
 pub mod collection;
 pub mod cut_short;
 pub mod dates;

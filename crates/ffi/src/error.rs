@@ -2,6 +2,8 @@
 
 use kuragari_core::again;
 
+use crate::TrustQuestion;
+
 pub type Result<T, E = KuragariError> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, uniffi::Error)]
@@ -12,6 +14,10 @@ pub enum KuragariError {
     /// Signing in failed. `field`: the one to mark, if it's about one.
     #[error("{message}")]
     SignIn { message: String, field: Option<SignInField> },
+    /// The server's certificate isn't trusted, so nothing was sent. Once the
+    /// user does, sign in again. `message`: for when they don't.
+    #[error("{message}")]
+    Untrusted { message: String, question: TrustQuestion },
     /// [`crate::Kuragari::cancel_sign_in`] stopped this sign-in.
     #[error("cancelled")]
     Cancelled,
