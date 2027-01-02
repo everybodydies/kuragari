@@ -1,0 +1,112 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit reviews a pull request only when somebody writes "@coderabbitai review" on
+# it. It comments and nothing else: no changes to code, titles, descriptions or labels.
+# Every setting: https://docs.coderabbit.ai/reference/configuration
+language: en-GB
+tone_instructions: >-
+  Be brief and use plain words. Report only what is wrong and what it causes.
+  No praise, no jokes, no emoji.
+
+reviews:
+  profile: chill
+  auto_review:
+    enabled: false
+    auto_incremental_review: false
+
+  # One short comment at the top, without the extras.
+  high_level_summary: false
+  review_status: false
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  assess_linked_issues: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  in_progress_fortune: false
+  poem: false
+  enable_prompt_for_ai_agents: false
+  slop_detection:
+    enabled: false
+
+  # It neither approves nor blocks, and writes no code.
+  auto_approvals:
+    enabled: false
+  pre_merge_checks:
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+
+  # It leaves out lock files, pictures and fonts by itself. Only patterns with "!" here:
+  # one without it would leave out everything else.
+  path_filters:
+    - "!THIRD-PARTY-LICENSES.txt"
+    - "!ios/Kuragari.xcodeproj/**"
+    # Taken over from others, see .claude/skills/LICENSES.md.
+    - "!.claude/agents/**"
+    - "!.claude/skills/axiom-*/**"
+    - "!.claude/skills/codebase-design/**"
+    - "!.claude/skills/domain-modeling/**"
+    - "!.claude/skills/grilling/**"
+    - "!.claude/skills/impeccable/**"
+    - "!.claude/skills/improve-codebase-architecture/**"
+    - "!.claude/skills/swiftui-expert-skill/**"
+
+  # Off: what belongs in this repository's own checks (Clippy, leaked passwords, holes in
+  # libraries), and what only argues about style.
+  tools:
+    clippy:
+      enabled: false
+    gitleaks:
+      enabled: false
+    trufflehog:
+      enabled: false
+    osvScanner:
+      enabled: false
+    swiftlint:
+      enabled: false
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+
+chat:
+  art: false
+  auto_reply: false
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+  planning:
+    enabled: false
+    auto_planning:
+      enabled: false
+  labeling:
+    auto_apply_labels: false
+
+# What it learns from answers to its comments stays with this repository.
+knowledge_base:
+  learnings:
+    scope: local
+  issues:
+    scope: local
+  pull_requests:
+    scope: local
