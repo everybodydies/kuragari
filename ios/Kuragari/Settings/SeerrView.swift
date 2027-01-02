@@ -8,6 +8,9 @@ struct SeerrView: View {
     @State private var key = ""
     @State private var asksToDisconnect = false
     @State private var page: WebPage?
+    /// Whether to trust the server that is being connected.
+    @State private var asked: TrustQuestion?
+    @State private var connectsAgain = false
     @FocusState private var typing: Field?
 
     private enum Field { case address, key }
@@ -35,6 +38,16 @@ struct SeerrView: View {
         .onChange(of: state?.connected) { _, connected in
             if connected == true { key = "" }
         }
+        .onChange(of: state?.asks) { _, asks in asked = asks }
+        .sheet(item: $asked) {
+            if connectsAgain { connect() }
+            connectsAgain = false
+        } content: { question in
+            TrustSheet(question: question) {
+                app.trust.trust(question)
+                connectsAgain = true
+            }
+        }
         .confirmationDialog("Disconnect Seerr?", isPresented: $asksToDisconnect, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { app.seerr.disconnect() }
         } message: {
@@ -49,6 +62,7 @@ struct SeerrView: View {
         Section {
             ConnectionLabel(party: .seerr, text: state.label, busy: state.busy)
         }
+        TrustSection(seerr: true, server: "Seerr")
         Section {
             NavigationLink("Rows on Home") { HomeSettingsView() }
             toggle("In Search", state.settings.inSearch) { $0.inSearch = $1 }

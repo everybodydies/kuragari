@@ -20,22 +20,32 @@ final class ArtworkLoader {
     /// The last ones to leave the screen, for the page that is gone back to:
     /// iOS empties `memory` whenever it likes.
     private var left: [(key: String, image: UIImage)] = []
-    private let session: URLSession
+    private var session: URLSession
     private let saved = URLCache(memoryCapacity: 0, diskCapacity: 300 << 20)
 
     private init() {
         memory.totalCostLimit = 150 << 20
-        let settings = URLSessionConfiguration.default
-        settings.urlCache = saved
-        // The address changes with the picture, so a saved one is never old.
-        settings.requestCachePolicy = .returnCacheDataElseLoad
-        session = URLSession(configuration: settings)
+        session = Self.session(saved)
         forgetOld()
         Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: UIApplication.didReceiveMemoryWarningNotification).map({ _ in }) {
                 self?.left = []
             }
         }
+    }
+
+    private static func session(_ saved: URLCache) -> URLSession {
+        let settings = URLSessionConfiguration.default
+        settings.urlCache = saved
+        // The address changes with the picture, so a saved one is never old.
+        settings.requestCachePolicy = .returnCacheDataElseLoad
+        return URLSession(configuration: settings, delegate: TrustedByUser.Delegate(), delegateQueue: nil)
+    }
+
+    /// Lets go of the connections it has: the user no longer trusts a server.
+    func connectAnew() {
+        session.invalidateAndCancel()
+        session = Self.session(saved)
     }
 
     /// The bytes that the saved ones take on the iPhone.

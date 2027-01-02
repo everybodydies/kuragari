@@ -2,7 +2,7 @@
 // account card.
 
 import { Theme } from "theme.slint";
-import { AppState, ServiceStatus } from "state.slint";
+import { AppState, ServerTrust, ServiceStatus } from "state.slint";
 import { Button, FormLabel, Icon, Spinner, TextField } from "components.slint";
 import { ApprovalCode } from "approval-code.slint";
 import { Prefs } from "prefs.slint";
@@ -136,6 +136,63 @@ component ServiceCard inherits Rectangle {
             wrap: word-wrap;
         }
         @children
+    }
+}
+
+// Under a server: that only the user trusts its certificate, with the way to
+// take that back, or that the one it has now isn't trusted.
+component TrustRow inherits HorizontalLayout {
+    in property <ServerTrust> trust;
+    in property <string> server;
+    in property <bool> seerr;
+    property <bool> confirm: false;
+    property <bool> refused: root.trust.refused;
+    changed refused => { root.confirm = false; }
+    spacing: Theme.sp-4;
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px; // own value: as in SettingRow
+        horizontal-stretch: 1;
+        Text {
+            text: root.confirm ? "Stop trusting this certificate?"
+                : !root.trust.refused ? "Trusted certificate"
+                : root.trust.since != "" ? "The certificate has changed"
+                : "The certificate isn't trusted";
+            color: Theme.text;
+            font-size: Theme.size-body;
+            font-weight: 500;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.confirm ? "Kuragari can't connect to " + root.server + " until you trust it again. You stay signed in."
+                : root.trust.refused ? "Kuragari doesn't connect to " + root.server + " until you trust the one it has now."
+                : "You trusted this server's own certificate on " + root.trust.since + ".";
+            color: root.trust.refused ? Theme.danger : Theme.text-secondary;
+            font-size: Theme.size-caption;
+            line-height-factor: 1.25;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        if root.trust.refused: Button {
+            text: "Review";
+            clicked => { AppState.trust-review(root.seerr); }
+        }
+        if !root.trust.refused && !root.confirm: Button {
+            text: "Stop trusting";
+            clicked => { root.confirm = true; }
+        }
+        if !root.trust.refused && root.confirm: ConfirmButtons {
+            text: "Stop trusting";
+            icon: "";
+            compact: false;
+            cancelled => { root.confirm = false; }
+            confirmed => {
+                root.confirm = false;
+                AppState.trust-stop(root.seerr);
+            }
+        }
     }
 }
 
@@ -605,6 +662,12 @@ component SeerrCard inherits ServiceCard {
     description: AppState.seerr.connected ? ""
         : "Request movies and series that aren't on your server yet. Find the API key in Seerr under Settings → General.";
 
+    if AppState.seerr.connected && (AppState.seerr-trust.since != "" || AppState.seerr-trust.refused): TrustRow {
+        trust: AppState.seerr-trust;
+        server: "Seerr";
+        seerr: true;
+    }
+
     if !AppState.seerr.connected: Field {
         label: "Server address";
         TextField {
@@ -653,65 +716,82 @@ export component AccountCard inherits Rectangle {
     property <bool> lit: SettingsSearch.flash == "Jellyfin";
     changed lit => { if lit { SettingsSearch.report(self.absolute-position.y, self.height); } }
     FlashTint { lit: root.lit; border-radius: Theme.radius-panel; }
-    HorizontalLayout {
-        padding: 24px;
-        spacing: 16px;
-        Rectangle {
-            width: 48px;
+    VerticalLayout {
+        HorizontalLayout {
+            padding: 24px;
+            spacing: 16px;
             Rectangle {
                 width: 48px;
-                height: 48px;
-                border-radius: 24px;
-                background: @linear-gradient(135deg, #3a3a3a 0%, #262626 100%);
-                border-width: 1px;
-                border-color: Theme.hairline;
-                Icon { name: "user"; size: 24px; color: Theme.text-secondary; }
+                Rectangle {
+                    width: 48px;
+                    height: 48px;
+                    border-radius: 24px;
+                    background: @linear-gradient(135deg, #3a3a3a 0%, #262626 100%);
+                    border-width: 1px;
+                    border-color: Theme.hairline;
+                    Icon { name: "user"; size: 24px; color: Theme.text-secondary; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 1;
+                Text {
+                    text: AppState.user-name != "" ? AppState.user-name : "Signed in";
+                    color: Theme.text;
+                    font-size: Theme.size-headline;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if root.confirm-sign-out: Text {
+                    text: "Sign out of " + (AppState.server-name != "" ? AppState.server-name : "this server") + "? You'll need your password or Quick Connect to sign in again.";
+                    color: Theme.text;
+                    font-size: Theme.size-caption;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                }
+                if !root.confirm-sign-out: Text {
+                    text: AppState.server-name != "" && AppState.server-address != ""
+                        ? AppState.server-name + "  ·  " + AppState.server-address
+                        : AppState.server-name + AppState.server-address;
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                if !root.confirm-sign-out: Button {
+                    kind: "secondary";
+                    icon: "logout";
+                    text: "Sign out";
+                    clicked => { root.confirm-sign-out = true; }
+                }
+                if root.confirm-sign-out: ConfirmButtons {
+                    text: "Sign out";
+                    icon: "logout";
+                    compact: false;
+                    cancelled => { root.confirm-sign-out = false; }
+                    confirmed => {
+                        root.confirm-sign-out = false;
+                        AppState.sign-out();
+                    }
+                }
             }
         }
-        VerticalLayout {
-            alignment: center;
-            spacing: 3px;
-            horizontal-stretch: 1;
-            Text {
-                text: AppState.user-name != "" ? AppState.user-name : "Signed in";
-                color: Theme.text;
-                font-size: Theme.size-headline;
-                font-weight: 600;
-                overflow: elide;
+        if AppState.jellyfin-trust.since != "" || AppState.jellyfin-trust.refused: VerticalLayout {
+            Rectangle {
+                height: 1px;
+                background: Theme.hairline;
             }
-            if root.confirm-sign-out: Text {
-                text: "Sign out of " + (AppState.server-name != "" ? AppState.server-name : "this server") + "? You'll need your password or Quick Connect to sign in again.";
-                color: Theme.text;
-                font-size: Theme.size-caption;
-                font-weight: 500;
-                wrap: word-wrap;
-            }
-            if !root.confirm-sign-out: Text {
-                text: AppState.server-name != "" && AppState.server-address != ""
-                    ? AppState.server-name + "  ·  " + AppState.server-address
-                    : AppState.server-name + AppState.server-address;
-                color: Theme.text-secondary;
-                font-size: Theme.size-caption;
-                font-weight: 500;
-                overflow: elide;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            if !root.confirm-sign-out: Button {
-                kind: "secondary";
-                icon: "logout";
-                text: "Sign out";
-                clicked => { root.confirm-sign-out = true; }
-            }
-            if root.confirm-sign-out: ConfirmButtons {
-                text: "Sign out";
-                icon: "logout";
-                compact: false;
-                cancelled => { root.confirm-sign-out = false; }
-                confirmed => {
-                    root.confirm-sign-out = false;
-                    AppState.sign-out();
+            VerticalLayout {
+                padding: Theme.sp-4;
+                padding-left: Theme.sp-5;
+                padding-right: Theme.sp-5;
+                TrustRow {
+                    trust: AppState.jellyfin-trust;
+                    server: AppState.server-name != "" ? AppState.server-name : "this server";
                 }
             }
         }

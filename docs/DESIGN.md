@@ -242,10 +242,10 @@ and the window draws it over everything, so no list or panel clips it.
   line in `text-secondary` says more ("Choose seasons"). At most 360 px wide,
   then it wraps.
 - Side: above the control, or below it when its middle is within 84 px of the
-  window's top. Everything in a row shares a middle, so it shares a side; don't
-  set one per button. The exceptions: `beside` for things stacked in a column
-  (the rail, the Calendar's month lines), where above and below are the next to
-  click, and `below` for a button whose menu opens there (Sort and
+  window's top, or a tall tip won't fit. A row shares a middle,
+  so also a side; none is set per button. Exceptions:
+  `beside` for things stacked in a column (the rail, the Calendar's month
+  lines), where above and below are the next to click, and `below` for a button whose menu opens there (Sort and
   filter) and for the last row of Details' buttons when they wrap.
   Without room there, those flip to the other side.
 - Always 8 px or more inside the window. In the player's bottom row they sit

@@ -38,6 +38,8 @@
 //! skipped after 5 seconds, and with PREVIEW_SONG_OFFLINE=1 without internet.
 //! PREVIEW_SERVER_DELETE=show|movie|loading|error|worst opens Delete from server on a
 //! details screen, and =menu only lists it and Manage on Seerr in the options menu.
+//! PREVIEW_TRUST=first|changed|worst opens "Trust this server?" over any screen; on settings,
+//! =trusted or =refused has a certificate like that for Jellyfin and Seerr.
 //! PREVIEW_PLAYER_ERROR=file shows player-error for a file that can't be opened.
 //! PREVIEW_HOME_LOAD=<ms> plays Home's load sequence; PREVIEW_HOME_REFRESHING=1
 //! shows its reload indicator. PREVIEW_REDUCE_MOTION=1 turns Reduce motion on;
@@ -119,7 +121,8 @@
 //! PREVIEW_OFFLINE_FLIPS=<ms>,<ms>,... makes the server go away or come back
 //! at each of those times.
 //! PREVIEW_ITEMS=<n> fills Library, Downloads, Requests and the open season with that many items,
-//! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel", and
+//! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel",
+//! PREVIEW_SOURCE_ON=mal|worst has that on MyAnimeList, or there with a very long name, and
 //! PREVIEW_BENCH=<ms> scrolls the screen up and down for that long, prints how long
 //! frames took to draw, and quits (build with --release).
 //! PREVIEW_BENCH_OPEN=series|episode opens a show five times from home, prints how much
@@ -2199,8 +2202,15 @@ fn fact(label: &str, value: &str) -> Fact {
 
 /// What a title was made from. `score` and `title`: "" when not known.
 fn source(kind: &str, score: &str, title: &str) -> BasedOn {
-    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into(), url: if title.is_empty() { String::new() } else { "https://anilist.co/manga/1".into() } };
-    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score), url: s(&b.url) }
+    let on = std::env::var("PREVIEW_SOURCE_ON").unwrap_or_default();
+    let title = if on == "worst" && !title.is_empty() { "The Reincarnated Lighthouse Keeper's Unreasonably Detailed Guide to Every Storm That Has Ever Been, Volume Zero" } else { title };
+    let (url, site) = match on.as_str() {
+        _ if title.is_empty() => ("", ""),
+        "mal" | "worst" => ("https://myanimelist.net/manga/1", "MyAnimeList"),
+        _ => ("https://anilist.co/manga/1", "AniList"),
+    };
+    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into(), url: url.into(), site };
+    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score), url: s(&b.url), site: s(b.site) }
 }
 
 /// The details page's extra sections, as the app fills them in.
@@ -5952,6 +5962,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     set_songs(&app);
     set_server_delete(&app, !screen.starts_with("anime") && !screen.starts_with("title"));
+    set_trust(&app);
 
     // Fix match via env var: PREVIEW_MATCH=open, picked, fixed, skip,
     // searching, none, error.
@@ -7833,6 +7844,64 @@ fn bench_open(app: &AppWindow, kind: String) {
         let _ = slint::quit_event_loop();
     })
     .expect("the event loop is there");
+}
+
+/// PREVIEW_TRUST: the question about a server's certificate, which any answer closes, and
+/// what Settings says of one.
+fn set_trust(app: &AppWindow) {
+    let st = app.global::<AppState>();
+    let mode = std::env::var("PREVIEW_TRUST").unwrap_or_default();
+    let trusted = ServerTrust { since: s("1 January 2027"), refused: mode == "refused" };
+    if mode == "trusted" || mode == "refused" {
+        st.set_jellyfin_trust(trusted.clone());
+        st.set_seerr_trust(trusted);
+    }
+    for stops in [false, true] {
+        let w = app.as_weak();
+        let ends = move |seerr: bool| {
+            let app = w.unwrap();
+            let st = app.global::<AppState>();
+            let now = ServerTrust { since: s(if stops { "" } else { "1 January 2027" }), refused: stops };
+            if seerr { st.set_seerr_trust(now) } else { st.set_jellyfin_trust(now) }
+        };
+        if stops { st.on_trust_stop(ends) } else { st.on_trust_review(ends) }
+    }
+    let w = app.as_weak();
+    st.on_trust_answer(move |yes| {
+        eprintln!("trust: {yes}");
+        w.unwrap().global::<AppState>().set_trust_open(false);
+    });
+    if !["first", "changed", "worst"].contains(&mode.as_str()) {
+        return;
+    }
+    let (changed, worst) = (mode != "first", mode == "worst");
+    let old = "4B:0E:91:C7:5A:D2:38:F6:1D:A4:73:0C:E9:5F:B8:26\n97:3C:E1:08:AB:64:F2:5D:10:C9:7E:43:B6:8A:2F:D5";
+    let new = "E2:77:1A:B9:0D:54:C3:6F:82:F1:3E:95:48:DA:07:BC\n61:2B:F8:9D:34:A0:5E:C7:19:E6:72:0B:AD:43:8F:D1";
+    let host = if worst { "jellyfin-media-server.wohnzimmer.the-cartographers-household.example-dynamic-dns.co.uk" } else { "jellyfin.home" };
+    let fact = |name, value: &str, mono, dim| TrustFact { name: s(name), value: s(value), mono, dim };
+    let mut facts = vec![
+        fact("Server", &format!("{host}:8920"), false, false),
+        fact("Issued by", if worst { "Cartographer Household Root Certificate Authority 家の認証局 2026" } else { "Itself" }, false, false),
+        fact("Valid until", "29 September 2036", false, false),
+    ];
+    if changed {
+        facts.extend([fact("New fingerprint", new, true, false), fact("The one you trusted", old, true, true)]);
+        st.set_trust_title(s("This server's certificate has changed"));
+        st.set_trust_text(s(&format!("{host} no longer has the certificate you trusted on 1 January 2027. That happens when you renew it or set up the server again. If you did neither, someone else could be answering in its place.")));
+        st.set_trust_note(s("Kuragari doesn't connect to this server until you trust the new one, and has sent it nothing. Your downloads still play."));
+        st.set_trust_no(s("Not now"));
+        st.set_trust_yes(s("Trust new certificate"));
+    } else {
+        facts.push(fact("Fingerprint (SHA-256)", old, true, false));
+        st.set_trust_title(s("Trust this server?"));
+        st.set_trust_text(s(&format!("This computer can't confirm that {host} is really your server, because the server made its security certificate itself. That's normal for one you set up at home. Anywhere else, someone could be answering in its place.")));
+        st.set_trust_note(s("To be sure, compare the fingerprint with your server's. Your password hasn't been sent yet. Kuragari will trust only this certificate, and only for this server. You can take this back in Settings."));
+        st.set_trust_no(s("Cancel"));
+        st.set_trust_yes(s("Trust server"));
+    }
+    st.set_trust_facts(model(facts));
+    st.set_trust_changed(changed);
+    st.set_trust_open(true);
 }
 
 /// Changes the request sheet's row of request `id`.

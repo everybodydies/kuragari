@@ -11,6 +11,10 @@ says so.
   or YouTube, or copies its name. You find it in the menu of an anime's page and in the
   player's menu. If you turn on "Show songs while playing" in the settings, a note beside
   the skip button and the timeline name the song that plays.
+- Kuragari can connect to a Jellyfin or Seerr server with its own security
+  certificate. It shows you the certificate and asks before it sends your password,
+  trusts only that one, and warns you if it changes. You can take this back in
+  Settings.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better
@@ -24,9 +28,16 @@ says so.
 - The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 - "Skip cancelled", "Countdown stopped" and "Stops when this ends" now show at the
   bottom of the player, near the buttons they are about. (Linux)
+- The icon for the manga or novel an anime is based on opens MyAnimeList if that is
+  connected and AniList isn't. Point at it to see where a click leads; on the iPhone,
+  tap it.
+- Without a keychain, Kuragari says which programs keep your sign-ins. (Linux)
 
 ### Fixed
 
+- A long tooltip near the top of the window is no longer cut off. (Linux)
+- The Calendar's hint names MyAnimeList beside AniList, and the list of keys no longer
+  cuts off a line (the keys: Linux).
 - Seerr at home connects with a short address such as `192.168.1.20:5055`, and with
   the address of any of its pages. If it doesn't work, Kuragari says what to check.
 
