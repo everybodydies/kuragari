@@ -4882,7 +4882,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.set_server_url(s("192.168.1.20"));
             st.set_username(s("mara"));
             st.set_password(s("hunter22"));
-            st.set_signin_error(s("Couldn't reach 192.168.1.20. Check the address, that the server is running, and that this computer is online."));
+            st.set_signin_error(s("Couldn't reach 192.168.1.20. Check the address and its port, that the server is running, and that this computer is online."));
             st.set_signin_error_field(s("url"));
             st.set_signin_attempts(1);
         }
