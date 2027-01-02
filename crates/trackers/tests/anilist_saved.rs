@@ -266,7 +266,7 @@ async fn what_is_known_of_discover_shows_without_the_rest() {
     let shelf = Arc::new(Memory::default());
     let (known, new) = (Browse::default(), Browse { sort: BrowseSort::Trending, ..Browse::default() });
     let c = start(&a, &shelf, "me");
-    c.browse_rows(&[known.clone()], 20).await.unwrap();
+    c.browse_rows(std::slice::from_ref(&known), 20).await.unwrap();
     c.recommendations(&[1]).await.unwrap();
     let last = c.last_known();
     assert_eq!(last.browse_rows(&[new.clone(), known], 20).await.unwrap().iter().map(Vec::len).collect::<Vec<_>>(), [0, 1]);
