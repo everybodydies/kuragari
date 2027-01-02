@@ -10,6 +10,8 @@ on:
   # Otherwise a new hole would stop pull requests that have nothing to do with it.
   pull_request:
     paths: [Cargo.lock, deny.toml, .github/workflows/libraries.yml]
+  push:
+    branches: [ci/automatic-checks-trial]
   workflow_dispatch:
 
 permissions:

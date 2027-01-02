@@ -16,7 +16,7 @@ on:
       - scripts/ios-*
       - .github/workflows/iphone.yml
   push:
-    branches: [main]
+    branches: [main, ci/automatic-checks-trial]
     paths: *paths
   workflow_dispatch:
     inputs:
@@ -70,7 +70,7 @@ jobs:
           retention-days: 7
 
   file:
-    if: ${{ inputs.file }}
+    if: true
     runs-on: xcode-27
     timeout-minutes: 90
     steps:

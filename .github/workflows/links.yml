@@ -5,6 +5,8 @@ name: links
 on:
   schedule:
     - cron: "41 5 * * 1"
+  push:
+    branches: [ci/automatic-checks-trial]
   workflow_dispatch:
 
 permissions:

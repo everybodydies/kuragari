@@ -10,7 +10,7 @@ on:
   pull_request:
   # Also fills the caches: a pull request can only read its own and main's.
   push:
-    branches: [main]
+    branches: [main, ci/automatic-checks-trial]
   workflow_dispatch:
 
 permissions:

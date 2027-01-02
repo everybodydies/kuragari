@@ -9,7 +9,7 @@ name: codeql
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, ci/automatic-checks-trial]
   schedule:
     - cron: "29 4 * * 2"
   workflow_dispatch:
