@@ -24,7 +24,8 @@ struct TrustSheet: View {
                         Text(question.title)
                             .font(.title2.bold())
                             .accessibilityAddTraits(.isHeader)
-                        Text(question.text)
+                        // An address must not get a hyphen that isn't its own.
+                        Text(question.text.breakable).accessibilityLabel(question.text)
                     }
                     .foregroundStyle(Theme.text)
                     .multilineTextAlignment(.center)
@@ -48,6 +49,7 @@ struct TrustSheet: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .contentMargins(.top, 0, for: .scrollContent)
+            .barGround(stays: true)
             .safeAreaInset(edge: .bottom) {
                 answer
                     .padding(.horizontal, 20)
