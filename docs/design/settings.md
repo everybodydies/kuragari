@@ -200,6 +200,7 @@ red and has "Review" instead.
 
 Trust this server? (`TrustSheet`) is a sheet with the words centred, a list of facts and the
 answer at the bottom. A fingerprint has four lines of eight pairs. When the certificate has
-changed, only the server and both fingerprints show, and the answer is red. The account at the top of
+changed, only the server and both fingerprints show, and the answer is red; that question
+waits until no sheet or player is open. The account at the top of
 Settings opens the page Jellyfin, with the server, its address and the certificate that is
 trusted (`TrustSection`, also on Seerr's page).

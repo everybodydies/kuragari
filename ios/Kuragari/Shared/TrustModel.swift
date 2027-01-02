@@ -53,7 +53,11 @@ final class TrustModel {
             var wasFree = false
             while let self, !waiting.isEmpty {
                 let isFree = asked == nil && AppModel.overPages == nil
-                if isFree, wasFree { asked = waiting.removeFirst() }
+                if isFree, wasFree {
+                    // One may have been answered or left behind meanwhile.
+                    waiting.removeAll { !isRefused($0) }
+                    if !waiting.isEmpty { asked = waiting.removeFirst() }
+                }
                 wasFree = isFree
                 try? await Task.sleep(for: .milliseconds(200))
             }
