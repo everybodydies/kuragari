@@ -1,0 +1,35 @@
+# The main pages of the iPhone app. How a step is written: scripts/ios-tour.py
+part pages
+tap Keep
+wait 2
+shot home
+swipe up
+wait 1
+shot home-below
+tap Library
+wait 1
+shot library
+tap Calendar
+wait 1
+shot calendar
+tap Downloads
+wait 1
+shot downloads
+tap Search
+wait 1
+type mer
+wait 2
+shot search
+part title
+tap Keep
+tap Library
+wait 1
+tap 0.25,0.5
+wait 2
+shot title
+swipe up
+wait 1
+shot title-below
+back
+wait 1
+shot back-in-library
