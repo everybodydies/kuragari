@@ -27,6 +27,13 @@ says so.
 - The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 - "Skip cancelled", "Countdown stopped" and "Stops when this ends" now show at the
   bottom of the player, near the buttons they are about. (Linux)
+- The icon for the manga or novel an anime is based on opens MyAnimeList if that is
+  connected and AniList isn't. Point at it to see where a click leads; on the iPhone,
+  tap it.
+
+### Fixed
+
+- A long tooltip near the top of the window is no longer cut off. (Linux)
 
 ## 0.9.0 (2027-01-02)
 
