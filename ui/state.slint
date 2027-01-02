@@ -1032,6 +1032,7 @@ export global AppState {
     callback calendar-retry(bool);                  // ask again for the weeks before (true) or after
     callback calendar-set-month(bool);
     callback calendar-open(string);                 // entry key
+    callback calendar-rested(string);               // the pointer or the focus ring rests on an entry: its key
     callback calendar-open-day(int);                // month view: show the week of this day (CalendarDay.id)
     // Keyboard focus on an entry: the day's id and the entry's index, -1 for none.
     in property <int> calendar-focus-day: -1;

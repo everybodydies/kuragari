@@ -82,6 +82,16 @@ component EntryCard inherits MediaCard {
     in property <CalendarEntry> entry;
     in property <bool> dim;
     callback opened();
+    // Not each card that the pointer only crosses.
+    changed hovered => { rest.running = root.hovered; }
+    rest := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            AppState.calendar-rested(root.entry.key);
+        }
+    }
     card: EntryCards.of(root.entry);
     // Many titles aren't in the library, and are only "request" there.
     art-kind: root.entry.kind == "movie" ? "movie" : "tv";
