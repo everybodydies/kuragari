@@ -37,6 +37,9 @@ says so.
 - The volume's icon changes wave by wave, the arrows of the jump buttons go round with
   each jump, and the arrows of a request turn while it is sent. (Linux)
 - The arrow of a jump button turns around the middle of its ring. (iPhone)
+- A double tap in the player shows the round arrow of the skip buttons. It goes round
+  with every tap, and the seconds add up in it. This sign and the one for holding at 2×
+  are made of glass now, like the player's buttons. (iPhone)
 - If a server can't be reached, the message also names the port to check.
 - Without a keychain, Kuragari says which programs keep your sign-ins. (Linux)
 
