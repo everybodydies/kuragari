@@ -1030,13 +1030,13 @@ fn season_episodes(client: &Client, list: Vec<Item>, marks: &kuragari_core::fill
             let behind = left && !apart;
             left |= left_to_mark(&e, specials);
             let number = e.index_number;
-            let mut shown = Episode { behind, apart, ..episode(client, e) };
+            let filler = marks.label(&e.id).into();
+            let mut shown = Episode { behind, apart, filler, ..episode(client, e) };
             if special && apart {
                 shown.number = cards::number_in_season(number, true);
                 shown.safe_title = cards::name_in_season(number, true);
             }
             shown
-            Episode { behind, apart, filler: marks.label(&e.id).into(), ..episode(client, e) }
         })
         .collect()
 }
@@ -1047,7 +1047,6 @@ fn episode(client: &Client, e: Item) -> Episode {
         apart: false,
         number: cards::number_in_season(e.index_number, false),
         filler: String::new(),
-        number: e.index_number.map(|n| format!("E{n}")).unwrap_or_default(),
         safe_title: cards::episode_name(e.index_number),
         runtime: e.runtime_secs().map(cards::format_duration).unwrap_or_default(),
         image_url: e
