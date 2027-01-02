@@ -227,6 +227,9 @@ PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
   `minute.mkv` with the real mpv. Staying signed in over an update of the app
   isn't tested: install the old build in a simulator, sign in, and install the
   new one over it.
+- `scripts/ios-tour.py`, on a Mac: goes through the app in a simulator, by steps such as
+  `tap Library` and `shot library`, and keeps pictures and recordings for you to look at. It
+  only fails when something a step names isn't there. `ios/KuragariTour` is its side in the app.
 - `scripts/dev-jellyfin.sh` starts a local Jellyfin with test media;
   `JELLYFIN_TEST_URL=http://localhost:8096 cargo test -p jellyfin --test live`
   (and `--test syncplay_live`, and `changes_live` and `offline_live` of
@@ -259,6 +262,11 @@ App files are only built when started by hand, under Actions > Run workflow:
 - **Linux:** `build`. Pick a `v*` tag there to also draft a release, which is then signed
   and published by hand ([RELEASING.md](RELEASING.md)).
 - **iPhone:** `iphone`, with "file" ticked. It is unsigned and only for trying a change.
+
+To look at a change in the iPhone app without a Mac, start `iphone-tour` on its branch. It taps
+and swipes through the demo in a simulator and keeps pictures and recordings for a week. The
+steps are one line or a file on the branch, and stand in `scripts/ios-tour.py`. Anyone can see
+what a run shows, so never point it at a real server.
 
 ## Versions and change notes
 
