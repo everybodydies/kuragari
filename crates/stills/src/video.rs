@@ -222,7 +222,7 @@ unsafe fn read(answer: &sys::mpv_node) -> Option<Still> {
         if height == 0 || rows.len() < height {
             return None;
         }
-        let rgb = rows.iter().flat_map(|line| line.chunks_exact(4)).flat_map(|p| [p[2], p[1], p[0]]).collect();
+        let rgb = rows.iter().flat_map(|line| line.as_chunks::<4>().0).flat_map(|p| [p[2], p[1], p[0]]).collect();
         Some(Still { width: u32::try_from(width).ok()?, height: u32::try_from(height).ok()?, rgb })
     }
 }

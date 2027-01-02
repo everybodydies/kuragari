@@ -132,7 +132,7 @@ fn words(code: &str) -> impl Iterator<Item = (usize, &str)> {
 
 /// Every `name: value;` whose name passes `wanted`, as (start, value). Not
 /// the `:` of a choice (`on ? root.radius : 10px`).
-fn bindings<'a>(code: &'a str, wanted: impl Fn(&str) -> bool) -> Vec<(usize, &'a str)> {
+fn bindings(code: &str, wanted: impl Fn(&str) -> bool) -> Vec<(usize, &str)> {
     let mut found = Vec::new();
     for (colon, _) in code.match_indices(':') {
         let name_end = code[..colon].trim_end().len();

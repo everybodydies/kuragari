@@ -183,6 +183,7 @@
 //! through (navigation, search filtering, season switching, watched toggles,
 //! volume, track selection, requests).
 
+#[allow(dead_code)]
 #[path = "../title_menu.rs"]
 mod title_menu;
 
@@ -4025,17 +4026,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(q) = std::env::var("PREVIEW_SETTINGS_SEARCH") {
         app.global::<SettingsSearch>().set_query(q.into());
     }
-    if let Ok(j) = std::env::var("PREVIEW_SETTINGS_JUMP") {
-        if let Some((sec, title)) = j.split_once(':') {
-            let sec = settings_section(sec);
-            let title = SharedString::from(title);
-            let weak = app.as_weak();
-            slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
-                if let Some(app) = weak.upgrade() {
-                    app.global::<SettingsSearch>().invoke_open(sec, title.clone());
-                }
-            });
-        }
+    if let Ok(j) = std::env::var("PREVIEW_SETTINGS_JUMP")
+        && let Some((sec, title)) = j.split_once(':')
+    {
+        let sec = settings_section(sec);
+        let title = SharedString::from(title);
+        let weak = app.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
+            if let Some(app) = weak.upgrade() {
+                app.global::<SettingsSearch>().invoke_open(sec, title.clone());
+            }
+        });
     }
     // PREVIEW_REDUCE_MOTION=1: Settings > Appearance > Reduce motion on.
     if std::env::var("PREVIEW_REDUCE_MOTION").is_ok() {
@@ -4183,10 +4184,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let show = m[4].one("show");
             st.set_lists_filter(match show { "have" => 1, "missing" => 2, _ => 0 });
-            if simkl_only(&st) {
-                if st.get_list_tabs().row_count() > 1 {
-                    set_simkl_lists(&st, st.get_lists_tab(), m[4].one("type"));
-                }
+            if simkl_only(&st) && st.get_list_tabs().row_count() > 1 {
+                set_simkl_lists(&st, st.get_lists_tab(), m[4].one("type"));
             }
             st.set_browse_filters(m[5].to_ui());
             st.set_browse_filter_label(m[5].label("sort").into());
@@ -5114,10 +5113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "title-noseerr" => "absent",
                 _ => "missing",
             };
-            let look = match screen.strip_prefix("title-") {
-                Some(look @ ("film" | "seerr" | "worst")) => look,
-                _ => "simkl",
-            };
+            let look = screen.strip_prefix("title-").filter(|look| matches!(*look, "film" | "seerr" | "worst")).unwrap_or("simkl");
             set_title(&st, "Ember Kite Brigade", request, look);
             st.set_seerr_enabled(request != "absent");
         }
@@ -7773,7 +7769,7 @@ fn bench(app: &AppWindow, ms: u64) -> slint::Timer {
         }
         let size = app.window().size().to_logical(app.window().scale_factor());
         // Two seconds down, two seconds up.
-        let down = (run.as_millis() / 2000) % 2 == 0;
+        let down = (run.as_millis() / 2000).is_multiple_of(2);
         app.window().dispatch_event(WindowEvent::PointerScrolled {
             position: slint::LogicalPosition::new(size.width / 2.0, size.height / 2.0),
             delta_x: 0.0,

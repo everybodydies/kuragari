@@ -36,6 +36,8 @@ pub fn server_answered(es: &mut [Entry], was_away: bool, asked: impl Fn(&Entry) 
         match e.state {
             State::Queued if e.retry.why.is_some() && (was_away || !asked(e)) => e.queue_again(),
             State::Failed if was_away && e.server_fault => e.queue_again(),
+            // retry_later changes the entry, so it doesn't belong into the condition above.
+            #[allow(clippy::collapsible_match)]
             State::Queued if e.retry.why.is_some() && e.retry.at.is_none() => {
                 if e.retry_later(now) {
                     failed.push((shown_name(e, hide_spoilers), e.error.clone().unwrap_or_default()));

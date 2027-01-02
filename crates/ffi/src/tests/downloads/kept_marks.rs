@@ -254,7 +254,7 @@ async fn undo_of_a_watched_mark_downloads_nothing() {
     assert!(!t.app.undo_mark(done.undo.expect("an offer"), 6).await.expect("undone").error);
     assert_eq!(attic.watched(), ["e2"]);
     t.app.check_downloads().await;
-    assert!(t.app.downloads(None).marks.get("e1").is_none(), "never watched");
+    assert!(!t.app.downloads(None).marks.contains_key("e1"), "never watched");
 }
 
 /// To see it again without the server.

@@ -5,12 +5,17 @@
 #   scripts/ios-rust.sh [output folder, default ios/KuragariKit]
 #
 # "--swift-only" writes just the Swift file and headers, on any system.
+# "--simulator-only" leaves out the iPhone's library, which the tests don't need.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift_only=false
+targets=(aarch64-apple-ios aarch64-apple-ios-sim)
 if [ "${1:-}" = "--swift-only" ]; then
     swift_only=true
+    shift
+elif [ "${1:-}" = "--simulator-only" ]; then
+    targets=(aarch64-apple-ios-sim)
     shift
 fi
 out="${1:-ios/KuragariKit}"
@@ -34,13 +39,12 @@ fi
 
 # The oldest iOS the app runs on.
 export IPHONEOS_DEPLOYMENT_TARGET=18.0
-for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+libraries=()
+for target in "${targets[@]}"; do
     rustup target add "$target"
     cargo rustc --locked --release -p kuragari-ffi --lib --crate-type staticlib --target "$target"
+    libraries+=(-library "$target_dir/$target/release/libkuragari_ffi.a" -headers "$out/Headers")
 done
-bindgen "$target_dir/aarch64-apple-ios/release/libkuragari_ffi.a"
+bindgen "$target_dir/${targets[0]}/release/libkuragari_ffi.a"
 rm -rf "$out/KuragariRust.xcframework"
-xcodebuild -create-xcframework \
-    -library "$target_dir/aarch64-apple-ios/release/libkuragari_ffi.a" -headers "$out/Headers" \
-    -library "$target_dir/aarch64-apple-ios-sim/release/libkuragari_ffi.a" -headers "$out/Headers" \
-    -output "$out/KuragariRust.xcframework"
+xcodebuild -create-xcframework "${libraries[@]}" -output "$out/KuragariRust.xcframework"

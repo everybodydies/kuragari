@@ -1,0 +1,98 @@
+# Checks every pull request, and main after each merge. Builds nothing that
+# anybody can download: that is release.yml, which is only started by hand.
+#
+# Anyone can open a pull request, and it runs its own version of this file. So
+# nothing here gets a secret or may write, and it must stay `pull_request`:
+# `pull_request_target` would give strangers' code both.
+name: checks
+
+on:
+  pull_request:
+  # Also fills the caches: a pull request can only read its own and main's.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the checks of the one before.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Smaller builds: less memory and disk, still line numbers in backtraces.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Without pipelining the app waits until the screens are done, instead of
+  # compiling beside them when they need the most memory.
+  CARGO_BUILD_PIPELINING: false
+
+# Each action is named by its commit, as in release.yml. "Protect main" asks for the
+# jobs by their names, so change them there too.
+jobs:
+  test:
+    name: Rust tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: ./.github/actions/linux-setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: checks-test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Test
+        run: cargo test --workspace --locked
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Not "stable": each new Rust brings new hints, and they would stop pull
+      # requests that have nothing to do with them. Raise it by hand.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.100.1"
+          components: clippy
+      - uses: ./.github/actions/linux-setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: checks-clippy
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Not the screens: that is 80 MB of code that Slint wrote.
+      - name: Clippy
+        run: cargo clippy --workspace --exclude kuragari-ui --all-targets --locked -- -D warnings
+
+  # Keys and passwords in any commit, also in one that a later commit undoes.
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Look for keys
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --quiet
+          tar xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          # Everybody can read this log, so what it finds is blacked out (--redact).
+          # -m: also what somebody typed while merging.
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --log-opts="-m HEAD"

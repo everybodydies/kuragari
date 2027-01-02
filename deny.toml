@@ -1,0 +1,14 @@
+# For cargo-deny, which .github/workflows/libraries.yml runs every day.
+
+[advisories]
+# Withdrawn versions are only mentioned: most come with Slint and go with its next one.
+yanked = "warn"
+# Also in libraries of libraries, not only in those that our crates name.
+unsound = "all"
+# An advisory that doesn't touch Kuragari can be left out here, with the reason:
+# { id = "RUSTSEC-0000-0000", reason = "..." }
+ignore = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
