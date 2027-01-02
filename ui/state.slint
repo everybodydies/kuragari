@@ -1202,9 +1202,11 @@ export global AppState {
     // -1 just plays it, 0 starts over, 1 only this season.
     callback rewatch-answer(int);
 
-    // Short notice in the player's top HUD ("Subtitles: English"). Rust
-    // sets the text and bumps the counter so a repeat still shows.
+    // Short notice in the player's top HUD ("Subtitles: English"), or with
+    // `low` above the seek bar, where the jumps are told ("Skip cancelled").
+    // Rust sets them and bumps the counter so a repeat still shows.
     in property <string> player-hud: "";
+    in property <bool> player-hud-low: false;
     in property <int> player-hud-seq: 0;
 
     // Trickplay thumbnail for the seek-bar hover. The UI asks for the

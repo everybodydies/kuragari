@@ -3739,6 +3739,14 @@ mod preview_toasts {
     }
 }
 
+/// Shows `text` in the player where the jumps are told.
+fn say_low(app: &AppWindow, text: &str) {
+    let st = app.global::<AppState>();
+    st.set_player_hud(text.into());
+    st.set_player_hud_low(true);
+    st.set_player_hud_seq(st.get_player_hud_seq() + 1);
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let screen = args.next().unwrap_or_else(|| "home".into());
@@ -5253,8 +5261,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let Some(app) = w.upgrade() else { return };
                     let st = app.global::<AppState>();
                     if !st.get_skip_done() {
-                        st.set_player_hud(s("Skip cancelled"));
-                        st.set_player_hud_seq(st.get_player_hud_seq() + 1);
+                        say_low(&app, "Skip cancelled");
                     }
                     // Two were skipped in a row: once more for the first.
                     if back.is_some_and(|ms| ms > 1) && st.get_skip_label() == "Skipped intro" {
@@ -5290,6 +5297,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if std::env::var("PREVIEW_ENDING").is_ok() {
                     st.set_up_next_ending(true);
                     st.set_up_next_note(s(""));
+                    let w = app.as_weak();
+                    st.on_up_next_cancel(move || {
+                        let app = w.unwrap();
+                        app.global::<AppState>().set_up_next_title(s(""));
+                        say_low(&app, "Stops when this ends");
+                    });
                 }
                 // PREVIEW_SEASON=1: the card asks for the next season too.
                 if std::env::var("PREVIEW_SEASON").is_ok() {
@@ -7213,6 +7226,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app = app_w.unwrap();
             app.set_paused(!app.get_paused());
             eprintln!("paused: {}", app.get_paused());
+            let st = app.global::<AppState>();
+            // As in the app, except over the last seconds, which wait with the video.
+            if app.get_paused() && st.get_up_next_seconds() > 0 && !st.get_up_next_ending() {
+                st.set_up_next_seconds(0);
+                say_low(&app, "Countdown stopped");
+            }
         });
     }
     {

@@ -3,6 +3,13 @@
 For both apps, on Linux and on the iPhone. A change that is only in one of them
 says so.
 
+## Not released yet
+
+### Better
+
+- "Skip cancelled", "Countdown stopped" and "Stops when this ends" now show at the
+  bottom of the player, near the buttons they are about. (Linux)
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:
