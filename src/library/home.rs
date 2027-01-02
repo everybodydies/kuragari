@@ -611,6 +611,8 @@ pub(super) fn set_heroes(app: &AppRef, w: &AppWindow, mut heroes: Vec<HeroData>)
                 backdrop: prev.map(|p| p.backdrop.clone()).unwrap_or_default(),
                 // Not kept once the episode is started.
                 backdrop_blurred: prev.filter(|_| h.still).map(|p| p.backdrop_blurred.clone()).unwrap_or_default(),
+                wash: prev.map(|p| p.wash.clone()).unwrap_or_default(),
+                wash_edge: prev.map(|p| p.wash_edge.clone()).unwrap_or_default(),
                 has_backdrop: prev.is_some_and(|p| p.has_backdrop),
                 poster: prev.map(|p| p.poster.clone()).unwrap_or_default(),
                 has_poster: prev.is_some_and(|p| p.has_poster),
@@ -653,6 +655,8 @@ fn swap_heroes(w: &AppWindow, old: &[Hero], rows: Vec<Hero>) {
                 true => s.backdrop.clone(),
                 false => Default::default(),
             });
+            banner.set_ghost_wash(s.wash.clone());
+            banner.set_ghost_wash_edge(s.wash_edge.clone());
             banner.set_ghost_title(s.title.clone());
             banner.set_ghost_meta(if hide { s.safe_meta.clone() } else { s.meta.clone() });
             banner.set_ghost_on(true);
@@ -672,6 +676,7 @@ fn load_hero_images(app: &AppRef, heroes: Vec<HeroData>) {
             app.images.load(url, move |img| {
                 let Some(w) = ui.upgrade() else { return };
                 let blurred = if still { crate::images::blurred(&img) } else { Default::default() };
+                let (wash, wash_edge) = if is_poster { Default::default() } else { crate::images::wash(&img) };
                 let st = w.global::<AppState>();
                 let heroes = st.get_heroes();
                 for i in 0..heroes.row_count() {
@@ -685,6 +690,8 @@ fn load_hero_images(app: &AppRef, heroes: Vec<HeroData>) {
                     } else {
                         hero.backdrop = img.clone();
                         hero.backdrop_blurred = blurred.clone();
+                        hero.wash = wash.clone();
+                        hero.wash_edge = wash_edge.clone();
                         hero.has_backdrop = true;
                     }
                     if i == 0 {
