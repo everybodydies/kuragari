@@ -5,6 +5,10 @@ says so.
 
 ## Not released yet
 
+### New
+
+- Messages can be thrown away with the mouse, in any direction. (Linux)
+
 ### Better
 
 - On very wide screens, the big pictures on Home and on a title's page stay

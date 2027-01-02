@@ -846,8 +846,10 @@ export component Button inherits Pressable {
     in property <float> icon-scale: 1;
     // What it stands for is on: the icon takes the accent.
     in property <bool> active: false;
-    // As IconButton's.
+    // These three as IconButton's.
     in property <float> download: -1;
+    in property <bool> tab-stop: true;
+    in property <bool> takes-mouse: true;
 
     property <bool> primary: kind == "primary";
     property <bool> live: enabled && !busy;
@@ -905,7 +907,7 @@ export component Button inherits Pressable {
         w: root.width;
         h: root.height;
         scale: root.transform-scale;
-        enabled: root.live;
+        enabled: root.live && root.takes-mouse;
         clicked => { root.clicked(); }
     }
     // See FocusTrack.fixed.
@@ -913,7 +915,7 @@ export component Button inherits Pressable {
     fs := KeyFocus {
         fixed: root.fixed;
         target-height: root.height;
-        enabled: root.live;
+        enabled: root.live && root.tab-stop;
         activated => { root.clicked(); }
     }
     if root.focused || fs.has-focus: FocusRing { w: root.width; h: root.height; radius: root.border-radius; }
