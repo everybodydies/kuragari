@@ -1,0 +1,91 @@
+# The iPhone app's tests, on a Mac of GitHub's. Started by hand with "file" ticked,
+# it builds an unsigned app file to try instead. The one for a release comes from
+# the owner's Mac (docs/RELEASING.md).
+#
+# As in checks.yml, nothing here gets a secret or may write.
+name: iphone
+
+on:
+  pull_request:
+    paths: &paths
+      - ios/**
+      - crates/**
+      - "!crates/ui/**"
+      - Cargo.lock
+      - Cargo.toml
+      - scripts/ios-*
+      - .github/workflows/iphone.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      file:
+        description: Build an app file to try, instead of running the tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}-${{ inputs.file }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The newest one here that has a simulator of its own version.
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  test:
+    if: ${{ !inputs.file }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: iphone
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the Rust side
+        run: scripts/ios-rust.sh
+      - name: Test
+        env:
+          # Where the script puts its report.
+          TMPDIR: ${{ runner.temp }}
+        run: scripts/ios-test.sh
+      # Has the pictures and logs of a test that failed. Opens in Xcode.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: iphone-tests
+          path: ${{ runner.temp }}/kuragari-tests.*/tests.xcresult
+          retention-days: 7
+
+  file:
+    if: ${{ inputs.file }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      # No cache: what somebody installs is built from this commit alone.
+      - name: Build the app file
+        run: scripts/ios-ipa.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iphone
+          path: target/ios-ipa/*
+          retention-days: 14

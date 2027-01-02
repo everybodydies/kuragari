@@ -232,11 +232,32 @@ PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
   `kuragari-core`) run against it. Without the variable these tests skip
   themselves.
 
-## GitHub builds
+## GitHub checks and builds
 
-Builds run only when started by hand: Actions > build > Run workflow.
-Pick a `v*` tag there to also draft a release, which is then signed and published by hand
-([RELEASING.md](RELEASING.md)).
+These run by themselves. Each file in `.github/workflows` says at its top what it does.
+
+| Workflow | When | What |
+|---|---|---|
+| `checks` | Every pull request, and `main` | All Rust tests, Clippy, and gitleaks, which looks for keys in every commit |
+| `codeql` | The same, and once a week | Looks for security holes in our own code |
+| `iphone` | The same, if the iPhone app or its Rust code changed | `scripts/ios-test.sh` on a Mac of GitHub's |
+| `libraries` | Every day, and when `Cargo.lock` changes | Looks for known security holes in the Rust libraries |
+| `links` | Once a week | Looks for dead links in the README and these documents |
+
+- `cargo clippy --workspace --exclude kuragari-ui --all-targets -- -D warnings` says before
+  a push what `checks` would. Without the `--exclude` it also reads what Slint wrote, twice
+  at once, and runs out of memory. Hints that Kuragari doesn't follow are turned off in `Cargo.toml`, each for all
+  code; for one place, use `#[allow(clippy::…)]`.
+- A stranger's pull request runs its own version of these files. So none of them gets a
+  secret or may change anything here, and they must use `pull_request`, never
+  `pull_request_target`.
+- A known hole that doesn't touch Kuragari goes into `deny.toml`, with the reason.
+
+App files are only built when started by hand, under Actions > Run workflow:
+
+- **Linux:** `build`. Pick a `v*` tag there to also draft a release, which is then signed
+  and published by hand ([RELEASING.md](RELEASING.md)).
+- **iPhone:** `iphone`, with "file" ticked. It is unsigned and only for trying a change.
 
 ## Versions and change notes
 

@@ -192,7 +192,7 @@ fn job(item: &Item, name: String, series_id: Option<String>, known: &Known) -> J
         series_id,
         through_seerr: matches!(known, Known::Managed(_)),
         tmdb_id: tmdb(item),
-        kind: item.kind.clone(),
+        kind: item.kind,
     }
 }
 

@@ -4,7 +4,7 @@ Rules for coding agents. [CONTRIBUTING.md](docs/CONTRIBUTING.md) has the
 ones for everyone, and they apply here too. "The owner" is the maintainer of this
 repository, not whoever is running you.
 
-- GitHub builds run only when the owner asks for one.
+- GitHub checks pull requests by itself. Builds and releases only when the owner asks.
 - After changing Swift code in `ios/`, `scripts/ios-test.sh` has to pass on a Mac
   before the merge. Without a Mac, say in the pull request that it wasn't run.
 - Don't read or translate code from GPL clients such as plezy (see "Licence
