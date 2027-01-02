@@ -40,6 +40,7 @@ says so.
 - A double tap in the player shows the round arrow of the skip buttons. It goes round
   with every tap, and the seconds add up in it. This sign and the one for holding at 2×
   are made of glass now, like the player's buttons. (iPhone)
+- If a server can't be reached, the message also names the port to check.
 - Without a keychain, Kuragari says which programs keep your sign-ins. (Linux)
 
 ### Fixed
