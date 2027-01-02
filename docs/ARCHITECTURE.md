@@ -38,7 +38,7 @@ each other either: the app passes data between them. Only `core` (on
 All service crates but `store` and `netcost`, which block, are async libraries that need a tokio
 runtime supplied by the caller, take `&self`, are `Clone + Send + Sync`
 (each wraps one `reqwest::Client`), and accept a base URL so tests can
-point them at a wiremock server. No client ids or keys are built in: they
+point them at a wiremock server. No client ids or keys are built into them: they
 are constructor arguments.
 
 `crates/core` has no window, settings or storage of its own: an app passes in what it has,

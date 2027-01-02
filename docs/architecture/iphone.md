@@ -116,11 +116,8 @@ that has expired, and has pictures that failed tried again. The page only says w
 asks for and what it does with the answer. What `Loading.missed` says loads again by
 itself with `.keepsTrying` (`Shared/KeepsTrying.swift`). Not through it: Home's rows from
 Seerr, Search's sections of AniList and Simkl, and Fix match, which each keep part of an
-answer. `TrackingModel` hears from the tracking services, `SeerrModel` from Seerr. Simkl's
-and AniList's client IDs are built in from `KURAGARI_SIMKL_CLIENT_ID` and
-`KURAGARI_ANILIST_CLIENT_ID`, set when `ios-rust.sh` runs; without them the user enters
-their own, as always for MyAnimeList. The user's lists are in `Lists/`, beside the library
-in its tab: `MyListModel` loads it and reads the page to show, and `EntryModel` is one
+answer. `TrackingModel` hears from the tracking services, `SeerrModel` from Seerr. The
+user's lists are in `Lists/`, beside the library in its tab: `MyListModel` loads it and reads the page to show, and `EntryModel` is one
 title in the list editor. A debug build started with `-demo` (or `-demo worst`, `empty`,
 `offline`, `slow`) shows made-up titles and downloads without a server; `-demo-code` and
 `-demo-own` with it show the steps of signing in to the services, the second also Seerr's.

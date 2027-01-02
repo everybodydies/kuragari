@@ -26,12 +26,7 @@ fn sign_in_failed(app: &Arc<impl Host>, s: Service, e: &trackers::Error) {
 /// Kuragari's.
 pub fn simkl_connect(app: &Arc<impl Host>, cid: String) {
     let Some(t) = TRACKER.get() else { return };
-    let mut cid = cid.trim().to_owned();
-    if cid.is_empty()
-        && let Some(own) = app_client_id(Service::Simkl)
-    {
-        cid = own.to_owned();
-    }
+    let cid = id_to_use(&cid, app_client_id(Service::Simkl));
     if cid.is_empty() {
         app.toast(
             "Paste your Simkl client ID first (from simkl.com/settings/developer).",
@@ -131,12 +126,7 @@ async fn simkl_flow(
 /// Signs in to AniList in the browser. `cid`: as in [`simkl_connect`].
 pub fn anilist_connect(app: &Arc<impl Host>, cid: String) {
     let Some(t) = TRACKER.get() else { return };
-    let mut cid = cid.trim().to_owned();
-    if cid.is_empty()
-        && let Some(own) = app_client_id(Service::AniList)
-    {
-        cid = own.to_owned();
-    }
+    let cid = id_to_use(&cid, app_client_id(Service::AniList));
     if cid.is_empty() {
         app.toast(
             "Paste your AniList client ID first (from anilist.co/settings/developer).",

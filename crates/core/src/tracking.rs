@@ -81,23 +81,30 @@ const SIMKL_CLIENT_ID_KEY: &str = "simkl.client_id";
 const ANILIST_CLIENT_ID_KEY: &str = "anilist.client_id";
 const MAL_CLIENT_ID_KEY: &str = "mal.client_id";
 
-/// Kuragari's own app registrations, baked in at build time
-/// (`KURAGARI_SIMKL_CLIENT_ID`, `KURAGARI_ANILIST_CLIENT_ID`). With them, Connect
-/// works without registering an app yourself; the client ID fields move
-/// behind "Use your own app". There is none for MyAnimeList: everyone uses
-/// their own ID there. The names from when the app was called rfin
-/// (`RFIN_...`) still work.
-const SIMKL_APP_CLIENT_ID: Option<&str> = match option_env!("KURAGARI_SIMKL_CLIENT_ID") {
-    Some(id) => Some(id),
-    None => option_env!("RFIN_SIMKL_CLIENT_ID"),
+/// Kuragari's own app registrations, which make Connect work without
+/// registering an app yourself: the client ID fields move behind "Use your own
+/// app". Both IDs are public, they say only which app is asking. The secrets
+/// shown beside them are never needed and must not be here. There is none for
+/// MyAnimeList: everyone uses their own ID there.
+///
+/// Simkl: registered as "TV, devices & command line", an AUTH V2 app.
+const SIMKL_REGISTERED: &str = "";
+/// AniList: registered with [`anilist_redirect_url`].
+const ANILIST_REGISTERED: &str = "";
+
+/// Another build, such as a fork's, sets its own IDs when it is built with
+/// `KURAGARI_SIMKL_CLIENT_ID` and `KURAGARI_ANILIST_CLIENT_ID`. Empty: none.
+const SIMKL_APP_CLIENT_ID: &str = match option_env!("KURAGARI_SIMKL_CLIENT_ID") {
+    Some(id) => id,
+    None => SIMKL_REGISTERED,
 };
-const ANILIST_APP_CLIENT_ID: Option<&str> = match option_env!("KURAGARI_ANILIST_CLIENT_ID") {
-    Some(id) => Some(id),
-    None => option_env!("RFIN_ANILIST_CLIENT_ID"),
+const ANILIST_APP_CLIENT_ID: &str = match option_env!("KURAGARI_ANILIST_CLIENT_ID") {
+    Some(id) => id,
+    None => ANILIST_REGISTERED,
 };
 
-fn builtin(id: Option<&'static str>) -> Option<&'static str> {
-    id.map(str::trim).filter(|s| !s.is_empty())
+fn builtin(id: &'static str) -> Option<&'static str> {
+    Some(id.trim()).filter(|s| !s.is_empty())
 }
 pub const SIMKL_TOKEN: &str = "simkl.token";
 pub const ANILIST_TOKEN: &str = "anilist.token";
@@ -144,8 +151,12 @@ fn refresh_sync_status(app: &Arc<impl Host>, t: &Tracker) {
 
 /// The client ID of `s` that the user typed in, "" for Kuragari's own.
 pub fn own_client_id(store: &store::Store, s: Service) -> String {
-    let saved = client_id(store, s);
-    if Some(saved.as_str()) == app_client_id(s) { String::new() } else { saved }
+    typed_id(client_id(store, s), app_client_id(s))
+}
+
+/// `saved` if it is the user's own, "" if it is `built_in`.
+fn typed_id(saved: String, built_in: Option<&str>) -> String {
+    if Some(saved.as_str()) == built_in { String::new() } else { saved }
 }
 
 /// The client ID last used for `s`, or "".
@@ -160,11 +171,19 @@ fn client_id(store: &store::Store, s: Service) -> String {
 
 /// Kuragari's own app registration at `s`, if this build has one.
 pub fn app_client_id(s: Service) -> Option<&'static str> {
-    builtin(match s {
-        Service::Simkl => SIMKL_APP_CLIENT_ID,
-        Service::AniList => ANILIST_APP_CLIENT_ID,
+    match s {
+        Service::Simkl => builtin(SIMKL_APP_CLIENT_ID),
+        Service::AniList => builtin(ANILIST_APP_CLIENT_ID),
         Service::MyAnimeList => None,
-    })
+    }
+}
+
+/// The client ID to sign in with: what the user typed, else `built_in`.
+fn id_to_use(typed: &str, built_in: Option<&str>) -> String {
+    match typed.trim() {
+        "" => built_in.unwrap_or_default().to_owned(),
+        own => own.to_owned(),
+    }
 }
 
 /// Where AniList has to send the browser after signing in: the redirect URL

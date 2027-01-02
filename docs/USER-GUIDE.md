@@ -50,8 +50,12 @@ bundle identifier.
 
 ## Connect Simkl, AniList or MyAnimeList
 
-Open Settings > Tracking and press **Connect** on the service's card. If the card
-asks for a client ID instead, create a free app on that service once:
+Open Settings > Tracking, press **Connect** on the service's card and approve Kuragari
+on the service's page.
+
+**MyAnimeList** first asks for a client ID, which you get by creating a free app there
+once. Simkl and AniList only need one if you choose **Use your own app**, should
+Kuragari's ever stop working:
 
 | Service | Fill in | Then copy |
 |---|---|---|

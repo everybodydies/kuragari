@@ -24,6 +24,13 @@ implements `Looks` for it. `rating_offer` decides when a finished film or season
 asking about. `reuse` keeps answers from the trackers for a while, shared by callers that
 ask at once.
 
+The client IDs of Kuragari's apps on Simkl and AniList stand in `tracking.rs`, so every
+build of both apps has them. The user's own goes before them, and is what the settings
+keep: who signed in with one before stays signed in with it. Whoever builds Kuragari with
+changes should register apps of their own and set `KURAGARI_SIMKL_CLIENT_ID` and
+`KURAGARI_ANILIST_CLIENT_ID` for the build; set but empty, the user has to enter one, as
+always for MyAnimeList.
+
 AniList's ids are the common key for anime, also on MyAnimeList. `anilist_client()`
 is the client that reads: AniList's when it is connected, otherwise the one for
 MyAnimeList. `anime_client(service)` is one service's own, for what changes
