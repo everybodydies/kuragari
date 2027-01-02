@@ -29,5 +29,5 @@ Kuragari for Linux updates itself only to versions that the maintainer has signe
 ## Connections without encryption
 
 Both apps allow plain `http://`, because many Jellyfin servers at home have no
-certificate. Outside your home network, Kuragari only signs in to Jellyfin that way if
-you type `http://` yourself.
+certificate. Outside your home network, Kuragari only signs in to Jellyfin or Seerr
+that way if you type `http://` yourself.
