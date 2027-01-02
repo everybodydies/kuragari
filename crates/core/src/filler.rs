@@ -127,13 +127,13 @@ pub fn kept(store: &store::Store, series: &str) -> Marks {
     read_kept(store, series).map(|(marks, _)| marks).unwrap_or_default()
 }
 
-/// The marks of the show `series`, or nothing if they can't be looked up.
-/// `ids`: the episodes on the screen.
-pub async fn look(app: &Arc<impl Host>, client: &Client, series: &str, ids: &[String]) -> Option<Marks> {
+/// The marks of the show `series`: what is kept if they can't be looked up, so none
+/// from before its match was corrected. `ids`: the episodes on the screen.
+pub async fn look(app: &Arc<impl Host>, client: &Client, series: &str, ids: &[String]) -> Marks {
     let store = app.store();
     let is_known = || read_kept(store, series).is_some_and(|(marks, age)| age < SHOW_LASTS && ids.iter().all(|id| marks.0.contains_key(id)));
     if is_known() {
-        return Some(kept(store, series));
+        return kept(store, series);
     }
     // One at a time: a season picked meanwhile finds what this one kept.
     let _turn = turn().lock().await;
@@ -142,19 +142,19 @@ pub async fn look(app: &Arc<impl Host>, client: &Client, series: &str, ids: &[St
         match marks_of(list(), store, client, tracking::anime_mapper(app), series, ids).await {
             Ok(marks) => {
                 let matches = self::fixed(series) == fixed;
-                write(store, &format!("{SHOW}{series}"), &Kept { marks, fixed });
-                // One was corrected meanwhile: once more.
+                write(store, &format!("{SHOW}{series}"), &Kept { marks: marks.clone(), fixed });
+                // Otherwise one was corrected meanwhile: once more.
                 if matches {
-                    break;
+                    return marks;
                 }
             }
             Err(e) => {
                 log::info!("filler episodes of {series}: {e}");
-                return None;
+                break;
             }
         }
     }
-    Some(kept(store, series))
+    kept(store, series)
 }
 
 /// `mapper` is only asked for where it is needed: it can be a download of megabytes.
@@ -223,7 +223,9 @@ fn places(mapper: &animemap::Mapper, show: &Item, episodes: &[Item]) -> Places {
             let at = among(&[])?;
             (among(std::slice::from_ref(&first)) == Some(at)).then_some(at)
         };
-        let held = tracking::episode_span(e).map(|(first, last)| first as i32..=last as i32);
+        // A file that says it holds more than is believed isn't judged by some of them.
+        let is_whole = |last: u32| e.index_number_end.is_none_or(|end| end <= last as i32);
+        let held = tracking::episode_span(e).filter(|(_, last)| is_whole(*last)).map(|(first, last)| first as i32..=last as i32);
         // One of a file's that can't be told leaves the whole file unmarked.
         held.and_then(|held| held.map(number).collect()).unwrap_or_default()
     };

@@ -612,17 +612,21 @@ impl Kuragari {
 
     /// Which episodes of a show are filler or a recap, by id with their label:
     /// [`Kuragari::episodes`] may not have known them yet. `ids`: the ones on
-    /// the screen. It can take a moment, and without an answer nothing is said.
+    /// the screen. It can take a moment. Without an answer it is what was known.
     pub async fn filler_labels(&self, series_id: String, ids: Vec<String>) -> Option<HashMap<String, String>> {
         let inner = self.inner.clone();
         self.run(async move {
             let client = inner.client()?;
+            let before = kuragari_core::filler::kept(&inner.store, &series_id);
             let marks = kuragari_core::filler::look(&inner, &client, &series_id, &ids).await;
-            Ok(marks.map(|marks| marks.labels().map(|(id, label)| (id.to_owned(), label.to_owned())).collect()))
+            // The page's downloads say it too.
+            if marks != before {
+                inner.show_downloads_again();
+            }
+            Ok(marks.labels().map(|(id, label)| (id.to_owned(), label.to_owned())).collect())
         })
         .await
         .ok()
-        .flatten()
     }
 
     /// Plays and downloads the file `version` of the film or episode `id` from

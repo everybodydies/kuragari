@@ -15,8 +15,9 @@ says whether something still stands in the way. It covers more than the steps he
    such as `## 0.10.0 (2027-01-19)`. The next change adds a new
    `## Not released yet` above it.
 3. Run `scripts/changelog.py v0.10.0`. It prints the text for the release, or says what is
-   missing. Update the licenses with `scripts/licenses.sh` and the filler episodes with
-   `scripts/filler-list.py`, and look for security fixes in
+   missing. Update the licenses with `scripts/licenses.sh`. Download
+   [FillerLists' file](https://fillerlists.com/data/all.csv) and update the filler episodes
+   with `scripts/filler-list.py all.csv`. Look for security fixes in
    what the Linux download bundles (see [The Linux
    download](DEVELOPMENT.md#the-linux-download)).
 4. Run `scripts/docs-check.py --old`, and read the documents at the top of its list next to

@@ -50,7 +50,9 @@ starts with `mal:`.
 (`crates/core/src/filler/`), so nothing is asked and no service has to be connected. An
 episode's entry and number on AniList come from the same mapping as for tracking, corrected
 matches included; one that can't be placed stays unmarked, also where that takes counting
-through a season that the library doesn't have. The list names its shows on TheTVDB and TMDB, so
+through a season that the library doesn't have. Where only some episodes of an earlier
+season are missing, they are counted as for tracking (`absolute_episode`): the library can't
+say that its last ones are missing. The list names its shows on TheTVDB and TMDB, so
 the anime lists aren't loaded for others. A show's marks are kept for a day, with the
 corrected matches they are for.
 

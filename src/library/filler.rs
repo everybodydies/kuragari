@@ -51,7 +51,7 @@ pub(super) fn of_page(app: &AppRef, item: &Item) -> SharedString {
         |w, (series, id, marks)| {
             let st = w.global::<AppState>();
             let mut d = st.get_details();
-            if let Some(marks) = marks.filter(|_| d.id == id.as_str()) {
+            if d.id == id.as_str() {
                 d.filler = marks.label(&id).into();
                 st.set_details(d);
                 MARKS.set((series, marks));
@@ -70,7 +70,6 @@ pub(super) fn look(app: &AppRef, client: Client, series: String, ids: Vec<String
             (series, marks)
         },
         |w, (series, marks)| {
-            let Some(marks) = marks else { return };
             // Another show's page is open by now.
             if w.global::<AppState>().get_details().id != series {
                 return;

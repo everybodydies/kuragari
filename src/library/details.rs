@@ -622,6 +622,7 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
     let Some(season) = st.get_seasons().row_data(index.max(0) as usize) else {
         return;
     };
+    filler::open(app, &st.get_details().id);
     let client = app.jf().filter(|_| !season::is_here(&season.id));
     let Some(client) = client else {
         // Only its downloads are known.
@@ -654,7 +655,6 @@ fn load_episodes(app: &AppRef, w: &AppWindow, index: i32, ahead: Option<Vec<Epis
     }
     let away = st.get_offline();
     let app2 = app.clone();
-    filler::open(app, &series_id);
     let series = series_id.clone();
     app.spawn(
         async move {
