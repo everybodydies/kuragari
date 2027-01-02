@@ -1,0 +1,26 @@
+part download-menu
+tap Keep
+tap Library
+wait 1
+tap Meridian
+wait 2
+swipe up
+wait 1
+hold E5 · Glasshouse
+wait 1
+tap Delete Download
+wait 1
+swipe down
+wait 5
+tap Download
+wait 1
+shot download-menu
+part tap-words
+tap Keep
+tap Account and Settings
+wait 1
+tap Appearance
+wait 1
+swipe up
+wait 1
+shot tap-words

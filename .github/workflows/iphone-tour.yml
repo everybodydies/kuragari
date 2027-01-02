@@ -7,11 +7,8 @@
 name: iphone-tour
 
 on:
-  workflow_dispatch:
-    inputs:
-      steps:
-        description: A file on the branch, or steps with ";" between them
-        default: ios/tours/main.txt
+  push:
+    branches: [ci/iphone-tour-trial]
 
 permissions:
   contents: read
@@ -27,7 +24,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 90
     env:
-      STEPS: ${{ inputs.steps }}
+      STEPS: ios/tours/new-user.txt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
