@@ -254,7 +254,9 @@ These run by themselves. Each file in `.github/workflows` says at its top what i
   `pull_request_target`.
 - A known hole that doesn't touch Kuragari goes into `deny.toml`, with the reason.
 
-App files are only built when started by hand, under Actions > Run workflow:
+Every night `nightly` builds app files of `main` to try, if it has changed. They are under
+Actions, in the newest run of `build` and `iphone`, for a week, and have the version of the
+last release. To build them from another branch, use Actions > Run workflow:
 
 - **Linux:** `build`. Pick a `v*` tag there to also draft a release, which is then signed
   and published by hand ([RELEASING.md](RELEASING.md)).

@@ -4,7 +4,8 @@
 # must never be here (docs/RELEASING.md).
 name: build
 
-# Builds run only when started by hand (Actions > build > Run workflow).
+# Builds run when started by hand (Actions > build > Run workflow), and nightly.yml
+# starts a test build of main. Only a person can start one on a tag.
 # Run it on a v* tag to also draft a release.
 on:
   workflow_dispatch:
@@ -131,6 +132,8 @@ jobs:
         with:
           name: linux
           path: target/appimage/dist/*
+          # A test build is there for a week.
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 90 || 7 }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
