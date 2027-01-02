@@ -394,6 +394,8 @@ pub(super) fn load_details_at(app: &AppRef, w: &AppWindow, id: String, season: O
                     poster: if keep_images { old.poster } else { Default::default() },
                     has_poster: keep_images && old.has_poster,
                     backdrop: if keep_images { old.backdrop } else { Default::default() },
+                    wash: if keep_images { old.wash } else { Default::default() },
+                    wash_edge: if keep_images { old.wash_edge } else { Default::default() },
                     has_backdrop: keep_images && old.has_backdrop,
                     played: d.item.played(),
                     favourite: crate::favourites::shown(&d.item.id, is_favourite(&d.item)),
@@ -539,6 +541,7 @@ fn show_details_image(w: &AppWindow, id: &str, img: slint::Image, poster: bool) 
         d.poster = img;
         d.has_poster = true;
     } else {
+        (d.wash, d.wash_edge) = crate::images::wash(&img);
         d.backdrop = img;
         d.has_backdrop = true;
     }

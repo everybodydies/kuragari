@@ -9,6 +9,8 @@ says so.
 
 - A cover opened from the Calendar now fades into your library's one while the
   page opens, instead of changing once the page is there. (Linux)
+- On very wide screens, the big pictures on Home and on a title's page stay
+  sharp: they stand at the right and melt into their own colours. (Linux)
 
 ## 0.9.0 (2027-01-02)
 

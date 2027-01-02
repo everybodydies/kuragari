@@ -1,13 +1,13 @@
 # Home
 
-Code: `ui/home.slint`, `src/library/home.rs`, `src/home_rows.rs`, `src/discover.rs`, `ios/Kuragari/Browse/HomeView.swift`
+Code: `ui/home.slint`, `ui/banner-art.slint`, `src/library/home.rs`, `src/home_rows.rs`, `src/discover.rs`, `ios/Kuragari/Browse/HomeView.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
 
 ## Desktop
 
-A resume banner about 38 % of the window tall (300 to 420 px) that
+A resume banner about 38 % of the window tall (300 to 560 px) that
 rotates through up to five Continue Watching items (Rust's `heroes`
 list), without any through Next Up, and without that through the newest films
 and shows you haven't watched, whose button says "Play". Bottom left: the title, then the episode or time-left line
@@ -18,7 +18,13 @@ showing one is 36 px and fills as its 8 s run out, and hovering one names
 its title). Each bar is a Tab stop; Enter or Space shows its slide. Resume
 and Details have their key in their tooltip (`P`, `Enter`) and
 their screen-reader label names the title ("Resume Meridian").
-Clicking the artwork opens the item. Under it, the "Continue Watching"
+Clicking the artwork opens the item.
+In a banner wider than 1920 px the picture isn't stretched across: it stands at
+the right, 1920 px wide or 3.5 times the banner's height if that is more, so it
+stays sharp and half of it or more shows. The rest is filled by its own colours, much blurred
+and dimmer towards the left, and the picture melts into them over its left 65 %
+(`ui/banner-art.slint`, `wash` in `src/images.rs`). Of what doesn't fit in the height,
+only a fifth is cut off at the top, because heads are up there. Under the banner, the "Continue Watching"
 row as three big 2:1 stills across the page, then Next Up as four, then
 poster rows. A wide screen fits more stills instead of growing them:
 at most 640 px wide in the first row and 500 px in the others

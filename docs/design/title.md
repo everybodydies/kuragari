@@ -9,8 +9,9 @@ in [motion.md](motion.md).
 
 ### The head
 
-A banner up to 480 px tall, fading left and down into the plain page
-background (`bg`); no artwork sits behind the sections below it. The
+A banner up to 480 px tall, fading left and down into `bg`; no artwork sits
+behind the sections. Past 1920 px wide it looks as on
+[Home](home.md#desktop), but uncut at the top. The
 230 px poster overlaps the banner's lower edge; next to it the title, meta
 line, actions and the description. Series get season chips and a grid of
 episode cards. The chips stand beside the "Episodes" heading on every show,
