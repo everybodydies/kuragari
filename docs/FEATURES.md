@@ -76,8 +76,8 @@ detail, and the [user guide](USER-GUIDE.md) helps with the first steps.
 ## Tracking
 
 Connect AniList, MyAnimeList and Simkl, one or all of them. AniList and MyAnimeList are
-for anime, Simkl is for movies and series too. MyAnimeList needs a free app of your own
-there ([how](USER-GUIDE.md#connect-simkl-anilist-or-myanimelist)).
+for anime, Simkl is for movies and series too. Each needs a free app of your own there,
+which you create once ([how](USER-GUIDE.md#connect-simkl-anilist-or-myanimelist)).
 
 - **Updates by themselves:** finishing something marks it on your services, when the
   credits start or at 90 %. You can change both.
