@@ -9,8 +9,9 @@ in [motion.md](motion.md).
 
 ### The head
 
-A banner up to 480 px tall, fading left and down into the plain page
-background (`bg`); no artwork sits behind the sections below it. The
+A banner up to 480 px tall, fading left and down into `bg`; no artwork sits
+behind the sections. Past 1920 px wide it looks as on
+[Home](home.md#desktop), but uncut at the top. The
 230 px poster overlaps the banner's lower edge; next to it the title, meta
 line, actions and the description. Series get season chips and a grid of
 episode cards. The chips stand beside the "Episodes" heading on every show,
@@ -45,9 +46,8 @@ and layers for anything else. The tooltip says the rest: "Based on the manga
 Frieren", with the score written out below. If the work is known, icon and
 score turn white on hover, and a click or Enter opens its page on AniList, or on
 MyAnimeList if only that is connected; the tooltip names it. Under 540 px of
-info column it is left to the Details panel.
-An original story is named in that panel alone, where every title has the line
-"Based on", with the kind of work and its name.
+info column it is left to the Details panel. Every title has the line "Based on"
+there, also an original story, with the kind of work and its name.
 
 An airing anime (AniList) adds one more pill of the same kind: a clock,
 "Episode 8 of 12 airs" in 500 secondary, the countdown ("in 3 days", "tomorrow",
@@ -289,4 +289,4 @@ beside Back.
   quill. A tap opens a small popover, where the desktop has its tooltip: "Based
   on the manga Frieren". If the work is known, it ends with "Open in AniList ↗",
   or "Open in MyAnimeList ↗", in the accent, and a tap anywhere on it opens
-  the work's page in the app. The page's details say it too.
+  the page in the app. The details say it too.

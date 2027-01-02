@@ -173,7 +173,10 @@ fn fill_head(app: &AppRef, w: &AppWindow, list: &[Entry], head: Details) {
     st.set_details_saved(true);
     st.set_details_marks(crate::player::mark_rows(&crate::player::show_marks(&app.store, &head.id)));
     st.set_details_skips(crate::player::skips_for_ui(kuragari_core::skips::show_skips(&app.store, &head.id)));
+    let (wash, wash_edge) = backdrop.as_ref().map(crate::images::wash).unwrap_or_default();
     st.set_details(Details {
+        wash,
+        wash_edge,
         has_poster: poster.is_some(),
         poster: poster.unwrap_or_default(),
         has_backdrop: backdrop.is_some(),
@@ -291,6 +294,8 @@ pub fn downloads_changed(app: &AppRef, w: &AppWindow) {
         poster: old.poster.clone(),
         has_poster: old.has_poster,
         backdrop: old.backdrop.clone(),
+        wash: old.wash.clone(),
+        wash_edge: old.wash_edge.clone(),
         has_backdrop: old.has_backdrop,
         ..head(&item, &list)
     };
