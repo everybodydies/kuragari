@@ -918,6 +918,10 @@ export component MenuButton inherits Rectangle {
     // it is given: a list to go by, not an action (Settings' sections in a
     // small window). The list takes all the window's height if it needs it.
     in property <bool> picker: false;
+    // As Button's.
+    in property <float> icon-drawn: 1;
+    in property <float> icon-turn: 1;
+    in property <float> icon-fall: 1;
     // The button's choice is on: its icon takes the accent.
     in property <bool> active: false;
     // As IconButton's.
@@ -959,6 +963,9 @@ export component MenuButton inherits Rectangle {
         icon-color: root.active ? Theme.accent : Theme.text;
         active: root.active;
         download: root.download;
+        icon-drawn: root.icon-drawn;
+        icon-turn: root.icon-turn;
+        icon-fall: root.icon-fall;
         enabled: root.enabled;
         label: root.text;
         tip-keys: root.tip-keys;
@@ -981,6 +988,9 @@ export component MenuButton inherits Rectangle {
         compact: root.compact;
         active: root.active;
         download: root.download;
+        icon-drawn: root.icon-drawn;
+        icon-turn: root.icon-turn;
+        icon-fall: root.icon-fall;
         enabled: root.enabled && !root.icon-only;
         tip: root.tip;
         tip-keys: root.tip-keys;

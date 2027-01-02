@@ -3,7 +3,7 @@
 
 import { Theme } from "theme.slint";
 import { AppState, ServerTrust, ServiceStatus } from "state.slint";
-import { Button, FormLabel, Icon, Spinner, TextField } from "components.slint";
+import { Button, FormLabel, Icon, Spinner, TextField, Once } from "components.slint";
 import { ApprovalCode } from "approval-code.slint";
 import { Prefs } from "prefs.slint";
 import { ChoiceRow, ConfirmButtons, FadeIn, FlashTint, SettingsSearch, RowDivider, SegmentRow, SettingRow, SettingsGroup, SettingsPage, SettingsSections, Switch, TextLink, ToggleRow } from "settings-widgets.slint";
@@ -281,6 +281,8 @@ component RedirectStep inherits SetupStep {
             kind: "secondary";
             icon: root.copied ? "check" : "copy";
             text: root.copied ? "Copied" : "Copy";
+            icon-scale: 0.6 + 0.4 * ticked.at;
+            ticked := Once { on: root.copied; time: Theme.move; }
             clicked => { root.copy(); }
         }
     }

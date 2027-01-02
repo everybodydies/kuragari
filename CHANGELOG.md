@@ -37,10 +37,17 @@ says so.
   only where two would look the same. The button "Skip Parts" under the timeline is
   now "Parts to Skip". (iPhone)
 - If a server can't be reached, the message also names the port to check.
+- Icons move as you switch something on: the tick of Watched draws itself, the arrow of
+  a download falls in as it starts and as it is done, auto-download's arrows make half a
+  turn, and Copied's tick pops in. Nothing moves with Reduce motion.
+- The volume's icon changes wave by wave, the arrows of the jump buttons go round with
+  each jump, and the arrows of a request turn while it is sent. (Linux)
+- The arrow of a jump button turns around the middle of its ring. (iPhone)
 - Without a keychain, Kuragari says which programs keep your sign-ins. (Linux)
 
 ### Fixed
 
+- The watched badge pops in again when a menu marks something as watched. (Linux)
 - A long tooltip near the top of the window is no longer cut off. (Linux)
 - The Calendar's hint names MyAnimeList beside AniList, and the list of keys no longer
   cuts off a line (the keys: Linux).
