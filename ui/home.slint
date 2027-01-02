@@ -9,6 +9,7 @@ import { CardMenu } from "card-menu.slint";
 import { KeyHint } from "key-hint.slint";
 import { ArtPlaceholder, Button, CardRow, CardSkeleton, EmptyState, ErrorState, FocusRing, FocusTrack, Icon, KeyFocus, ProgressBar, ScrollIndicator, Skeleton, SmoothScroll, Spinner } from "components.slint";
 import { HoverTip } from "tooltip.slint";
+import { BannerArt } from "banner-art.slint";
 
 // A Home reload swaps the banner's slides (set_heroes in src/library/home.rs):
 // the slide that was showing stays as a still (`ghost`) under the new ones
@@ -19,6 +20,8 @@ export global HomeBanner {
     // The slide (taken modulo the count).
     in-out property <int> index: 0;
     in-out property <image> ghost;
+    in-out property <image> ghost-wash;
+    in-out property <image> ghost-wash-edge;
     in-out property <string> ghost-title;
     in-out property <string> ghost-meta;
     // Set with a swap; the banner clears it on the next tick.
@@ -150,13 +153,11 @@ component HeroBanner inherits Rectangle {
             clip: true;
             // What was showing before a reload swapped the slides; covered
             // by the new first slide as it fades in, then let go.
-            Image {
-                width: parent.width;
-                height: parent.height;
-                source: HomeBanner.ghost;
-                image-fit: cover;
-                vertical-alignment: center;
-                transform-scale: Prefs.reduce-motion ? 1 : root.zoom-kept;
+            BannerArt {
+                picture: HomeBanner.ghost;
+                wash: HomeBanner.ghost-wash;
+                wash-edge: HomeBanner.ghost-wash-edge;
+                zoom: Prefs.reduce-motion ? 1 : root.zoom-kept;
                 opacity: HomeBanner.ghost-on ? 1 : 0;
                 visible: self.opacity > 0.01;
                 animate opacity { duration: HomeBanner.ghost-on ? 0ms : 1ms; delay: HomeBanner.ghost-on ? 0ms : Theme.fade(900ms) + 100ms; }
@@ -195,7 +196,7 @@ component HeroBanner inherits Rectangle {
                 // Not drawn while hidden: each slide is as wide as the window. What isn't
                 // drawn stands still, so this also reads the artwork's size (never below 0):
                 // it has to be back at the start for the slide's next turn.
-                visible: self.opacity > 0.01 || art.transform-scale < 0;
+                visible: self.opacity > 0.01 || art.zoom < 0;
                 animate opacity {
                     duration: self.on ? Theme.fade(900ms) : self.full ? 1ms : Theme.fade(Theme.arrive);
                     delay: self.on || !self.full ? 0ms : Theme.fade(900ms);
@@ -207,19 +208,17 @@ component HeroBanner inherits Rectangle {
                     background: @linear-gradient(160deg, #1c1c1c 0%, #0b0b0b 100%);
                 }
                 // The artwork fades up over the placeholder when it arrives.
-                art := Image {
-                    width: parent.width;
-                    height: parent.height;
+                art := BannerArt {
                     // An episode's own picture, under "Hide spoilers".
-                    source: Prefs.hide-spoilers && h.backdrop-blurred.width > 0 ? h.backdrop-blurred : h.backdrop;
-                    image-fit: cover;
-                    vertical-alignment: center;
+                    picture: Prefs.hide-spoilers && h.backdrop-blurred.width > 0 ? h.backdrop-blurred : h.backdrop;
+                    wash: h.wash;
+                    wash-edge: h.wash-edge;
                     opacity: h.has-backdrop ? 1 : 0;
                     animate opacity { duration: Theme.fade(300ms); easing: ease-out; }
                     // A slow push-in while the slide shows. The outgoing one
                     // keeps its scale until it is covered.
-                    transform-scale: Prefs.reduce-motion ? 1 : parent.on && parent.born && parent.placed && root.ready ? 1.05 : parent.base;
-                    animate transform-scale {
+                    zoom: Prefs.reduce-motion ? 1 : parent.on && parent.born && parent.placed && root.ready ? 1.05 : parent.base;
+                    animate zoom {
                         duration: !parent.placed ? 0ms : parent.on ? Theme.ms(root.push-in) : 1ms;
                         delay: parent.on || !parent.placed ? 0ms : 1000ms;
                         easing: cubic-bezier(0.3, 0, 0.7, 1);
@@ -495,7 +494,7 @@ export component HomeScreen inherits Rectangle {
     in property <length> edge: 48px;
     // The trailing margin matches the leading one minus the rail it clears.
     property <length> end-edge: Math.max(20px, root.edge - Theme.rail-width);
-    property <length> hero-height: Math.clamp(self.height * 0.38, 300px, 420px);
+    property <length> hero-height: Math.clamp(self.height * 0.38, 300px, 560px);
 
     background: Theme.bg;
 
