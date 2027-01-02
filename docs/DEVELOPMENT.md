@@ -258,6 +258,8 @@ These run by themselves. Each file in `.github/workflows` says at its top what i
   `pull_request_target`.
 - GitHub often has no free Mac. `iphone-again` then starts `iphone` again, for an hour and a
   half, so "The job was not acquired by Runner" needs nothing from you until then.
+- On those Macs the simulator itself sometimes crashes. `scripts/ios-test.sh` then runs what
+  failed once more and says so in the log, so a red `iphone` is about the tests.
 - A known hole that doesn't touch Kuragari goes into `deny.toml`, with the reason.
 
 Every night `nightly` builds app files of `main` to try, if it has changed. They are under

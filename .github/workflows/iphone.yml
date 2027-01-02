@@ -67,7 +67,7 @@ jobs:
         if: failure()
         with:
           name: iphone-tests
-          path: ${{ runner.temp }}/kuragari-tests.*/tests.xcresult
+          path: ${{ runner.temp }}/kuragari-tests.*/*.xcresult
           retention-days: 7
 
   file:
