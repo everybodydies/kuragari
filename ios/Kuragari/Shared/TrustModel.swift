@@ -84,8 +84,10 @@ final class TrustModel {
         moved()
     }
 
-    private nonisolated struct Listener: TrustListener {
+    private nonisolated final class Listener: TrustListener {
         let heard: AsyncStream<TrustQuestion?>.Continuation
+
+        init(heard: AsyncStream<TrustQuestion?>.Continuation) { self.heard = heard }
 
         func changed(question: TrustQuestion?) { heard.yield(question) }
     }

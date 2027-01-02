@@ -222,10 +222,14 @@ fn because(refused: &Refused, until: Option<String>, device: &str) -> String {
 }
 
 /// The user trusts the certificate that was shown. `false`: that isn't saved, so it is
-/// only for now.
+/// only for now. Nothing changes if the server has the trusted one again: the answer
+/// came too late, and would put the other one in its place.
 pub fn accept(store: &Store, server: &Server, fingerprint: &str) -> bool {
     // What was shown, and not what the server has by now.
     let Some(print) = Fingerprint::parse(fingerprint) else { return false };
+    if trust::refused(server).is_none() && trust::trusted(server).is_some_and(|now| now != print) {
+        return true;
+    }
     let mut all = saved(store);
     all.retain(|s| s.server() != *server);
     all.push(Saved { host: server.host().into(), port: server.port(), fingerprint: fingerprint.into(), since: store::unix_now() });
@@ -311,9 +315,21 @@ mod tests {
         store.delete(ACCOUNT_KEY).unwrap();
         let left = unused(&store);
         // Another certificate is trusted there by now, for a sign-in that isn't done.
+        trust::forget(&server(url));
         accept(&store, &server(url), &PRINT.replace("4B", "4C"));
         forget(&store, left);
         assert!(trust::trusted(&server(url)).is_some());
+    }
+
+    #[test]
+    fn a_late_answer_does_not_replace_the_right_one() {
+        let store = Store::open_in_memory().unwrap();
+        let url = "https://late.test";
+        accept(&store, &server(url), PRINT);
+        // The server was turned down with another one, and has the first again.
+        assert!(accept(&store, &server(url), &PRINT.replace("4B", "4C")));
+        assert_eq!(trust::trusted(&server(url)).unwrap().to_string(), PRINT);
+        assert_eq!(standing(&store, url).fingerprint, PRINT);
     }
 
     #[test]
