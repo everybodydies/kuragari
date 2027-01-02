@@ -94,6 +94,13 @@ fn a_file_with_two_episodes_is_filler_only_if_both_are() {
 }
 
 #[test]
+fn a_file_with_too_many_episodes_is_not_judged_by_some() {
+    let filler: Vec<u32> = (1..=10).collect();
+    assert_eq!(labels("1000", &[episode(1, 1, Some(10))], &[(101, marked(&filler, &[]))]), [one("s1e1", "Filler")]);
+    assert_eq!(labels("1000", &[episode(1, 1, Some(11))], &[(101, marked(&filler, &[]))]), []);
+}
+
+#[test]
 fn filler_counts_for_more_than_recap() {
     assert_eq!(labels("1000", &[episode(1, 1, None)], &[(101, marked(&[1], &[1]))]), [one("s1e1", "Filler")]);
 }
