@@ -68,6 +68,11 @@ export global Theme {
         return pressed ? root.fill-3 : lit ? root.fill-2 : transparent;
     }
 
+    // The same in the pop-up menus, in the accent's colour.
+    pure public function menu-fill(pressed: bool, lit: bool) -> color {
+        return pressed ? root.brand.with-alpha(0.32) : lit ? root.accent-soft : transparent;
+    }
+
     // Shadows: under what floats over a page (menus, cards, toasts), and
     // under sheets.
     out property <color> shadow-float: #00000080;
