@@ -7,6 +7,10 @@ says so.
 
 ### New
 
+- Songs lists the openings and endings of an anime. One press finds a song on Spotify
+  or YouTube, or copies its name. You find it in the menu of an anime's page and in the
+  player's menu. If you turn on "Show songs while playing" in the settings, a note beside
+  the skip button and the timeline name the song that plays.
 - Kuragari can connect to a Jellyfin or Seerr server with its own security
   certificate. It shows you the certificate and asks before it sends your password,
   trusts only that one, and warns you if it changes. You can take this back in

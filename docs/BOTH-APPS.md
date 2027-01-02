@@ -54,6 +54,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | File quality, when it ends, and the Details panel on title pages | Yes | Yes |
 | Search | Yes, narrowed to movies or series, and to what is in the library or can be requested | Yes; only what the library has can be narrowed, to movies, series or episodes |
 | Recent searches, of each Jellyfin user their own | Yes | Yes |
+| Songs: the openings and endings of an anime by name; a press finds one on Spotify or YouTube or copies its name, as you set | Yes, in the sliders menu of its page and in the player's settings menu | Yes, in the "…" of its page and of the player |
 | Trailer, characters, where to watch, related and similar titles, for a title the library lacks | Yes, with the seasons of a series Seerr knows | Yes, with the seasons of a series Seerr knows. For a title of Seerr's own rows, related and similar titles come from AniList or Simkl once one is connected |
 | Where a title the library lacks stands on your lists, with your own score | Yes | Yes, behind the bookmark on its page |
 | A title's line from a tracking service stays while that service doesn't answer | Yes | Yes |
@@ -130,6 +131,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | Always skip the first or last chapter as a part | Yes | Yes |
 | Add parts of your own to skip, with a name | Yes | Yes |
 | Skip automatic parts that follow straight on each other (a preview, then the intro) in one go, with one countdown; can be turned off | Yes | Yes |
+| A ♪ beside the skip button when the song of an anime's opening or ending is known, and its name on the timeline; off at first | Yes; pointing at it shows the name, `H` finds the song | Yes; the first tap shows the name, the second finds the song |
 | Take back skips in a row (a recap, then the intro): together if they were skipped in one go, else one by one | Yes | Yes |
 | Take back a jump over a part that moves around | Yes | Yes |
 | After going back from a part marked by time, ask whether it is somewhere else; once closed, not again for that part of the season | Yes | Yes |

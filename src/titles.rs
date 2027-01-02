@@ -982,6 +982,7 @@ pub fn open(app: &AppRef, w: &AppWindow, id: &str) {
 
 /// Puts the link to an anime's entry on AniList in `a`.
 fn link(a: &mut Anime, k: &Kept) {
+    a.anilist_id = k.hop.map(|h| format!("al:{}", h.to)).unwrap_or_default().into();
     let hop = k.hop.filter(|_| crate::tracking::anilist_client().is_some());
     a.other = if hop.is_some() { crate::tracking::anime_service().name() } else { "" }.into();
     a.other_url = hop.map(|h| crate::lists::EntryId::AniList(h.to).url_on(crate::tracking::anime_service())).unwrap_or_default().into();

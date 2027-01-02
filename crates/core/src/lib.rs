@@ -67,6 +67,7 @@ pub mod settings_search;
 pub mod sign;
 pub mod skipping;
 pub mod skips;
+pub mod songs;
 pub mod subtitles;
 pub mod title_search;
 pub mod together;

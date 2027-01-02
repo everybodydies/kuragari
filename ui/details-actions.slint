@@ -287,6 +287,7 @@ export component ToolActions inherits HorizontalLayout {
     spacing: 10px;
     alignment: start;
     property <bool> on-seerr: AppState.seerr.connected && AppState.on-seerr;
+    property <bool> has-songs: AppState.title-has-songs && !AppState.offline;
     property <string> dl: AppState.details.download-state;
     property <bool> dl-running: root.dl == "downloading" || root.dl == "queued" || root.dl == "no-space" || root.dl == "paused";
     // The server has another file now: the button is for that one.
@@ -388,11 +389,12 @@ export component ToolActions inherits HorizontalLayout {
         init => { AppState.look-for-internet(); }
     }
     if AppState.details.kind == "series" || AppState.details.kind == "movie": FavouriteButton { tip-side: root.tip-side; }
-    if AppState.details.kind == "series" || AppState.match-available || root.on-seerr || AppState.details-can-delete: TitleOptionsButton {
+    if AppState.details.kind == "series" || AppState.match-available || root.on-seerr || AppState.details-can-delete || root.has-songs: TitleOptionsButton {
         tip-side: root.tip-side;
         key: AppState.details.id;
         title: AppState.details.title;
         can-delete: AppState.details-can-delete;
+        has-songs: root.has-songs;
         is-series: AppState.details.kind == "series";
         can-match: AppState.match-available;
         on-seerr: root.on-seerr;
@@ -452,7 +454,10 @@ component AbsentMain inherits Button {
 export component AnimeActions inherits Rectangle {
     in property <length> room;
     in property <int> rate-refocus;
+    in property <int> options-refocus;
     callback rate-opened(bool);
+    // Songs was opened, and if with the keyboard.
+    callback sheet-opened(bool);
     callback edit(bool);
     property <Anime> a: AppState.anime;
     property <bool> named: all.preferred-width <= root.room;
@@ -544,8 +549,17 @@ export component AnimeActions inherits Rectangle {
             property <MenuAction> library: { label: "Open in library", value: 3, icon: "stack" };
             property <MenuAction> open: self.sites.length == 1 ? { label: "Open in " + root.a.service, value: 0, icon: "external" }
                 : { label: "Open in", value: 4, icon: "external", leads: true };
-            foot: root.in-part ? [self.library, self.open] : [self.open];
+            property <MenuAction> songs: { label: "Songs", value: 5, icon: "songs" };
+            property <bool> has-songs: AppState.is-on-anilist(root.a.id, root.a.anilist-id);
+            refocus: root.options-refocus;
+            foot: root.in-part ? (self.has-songs ? [self.library, self.songs, self.open] : [self.library, self.open])
+                : self.has-songs ? [self.songs, self.open] : [self.open];
             foot-picked(v) => {
+                if v == 5 {
+                    root.sheet-opened(self.by-key);
+                    AppState.songs-of-title();
+                    return;
+                }
                 if v == 3 { AppState.open-item(root.a.library-id, root.a.library-kind); } else { root.open-site(v); }
             }
             more-label: "Open in";

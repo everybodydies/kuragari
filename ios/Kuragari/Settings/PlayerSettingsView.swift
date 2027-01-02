@@ -18,6 +18,8 @@ struct PlayerSettingsView: View {
     private static let channels: [(value: SoundChannels, name: String)] = [(.original, "Original"), (.surround, "Up to 5.1"), (.stereo, "Stereo")]
     private static let skips = SkipMode.all.map { (value: $0, name: $0.name) }
 
+    private static let songPicks = SongPick.all.map { (value: $0, name: $0.name) }
+
     private var settings: PlayerSettings { app.playerSettings }
 
     var body: some View {
@@ -54,6 +56,14 @@ struct PlayerSettingsView: View {
                 Text("Skipping")
             } footer: {
                 Text("Where your server marks these parts, or a chapter is named for them. A series can have its own choice, on its page. The wait is for what is skipped automatically. When such parts follow straight on each other, like a preview and the intro, they can go together, with one wait and one jump. A skip button that has left comes back with the controls.")
+            }
+            Section {
+                Toggle("Show Songs While Playing", isOn: app.player(\.showSongs)).id("Show Songs While Playing").tint(Theme.brand)
+                ListedChoice(name: "Picking a Song", all: Self.songPicks, picked: app.player(\.songPick))
+            } header: {
+                Text("Songs")
+            } footer: {
+                Text("A note beside the skip button when Kuragari knows the anime's opening or ending. Asks AnimeThemes while you watch and download.")
             }
             Section {
                 ListedChoice(name: "Count as Watched At", all: Self.watched, unit: "%", picked: app.player(\.watchedPercent), range: 50 ... 100)

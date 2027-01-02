@@ -41,6 +41,7 @@ mod server_delete;
 mod settings_search;
 mod shared_log;
 mod skipping;
+mod songs;
 mod stills;
 mod together;
 mod tracking;
