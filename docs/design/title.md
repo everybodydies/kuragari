@@ -43,10 +43,11 @@ icon alone. The icons are comic panels for manga and comics, a quill for light
 and web novels, an open book for books, a gamepad for games and visual novels,
 and layers for anything else. The tooltip says the rest: "Based on the manga
 Frieren", with the score written out below. If the work is known, icon and
-score turn white on hover, and a click or Enter opens its page on AniList; the
-tooltip doesn't say so. Under 540 px of info column it is
-left to the Details panel. An original story is named in that panel alone, where
-every title has the line "Based on", with the kind of work and its name.
+score turn white on hover, and a click or Enter opens its page on AniList, or on
+MyAnimeList if only that is connected; the tooltip names it. Under 540 px of
+info column it is left to the Details panel.
+An original story is named in that panel alone, where every title has the line
+"Based on", with the kind of work and its name.
 
 An airing anime (AniList) adds one more pill of the same kind: a clock,
 "Episode 8 of 12 airs" in 500 secondary, the countdown ("in 3 days", "tomorrow",
@@ -286,5 +287,6 @@ beside Back.
   it was made from: an icon for the kind of work with its score, or alone without
   one. They are the desktop's, as system symbols, with a closed book for the
   quill. A tap opens a small popover, where the desktop has its tooltip: "Based
-  on the manga Frieren". If the work is known, it ends with "Open in AniList ↗"
-  in the accent, and a tap anywhere on it opens the work's page in the app. The details at the end of the page say it too.
+  on the manga Frieren". If the work is known, it ends with "Open in AniList ↗",
+  or "Open in MyAnimeList ↗", in the accent, and a tap anywhere on it opens
+  the work's page in the app. The page's details say it too.

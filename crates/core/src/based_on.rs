@@ -5,7 +5,7 @@
 use trackers::anilist::{Source, Work};
 
 use crate::lists::about::plain;
-use crate::tracking::score_text;
+use crate::tracking::{Service, connected_services, score_text};
 
 /// Its line in a title's details.
 pub const BASED_ON: &str = "Based on";
@@ -25,8 +25,10 @@ pub struct BasedOn {
     pub score: String,
     /// The work's own title, or "".
     pub title: String,
-    /// The work's page on AniList, or "".
+    /// The work's page on [`BasedOn::site`], or "".
     pub url: String,
+    /// "AniList" or "MyAnimeList", or "" without a page.
+    pub site: &'static str,
 }
 
 /// As [`BasedOn::icon`], for a kind such as "Manga".
@@ -62,16 +64,28 @@ fn kind_of(source: &Source) -> String {
     }
 }
 
+/// The work's page and the site it is on.
+fn page_of(work: &Work, on_mal: bool) -> Option<(String, &'static str)> {
+    let mal = on_mal.then_some((&work.mal_url, Service::MyAnimeList));
+    let pages = mal.into_iter().chain([(&work.url, Service::AniList)]);
+    pages.into_iter().find(|(url, _)| !url.is_empty()).map(|(url, s)| (url.clone(), s.name()))
+}
+
 impl BasedOn {
     /// What AniList or MyAnimeList says of an anime. "Other" alone says
     /// nothing, and the server's keywords may know more.
     pub fn of_anime(source: &Source) -> Option<BasedOn> {
+        let connected = connected_services();
+        Self::of_anime_for(source, connected.mal && !connected.anilist)
+    }
+
+    /// `on_mal`: the user has MyAnimeList and not AniList. The work's page is
+    /// then the one there, if it's known. Its score is always AniList's.
+    fn of_anime_for(source: &Source, on_mal: bool) -> Option<BasedOn> {
         let kind = kind_of(source);
-        let (title, score, url) = match &source.work {
-            Some(Work { title, score, url, .. }) => (title.clone(), score.map(|s| score_text("AniList", s)).unwrap_or_default(), url.clone()),
-            None => Default::default(),
-        };
-        (!kind.is_empty() && kind != "Other").then(|| BasedOn { icon: icon(&kind), kind, score, title, url })
+        let (title, score) = source.work.as_ref().map(|w| (w.title.clone(), w.score.map(|s| score_text("AniList", s)).unwrap_or_default())).unwrap_or_default();
+        let (url, site) = source.work.as_ref().and_then(|w| page_of(w, on_mal)).unwrap_or_default();
+        (!kind.is_empty() && kind != "Other").then(|| BasedOn { icon: icon(&kind), kind, score, title, url, site })
     }
 
     /// What TMDB's keywords say of any title: "based on novel or book".
@@ -133,8 +147,8 @@ mod tests {
     use super::*;
 
     fn anime(kind: &str, work: Option<(&str, &str, Option<u32>)>) -> BasedOn {
-        let work = work.map(|(format, country, score)| Work { url: "https://anilist.co/manga/1".into(), title: "Frieren".into(), format: format.into(), country: country.into(), score });
-        BasedOn::of_anime(&Source { kind: kind.into(), work }).unwrap()
+        let work = work.map(|(format, country, score)| Work { url: "https://anilist.co/manga/1".into(), mal_url: String::new(), title: "Frieren".into(), format: format.into(), country: country.into(), score });
+        BasedOn::of_anime_for(&Source { kind: kind.into(), work }, false).unwrap()
     }
 
     #[test]
@@ -145,6 +159,21 @@ mod tests {
         assert_eq!(manga.said(), "Based on the manga Frieren");
         assert_eq!((manga.url.as_str(), anime("MANGA", None).url.as_str()), ("https://anilist.co/manga/1", ""));
         assert_eq!(anime("MANGA", Some(("MANGA", "JP", None))).fact(), "Manga · Frieren");
+    }
+
+    #[test]
+    fn the_page_is_on_myanimelist_for_who_has_only_that() {
+        let page = |url: &str, mal_url: &str, on_mal| {
+            let work = Work { url: url.into(), mal_url: mal_url.into(), title: "Frieren".into(), format: "MANGA".into(), country: "JP".into(), score: Some(87) };
+            let b = BasedOn::of_anime_for(&Source { kind: "MANGA".into(), work: Some(work) }, on_mal).unwrap();
+            assert_eq!(b.fact(), "Manga · ★ 87/100 on AniList · Frieren");
+            (b.url, b.site)
+        };
+        assert_eq!(page("ani", "mal", true), ("mal".into(), "MyAnimeList"));
+        assert_eq!(page("ani", "mal", false), ("ani".into(), "AniList"));
+        assert_eq!(page("ani", "", true), ("ani".into(), "AniList"), "AniList doesn't know its page there");
+        assert_eq!(page("", "", true), (String::new(), ""));
+        assert_eq!(anime("MANGA", None).site, "");
     }
 
     #[test]

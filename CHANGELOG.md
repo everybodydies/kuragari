@@ -3,6 +3,18 @@
 For both apps, on Linux and on the iPhone. A change that is only in one of them
 says so.
 
+## Not released yet
+
+### Better
+
+- The icon for the manga or novel an anime is based on opens MyAnimeList if that is
+  connected and AniList isn't. Point at it to see where a click leads; on the iPhone,
+  tap it.
+
+### Fixed
+
+- A long tooltip near the top of the window is no longer cut off. (Linux)
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:

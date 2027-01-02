@@ -510,7 +510,7 @@ fn place_based_on(st: &AppState<'_>, facts: &mut Vec<Fact>) {
 }
 
 pub(crate) fn to_based_on(b: Option<BasedOn>) -> crate::BasedOn {
-    b.map(|b| crate::BasedOn { said: b.said().into(), line: b.fact().into(), icon: b.icon.into(), kind: b.kind.into(), score: b.score.into(), url: b.url.into() }).unwrap_or_default()
+    b.map(|b| crate::BasedOn { said: b.said().into(), line: b.fact().into(), icon: b.icon.into(), kind: b.kind.into(), score: b.score.into(), url: b.url.into(), site: b.site.into() }).unwrap_or_default()
 }
 
 /// What everyone gives the title on the services, in its facts line.

@@ -112,7 +112,8 @@
 //! PREVIEW_OFFLINE_FLIPS=<ms>,<ms>,... makes the server go away or come back
 //! at each of those times.
 //! PREVIEW_ITEMS=<n> fills Library, Downloads, Requests and the open season with that many items,
-//! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel", and
+//! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel",
+//! PREVIEW_SOURCE_ON=mal|worst has that on MyAnimeList, or there with a very long name, and
 //! PREVIEW_BENCH=<ms> scrolls the screen up and down for that long, prints how long
 //! frames took to draw, and quits (build with --release).
 //! PREVIEW_BENCH_OPEN=series|episode opens a show five times from home, prints how much
@@ -2163,8 +2164,15 @@ fn fact(label: &str, value: &str) -> Fact {
 
 /// What a title was made from. `score` and `title`: "" when not known.
 fn source(kind: &str, score: &str, title: &str) -> BasedOn {
-    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into(), url: if title.is_empty() { String::new() } else { "https://anilist.co/manga/1".into() } };
-    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score), url: s(&b.url) }
+    let on = std::env::var("PREVIEW_SOURCE_ON").unwrap_or_default();
+    let title = if on == "worst" && !title.is_empty() { "The Reincarnated Lighthouse Keeper's Unreasonably Detailed Guide to Every Storm That Has Ever Been, Volume Zero" } else { title };
+    let (url, site) = match on.as_str() {
+        _ if title.is_empty() => ("", ""),
+        "mal" | "worst" => ("https://myanimelist.net/manga/1", "MyAnimeList"),
+        _ => ("https://anilist.co/manga/1", "AniList"),
+    };
+    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into(), url: url.into(), site };
+    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score), url: s(&b.url), site: s(b.site) }
 }
 
 /// The details page's extra sections, as the app fills them in.
