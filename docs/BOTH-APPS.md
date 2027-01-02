@@ -273,6 +273,8 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | A downloaded series' page with the tracking services, cast and similar titles | Yes, the same page as online | Yes, the same page as online |
 | See only what is downloaded of a series | Yes, with the filter of the episodes. The list has them all together, as on the iPhone | Yes, with the filter of the season's list. The page has all episodes together, each with its size or how far its download is, and opened from Downloads it starts at the next downloaded one |
 | Sort and filter the episodes of a season: first or last first, unwatched, watched, in progress, only downloaded | Yes, on the series' page, until it is left | Yes, in the season's list, until it is left |
+| "Filler" or "Recap" on the episodes of an anime that a list in the app marks so | Yes, on the series' page and the episode's own | Yes, on the series' page, in the season's list and in "Episode Details" |
+| Hide filler episodes | Yes, with the same filter | Yes, with the same filter |
 | Choose how many download at the same time | Yes, 1 to 4 | Yes, 1 to 4, also while the app is closed |
 | Wait while on cellular | Yes, off by default | Yes, on by default |
 | Keep a series' next episodes downloaded | Yes, in the Download menu on its page, whose icon shows when it is on | Yes, in the download menu on its page, whose icon shows when it is on |

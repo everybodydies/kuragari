@@ -697,7 +697,7 @@ export component DetailsScreen inherits Rectangle {
                           meta-col := VerticalLayout {
                             y: parent.height - self.height;
                             height: self.preferred-height;
-                            if AppState.details.meta != "" || AppState.details.played || AppState.rewatch-label != "": HorizontalLayout {
+                            if AppState.details.meta != "" || AppState.details.filler != "" || AppState.details.played || AppState.rewatch-label != "": HorizontalLayout {
                                 spacing: 12px;
                                 alignment: start;
                                 if AppState.details.played || AppState.rewatch-label != "": FadeIn {
@@ -733,7 +733,7 @@ export component DetailsScreen inherits Rectangle {
                                 // Too long, the genres are cut first.
                                 HorizontalLayout {
                                     Text {
-                                        text: AppState.details.meta;
+                                        text: (AppState.details.filler != "" ? AppState.details.filler + (AppState.details.meta != "" ? " · " : "") : "") + AppState.details.meta;
                                         color: Theme.text-secondary;
                                         font-size: Theme.size-caption;
                                         font-weight: 500;
@@ -745,7 +745,7 @@ export component DetailsScreen inherits Rectangle {
                                     // Only with room for all of them: the details say it too.
                                     if AppState.based-on.icon != "" && root.info-w >= 540px: SourceScore { source: AppState.based-on; }
                                     if AppState.details.genres != "": Text {
-                                        text: (AppState.details.meta != "" ? " · " : "") + AppState.details.genres;
+                                        text: (AppState.details.meta != "" || AppState.details.filler != "" ? " · " : "") + AppState.details.genres;
                                         color: Theme.text-secondary;
                                         font-size: Theme.size-caption;
                                         font-weight: 500;

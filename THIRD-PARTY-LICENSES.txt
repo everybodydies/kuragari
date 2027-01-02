@@ -20,6 +20,9 @@ Not listed one by one:
 - mpv, which Kuragari loads when it starts on a computer. Where a download
   brings its own copy of mpv, the licenses of mpv and its libraries come with
   it. Those in the iPhone app are at the end of this file.
+- The list of filler episodes, from FillerLists (https://fillerlists.com/data) and
+  its sources, shortened to the episode numbers. CC BY-SA 4.0:
+  https://creativecommons.org/licenses/by-sa/4.0/
 
 
 Libraries

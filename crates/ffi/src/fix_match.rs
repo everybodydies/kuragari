@@ -207,6 +207,8 @@ impl Inner {
         crate::calendar::lists_moved();
         [core::Service::AniList, core::Service::Simkl].into_iter().for_each(crate::lists::moved);
         self.drop_offer_of(id);
+        // Filler labels of the old match are gone.
+        self.show_downloads_again();
         self.standings_changed();
     }
 }

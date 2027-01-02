@@ -336,8 +336,8 @@ mod tests {
             "While you watch",
         ];
         // Rows that say what is missing, and who is thanked.
-        const NOT_SETTINGS: [&str; 9] =
-            ["Airing this week", "No rows yet", "Trending, Popular and Coming Soon", "Slint", "TMDB", "mpv", "AniList and more", "Simkl", "Where Seerr shows up"];
+        const NOT_SETTINGS: [&str; 10] =
+            ["Airing this week", "No rows yet", "Trending, Popular and Coming Soon", "Slint", "TMDB", "mpv", "AniList and more", "Simkl", "FillerLists", "Where Seerr shows up"];
         for (i, src) in sections().iter().enumerate() {
             for title in titles(src).filter(|t| !LEFT_OUT.contains(t) && !NOT_SETTINGS.contains(t)) {
                 assert!(
