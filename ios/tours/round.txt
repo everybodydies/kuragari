@@ -3,6 +3,7 @@
 
 # Filler episodes
 part filler
+tap Keep
 tap Library
 wait 1
 tap Meridian
@@ -41,6 +42,7 @@ tap Filler
 wait 1
 shot scrolled
 part filler-worst -demo worst
+tap Keep
 run xcrun simctl ui booted content_size accessibility-extra-extra-extra-large
 tap Library
 wait 1
@@ -55,6 +57,7 @@ run xcrun simctl ui booted content_size large
 
 # Songs
 part songs
+tap Keep
 tap Library
 wait 1
 tap Meridian
@@ -72,6 +75,7 @@ swipe up
 wait 1
 shot songs-large
 part songs-worst -demo worst
+tap Keep
 tap Library
 wait 1
 tap 0.25,0.5
@@ -85,6 +89,7 @@ shot songs
 
 # Manga on MyAnimeList
 part manga-mal -demo -demo-mal
+tap Keep
 tap Library
 wait 1
 tap Meridian
@@ -95,6 +100,7 @@ wait 1
 shot window
 see Open in MyAnimeList
 part manga-anilist
+tap Keep
 tap Library
 wait 1
 tap Meridian
