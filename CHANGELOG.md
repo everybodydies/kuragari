@@ -5,6 +5,10 @@ says so.
 
 ## Not released yet
 
+### New
+
+- Messages can be thrown away with the mouse, in any direction. (Linux)
+
 ### Better
 
 - A cover opened from the Calendar now fades into your library's one while the
