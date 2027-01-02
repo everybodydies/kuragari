@@ -262,7 +262,7 @@ fn look(app: &AppRef) {
         }
         // The answer is known, and downloading.
         if state.fetching.is_some() {
-            return app.on_ui(|w| to_the_row(w));
+            return app.on_ui(to_the_row);
         }
         state.looking = true;
     }

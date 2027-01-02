@@ -40,7 +40,9 @@ xcodebuild build -quiet \
 # With postprocessing Xcode may put the app elsewhere and leave a link here.
 mkdir "$out/Payload"
 cp -RL "$out/build/Build/Products/Release-iphoneos/Kuragari.app" "$out/Payload/"
-if grep -rlF "$HOME/" "$out/Payload" >&2; then
+# On GitHub's Macs the user is always "runner", which is nobody's name, and the
+# video player in the app was built on one.
+if [ -z "${GITHUB_ACTIONS:-}" ] && grep -rlF "$HOME/" "$out/Payload" >&2; then
     echo "These files still contain paths of this Mac ($HOME)." >&2
     exit 1
 fi

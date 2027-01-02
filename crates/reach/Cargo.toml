@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "Whether a service answers, as the requests to it tell"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 tokio = { version = "1", features = ["sync"] }
 

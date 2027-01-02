@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "What Kuragari's iOS app calls in Rust: signing in, browsing and playback, as a Swift API"
 publish = false
 
+[lints]
+workspace = true
+
 # A plain library here, so building the workspace doesn't link a static one.
 # scripts/ios-rust.sh asks for the static library Xcode links.
 
