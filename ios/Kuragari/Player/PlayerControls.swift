@@ -471,7 +471,10 @@ private struct SkipButton: View {
             ZStack {
                 Image(systemName: forward ? "goforward" : "gobackward")
                     .font(.system(size: 32, weight: .medium))
-                    .rotationEffect(.degrees(turns * 360))
+                    // Around the middle of the ring, which is 1.9 points below the
+                    // symbol's, as the arrowhead stands out above it.
+                    .frame(width: 60, height: 60)
+                    .rotationEffect(.degrees(turns * 360), anchor: UnitPoint(x: 0.5, y: 0.5 + 1.9 / 60))
                     .animation(PlayerLook.turn, value: turns)
                 Text("\(seconds)").font(.system(size: seconds < 100 ? 13 : 10, weight: .bold)).offset(y: 1)
             }
