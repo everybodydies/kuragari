@@ -52,39 +52,44 @@ pub fn show(w: &AppWindow, up: &[Shown]) {
             }
         }
     }
-    let mut leaving = Vec::new();
+    let (mut leaving, mut flying) = (Vec::new(), Vec::new());
     for i in 0..rows.row_count() {
         if let Some(mut r) = rows.row_data(i)
             && !r.leaving
             && !up.iter().any(|t| t.number as i32 == r.number)
         {
             r.leaving = true;
-            let number = r.number;
+            if r.flying { &mut flying } else { &mut leaving }.push(r.number);
             rows.set_row_data(i, r);
-            leaving.push(number);
         }
     }
     st.set_toasts_count(up.len() as i32);
     st.set_toast_undo(up.first().is_some_and(|t| t.undo));
-    if !leaving.is_empty() {
-        let weak = w.as_weak();
-        // A frame more than the longest way out: one that is swiped away flies
-        // out of the window, the others fade sooner.
-        let out = std::time::Duration::from_millis(w.global::<Theme>().get_arrive() as u64 + 20);
-        slint::Timer::single_shot(out, move || {
-            if let Some(w) = weak.upgrade() {
-                sweep(&w, &leaving);
-            }
-        });
-    }
+    // Well after the fade.
+    sweep_after(w, leaving, false, w.global::<Theme>().get_arrive() as u64);
+    // One that is thrown straight up falls back down through the whole window.
+    sweep_after(w, flying, true, 3000);
 }
 
-/// Takes out the rows that have gone, unless they came back meanwhile.
-fn sweep(w: &AppWindow, gone: &[i32]) {
+fn sweep_after(w: &AppWindow, gone: Vec<i32>, flying: bool, millis: u64) {
+    if gone.is_empty() {
+        return;
+    }
+    let weak = w.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(millis), move || {
+        if let Some(w) = weak.upgrade() {
+            sweep(&w, &gone, flying);
+        }
+    });
+}
+
+/// Takes out the rows that have gone, unless they came back meanwhile. One that
+/// came back and was thrown then is left to its own, later call.
+fn sweep(w: &AppWindow, gone: &[i32], flying: bool) {
     let held = w.global::<AppState>().get_toasts();
     if let Some(rows) = held.as_any().downcast_ref::<VecModel<ToastRow>>() {
         for i in (0..rows.row_count()).rev() {
-            if rows.row_data(i).is_some_and(|r| r.leaving && gone.contains(&r.number)) {
+            if rows.row_data(i).is_some_and(|r| r.leaving && r.flying == flying && gone.contains(&r.number)) {
                 rows.remove(i);
             }
         }
@@ -117,5 +122,6 @@ fn row(toast: &Shown, depth: usize) -> ToastRow {
         left: if toast.undo { toast.left } else { 1.0 },
         depth: depth as i32,
         leaving: false,
+        flying: false,
     }
 }
