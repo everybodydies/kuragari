@@ -205,7 +205,8 @@ export struct BasedOn {
     score: string,       // "87", out of 100 on AniList, or ""
     said: string,        // "Based on the manga Frieren", with an icon
     line: string,        // its line in the details
-    url: string,         // the work's page on AniList, or ""
+    url: string,         // the work's page on `site`, or ""
+    site: string,        // "AniList" | "MyAnimeList", or "" without a page
 }
 
 // A day; a part that isn't known is 0.

@@ -30,11 +30,11 @@ pub trait Shelf: Send + Sync {
 }
 
 /// What every key starts with. The number goes up when the queries change.
-const PREFIX: &str = "anilist:5:";
+const PREFIX: &str = "anilist:6:";
 /// The same for any version.
 const ANY: &str = "anilist:";
 /// The same without a sign-in. Those of a sign-in don't clear these.
-const PUBLIC_PREFIX: &str = "anilist-public:4:";
+const PUBLIC_PREFIX: &str = "anilist-public:5:";
 const PUBLIC_ANY: &str = "anilist-public:";
 
 const MINUTE: i64 = 60_000;

@@ -488,6 +488,11 @@ pub(crate) fn services_changed(app: &AppRef, w: &AppWindow) {
     crate::prefs::refresh_search_sections(w, false);
 }
 
+/// A service was connected: an anime's page opened before is read again.
+pub(crate) fn service_came() {
+    page::outdate();
+}
+
 /// Back on the screen.
 pub fn returned(app: &AppRef, w: &AppWindow) {
     // One of the services may have come or gone since.
