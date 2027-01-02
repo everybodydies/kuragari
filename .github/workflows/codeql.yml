@@ -2,10 +2,9 @@
 # each merge, and once a week with GitHub's newest rules. What it finds on main
 # is under Security > Code scanning, which only the owner sees.
 #
-# The screens (crates/ui) aren't read: Slint writes 80 MB of Rust for them, which
-# has none of our own code. Nor are the skills in .claude and the tests, which aren't
-# in the apps: it took each made-up password in a test for a real one. gitleaks still
-# looks for real ones there.
+# The screens (crates/ui) aren't read, nor are the skills in .claude and the tests, which
+# aren't in the apps: it took each made-up password in a test for a real one. gitleaks
+# still looks for real ones there.
 name: codeql
 
 on:
@@ -39,6 +38,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Slint writes 80 MB of Rust for them, which has none of our own code. Reading it takes
+      # all of the runner's memory, and then the runner dies without a word.
+      - name: Leave out the screens
+        if: matrix.language == 'rust'
+        run: |
+          echo 'fn main() {}' > crates/ui/build.rs
+          sed -i '/^slint::include_modules/d' crates/ui/src/lib.rs
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
