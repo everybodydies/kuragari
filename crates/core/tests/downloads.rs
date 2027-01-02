@@ -1284,7 +1284,7 @@ fn told(app: &App, item: &Item) {
 
 /// What [`Downloads::replace_next`] starts on, with its old file deleted.
 async fn replaced(app: &App, limits: &Limits, may_start: bool) -> Vec<String> {
-    let again = app.list.replace_next(&app.client, &me(), limits, || may_start, |_| false, |item| told(&app, item), later()).await;
+    let again = app.list.replace_next(&app.client, &me(), limits, || may_start, |_| false, |item| told(app, item), later()).await;
     if let Some(files) = &again.files {
         app.list.delete(files);
     }

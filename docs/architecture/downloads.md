@@ -198,6 +198,7 @@ downloads screens say and how they group is in `downloads/screen.rs`.
   server had none for is asked about again after six hours. `fill_markers` does the
   same for the intro and credits markers, but as it asks for each title by itself, it
   waits longer after each try, from an hour to a month (`core/src/downloads/markers.rs`).
+  `fill_songs` saves the names of an anime's opening and ending the same way.
   `trickplay::Previews` in the core picks where a player's pictures come from. A
   download has them saved, or `stills` makes them; it asks the server only when
   neither works.

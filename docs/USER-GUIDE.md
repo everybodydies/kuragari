@@ -119,6 +119,30 @@ an episode, stop monitoring it in Sonarr first.
 
 What was already sent stays on the service until you remove it there.
 
+## What is that opening called?
+
+1. Open the anime and pick the season, or play the episode.
+2. Open the menu behind the sliders button on its page (on the iPhone the **…** at the
+   top) or the settings menu in the player (on the iPhone its **…**).
+3. Press **Songs**. In the player, those of the episode come first.
+4. Press a song to search for it on Spotify. YouTube and copying the name are behind its
+   **…**. An episode that plays pauses when Spotify or YouTube opens, except in a group.
+
+To pick what a press does, use **Picking a song** in **Settings > Playback**.
+
+To see it while you watch, turn on **Show songs while playing**, there or at the bottom
+of Songs. During an opening or ending, a ♪ then stands beside the skip button:
+
+- On the computer, point at it to see the name and click to find the song. `H` does the
+  same, also after the ♪ has gone.
+- On the iPhone, tap it to see the name and tap again to find the song.
+
+The name also shows on the timeline where the song is heard. The ♪ needs an opening or
+ending that is marked, like the skip button does.
+
+The names come from AnimeThemes, which doesn't know every anime. Those of downloads are
+saved with them, so they show without internet too.
+
 ## Intros or credits aren't skipped
 
 Kuragari needs marks from your server (Jellyfin 10.10 or newer with a plugin that

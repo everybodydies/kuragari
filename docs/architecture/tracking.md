@@ -21,7 +21,13 @@ asks there first. `matches` has the rules of Fix match: what a title goes by now
 season starts in a result, and saving the choice. `elsewhere` finds what was watched
 without Kuragari's player (see [From watched to sent](#from-watched-to-sent)); an app
 implements `Looks` for it. `rating_offer` decides when a finished film or season is worth
-asking about. `reuse` keeps answers from the trackers for a while, shared by callers that
+asking about. `songs` (`crates/core/src/songs.rs`) finds the openings and endings of an
+anime at AnimeThemes, which goes by the same AniList ids. It is asked when someone
+opens Songs, and with "Show songs while playing" for what plays and for downloads
+(`fill_songs`). `known_anime` decides from what is known already whether a title is anime.
+`songs/playing.rs` picks the one opening and ending of an episode, or none where two may
+be it, and says when the player shows them.
+`reuse` keeps answers from the trackers for a while, shared by callers that
 ask at once.
 
 The client IDs of Kuragari's apps on Simkl and AniList stand in `tracking.rs`, so every

@@ -101,7 +101,7 @@ pub fn cleanup_hours(days: u32, hours: u32) -> u32 {
 /// Those two settings for a time in hours. What isn't whole days also has the
 /// days rounded up, for a Kuragari that doesn't know the hours.
 pub fn cleanup_settings(hours: u32) -> (u32, u32) {
-    (hours.div_ceil(24), if hours % 24 == 0 { 0 } else { hours })
+    (hours.div_ceil(24), if hours.is_multiple_of(24) { 0 } else { hours })
 }
 
 fn hours_text(h: u32) -> String {

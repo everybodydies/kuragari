@@ -636,6 +636,11 @@ impl Tracker {
         }
     }
 
+    /// The anime lists, if they are loaded already.
+    pub(super) fn loaded_mapper(&self) -> Option<animemap::Mapper> {
+        self.lists().as_ref().map(|l| l.mapper.clone())
+    }
+
     fn take_lists(&self, mapper: animemap::Mapper) {
         let info = mapper.load_info();
         if let Some(info) = &info {

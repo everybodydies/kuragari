@@ -409,7 +409,7 @@ async fn it_says_where_the_anime_stands_on_both() {
     let on_simkl = ("Simkl", "paused", "On hold · 3 of 12".to_owned(), "https://simkl.com/anime/70".to_owned());
     assert_eq!(lines(s.open(ON_ANILIST, Some(Some(ON_SIMKL))).await.stands()), [on_anilist.clone(), on_simkl.clone()]);
     // Each with an editor of its own.
-    assert_eq!(lines(s.open(ON_ANILIST, None).await.stands()), [on_anilist.clone()]);
+    assert_eq!(lines(s.open(ON_ANILIST, None).await.stands()), std::slice::from_ref(&on_anilist));
     assert_eq!(lines(stand_of(&s.app, ON_SIMKL, Service::Simkl, "this PC").await.into_iter().collect()), [on_simkl]);
     assert_eq!(lines(stand_of(&s.app, ON_ANILIST, Service::AniList, "this PC").await.into_iter().collect()), [on_anilist]);
 }

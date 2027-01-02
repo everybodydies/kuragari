@@ -170,7 +170,7 @@ fn set_watched(app: &AppRef, w: &AppWindow, id: String, kind: String, played: bo
     // Of a show, `crate::watched` tells them.
     let downloads = if plays(&kind) { crate::downloads::show_marked(w, std::slice::from_ref(&id), played) } else { Vec::new() };
     let ended = {
-        let (app, id, on_calendar, downloads) = (app.clone(), id.clone(), on_calendar.clone(), downloads.clone());
+        let (app, id, on_calendar, downloads) = (app.clone(), id.clone(), on_calendar, downloads.clone());
         move |w: &AppWindow, stays: bool| {
             if stays {
                 unpark(key);

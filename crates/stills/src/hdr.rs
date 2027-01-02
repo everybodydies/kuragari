@@ -46,7 +46,7 @@ const PEAK: f32 = 1000.0 / WHITE;
 /// plain sRGB.
 pub(crate) fn to_sdr(rgb: &mut [u8], curve: Curve) {
     let light: [f32; 256] = std::array::from_fn(|v| curve.light(v as f32 / 255.0));
-    for pixel in rgb.chunks_exact_mut(3) {
+    for pixel in rgb.as_chunks_mut::<3>().0 {
         let [r, g, b] = [0, 1, 2].map(|i| light[usize::from(pixel[i])]);
         // By the brightest of the three, so colours keep their hue.
         let most = r.max(g).max(b);
@@ -84,7 +84,7 @@ mod tests {
             assert_eq!(greys[..3], [0; 3]);
             assert_eq!(greys[765..], [255; 3]);
             let mut last = 0;
-            for p in greys.chunks_exact(3) {
+            for p in greys.as_chunks::<3>().0 {
                 assert!(p.iter().all(|c| c.abs_diff(p[0]) <= 1), "{curve:?} {p:?}");
                 assert!(p[0] >= last, "{curve:?} {p:?}");
                 last = p[0];

@@ -16,7 +16,7 @@ fn an_unanswered_change_saved_by_an_older_version_is_read() {
     assert!(unanswered(&store).is_empty());
     let one = Revert::Show("show".into(), Some(Cleanup::KeepLast(2)));
     store.set("download_cleanup_pending", &one).unwrap();
-    assert_eq!(unanswered(&store), [one.clone()]);
+    assert_eq!(unanswered(&store), std::slice::from_ref(&one));
     let all = vec![Revert::Settings(Cleanup::Keep), one];
     store.set("download_cleanup_pending", &all).unwrap();
     assert_eq!(unanswered(&store), all);

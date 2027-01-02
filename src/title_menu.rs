@@ -21,7 +21,7 @@ pub fn service(value: i32) -> Option<&'static str> {
 pub fn init(w: &AppWindow) {
     let st = w.global::<AppState>();
     st.on_title_sites(|lines, on_seerr| model(sites(&lines, on_seerr)));
-    st.on_title_actions(|can_match, on_seerr, waiting, sites, can_delete| model(actions(can_match, on_seerr, waiting, &sites, can_delete)));
+    st.on_title_actions(|can_match, on_seerr, waiting, has_songs, sites, can_delete| model(actions(can_match, on_seerr, waiting, has_songs, &sites, can_delete)));
 }
 
 fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
@@ -42,7 +42,7 @@ fn sites(lines: &ModelRc<TrackerLine>, on_seerr: bool) -> Vec<Opt> {
 }
 
 /// With a single page, "Open in" names it and opens it at once.
-fn actions(can_match: bool, on_seerr: bool, waiting: SharedString, sites: &ModelRc<Opt>, can_delete: bool) -> Vec<MenuAction> {
+fn actions(can_match: bool, on_seerr: bool, waiting: SharedString, has_songs: bool, sites: &ModelRc<Opt>, can_delete: bool) -> Vec<MenuAction> {
     let open = match sites.row_count() {
         0 => None,
         1 => sites.row_data(0).map(|s| MenuAction { label: format!("Open in {}", s.label).into(), value: OPENS + s.value, icon: "external".into(), ..Default::default() }),
@@ -51,6 +51,7 @@ fn actions(can_match: bool, on_seerr: bool, waiting: SharedString, sites: &Model
     [
         can_match.then(|| MenuAction { label: "Fix match".into(), value: 0, icon: "search".into(), ..Default::default() }),
         on_seerr.then(|| MenuAction { label: "Manage on Seerr".into(), value: 1, icon: "list".into(), detail: waiting, ..Default::default() }),
+        has_songs.then(|| MenuAction { label: "Songs".into(), value: 3, icon: "songs".into(), ..Default::default() }),
         open,
         can_delete.then(|| MenuAction { label: "Delete from server".into(), value: 2, icon: "server-delete".into(), danger: true, ..Default::default() }),
     ]
@@ -78,14 +79,14 @@ mod tests {
 
     #[test]
     fn a_single_page_needs_no_list() {
-        let rows = |lines: Vec<TrackerLine>, on_seerr| {
+        let rows = |lines: Vec<TrackerLine>, on_seerr, songs| {
             let sites = model(sites(&model(lines), on_seerr));
-            actions(true, on_seerr, "".into(), &sites, true).into_iter().map(|a| (a.label.to_string(), a.leads)).collect::<Vec<_>>()
+            actions(true, on_seerr, "".into(), songs, &sites, true).into_iter().map(|a| (a.label.to_string(), a.leads)).collect::<Vec<_>>()
         };
         let row = |label: &str, leads| (label.to_owned(), leads);
         let simkl = || line("Simkl", "https://simkl.com/tv/1");
-        assert_eq!(rows(Vec::new(), false), [row("Fix match", false), row("Delete from server", false)]);
-        assert_eq!(rows(vec![simkl()], false), [row("Fix match", false), row("Open in Simkl", false), row("Delete from server", false)]);
-        assert_eq!(rows(vec![simkl()], true), [row("Fix match", false), row("Manage on Seerr", false), row("Open in", true), row("Delete from server", false)]);
+        assert_eq!(rows(Vec::new(), false, false), [row("Fix match", false), row("Delete from server", false)]);
+        assert_eq!(rows(vec![simkl()], false, true), [row("Fix match", false), row("Songs", false), row("Open in Simkl", false), row("Delete from server", false)]);
+        assert_eq!(rows(vec![simkl()], true, false), [row("Fix match", false), row("Manage on Seerr", false), row("Open in", true), row("Delete from server", false)]);
     }
 }
