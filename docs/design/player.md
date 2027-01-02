@@ -38,7 +38,8 @@ in [motion.md](motion.md).
   keeps it and goes back, 0 sets it back to 0. A switch
   that is on tints its icon `accent`. The button carries the 2 px accent
   mark while the sleep timer runs. Speed, zoom, sleep timer, sync, audio
-  output, shaders and the overlay live only here; autoplay, loudness and
+  output, shaders and the overlay live only here, and Songs, for anime, opens the
+  [sheet of its page](songs.md); autoplay, loudness and
   channels are the same settings as in Settings.
 - Up next list (Q, episodes only): a 400 px list with the episode playing on
   top ("Now playing" in `accent`), then those after it: 96 px still, title,
@@ -86,7 +87,7 @@ in [motion.md](motion.md).
   lists stack, or, in windows under 520 px high, sit side by side, narrower.
 - One HUD pill at a time for transient changes. Volume, speed and the
   audio and subtitle track show at the top centre; jumps, and what
-  the Skip and Up next cards say ("Skip cancelled", "Countdown stopped"), show at the
+  the Skip and Up next cards and the song's note say ("Skip cancelled", "Countdown stopped"), show at the
   bottom centre, 20 px over the controls. A jump says
   first what it was, in 600 ("−10 s", "50%", a chapter's name, which is cut when
   it is too long), beside it in `text-secondary` where it landed. After a jump of more than 30 s the way
@@ -96,7 +97,7 @@ in [motion.md](motion.md).
   The jump pill keeps that height with the
   controls hidden, and moves up over the seek bar's hover preview, a toast,
   and any menu, Skip or Up next card or centre status it would touch. In a
-  window too low for that it stays away, and U still works. In a narrow
+  window too low for that it stays away, and U still works; what a card says stands at the top then. In a narrow
   window, what a card says waits until the card, or its
   "Cancel", has faded out from under it.
   Toasts are for things outside the player.
@@ -135,6 +136,8 @@ in [motion.md](motion.md).
 | Into the player | Lights down, then up on the video: the page, rail and back button fade out (110 ms), the dark ground lifts off the video over 420 ms, and the controls fade up 260 ms after the click |
 | Out of the player | The controls fade out in 160 ms while the dark ground comes back over the video (200 ms); the page then rises in as usual |
 | Player controls | Come up fast and leave gently: in, a 200 ms fade (out quint) while the top bar drops 8 px and the bottom row rises 12 px (also on every opening, 260 ms in, with the lights-up); an idle hide fades over 320 ms (ease-in) as both ease back out. The Skip and Up next cards rise with them (240 ms out quint) and drop a beat after (60 ms delay, 320 ms ease-in-out), so they never dive into the fading row. Keyboard jumps glide the seek thumb like a click (140 ms out quint); volume steps glide 120 ms. They go 3 seconds after the last movement, key or press, and the pointer with them, also when it rests on them; a held seek bar or volume slider, a pause and an open menu keep them. Hidden, they leave clicks and the wheel to the video. A control with keyboard focus hands it back to the video as they hide |
+| Jump buttons | The arrow goes round once with each jump of its length, by click or key while the controls show (500 ms), around the middle of its ring; the number stays. A held key starts the next round when the last is over. None with Reduce motion |
+| Volume | The speaker's waves fade in and out one by one (180 ms) and the cross of a muted one is drawn (240 ms) (`VolumeIcon`) |
 | Player status (loading, buffering) | Waits 350 ms, so short seeks don't flash it, then fades up over 160 ms settling from 96 %; leaves in 100 ms |
 | Seek bar | Grows on hover in 110 ms (ease-out). After a click the fill and thumb glide to the spot in 140 ms; the thumb stays there while the video catches up. A drag follows the pointer, and so do the times at both ends. The hover readout fades up and rises 4 px (120 ms), out in 80 ms |
 | Play / pause | The two glyphs cross-fade and scale (0.6 to 1) in 220 ms |
@@ -157,7 +160,7 @@ in [motion.md](motion.md).
   finger is 50 points away from it, and a quarter from 100. Under it are capsules with
   words: Up Next, Chapters, Skip Parts, and at the right end one with speed,
   audio and subtitles, and "…" (previous episode, sleep timer, sync, file
-  info). They say what is on: the
+  info and, for anime, Songs in a panel at the side). They say what is on: the
   speed stands there as "1.5×", the subtitles' symbol is filled in, and a small
   moon is on the "…" while the sleep timer runs. All of it is there from the
   start, dimmed until the video is, so no button comes in late.

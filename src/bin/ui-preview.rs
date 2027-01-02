@@ -32,8 +32,14 @@
 //! Seerr request sheet (PREVIEW_SEERR_TITLE="…" names its show or movie).
 //! PREVIEW_MATCH=open|picked|fixed|skip|searching|none|error opens the Fix match sheet
 //! on a details screen.
+//! PREVIEW_SONGS=few|episode|loading|error|empty|worst opens Songs, over a title's page or the player;
+//! =menu has it only in their menus.
+//! PREVIEW_SONG="Haru · Yorushika" the song that plays, with PREVIEW_SONG_SKIP=1 once the intro was
+//! skipped after 5 seconds, and with PREVIEW_SONG_OFFLINE=1 without internet.
 //! PREVIEW_SERVER_DELETE=show|movie|loading|error|worst opens Delete from server on a
 //! details screen, and =menu only lists it and Manage on Seerr in the options menu.
+//! PREVIEW_TRUST=first|changed|worst opens "Trust this server?" over any screen; on settings,
+//! =trusted or =refused has a certificate like that for Jellyfin and Seerr.
 //! PREVIEW_PLAYER_ERROR=file shows player-error for a file that can't be opened.
 //! PREVIEW_HOME_LOAD=<ms> plays Home's load sequence; PREVIEW_HOME_REFRESHING=1
 //! shows its reload indicator. PREVIEW_REDUCE_MOTION=1 turns Reduce motion on;
@@ -51,6 +57,8 @@
 //! downloads-movies and downloads-show (a show's page on its downloads) also take -offline;
 //! PREVIEW_DOWNLOADS=worst fills Downloads with awkward titles, missing posters,
 //! big numbers and many shows.
+//! PREVIEW_DOWNLOAD=plays has a press of Download on details and details-series wait,
+//! load and be there within two seconds, instead of doing nothing.
 //! PREVIEW_NEWER=1 puts newer files on the server for some downloads, and for
 //! the film on the movie page; =soon has them come by themselves.
 //! downloads-requests shows Downloads' Requests tab (its data is made up here);
@@ -115,7 +123,8 @@
 //! PREVIEW_OFFLINE_FLIPS=<ms>,<ms>,... makes the server go away or come back
 //! at each of those times.
 //! PREVIEW_ITEMS=<n> fills Library, Downloads, Requests and the open season with that many items,
-//! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel", and
+//! PREVIEW_SOURCE=<kind> is what a show is based on, such as "Light novel",
+//! PREVIEW_SOURCE_ON=mal|worst has that on MyAnimeList, or there with a very long name, and
 //! PREVIEW_BENCH=<ms> scrolls the screen up and down for that long, prints how long
 //! frames took to draw, and quits (build with --release).
 //! PREVIEW_BENCH_OPEN=series|episode opens a show five times from home, prints how much
@@ -1772,6 +1781,48 @@ fn show_requests(app: &AppWindow) {
     st.on_requests_open(|id| eprintln!("requests-open: {id}"));
 }
 
+fn download_plays() -> bool {
+    std::env::var("PREVIEW_DOWNLOAD").is_ok_and(|v| v == "plays")
+}
+
+/// PREVIEW_DOWNLOAD=plays: a pressed download goes through its states.
+fn play_downloads(app: &AppWindow) {
+    if !download_plays() {
+        return;
+    }
+    let st = app.global::<AppState>();
+    let steps = [(0, "queued", 0.0), (300, "downloading", 0.0), (700, "downloading", 0.4), (1100, "downloading", 0.8), (1500, "done", 1.0)];
+    let w = app.as_weak();
+    st.on_download(move |id| {
+        for (after, state, progress) in steps {
+            let (w, id) = (w.clone(), id.clone());
+            slint::Timer::single_shot(std::time::Duration::from_millis(after), move || {
+                let app = w.unwrap();
+                let st = app.global::<AppState>();
+                let mut d = st.get_details();
+                if d.id == id {
+                    (d.download_state, d.download_progress) = (s(state), progress);
+                    st.set_details(d);
+                }
+                change_episodes(&st, |e| e.id == id, |e| (e.download_state, e.download_progress) = (s(state), progress));
+            });
+        }
+    });
+    let w = app.as_weak();
+    st.on_download_season(move |_| {
+        for (after, state, progress) in steps {
+            let w = w.clone();
+            slint::Timer::single_shot(std::time::Duration::from_millis(after), move || {
+                let app = w.unwrap();
+                let st = app.global::<AppState>();
+                let done = state == "done";
+                let now = SeasonDownload { left: 0, active: if done { 0 } else { 3 }, state: s(state), progress: if done { -1.0 } else { progress }, ..st.get_season_download() };
+                st.set_season_download(now);
+            });
+        }
+    });
+}
+
 /// The Downloads menu and select mode, on the mock data. (The app's rows and
 /// words come from src/downloads/actions.rs.)
 fn set_download_actions(app: &AppWindow) {
@@ -2014,7 +2065,7 @@ fn movie_details(id: &str, played: bool) -> Details {
         can_play: true,
         can_restart: !played,
         can_download: true,
-        download_state: s(if std::env::var("PREVIEW_NEWER").is_ok() { "done" } else if played { "" } else { "downloading" }),
+        download_state: s(if std::env::var("PREVIEW_NEWER").is_ok() { "done" } else if played || download_plays() { "" } else { "downloading" }),
         download_progress: 0.62,
         download_newer: newer_file(newer_line()),
         ..Default::default()
@@ -2195,8 +2246,15 @@ fn fact(label: &str, value: &str) -> Fact {
 
 /// What a title was made from. `score` and `title`: "" when not known.
 fn source(kind: &str, score: &str, title: &str) -> BasedOn {
-    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into(), url: if title.is_empty() { String::new() } else { "https://anilist.co/manga/1".into() } };
-    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score), url: s(&b.url) }
+    let on = std::env::var("PREVIEW_SOURCE_ON").unwrap_or_default();
+    let title = if on == "worst" && !title.is_empty() { "The Reincarnated Lighthouse Keeper's Unreasonably Detailed Guide to Every Storm That Has Ever Been, Volume Zero" } else { title };
+    let (url, site) = match on.as_str() {
+        _ if title.is_empty() => ("", ""),
+        "mal" | "worst" => ("https://myanimelist.net/manga/1", "MyAnimeList"),
+        _ => ("https://anilist.co/manga/1", "AniList"),
+    };
+    let b = based_on::BasedOn { icon: based_on::icon(kind), kind: kind.into(), score: score.into(), title: title.into(), url: url.into(), site };
+    BasedOn { icon: s(b.icon), said: s(&b.said()), line: s(&b.fact()), kind: s(&b.kind), score: s(&b.score), url: s(&b.url), site: s(b.site) }
 }
 
 /// The details page's extra sections, as the app fills them in.
@@ -5497,6 +5555,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     set_download_actions(&app);
+    play_downloads(&app);
     // PREVIEW_RESTART=1: downloads that broke off wait to start again.
     if std::env::var("PREVIEW_RESTART").is_ok() {
         change_episodes(&st, |e| e.download_state == "downloading", |e| (e.download_state, e.download_status) = (s("queued"), s(LONG_WAIT)));
@@ -5946,7 +6005,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    set_songs(&app);
     set_server_delete(&app, !screen.starts_with("anime") && !screen.starts_with("title"));
+    set_trust(&app);
 
     // Fix match via env var: PREVIEW_MATCH=open, picked, fixed, skip,
     // searching, none, error.
@@ -7102,8 +7163,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     {
         let app_w = app.as_weak();
-        st.on_request_card(move |id| {
-            let app = app_w.unwrap();
+        // The server takes a moment to answer.
+        let set = |ui: &slint::Weak<AppWindow>, id: &str, status: &str| {
+            let app = ui.unwrap();
             let st = app.global::<AppState>();
             let mut models = vec![match st.get_screen() {
                 Screen::Lists => st.get_lists_missing(),
@@ -7115,19 +7177,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             models.extend(st.get_lists_discover().iter().map(|r| r.cards));
             let mut a = st.get_anime();
             if a.id == id {
-                a.request = s("requested");
+                a.request = s(status);
                 st.set_anime(a);
             }
             for cards in models {
                 for i in 0..cards.row_count() {
                     let mut c = cards.row_data(i).unwrap();
                     if c.id == id {
-                        c.status = s("requested");
-                        preview_toasts::say(&app, &format!("^Requested {}", c.title));
+                        c.status = s(status);
+                        if status == "requested" {
+                            preview_toasts::say(&app, &format!("^Requested {}", c.title));
+                        }
                         cards.set_row_data(i, c);
                     }
                 }
             }
+        };
+        st.on_request_card(move |id| {
+            set(&app_w, &id, "requesting");
+            let app_w = app_w.clone();
+            slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || set(&app_w, &id, "requested"));
         });
     }
     {
@@ -7830,6 +7899,64 @@ fn bench_open(app: &AppWindow, kind: String) {
     .expect("the event loop is there");
 }
 
+/// PREVIEW_TRUST: the question about a server's certificate, which any answer closes, and
+/// what Settings says of one.
+fn set_trust(app: &AppWindow) {
+    let st = app.global::<AppState>();
+    let mode = std::env::var("PREVIEW_TRUST").unwrap_or_default();
+    let trusted = ServerTrust { since: s("1 January 2027"), refused: mode == "refused" };
+    if mode == "trusted" || mode == "refused" {
+        st.set_jellyfin_trust(trusted.clone());
+        st.set_seerr_trust(trusted);
+    }
+    for stops in [false, true] {
+        let w = app.as_weak();
+        let ends = move |seerr: bool| {
+            let app = w.unwrap();
+            let st = app.global::<AppState>();
+            let now = ServerTrust { since: s(if stops { "" } else { "1 January 2027" }), refused: stops };
+            if seerr { st.set_seerr_trust(now) } else { st.set_jellyfin_trust(now) }
+        };
+        if stops { st.on_trust_stop(ends) } else { st.on_trust_review(ends) }
+    }
+    let w = app.as_weak();
+    st.on_trust_answer(move |yes| {
+        eprintln!("trust: {yes}");
+        w.unwrap().global::<AppState>().set_trust_open(false);
+    });
+    if !["first", "changed", "worst"].contains(&mode.as_str()) {
+        return;
+    }
+    let (changed, worst) = (mode != "first", mode == "worst");
+    let old = "4B:0E:91:C7:5A:D2:38:F6:1D:A4:73:0C:E9:5F:B8:26\n97:3C:E1:08:AB:64:F2:5D:10:C9:7E:43:B6:8A:2F:D5";
+    let new = "E2:77:1A:B9:0D:54:C3:6F:82:F1:3E:95:48:DA:07:BC\n61:2B:F8:9D:34:A0:5E:C7:19:E6:72:0B:AD:43:8F:D1";
+    let host = if worst { "jellyfin-media-server.wohnzimmer.the-cartographers-household.example-dynamic-dns.co.uk" } else { "jellyfin.home" };
+    let fact = |name, value: &str, mono, dim| TrustFact { name: s(name), value: s(value), mono, dim };
+    let mut facts = vec![
+        fact("Server", &format!("{host}:8920"), false, false),
+        fact("Issued by", if worst { "Cartographer Household Root Certificate Authority 家の認証局 2026" } else { "Itself" }, false, false),
+        fact("Valid until", "29 September 2036", false, false),
+    ];
+    if changed {
+        facts.extend([fact("New fingerprint", new, true, false), fact("The one you trusted", old, true, true)]);
+        st.set_trust_title(s("This server's certificate has changed"));
+        st.set_trust_text(s(&format!("{host} no longer has the certificate you trusted on 1 January 2027. That happens when you renew it or set up the server again. If you did neither, someone else could be answering in its place.")));
+        st.set_trust_note(s("Kuragari doesn't connect to this server until you trust the new one, and has sent it nothing. Your downloads still play."));
+        st.set_trust_no(s("Not now"));
+        st.set_trust_yes(s("Trust new certificate"));
+    } else {
+        facts.push(fact("Fingerprint (SHA-256)", old, true, false));
+        st.set_trust_title(s("Trust this server?"));
+        st.set_trust_text(s(&format!("This computer can't confirm that {host} is really your server, because the server made its security certificate itself. That's normal for one you set up at home. Anywhere else, someone could be answering in its place.")));
+        st.set_trust_note(s("To be sure, compare the fingerprint with your server's. Your password hasn't been sent yet. Kuragari will trust only this certificate, and only for this server. You can take this back in Settings."));
+        st.set_trust_no(s("Cancel"));
+        st.set_trust_yes(s("Trust server"));
+    }
+    st.set_trust_facts(model(facts));
+    st.set_trust_changed(changed);
+    st.set_trust_open(true);
+}
+
 /// Changes the request sheet's row of request `id`.
 /// PREVIEW_SERVER_DELETE: the options menu's entry and its sheet, whose Delete
 /// only closes it.
@@ -7887,6 +8014,111 @@ fn set_server_delete(app: &AppWindow, in_library: bool) {
         w.unwrap().global::<AppState>().set_server_delete_open(false);
     });
     st.on_server_delete_is_typed(|name, typed| kuragari_core::server_delete::is_typed(&name, &typed));
+}
+
+/// PREVIEW_SONGS: Songs in the menus and its sheet, which opens empty for a second.
+fn set_songs(app: &AppWindow) {
+    let st = app.global::<AppState>();
+    let mode = std::env::var("PREVIEW_SONGS").unwrap_or_default();
+    st.set_title_has_songs(!mode.is_empty());
+    st.set_playing_has_songs(!mode.is_empty());
+    let on = !mode.is_empty();
+    st.set_song_now(s(&std::env::var("PREVIEW_SONG").unwrap_or_default()));
+    st.on_song_now_picked(|| eprintln!("song"));
+    if !st.get_song_now().is_empty() {
+        st.set_song_copy(st.get_song_now());
+        st.set_song_parts(model(vec![
+            kuragari_ui::SongPart { from: 60.0, to: 150.0, name: st.get_song_now() },
+            kuragari_ui::SongPart { from: 1300.0, to: 1390.0, name: s("Suisei no Parade · yama") },
+        ]));
+    }
+    if std::env::var("PREVIEW_SONG_SKIP").is_ok() {
+        let song = st.get_song_now();
+        st.set_song_now(s(""));
+        let later = |ms: u64, change: Box<dyn FnOnce(&AppState)>| {
+            let w = app.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || change(&w.unwrap().global::<AppState>()));
+        };
+        later(5000, Box::new(move |st| {
+            st.set_song_now(song);
+            st.set_skip_label(s("Skipped intro"));
+            st.set_skip_done(true);
+        }));
+        later(11000, Box::new(|st| {
+            st.set_skip_label(s(""));
+        }));
+    }
+    if std::env::var("PREVIEW_SONG_OFFLINE").is_ok() {
+        st.set_offline(true);
+    }
+    st.on_is_on_anilist(move |_, _| on);
+    let song = |heading: &str, label: &str, episodes: &str, title: &str, artist: &str| SongRow {
+        heading: s(heading),
+        label: s(label),
+        episodes: s(episodes),
+        title: s(title),
+        artist: s(artist),
+        copy: s(&format!("{title} - {artist}")),
+        spotify: s("https://open.spotify.com/search/"),
+        spotify_app: s(""),
+        youtube: s("https://www.youtube.com/results?search_query="),
+    };
+    let songs = match mode.as_str() {
+        "error" | "empty" => Vec::new(),
+        "episode" => vec![
+            song("In this episode", "Opening 2", "Episodes 17\u{2060}–\u{2060}28", "Haru", "Yorushika"),
+            song("", "Ending 1", "Episodes 1\u{2060}–\u{2060}28", "Anytime Anywhere", "milet"),
+            song("Other songs", "Opening 1", "Episodes 1\u{2060}–\u{2060}16", "Yuusha", "YOASOBI"),
+            song("", "Insert song", "Episode 1", "bliss", "milet"),
+        ],
+        "worst" => (1..=60)
+            .map(|i| match i % 4 {
+                0 => song("", &format!("Ending {i} · English Version"), "Episodes 1\u{2060}–\u{2060}3, 5\u{2060}–\u{2060}12, 14, 17\u{2060}–\u{2060}25, 1157\u{2060}–\u{2060}1162, 1164 on", "Ano Hi Mita Hana no Namae o Bokutachi wa Mada Shiranai to Itta Kimi no Koe ga Kikoeru", "Extraordinarily Long Idol Unit Name feat. Sora Amamiya, Rika Mayama, Ayaka Ohashi, Miku Itou, Kaori Ishihara, 石原夏織"),
+                1 => song(if i == 1 { "Attack on the Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Final Season Part 2" } else { "" }, &format!("Opening {i}"), "", "勇者", "مغني الأغاني"),
+                2 => song(if i == 30 { "Part 2" } else { "" }, "Insert song", "Episode 1100", "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnungsblattausgabestelle", "X"),
+                _ => song("", "Opening", "From episode 13", "أغنية البداية", "가수"),
+            })
+            .collect(),
+        _ => vec![
+            song("", "Opening 1", "Episodes 1\u{2060}–\u{2060}16", "Yuusha", "YOASOBI"),
+            song("", "Opening 2", "Episodes 17\u{2060}–\u{2060}28", "Haru", "Yorushika"),
+            song("", "Ending", "Episodes 1\u{2060}–\u{2060}28", "Anytime Anywhere", "milet"),
+        ],
+    };
+    st.set_songs_title(s(if mode == "worst" { "The Extraordinarily Long and Winding Chronicle of the Cartographer's Daughter: Beyond the Unmapped Sea" } else { "Frieren: Beyond Journey's End" }));
+    let w = app.as_weak();
+    let fill = move || {
+        let w = w.unwrap();
+        let st = w.global::<AppState>();
+        st.set_songs_open(true);
+        st.set_songs(model(Vec::new()));
+        st.set_songs_error(s(""));
+        st.set_songs_loading(true);
+        let (w, mode, songs) = (w.as_weak(), mode.clone(), songs.clone());
+        slint::Timer::single_shot(std::time::Duration::from_millis(900), move || {
+            let w = w.unwrap();
+            let st = w.global::<AppState>();
+            if mode == "loading" {
+                return;
+            }
+            if mode == "error" {
+                st.set_songs_error(s("AnimeThemes can't be reached. Try again in a moment."));
+            }
+            st.set_songs(model(songs.clone()));
+            st.set_songs_loading(false);
+        });
+    };
+    if on && std::env::var("PREVIEW_SONGS").as_deref() != Ok("menu") {
+        // Not before the screen is the picked one, which closes it.
+        slint::Timer::single_shot(std::time::Duration::from_millis(300), fill.clone());
+    }
+    let again = fill.clone();
+    st.on_songs_of_title(again);
+    let again = fill.clone();
+    st.on_songs_of_playing(again);
+    st.on_songs_retry(fill);
+    let w = app.as_weak();
+    st.on_songs_close(move || w.unwrap().global::<AppState>().set_songs_open(false));
 }
 
 fn change_request_row(rows: &slint::ModelRc<SeerrSeason>, id: i32, change: impl Fn(&mut SeerrSeason)) {

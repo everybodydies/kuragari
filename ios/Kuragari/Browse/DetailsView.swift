@@ -79,6 +79,7 @@ struct DetailsView: View {
     @State private var friendsSeason: String?
     @State private var asksSeasons: SeerrPick?
     @State private var deleted: ServerDeletePick?
+    @State private var songs: SongsPick?
     /// No other page is over it.
     @State private var isInFront = false
     @State private var setsDownloads = false
@@ -239,6 +240,7 @@ struct DetailsView: View {
         .sheet(item: $matched) { FixMatchSheet(pick: $0, services: app.tracking.matchedServices) }
         .sheet(item: $asksSeasons) { RequestSheet(pick: $0, isOnPage: true) }
         .sheet(item: $deleted) { ServerDeleteSheet(pick: $0) }
+        .sheet(item: $songs) { SongsSheet(pick: $0) }
         .environment(\.deletedEpisode, details?.canDelete == true ? $deleted : nil)
         .onAppear {
             isInFront = true
@@ -770,6 +772,10 @@ struct DetailsView: View {
                     }
                     .offInMenu(app.lacksSeerr)
                 }
+                if hasSongs(details) {
+                    SongsButton { songs = SongsPick(of: .title(id: details.id, season: asked), title: details.title) }
+                        .offInMenu(app.isCutOff)
+                }
                 openIn
             }
             if details.canDelete {
@@ -781,6 +787,11 @@ struct DetailsView: View {
         }
         .menuOrder(.fixed)
         .tint(.primary)
+    }
+
+    /// It is on one of the lists that only have anime, too.
+    private func hasSongs(_ details: Details) -> Bool {
+        details.hasSongs || tracked?.standings.contains { !$0.url.isEmpty && ($0.service == "AniList" || $0.service == "MyAnimeList") } == true
     }
 
     private var openIn: some View {
@@ -1292,13 +1303,16 @@ struct ToolSymbol: View {
     let symbol: String
     var on = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Label {
             Text(name)
         } icon: {
-            Image(systemName: symbol)
+            Group {
+                if symbol == "checkmark" { tick } else { Image(systemName: symbol).foregroundStyle(on ? Theme.accent : Theme.text) }
+            }
                 .fontWeight(.semibold)
-                .foregroundStyle(on ? Theme.accent : Theme.text)
                 .contentTransition(Theme.symbolChange)
                 // All the same size, whatever symbol is in them.
                 .frame(maxWidth: .infinity, minHeight: 30)
@@ -1306,6 +1320,17 @@ struct ToolSymbol: View {
                 .accessibilityRemoveTraits(.isSelected)
         }
         .labelStyle(.iconOnly)
+    }
+
+    /// Switched on, it draws itself in the accent. Off, it is whole at once.
+    private var tick: some View {
+        ZStack {
+            Image(systemName: symbol).foregroundStyle(Theme.text).opacity(on ? 0 : 1).animation(nil, value: on)
+            Image(systemName: symbol)
+                .foregroundStyle(Theme.accent)
+                .modifier(Reveal(part: on ? 1 : 0))
+                .animation(on && !reduceMotion ? Theme.draw : nil, value: on)
+        }
     }
 }
 

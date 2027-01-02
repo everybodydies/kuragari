@@ -4,7 +4,7 @@ Only what the app doesn't show you by itself. In the desktop app, press `?` on
 any screen for its keys, and `/` in Settings to search all settings.
 
 **Install:** [Linux](#install-kuragari-on-linux) · [iPhone](#install-kuragari-on-an-iphone)<br>
-**Connect:** [Simkl, AniList and MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr)<br>
+**Connect:** [Simkl, AniList and MyAnimeList](#connect-simkl-anilist-or-myanimelist) · [Seerr](#connect-seerr) · [A server with its own certificate](#trust-a-server-with-its-own-certificate)<br>
 **Fix:** [Wrong title tracked](#a-service-tracks-the-wrong-title) · [Skipping](#intros-or-credits-arent-skipped) · [Report a problem](#report-a-problem)<br>
 **Do:** [Answer or delete a request](#answer-or-delete-a-request) · [Delete from the server](#delete-a-title-from-the-server)<br>
 **More:** [Shaders](#use-shaders) · [Move your settings](#move-your-settings-to-another-computer)
@@ -75,6 +75,33 @@ server's address in Settings > Seerr. Overseerr and Jellyseerr work too.
 request the next one. In Settings > Seerr, under **While you watch**, set it to
 **Automatic** or **Off**, and pick how many episodes before the last.
 
+## Trust a server with its own certificate
+
+If your server uses https with a certificate that your device doesn't know, Kuragari
+asks **Trust this server?** before it sends your password.
+
+1. Compare the fingerprint with your server's. On the server, this prints it:
+
+   ```sh
+   openssl x509 -noout -sha256 -fingerprint -in certificate.pem
+   ```
+
+   For a `.pfx` file, which Jellyfin itself uses, get the `.pem` first:
+   `openssl pkcs12 -nokeys -clcerts -in certificate.pfx -out certificate.pem`
+2. If they are the same, press **Trust server**.
+
+Kuragari then trusts only this certificate, and only for this server. When the server
+gets another one, Kuragari stops connecting and asks again.
+
+**It asks again and again:** some tools renew the certificate often. Caddy does so
+about twice a day when it issues its own. Install the certificate of its authority on your
+device instead, and Kuragari needs no question. In Caddy's data folder it is
+`pki/authorities/local/root.crt`.
+
+**Take it back:** open Settings > General in the desktop app, or Settings and your account on
+the iPhone, and press **Stop trusting**. For Seerr it is in Settings > Seerr. Signing
+out does it too.
+
 ## Answer or delete a request
 
 1. Open the title. If the library has it, open the menu behind the sliders button (on
@@ -114,6 +141,30 @@ an episode, stop monitoring it in Sonarr first.
 4. Press **Use this title**.
 
 What was already sent stays on the service until you remove it there.
+
+## What is that opening called?
+
+1. Open the anime and pick the season, or play the episode.
+2. Open the menu behind the sliders button on its page (on the iPhone the **…** at the
+   top) or the settings menu in the player (on the iPhone its **…**).
+3. Press **Songs**. In the player, those of the episode come first.
+4. Press a song to search for it on Spotify. YouTube and copying the name are behind its
+   **…**. An episode that plays pauses when Spotify or YouTube opens, except in a group.
+
+To pick what a press does, use **Picking a song** in **Settings > Playback**.
+
+To see it while you watch, turn on **Show songs while playing**, there or at the bottom
+of Songs. During an opening or ending, a ♪ then stands beside the skip button:
+
+- On the computer, point at it to see the name and click to find the song. `H` does the
+  same, also after the ♪ has gone.
+- On the iPhone, tap it to see the name and tap again to find the song.
+
+The name also shows on the timeline where the song is heard. The ♪ needs an opening or
+ending that is marked, like the skip button does.
+
+The names come from AnimeThemes, which doesn't know every anime. Those of downloads are
+saved with them, so they show without internet too.
 
 ## Intros or credits aren't skipped
 

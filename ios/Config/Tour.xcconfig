@@ -1,0 +1,13 @@
+// The tour, which runs beside the app and taps it from outside.
+#include "Kuragari.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = io.github.everybodydies.kuragari.tour
+PRODUCT_NAME = KuragariTour
+PRODUCT_MODULE_NAME = KuragariTour
+INFOPLIST_FILE =
+ASSETCATALOG_COMPILER_APPICON_NAME =
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME =
+TEST_TARGET_NAME = Kuragari
+// XCTestCase belongs to no actor, and its subclasses can't either.
+SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @loader_path/Frameworks

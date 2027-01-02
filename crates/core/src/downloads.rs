@@ -59,6 +59,7 @@ mod series;
 mod server;
 mod shared;
 mod shows;
+mod songs;
 mod space;
 mod sync;
 mod text;

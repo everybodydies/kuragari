@@ -42,6 +42,10 @@ struct MainView: View {
         }
         // Not in the player, which is a new one for each episode.
         .onChange(of: app.playing != nil) { _, plays in Orientation.video(plays) }
+        // Not over the player: it can wait until the video is over.
+        .sheet(item: Binding(get: { app.playing == nil ? app.trust.asked : nil }, set: { if $0 == nil, app.playing == nil { app.trust.asked = nil } })) { question in
+            TrustSheet(question: question) { app.trust.trust(question) }
+        }
         .confirmationDialog(
             app.question?.title ?? "",
             isPresented: Binding(get: { app.question != nil }, set: { if !$0 { app.question = nil } }),

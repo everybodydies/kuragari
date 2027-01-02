@@ -118,8 +118,9 @@ struct HandOverTests {
         try await begin(server)
         await transfers.handOver()
         try await arrives()
-        #expect(server.starts.count == 2)
-        #expect(server.starts.last ?? 0 > 0)
+        #expect(server.starts.first == 0)
+        // iOS may connect more than once, but never from the start.
+        #expect(server.starts.count >= 2 && server.starts.dropFirst().allSatisfy { $0 > 0 })
     }
 
     @Test func openedAgainIOSGetsIt() async throws {
@@ -143,7 +144,7 @@ struct HandOverTests {
         try await begin(server, resumable: false)
         await transfers.handOver()
         try await arrives()
-        #expect(server.starts == [0, 0])
+        #expect(server.starts.count >= 2 && server.starts.allSatisfy { $0 == 0 })
     }
 
     @Test func aDroppedConnectionIsTriedAgain() async throws {

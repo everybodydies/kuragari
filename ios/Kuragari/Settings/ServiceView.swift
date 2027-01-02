@@ -275,13 +275,12 @@ struct ServiceView: View {
                 .minimumScaleFactor(0.7)
                 .accessibilityLabel(text)
             if !isLarge { Spacer() }
-            Button(copied == text ? "Copied" : "Copy", systemImage: copied == text ? "checkmark" : "doc.on.doc") {
+            Button {
                 UIPasteboard.general.string = text
                 copied = text
+            } label: {
+                CopyMark(isCopied: copied == text).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
             }
-            .labelStyle(.iconOnly)
-            .contentTransition(Theme.symbolChange)
-            .frame(minWidth: 44, minHeight: 44)
             .buttonStyle(.borderless)
             .accessibilityLabel(copied == text ? "Copied" : "Copy redirect URL")
         }

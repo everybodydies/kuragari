@@ -3,7 +3,7 @@ import MPVUI
 import SwiftUI
 
 /// What takes the controls' place.
-enum PlayerPanel { case sync, following, parts, marking, info }
+enum PlayerPanel { case sync, following, parts, marking, info, songs }
 
 /// The name of an episode that follows another, which starts without the
 /// controls. It stands where they have it.
@@ -32,6 +32,8 @@ struct PlayerControls: View {
     let marks: Bool
     /// The video loads for longer than a moment.
     let lags: Bool
+    /// The name of a song has the title's place.
+    let songIsOpen: Bool
     @Binding var scrubbing: Double?
     @Binding var menuOpen: Bool
     /// The finger is on the volume.
@@ -153,9 +155,10 @@ struct PlayerControls: View {
                 .padding(.trailing, nameRoom)
                 // At once, or a long name's end would move as it fades.
                 .animation(nil, value: nameRoom)
-                .opacity(name == .shown || shown && scrubbing == nil && model.skipsIn == nil ? 1 : 0)
+                .opacity(!songIsOpen && (name == .shown || shown && scrubbing == nil && model.skipsIn == nil) ? 1 : 0)
                 .animation(Theme.appear, value: name)
                 .animation(Theme.appear, value: model.title)
+                .animation(Theme.appear, value: songIsOpen)
                 .animation(Theme.appear, value: model.skipsIn == nil)
                 .allowsHitTesting(false)
                 .accessibilityElement(children: .combine)
@@ -270,7 +273,7 @@ struct PlayerControls: View {
     /// What the name leaves free. One that goes, by itself or as the controls
     /// come, keeps its place beside the countdown until it is gone.
     private var nameRoom: CGFloat {
-        if hasCard { return PlayerLook.cardRoom }
+        if hasCard { return PlayerLook.cardRoom + PlayerLook.noteRoom(for: model) }
         if model.skipsIn != nil { return countdownRoom }
         return PlayerLook.room(for: model, in: textSize)
     }
@@ -400,6 +403,9 @@ struct PlayerControls: View {
             ]
             if model.player.pictureInPicture.isSupported { rows.append(smallWindow) }
             rows.append(UIAction(title: "File Info", image: UIImage(systemName: "info.circle")) { _ in open(.info) })
+            if model.songs != nil {
+                rows.append(UIAction(title: "Songs", image: UIImage(systemName: SongsPick.symbol)) { _ in open(.songs) })
+            }
             if let previous = model.previous {
                 let action = UIAction(title: "Previous Episode", image: UIImage(systemName: "backward.end")) { _ in model.goOn(previous) }
                 action.subtitle = app.hides(previous) ? previous.safeSubtitle : previous.subtitle
@@ -465,7 +471,10 @@ private struct SkipButton: View {
             ZStack {
                 Image(systemName: forward ? "goforward" : "gobackward")
                     .font(.system(size: 32, weight: .medium))
-                    .rotationEffect(.degrees(turns * 360))
+                    // Around the middle of the ring, which is 1.9 points below the
+                    // symbol's, as the arrowhead stands out above it.
+                    .frame(width: 60, height: 60)
+                    .rotationEffect(.degrees(turns * 360), anchor: UnitPoint(x: 0.5, y: 0.5 + 1.9 / 60))
                     .animation(PlayerLook.turn, value: turns)
                 Text("\(seconds)").font(.system(size: seconds < 100 ? 13 : 10, weight: .bold)).offset(y: 1)
             }
@@ -485,7 +494,7 @@ private struct PlayerTimeline: View {
     @Binding var scrubbing: Double?
 
     var body: some View {
-        Timeline(position: model.shownPosition, length: model.length, chapters: model.chapters, previews: model.previews, scrubbing: $scrubbing) {
+        Timeline(position: model.shownPosition, length: model.length, chapters: model.chapters, songs: model.songParts, previews: model.previews, scrubbing: $scrubbing) {
             model.seek(to: $0)
         } pull: {
             model.pull(from: $0, to: $1)

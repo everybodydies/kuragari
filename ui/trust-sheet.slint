@@ -1,0 +1,172 @@
+// Trust this server? What is known of a certificate this computer doesn't
+// trust, and the warning when a trusted one has changed. Rust opens it
+// (AppState.trust-open) and words it (kuragari_core::certificates).
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { AppState } from "state.slint";
+import { Icon, ScrollIndicator, SheetEnd } from "components.slint";
+import { ConfirmButtons } from "settings-widgets.slint";
+
+export component TrustSheet inherits Rectangle {
+    in property <bool> open;
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+
+    // Stays drawn while it fades out.
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later when opening, so its entrance animates.
+    property <bool> entered: false;
+    Timer {
+        interval: 1ms;
+        running: root.open && !root.entered;
+        triggered => { root.entered = true; }
+    }
+    changed open => {
+        if !root.open { root.entered = false; }
+        if root.open { list.content-y = 0px; buttons.focus-cancel(); }
+    }
+
+    scrim := Rectangle {
+        background: Theme.scrim;
+        opacity: root.entered ? 1 : 0;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        // A click beside it is no answer to this one.
+        TouchArea { }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                AppState.trust-answer(false);
+                return accept;
+            }
+            // Tab moves between the controls; SheetEnd keeps it in the sheet.
+            // Everything else stops here.
+            if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { sheet-end.focus(); }
+            event.text == Key.Tab || event.text == Key.Backtab ? reject : accept
+        }
+
+        Rectangle {
+            width: Math.min(540px, root.width - 32px); // own value: a fingerprint in two lines
+            height: layout.preferred-height;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2 + self.rise;
+            // As the other sheets (server-delete-sheet.slint).
+            property <length> rise: root.entered ? 0px : Theme.travel(12px);
+            animate rise { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? ease-out-quint : ease-in; }
+            opacity: root.entered ? 1 : 0;
+            transform-scale: root.entered || Prefs.reduce-motion ? 1 : 0.98;
+            animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+            animate transform-scale { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? ease-out-quint : ease-in; }
+            border-radius: Theme.radius-panel;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: Theme.shadow-sheet;
+
+            layout := VerticalLayout {
+                padding: Theme.sp-5;
+                spacing: Theme.sp-4;
+
+                // Scrolls in a window that is too low for all of it, with
+                // the buttons still there.
+                Rectangle {
+                    height: Math.min(body.preferred-height, root.height - 32px - 2 * layout.padding - layout.spacing - buttons.preferred-height);
+                    clip: true;
+                    list := Flickable {
+                        interactive: self.content-height > self.height;
+                        content-height: body.preferred-height;
+                        body := VerticalLayout {
+                            width: list.width;
+                            spacing: Theme.sp-4;
+                            HorizontalLayout {
+                                spacing: Theme.sp-3;
+                                if AppState.trust-changed: Rectangle {
+                                    width: 20px;
+                                    Icon { name: "alert"; size: 20px; color: Theme.danger; }
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: AppState.trust-title;
+                                    color: Theme.text;
+                                    font-size: Theme.size-headline;
+                                    font-weight: 700;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: AppState.trust-text;
+                                color: Theme.text;
+                                font-size: Theme.size-body;
+                                line-height-factor: 1.3;
+                                wrap: word-wrap;
+                            }
+                            Rectangle {
+                                border-radius: Theme.radius-card;
+                                background: Theme.fill-1;
+                                border-width: 1px;
+                                border-color: Theme.hairline;
+                                VerticalLayout {
+                                    padding: Theme.sp-4;
+                                    spacing: Theme.sp-3;
+                                    for fact in AppState.trust-facts: HorizontalLayout {
+                                        spacing: Theme.sp-3;
+                                        Text {
+                                            width: 92px;
+                                            text: fact.name;
+                                            color: Theme.text-secondary;
+                                            font-size: Theme.size-caption;
+                                            line-height-factor: 1.4;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: fact.value;
+                                            color: fact.dim ? Theme.text-secondary : Theme.text;
+                                            font-size: fact.mono ? 12px : Theme.size-caption; // own value: a fingerprint in two lines
+                                            font-family: fact.mono ? "monospace" : "";
+                                            line-height-factor: 1.4;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: AppState.trust-note;
+                                color: Theme.text-secondary;
+                                font-size: Theme.size-caption;
+                                line-height-factor: 1.3;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    ScrollIndicator {
+                        x: parent.width - self.width + Theme.sp-3;
+                        height: parent.height;
+                        viewport-height: list.height;
+                        content-height: list.content-height;
+                        content-y <=> list.content-y;
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    buttons := ConfirmButtons {
+                        compact: false;
+                        icon: "";
+                        kind: AppState.trust-changed ? "danger" : "primary";
+                        cancel-text: AppState.trust-no;
+                        text: AppState.trust-yes;
+                        cancelled => { AppState.trust-answer(false); }
+                        confirmed => { AppState.trust-answer(true); }
+                    }
+                }
+            }
+        }
+        sheet-end := SheetEnd { to-start => { keys.focus(); } }
+    }
+}

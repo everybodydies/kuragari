@@ -6,7 +6,7 @@ use super::downloads::start;
 use super::fresh;
 use crate::{
     AfterWatching, CardSize, DownloadSettings, Kuragari, LibraryLanguages, LookSettings, MessageSettings, NewsSettings, PlayerSettings, SeerrSettings, SkipMode,
-    SoundChannels, StyledSubtitles, SubtitlesShown, TrackingService,
+    SongPick, SoundChannels, StyledSubtitles, SubtitlesShown, TrackingService,
 };
 
 fn file(settings: &Value) -> Vec<u8> {
@@ -22,6 +22,7 @@ fn change_all(app: &Kuragari) {
     (p.skip_credits, p.skip_preview) = (SkipMode::Automatic, SkipMode::Never);
     (p.skip_delay, p.skip_joined, p.skip_by_chapters, p.show_chapters, p.rewind_on_resume) = (3, false, false, false, 5);
     (p.skip_length, p.hide_skip_after) = (30, 15);
+    (p.show_songs, p.song_pick) = (true, SongPick::YouTube);
     (p.max_mbit, p.max_mbit_cellular) = (20, 4);
     (p.audio_languages, p.subtitle_languages) = (vec!["ja".into()], vec!["de".into(), "en".into()]);
     p.subtitles_shown = SubtitlesShown::OtherLanguage;

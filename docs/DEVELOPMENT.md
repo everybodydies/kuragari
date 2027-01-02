@@ -227,6 +227,9 @@ PREVIEW_KEYS=down,right,wait800,enter cargo run --bin ui-preview -- home
   `minute.mkv` with the real mpv. Staying signed in over an update of the app
   isn't tested: install the old build in a simulator, sign in, and install the
   new one over it.
+- `scripts/ios-tour.py`, on a Mac: goes through the app in a simulator, by steps such as
+  `tap Library` and `shot library`, and keeps pictures and recordings for you to look at. It
+  only fails when a step can't be done, not when something looks wrong. `ios/KuragariTour` is its side in the app.
 - `scripts/dev-jellyfin.sh` starts a local Jellyfin with test media;
   `JELLYFIN_TEST_URL=http://localhost:8096 cargo test -p jellyfin --test live`
   (and `--test syncplay_live`, and `changes_live` and `offline_live` of
@@ -242,6 +245,7 @@ These run by themselves. Each file in `.github/workflows` says at its top what i
 | `checks` | Every pull request, and `main` | All Rust tests, Clippy, and gitleaks, which looks for keys in every commit |
 | `codeql` | The same, and once a week | Looks for security holes in our own code |
 | `iphone` | The same, if the iPhone app or its Rust code changed | `scripts/ios-test.sh` on a Mac of GitHub's |
+| `screens` | A pull request that changes the desktop app | Pictures of its screens from before and after, on one page under "Artifacts" of the run. `scripts/screens.py` does the same here |
 | `libraries` | Every day, and when `Cargo.lock` changes | Looks for known security holes in the Rust libraries |
 | `links` | Once a week | Looks for dead links in the README and these documents |
 
@@ -252,6 +256,8 @@ These run by themselves. Each file in `.github/workflows` says at its top what i
 - A stranger's pull request runs its own version of these files. So none of them gets a
   secret or may change anything here, and they must use `pull_request`, never
   `pull_request_target`.
+- GitHub often has no free Mac. `iphone-again` then starts `iphone` again, for an hour and a
+  half, so "The job was not acquired by Runner" needs nothing from you until then.
 - A known hole that doesn't touch Kuragari goes into `deny.toml`, with the reason.
 
 Every night `nightly` builds app files of `main` to try, if it has changed. They are under
@@ -261,6 +267,11 @@ last release. To build them from another branch, use Actions > Run workflow:
 - **Linux:** `build`. Pick a `v*` tag there to also draft a release, which is then signed
   and published by hand ([RELEASING.md](RELEASING.md)).
 - **iPhone:** `iphone`, with "file" ticked. It is unsigned and only for trying a change.
+
+To look at a change in the iPhone app without a Mac, start `iphone-tour` on its branch. It taps
+and swipes through the demo in a simulator and keeps pictures and recordings for a week. The
+steps are one line or a file on the branch, and stand in `scripts/ios-tour.py`. Anyone can see
+what a run shows, so never point it at a real server.
 
 ## Versions and change notes
 

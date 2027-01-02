@@ -67,39 +67,84 @@ component PlayPauseIcon inherits Rectangle {
     }
 }
 
+// One of the lines of the speaker below.
+component VolumePart inherits Path {
+    in property <bool> on: true;
+    width: 100%;
+    height: 100%;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: self.on ? Theme.text : Theme.text.with-alpha(0);
+    animate stroke { duration: Theme.fade(Theme.appear); easing: ease-out; }
+    stroke-width: 2px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+}
+
+// The speaker with as many waves as it is loud: they fade one by one, and the
+// cross of a muted one is drawn.
+component VolumeIcon inherits Rectangle {
+    in property <float> volume;
+    property <float> cross: root.volume <= 0 ? 1 : 0;
+    animate cross { duration: Theme.ms(Theme.move); easing: ease-out; }
+    width: 22px;
+    height: 22px;
+    accessible-role: none;
+    VolumePart { commands: "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 Z"; }
+    VolumePart { on: root.volume > 0; commands: "M 15.5 9 A 4.2 4.2 0 0 1 15.5 15"; }
+    VolumePart { on: root.volume >= 50; commands: "M 18.2 6.3 A 8 8 0 0 1 18.2 17.7"; }
+    VolumePart {
+        on: root.volume <= 0;
+        commands: "M 16 9.5 L \{16 + 5 * root.cross} \{9.5 + 5 * root.cross} M 21 9.5 L \{21 - 5 * root.cross} \{9.5 + 5 * root.cross}";
+    }
+}
+
 // Jump button face: an open circular arrow with the jump length inside,
 // turning anticlockwise for back and clockwise for forward.
 component JumpIcon inherits Rectangle {
     in property <bool> forward;
     in property <int> seconds;
+    // Bumped by each jump: the arrow goes round once, and the number stays.
+    in property <int> turns;
     width: 32px;
     height: 32px;
-    // Three quarters of a ring, open beside the arrowhead.
-    Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        stroke: Theme.text;
-        stroke-width: 2.6px;
-        stroke-line-cap: round;
-        fill: transparent;
-        commands: root.forward
-            ? "M 12 4.8 A 8.2 8.2 0 1 0 20.2 13"
-            : "M 12 4.8 A 8.2 8.2 0 1 1 3.8 13";
-    }
-    Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        fill: Theme.text;
-        stroke: Theme.text;
-        stroke-width: 1.4px;
-        stroke-line-join: round;
-        commands: root.forward
-            ? "M 12.4 1.6 L 16.4 4.8 L 12.4 8 Z"
-            : "M 11.6 1.6 L 7.6 4.8 L 11.6 8 Z";
+    Rectangle {
+        // Around the ring's centre, which is a little below the icon's, as the
+        // arrowhead stands out above it.
+        transform-origin: { x: self.width / 2, y: self.height * 13 / 24 };
+        transform-rotation: root.turns * (root.forward ? 360deg : -360deg);
+        animate transform-rotation {
+            duration: Theme.ms(500ms); // own value: a whole round, slow enough to follow
+            easing: cubic-bezier(0.45, 0, 0.25, 1); // own value: goes evenly, and ends softly
+        }
+        // Three quarters of a ring, open beside the arrowhead.
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: Theme.text;
+            stroke-width: 2.6px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: root.forward
+                ? "M 12 4.8 A 8.2 8.2 0 1 0 20.2 13"
+                : "M 12 4.8 A 8.2 8.2 0 1 1 3.8 13";
+        }
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: Theme.text;
+            stroke: Theme.text;
+            stroke-width: 1.4px;
+            stroke-line-join: round;
+            commands: root.forward
+                ? "M 12.4 1.6 L 16.4 4.8 L 12.4 8 Z"
+                : "M 11.6 1.6 L 7.6 4.8 L 11.6 8 Z";
+        }
     }
     Text {
         // On the ring's centre, a little below the icon's.
@@ -499,6 +544,11 @@ component SeekBar inherits Rectangle {
     property <float> hover-fraction: Math.clamp(touch.mouse-x / Math.max(1px, root.width), 0, 1);
     property <float> preview-fraction: root.dragging ? root.drag-fraction : root.hover-fraction;
     property <float> preview-time: root.preview-fraction * root.duration;
+    // An episode has one opening and one ending at most.
+    property <bool> on-song: root.over-song(0) || root.over-song(1);
+    pure function over-song(i: int) -> bool {
+        return i < AppState.song-parts.length && AppState.song-parts[i].from <= root.preview-time && AppState.song-parts[i].to > root.preview-time;
+    }
     // Right after a click the fill and thumb glide to the new spot, so the
     // jump reads as cause and effect; a drag then follows the pointer.
     property <bool> glide: false;
@@ -647,8 +697,27 @@ component SeekBar inherits Rectangle {
             padding-bottom: 5px;
             spacing: 0;
             alignment: center;
-            // Name of the chapter under the pointer, if any.
-            for c[i] in root.show-chapters ? root.chapters : []: HorizontalLayout {
+            // The song of the opening or ending under the pointer, else the
+            // name of the chapter, if any.
+            for s in AppState.song-parts: HorizontalLayout {
+                if s.from <= root.preview-time && s.to > root.preview-time: HorizontalLayout {
+                    padding-right: Theme.sp-2;
+                    spacing: Theme.sp-1;
+                    Rectangle {
+                        width: 12px;
+                        Icon { name: "songs"; size: 12px; color: Theme.text; }
+                    }
+                    Text {
+                        vertical-alignment: center;
+                        text: s.name;
+                        color: Theme.text;
+                        font-size: Theme.size-caption;
+                        max-width: 220px;
+                        overflow: elide;
+                    }
+                }
+            }
+            for c[i] in root.show-chapters && !root.on-song ? root.chapters : []: HorizontalLayout {
                 if c.title != "" && c.time <= root.preview-time
                     && (i + 1 >= root.chapters.length || root.chapters[i + 1].time > root.preview-time): HorizontalLayout {
                     padding-right: 8px;
@@ -1046,10 +1115,11 @@ export component PlayerOverlay inherits Rectangle {
     // way there, so what makes room for it moves with it.
     pure function card-top(right: length) -> length {
         let lift = root.controls-visible ? 124px : 40px;
-        return mark-box.open && right > mark-box.x ? lift + mark-box.height
+        let note = song.open && right > song.x ? lift + song.height + (song.kept-over ? song.kept-under : 0px) : 0px;
+        return Math.max(note, mark-box.open && right > mark-box.x ? lift + mark-box.height
             : where-box.open && right > where-box.x ? lift + where-box.height
             : up.open && right > up.x ? lift + up.height
-            : skip.open && right > (back.open ? back.x : cancel.open ? cancel.x : skip.x) ? lift + skip.height : 0px;
+            : skip.open && right > (back.open ? back.x : cancel.open ? cancel.x : skip.x) ? lift + skip.height : 0px);
     }
     // The toasts, in the middle of the window: how wide they are, how far up
     // from the bottom they are, and how far up they should be to clear the
@@ -1189,7 +1259,7 @@ export component PlayerOverlay inherits Rectangle {
     property <int> rust-hud: AppState.player-hud-seq;
     changed rust-hud => {
         if AppState.player-hud-low {
-            root.show-jump(AppState.player-hud, "");
+            root.show-low(AppState.player-hud);
             root.jump-waits = true;
         } else {
             root.show-hud(AppState.player-hud);
@@ -1314,6 +1384,13 @@ export component PlayerOverlay inherits Rectangle {
     public function show-help() {
         root.menu = 0;
         KeysSheet.open = true;
+        root.poke();
+    }
+
+    // As that one, a sheet of the window's (songs-sheet.slint).
+    function show-songs() {
+        root.menu = 0;
+        AppState.songs-of-playing();
         root.poke();
     }
 
@@ -1460,6 +1537,13 @@ export component PlayerOverlay inherits Rectangle {
         root.restart-hud(false);
     }
 
+    // What a card or the song's note says, there too. In a window too low for that
+    // it stands at the top, as nothing else says it.
+    function show-low(text: string) {
+        root.show-jump(text, "");
+        if jump-hud.over-all > jump-hud.highest { root.show-hud(text); }
+    }
+
     function bump-hud() {
         root.hud-bump = true;
         bump-timer.running = false;
@@ -1483,8 +1567,25 @@ export component PlayerOverlay inherits Rectangle {
         hud-timer.running = false;
     }
 
+    // The jump buttons' arrows go round with their own jumps, by click or key.
+    property <int> turns-back;
+    property <int> turns-on;
+    function turn-jump(way: float) {
+        turn-over.running = true;
+        turn-over.restart();
+        if way < 0 { root.turns-back += 1; } else { root.turns-on += 1; }
+    }
+    // A held key jumps far more often than an arrow can go round: the next
+    // round starts when the last is over.
+    turn-over := Timer {
+        interval: 500ms;
+        running: false;
+        triggered => { self.stop(); }
+    }
+
     // A keyboard jump: say how far and where it lands ("−10 s", 27:15).
-    public function show-seek(delta: float) {
+    public function show-seek(delta: float, held: bool) {
+        if root.controls-visible && Math.abs(delta) == Prefs.skip-small && !(held && turn-over.running) { root.turn-jump(delta); }
         let target = Math.clamp(root.position + delta, 0, Math.max(0, root.duration));
         seek-bar.glide-once();
         root.show-jump((delta < 0 ? "−" : "+") + Math.abs(delta) + " s", Format.time(target));
@@ -2097,7 +2198,7 @@ export component PlayerOverlay inherits Rectangle {
                         scrub(t) => { root.seek-absolute(t, false); root.poke(); }
                         activated => { root.toggle-pause(); }
                         step(d) => {
-                            root.show-seek(d * Prefs.skip-small);
+                            root.show-seek(d * Prefs.skip-small, true);
                             root.seek-relative(d * Prefs.skip-small, false);
                             root.poke();
                         }
@@ -2156,8 +2257,8 @@ export component PlayerOverlay inherits Rectangle {
                         label: "Back " + Prefs.skip-small + " seconds";
                         tip: "Back " + Prefs.skip-small + " s";
                         tip-keys: ["←"];
-                        clicked => { root.left-landing(); root.seek-relative(-Prefs.skip-small, false); root.poke(); }
-                        JumpIcon { forward: false; seconds: Prefs.skip-small; }
+                        clicked => { root.turn-jump(-1); root.left-landing(); root.seek-relative(-Prefs.skip-small, false); root.poke(); }
+                        JumpIcon { forward: false; seconds: Prefs.skip-small; turns: root.turns-back; }
                     }
                     PlayerButton {
                         size: 52px;
@@ -2172,8 +2273,8 @@ export component PlayerOverlay inherits Rectangle {
                         label: "Forward " + Prefs.skip-small + " seconds";
                         tip: "Forward " + Prefs.skip-small + " s";
                         tip-keys: ["→"];
-                        clicked => { root.left-landing(); root.seek-relative(Prefs.skip-small, false); root.poke(); }
-                        JumpIcon { forward: true; seconds: Prefs.skip-small; }
+                        clicked => { root.turn-jump(1); root.left-landing(); root.seek-relative(Prefs.skip-small, false); root.poke(); }
+                        JumpIcon { forward: true; seconds: Prefs.skip-small; turns: root.turns-on; }
                     }
                     if root.chapter-buttons: PlayerButton {
                         y: (panel.row-h - self.height) / 2;
@@ -2203,11 +2304,11 @@ export component PlayerOverlay inherits Rectangle {
                     spacing: Theme.sp-1;
                     if root.width >= 520px: PlayerButton {
                         y: (panel.row-h - self.height) / 2;
-                        icon: AppState.volume <= 0 ? "volume-mute" : AppState.volume < 50 ? "volume-low" : "volume";
                         label: AppState.volume <= 0 ? "Unmute" : "Mute";
                         tip: self.label;
                         tip-keys: ["M"];
                         clicked => { root.toggle-mute(); root.poke(); }
+                        VolumeIcon { volume: AppState.volume; }
                     }
                     if !root.compact: VolumeSlider {
                         y: (panel.row-h - self.height) / 2;
@@ -2380,6 +2481,7 @@ export component PlayerOverlay inherits Rectangle {
             y: panel.y - self.height - 4px + self.drop;
             settings-menu := PlaybackSettings {
                 show-help => { root.show-help(); }
+                show-songs => { root.show-songs(); }
                 marking => { root.menu = 0; root.poke(); }
                 let-go => { root.release-focus(); }
                 open: root.menu == 4;
@@ -2639,6 +2741,137 @@ export component PlayerOverlay inherits Rectangle {
         key: "Esc";
         picked => { root.stop-skip(); root.poke(); }
         let-go => { root.release-focus(); }
+    }
+
+    // Kuragari knows the song of the opening or ending that plays: a note left of
+    // what else is in the corner, which opens into the name. A click looks for the
+    // song; without internet it copies the name.
+    song := Reveal {
+        property <string> live: AppState.song-now;
+        property <string> shown-text;
+        init => { self.shown-text = self.live; }
+        changed live => { if self.live != "" { self.shown-text = self.live; } }
+        property <string> does: AppState.offline || Prefs.song-pick == 2 ? "Copy the name" : "Find on " + (Prefs.song-pick == 1 ? "YouTube" : "Spotify");
+        property <bool> named: song-touch.has-hover || song-keys.has-focus;
+        // It comes and goes with what stands there.
+        property <bool> beside-shown: skip.open || up.open || where-box.open;
+        // In the lowest windows not there either, over the back button. H still works.
+        property <bool> fits: !self.over || self.under + self.height + skip.lift + 3 * Theme.sp-2 <= root.height;
+        open: self.live != "" && self.fits && (root.controls-visible || self.beside-shown || AppState.song-alone || self.named) && !root.cards-aside && !root.marking;
+        changed open => {
+            if self.open { self.place(); }
+            else if song-keys.has-focus { root.release-focus(); }
+        }
+        rise: 12px;
+        fade-in: 200ms; // own value: as BesideSkip
+        move-in: 300ms; // own value: as BesideSkip
+        fade-out: skip.fade-out;
+        // Left of the next episode, the question about a part or Skip, until that has
+        // faded out: moving earlier it would run over it.
+        property <bool> by-next: up.live != "" || up.visible;
+        property <length> beside: self.by-next ? up.x : where-box.live || where-box.visible ? where-box.x : skip.open || skip.visible ? skip.x : root.width - Theme.sp-5 + Theme.sp-2;
+        // They leave it no room: over their left corner.
+        property <bool> over: self.beside < Theme.sp-5 + self.height + Theme.sp-2;
+        property <length> under: self.by-next ? up.height : where-box.height;
+        // Stays put as it leaves, whatever it stood beside.
+        property <length> kept-right;
+        property <length> kept-left;
+        property <length> kept-under;
+        property <bool> kept-over;
+        function place() {
+            if !self.open { return; }
+            self.kept-right = self.beside - Theme.sp-2;
+            self.kept-left = self.beside;
+            self.kept-under = self.under + Theme.sp-2;
+            self.kept-over = self.over;
+        }
+        changed beside => { self.place(); }
+        changed under => { self.place(); }
+        changed over => { self.place(); }
+        song-shown := Settled { open: song.open; }
+        animate kept-right { duration: song-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+        x: self.kept-over ? self.kept-left : self.kept-right - self.width;
+        y: root.height - self.height - skip.lift - (self.kept-over ? self.kept-under : 0px) + self.drop;
+        property <length> space: self.kept-over ? root.width - self.kept-left - Theme.sp-5 : self.kept-right - Theme.sp-5;
+        property <length> name-width: Math.min(song-name.preferred-width, self.space - self.height - Theme.sp-4);
+        width: self.height + (self.named ? self.name-width + Theme.sp-4 : 0px);
+        animate width { duration: song-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+        height: 44px;
+        accessible-role: button;
+        accessible-label: self.does + ": " + self.shown-text;
+        accessible-action-default => { root.pick-song(); }
+        song-keys := KeyFocus {
+            enabled: song.open;
+            activated => { root.pick-song(); }
+            changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+        }
+        Pressable {
+            pressed: song-touch.pressed;
+            border-radius: Theme.radius-control;
+            background: song-touch.pressed ? Theme.glass-pressed
+                : song-touch.has-hover ? Theme.glass-hover : Theme.glass-strong;
+            border-width: 1px;
+            border-color: #ffffff33; // own value: as BesideSkip
+            clip: true;
+            // The note keeps its place while the name comes out beside it.
+            Icon {
+                x: song.kept-over ? (song.height - self.width) / 2 : parent.width - (song.height + self.width) / 2;
+                name: "songs";
+                size: 16px;
+                color: Theme.text;
+            }
+            song-name := Text {
+                x: song.kept-over ? song.height : parent.width - song.height - self.width;
+                width: song.name-width;
+                height: parent.height;
+                text: song.shown-text;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+                opacity: song.named ? 1 : 0;
+                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            }
+            song-touch := PressArea {
+                w: parent.width;
+                h: parent.height;
+                scale: parent.transform-scale;
+                clicked => { root.pick-song(); }
+            }
+        }
+        if song-keys.has-focus: FocusRing {
+            w: song.width;
+            h: song.height;
+        }
+        // As wide as the open button from the start: a tip goes when its control moves.
+        HoverTip {
+            x: song.kept-over ? 0px : song.width - self.width;
+            width: song.height + song.name-width + Theme.sp-4;
+            text: song.does;
+            keys: ["H"];
+            shown: song.open && song.named;
+            focused: song-keys.has-focus;
+            pressed: song-touch.pressed;
+        }
+    }
+
+    // Only a text input can copy.
+    song-copier := TextInput {
+        visible: false;
+        enabled: false;
+        read-only: true;
+        single-line: true;
+    }
+    public function pick-song() {
+        if (AppState.offline || Prefs.song-pick == 2) && AppState.song-copy != "" {
+            song-copier.text = AppState.song-copy;
+            song-copier.select-all();
+            song-copier.copy();
+            root.show-low("Copied the song's name");
+        } else {
+            AppState.song-now-picked();
+        }
     }
 
     // The way back to the part skipped just before the one counting down,
