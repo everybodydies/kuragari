@@ -388,6 +388,9 @@ pub struct Details {
     /// [`Kuragari::server_delete_choices`].
     #[uniffi(default = false)]
     pub can_delete: bool,
+    /// It is anime, as far as that is known by now: [`Kuragari::songs`].
+    #[uniffi(default = false)]
+    pub has_songs: bool,
     /// Of a [remembered](Kuragari::remembered_details) page: says that the rest
     /// waits for the server. Empty when all of it is there.
     #[uniffi(default = "")]
@@ -951,6 +954,7 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
         versions,
         may_stand,
         trailer: bonus::trailer(&item).map(Into::into),
+        has_songs: kuragari_core::tracking::known_anime(&item),
         can_delete: item.can_delete && matches!(item.kind, ItemKind::Movie | ItemKind::Series),
         next_episode: next_up.map(|e| e.id),
         kind: cards::kind_str(item.kind).into(),

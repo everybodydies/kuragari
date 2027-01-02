@@ -8,6 +8,10 @@ says so.
 ### New
 
 - Filler episodes of an anime say so, and the episode filter can hide them.
+- Songs lists the openings and endings of an anime. One press finds a song on Spotify
+  or YouTube, or copies its name. You find it in the menu of an anime's page and in the
+  player's menu. If you turn on "Show songs while playing" in the settings, a note beside
+  the skip button and the timeline name the song that plays.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better

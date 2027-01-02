@@ -21,6 +21,8 @@ detail, and the [user guide](USER-GUIDE.md) helps with the first steps.
 - **People:** everything in your library with someone from the cast.
 - **Trailers and extras:** deleted scenes, interviews, creditless openings and more.
   They can't be downloaded and don't count as watched on your services.
+- **Songs:** an anime's openings and endings. Find one on Spotify or YouTube, or copy
+  its name. The player can show the one you hear (off at first).
 - **Mark as watched:** an episode, a season, a series, or everything up to an episode.
   What you watch or mark on another device shows by itself.
 - **Filler:** filler episodes of an anime say so, and the episode filter can hide them.

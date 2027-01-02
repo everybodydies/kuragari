@@ -1,6 +1,11 @@
 //! The words and places that the rules in `core` get here. The rules
 //! themselves are tested there.
 
+use std::sync::Arc;
+
+use kuragari_core::songs::{Heard, Song};
+
+use crate::songs::HeardSongs;
 use crate::{PartKind, Segment, SkipMoment, SkipOffer, SkipRules};
 
 fn part(kind: PartKind, name: &str, start: f64, end: f64) -> Segment {
@@ -141,4 +146,24 @@ fn the_way_back_goes_with_the_part_that_was_skipped() {
     assert!(rules.way_back().is_some());
     rules.set_parts(Vec::new(), Some(150.0));
     assert_eq!(rules.way_back(), None);
+}
+
+#[test]
+fn the_song_waits_for_the_countdown_and_stands_beside_the_way_back() {
+    let rules = rules();
+    let song = |title: &str| Some(Song { title: title.into(), artist: "Yorushika".into(), ..Song::default() });
+    rules.set_songs(Arc::new(HeardSongs(Heard { opening: song("Haru"), ending: song("Suisei") })));
+    let parts: Vec<_> = rules.song_parts().into_iter().map(|p| (p.name, p.start)).collect();
+    assert_eq!(parts, [("Haru · Yorushika".into(), 60.0), ("Suisei · Yorushika".into(), 1_300.0)]);
+    rules.follow(at(60.0));
+    assert_eq!(rules.song(60.0, true, true, 1.0), None);
+    rules.follow(at(61.0));
+    assert_eq!(rules.follow(at(62.0)).jump, Some(150.0));
+    let now = rules.song(150.0, true, false, 1.0).expect("the song");
+    assert_eq!((now.song.name.as_str(), now.alone), ("Haru · Yorushika", true));
+    // With "Skipped intro" gone, it is only there with the controls.
+    for second in 1..10 {
+        rules.follow(at(150.0 + f64::from(second)));
+    }
+    assert!(!rules.song(160.0, false, false, 1.0).expect("the song").alone);
 }
