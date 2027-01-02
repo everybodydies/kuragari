@@ -132,7 +132,10 @@ final class AppModel {
         downloads = DownloadsModel(toasts: toasts)
         together = TogetherModel(toasts: toasts)
         deletes = ServerDeletes(toasts: toasts)
-        trust.moved = { [weak self] in self?.reload() }
+        trust.moved = { [weak self] in
+            self?.downloads.connectAnew()
+            self?.reload()
+        }
         seerr.linkChanged = { [weak self] in self?.trust.read() }
         downloads.app = self
         deletes.app = self
