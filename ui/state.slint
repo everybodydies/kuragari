@@ -93,6 +93,8 @@ export struct Hero {
     overview: string,
     backdrop: image,
     backdrop-blurred: image, // set when `backdrop` is a not started episode's own picture
+    wash: image,         // `backdrop`'s colours, for left of it on a wide screen (images::wash)
+    wash-edge: image,    // the same, fading out over `backdrop`'s left part
     has-backdrop: bool,
     poster: image,       // series / movie poster (2:3)
     has-poster: bool,
@@ -111,6 +113,8 @@ export struct Details {
     poster: image,
     has-poster: bool,
     backdrop: image,
+    wash: image,         // as on `Hero`
+    wash-edge: image,
     has-backdrop: bool,
     played: bool,
     favourite: bool,
