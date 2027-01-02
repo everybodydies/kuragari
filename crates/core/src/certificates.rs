@@ -222,12 +222,13 @@ fn because(refused: &Refused, until: Option<String>, device: &str) -> String {
 }
 
 /// The user trusts the certificate that was shown. `false`: that isn't saved, so it is
-/// only for now. Nothing changes if the server has the trusted one again: the answer
-/// came too late, and would put the other one in its place.
+/// only for now. Nothing changes if the server has another one by now, such as the
+/// trusted one again: the answer came too late.
 pub fn accept(store: &Store, server: &Server, fingerprint: &str) -> bool {
     // What was shown, and not what the server has by now.
     let Some(print) = Fingerprint::parse(fingerprint) else { return false };
-    if trust::refused(server).is_none() && trust::trusted(server).is_some_and(|now| now != print) {
+    let now = trust::refused(server).map(|r| r.fingerprint).or_else(|| trust::trusted(server));
+    if now.is_some_and(|now| now != print) {
         return true;
     }
     let mut all = saved(store);

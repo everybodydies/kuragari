@@ -85,7 +85,15 @@ async fn the_password_waits_for_the_answer_and_a_change_is_told() {
     let now = heard.0.lock().expect("heard").clone();
     assert!(now.len() == 1 && now[0].is_changed, "{now:?}");
     assert!(app.server_trust(false).is_refused);
+
+    // A third one, while the question about the second was open.
+    *shown.lock().expect("shown") = own_made().1;
+    assert!(app.libraries().await.is_err());
     assert!(app.trust(now[0].clone()));
+    assert!(is_trusted_certificate("localhost".into(), port, certificate.clone()), "too late");
+    let third = app.trust_question(false).expect("a question");
+    assert_ne!(third.fingerprint, now[0].fingerprint);
+    assert!(app.trust(third));
     assert!(!is_trusted_certificate("localhost".into(), port, certificate));
     assert!(!app.server_trust(false).is_refused);
     assert_eq!(app.trust_question(false), None);
