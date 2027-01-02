@@ -60,22 +60,29 @@ struct Badge: View {
     var isPicking = false
 
     var body: some View {
-        Group {
-            if played, isPicking {
-                pill("Watched")
-            } else if played {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3)
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Theme.brand)
+        ZStack {
+            if played {
+                // In two, as the tick draws itself over the circle. Only hidden
+                // while picking, or it would draw itself again after it.
+                mark(.clear, Theme.brand).opacity(isPicking ? 0 : 1).transition(.opacity)
+                mark(.white, .clear).opacity(isPicking ? 0 : 1).transition(.drawn)
+                if isPicking { pill("Watched") }
             } else if unplayed > 0 {
                 pill(unplayed > 999 ? "999+" : "\(unplayed)")
             }
         }
+        .animation(Theme.appear, value: played)
         // Larger, it would cover the picture.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(6)
         .accessibilityHidden(true)
+    }
+
+    private func mark(_ tick: Color, _ circle: Color) -> some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.title3)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(tick, circle)
     }
 
     private func pill(_ words: String) -> some View {

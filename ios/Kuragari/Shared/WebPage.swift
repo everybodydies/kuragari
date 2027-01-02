@@ -15,6 +15,42 @@ struct WebPage: Identifiable, Equatable {
     }
 }
 
+/// A row in a settings list that opens a web page.
+struct PageRow: View {
+    let title: String
+    let address: String
+    @Binding var page: WebPage?
+
+    var body: some View {
+        Button { page = WebPage(address) } label: {
+            HStack {
+                Text(title).foregroundStyle(Theme.text)
+                Spacer(minLength: 8)
+                PageArrow()
+            }
+            .contentShape(.rect)
+        }
+    }
+}
+
+/// Says that a row leads to a web page.
+struct PageArrow: View {
+    var body: some View {
+        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+    }
+}
+
+/// The last row where a service is connected: there people decide what it gets.
+struct PrivacySection: View {
+    @Binding var page: WebPage?
+
+    var body: some View {
+        Section {
+            PageRow(title: "Privacy Policy", address: "https://github.com/everybodydies/kuragari/blob/main/docs/PRIVACY.md", page: $page)
+        }
+    }
+}
+
 /// Safari inside the app. The app keeps running under it, which signing in to
 /// AniList needs: its page answers to the app.
 struct WebView: UIViewControllerRepresentable {

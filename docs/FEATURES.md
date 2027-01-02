@@ -12,6 +12,9 @@ detail, and the [user guide](USER-GUIDE.md) helps with the first steps.
 ## Your library
 
 - **Sign-in:** to your Jellyfin server, with a password or Quick Connect.
+- **Your own certificate:** Kuragari asks before it
+  [trusts a server's own certificate](USER-GUIDE.md#trust-a-server-with-its-own-certificate),
+  and warns you if it changes.
 - **Home:** a banner, Continue Watching, Next Up, Airing this week, Favourites and
   what was added to each library. You choose the rows and their order.
 - **Libraries:** sort them, jump to a letter, or filter by watched, favourites, genre,
@@ -78,8 +81,8 @@ detail, and the [user guide](USER-GUIDE.md) helps with the first steps.
 ## Tracking
 
 Connect AniList, MyAnimeList and Simkl, one or all of them. AniList and MyAnimeList are
-for anime, Simkl is for movies and series too. MyAnimeList needs a free app of your own
-there ([how](USER-GUIDE.md#connect-simkl-anilist-or-myanimelist)).
+for anime, Simkl is for movies and series too. Each needs a free app of your own there,
+which you create once ([how](USER-GUIDE.md#connect-simkl-anilist-or-myanimelist)).
 
 - **Updates by themselves:** finishing something marks it on your services, when the
   credits start or at 90 %. You can change both.

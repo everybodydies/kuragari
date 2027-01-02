@@ -34,7 +34,7 @@ struct AppearanceView: View {
             } header: {
                 Text("Tapping")
             } footer: {
-                Text("The first is also for Next Up. In a list of downloads, a tap always plays. Hold a card for everything else it can do.")
+                Text("The first is also for Next Up. With Play, the first tap on a series' page picks the episode and the next one plays it. In a list of downloads, a tap always plays. Hold a card for everything else it can do.")
             }
         }
         .settingsList()

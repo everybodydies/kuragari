@@ -495,7 +495,7 @@ struct CalendarView: View {
                 ContentUnavailableView {
                     Label(page.failed.isEmpty ? "Nothing on Your Calendar Yet" : "Nothing to Show Right Now", systemImage: "calendar")
                 } description: {
-                    Text(!page.failed.isEmpty ? "Some titles couldn't be loaded." : "Airing anime you follow on AniList, new episodes of your library's series and your Seerr requests show up here.")
+                    Text(!page.failed.isEmpty ? "Some titles couldn't be loaded." : "Airing anime you follow on AniList or MyAnimeList, new episodes of your library's series and your Seerr requests show up here.")
                 } actions: {
                     if let connect = connect(page) {
                         Button(connect) { showsSettings = true }.buttonStyle(PrimaryButtonStyle(fills: false))

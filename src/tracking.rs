@@ -272,6 +272,10 @@ fn set_status(app: &AppRef, w: &AppWindow, service: Service, connected: bool, bu
     if service == Service::Simkl && connected != was_connected {
         crate::extras::simkl_switched(app, w);
     }
+    if connected && !was_connected {
+        // Where a kept page's links lead goes by what is connected.
+        crate::lists::service_came();
+    }
     crate::titles::expire();
     crate::lists::services_changed(app, w);
     crate::prefs::home_sources_changed(w);

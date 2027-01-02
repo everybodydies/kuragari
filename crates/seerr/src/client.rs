@@ -38,6 +38,9 @@ fn same_origin_redirects() -> reqwest::redirect::Policy {
         // safe; the other way round, or another host or port, is not.
         let upgrade = from.as_ref().is_some_and(|f| f.0 == "http" && to.0 == "https" && f.1 == to.1);
         if from.as_ref() == Some(&to) || upgrade {
+            if let Some(first) = attempt.previous().first().filter(|_| upgrade) {
+                trust::sent_on(first.as_str(), attempt.url().as_str());
+            }
             attempt.follow()
         } else {
             let msg = format!(
@@ -129,7 +132,7 @@ impl Client {
         let mut headers = HeaderMap::new();
         headers.insert("X-Api-Key", key);
         headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
-        let http = reqwest::Client::builder()
+        let http = trust::secure(reqwest::Client::builder(), trust::For::address(base.as_str()))
             .default_headers(headers)
             .user_agent(concat!("kuragari-seerr/", env!("CARGO_PKG_VERSION")))
             .timeout(TIMEOUT)
@@ -151,6 +154,17 @@ impl Client {
     /// The normalised server root (e.g. `https://host/seerr`), for storing in settings.
     pub fn base_url(&self) -> &str {
         &self.base
+    }
+
+    /// The server root with https, if that is where requests to an http address
+    /// were sent on to, also if the certificate there was turned down. Only a
+    /// proxy that adds https is followed, so the path is the same.
+    pub fn moved_to(&self) -> Option<String> {
+        let mut base = Url::parse(&self.base).ok().filter(|base| base.scheme() == "http")?;
+        let server = trust::behind(base.as_str())?;
+        base.set_scheme("https").ok()?;
+        base.set_port(Some(server.port())).ok()?;
+        Some(base.as_str().trim_end_matches('/').to_owned())
     }
 
     /// What the requests of this client and its clones tell of Seerr.

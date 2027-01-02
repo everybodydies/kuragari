@@ -11,7 +11,7 @@ struct ServiceView: View {
     /// The user would rather use an app registration of their own.
     @State private var prefersOwn = false
     @State private var asksToDisconnect = false
-    @State private var developerPage: WebPage?
+    @State private var webPage: WebPage?
     @State private var copied: String?
     @FocusState private var typing: Bool
 
@@ -36,7 +36,7 @@ struct ServiceView: View {
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .showsPage($tracking.signInPages[service])
-        .showsPage($developerPage)
+        .showsPage($webPage)
         .onAppear { if clientID.isEmpty { clientID = state?.clientId ?? "" } }
         .task(id: copied) {
             try? await Task.sleep(for: .seconds(2))
@@ -67,6 +67,7 @@ struct ServiceView: View {
                     // Else what is watched would wait for ever.
                     if state.expired, !state.busy { disconnects }
                 }
+                if !state.connected { PrivacySection(page: $webPage) }
             }
         }
         .settingsList()
@@ -149,7 +150,7 @@ struct ServiceView: View {
 
     @ViewBuilder private func ownApp(_ state: ServiceState) -> some View {
         Section {
-            Button("Open \(service == .myAnimeList ? "API Settings" : "Developer Settings")") { developerPage = WebPage(developerSettings) }
+            Button("Open \(service == .myAnimeList ? "API Settings" : "Developer Settings")") { webPage = WebPage(developerSettings) }
             if let redirectURL { copyRow(redirectURL) }
         } header: {
             Text("1. Create an App on \(name)")
@@ -275,13 +276,12 @@ struct ServiceView: View {
                 .minimumScaleFactor(0.7)
                 .accessibilityLabel(text)
             if !isLarge { Spacer() }
-            Button(copied == text ? "Copied" : "Copy", systemImage: copied == text ? "checkmark" : "doc.on.doc") {
+            Button {
                 UIPasteboard.general.string = text
                 copied = text
+            } label: {
+                CopyMark(isCopied: copied == text).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
             }
-            .labelStyle(.iconOnly)
-            .contentTransition(Theme.symbolChange)
-            .frame(minWidth: 44, minHeight: 44)
             .buttonStyle(.borderless)
             .accessibilityLabel(copied == text ? "Copied" : "Copy redirect URL")
         }

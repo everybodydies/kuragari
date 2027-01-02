@@ -3,6 +3,7 @@
 
 use futures_util::stream::{FuturesOrdered, StreamExt};
 use seerr::{Client, Error, Status};
+use trust::Server;
 
 use crate::address::is_local_address;
 
@@ -44,8 +45,8 @@ fn candidates(typed: &str) -> Vec<String> {
 /// address of a page. Several if Seerr's own path may be named like a page, the
 /// longest first.
 fn without_page(typed: &str) -> Vec<String> {
-    let start = typed.find("://").map_or(0, |i| i + 3);
     let end = typed.find(['?', '#']).unwrap_or(typed.len());
+    let start = typed[..end].find("://").map_or(0, |i| i + 3);
     let mut roots: Vec<String> = typed[start..end]
         .match_indices('/')
         .map(|(i, _)| start + i)
@@ -56,51 +57,105 @@ fn without_page(typed: &str) -> Vec<String> {
     roots
 }
 
+/// Why Seerr can't be used.
+#[derive(Debug)]
+pub struct Trouble {
+    pub why: Error,
+    /// Where it was, after any detour from http to https. Empty if nothing was asked.
+    at: String,
+}
+
+impl Trouble {
+    pub fn new(why: Error, client: &Client) -> Self {
+        Trouble { why, at: client.base_url().to_owned() }
+    }
+
+    /// The server whose certificate was turned down, if the user can be asked about it.
+    pub fn refused(&self) -> Option<Server> {
+        Server::of(&self.at).filter(|server| is_certificate(&self.why) && trust::refused(server).is_some())
+    }
+
+    /// As [`connect_error_text`].
+    pub fn text(&self) -> String {
+        if self.refused().is_some() {
+            return "The security certificate there isn't trusted. To trust it, connect again and compare the fingerprint.".into();
+        }
+        connect_error_text(&self.why)
+    }
+}
+
+/// What came of asking one of the [`candidates`].
+struct Asked<'a> {
+    address: &'a str,
+    /// Where the answer came from: https, if an http address leads there.
+    at: String,
+    answer: Result<Status, Error>,
+}
+
+/// Asks without the API key.
+async fn ask(address: &str) -> Asked<'_> {
+    let client = match Client::new(address, "none") {
+        Ok(client) => client,
+        Err(e) => return Asked { address, at: address.to_owned(), answer: Err(e) },
+    };
+    let asked = Asked { address, answer: client.status().await, at: client.base_url().to_owned() };
+    // Without the detour the key never goes out unencrypted, and it is known
+    // which server's certificate it is.
+    if let Some(Ok(moved)) = client.moved_to().map(|to| Client::new(&to, "none")) {
+        let answer = moved.status().await;
+        if answer.is_ok() || asked.answer.is_err() {
+            return Asked { address, at: moved.base_url().to_owned(), answer };
+        }
+    }
+    asked
+}
+
 /// The client for the address where Seerr answers. Each place is asked without
 /// the API key first: only Seerr gets that.
-pub async fn find(typed: &str, api_key: &str) -> Result<Client, Error> {
+pub async fn find(typed: &str, api_key: &str) -> Result<Client, Trouble> {
+    let nowhere = |why| Trouble { why, at: String::new() };
     // Says what is wrong with the address or the key itself.
-    Client::new(typed, api_key)?;
+    Client::new(typed, api_key).map_err(nowhere)?;
     let all = candidates(typed);
-    let mut answers: FuturesOrdered<_> = all.iter().map(|address| async move { Client::new(address, "none")?.status().await }).collect();
+    let mut answers: FuturesOrdered<_> = all.iter().map(|address| ask(address)).collect();
     let mut asked = Vec::new();
     // The likeliest first: a port where nothing answers doesn't hold up the
     // ones before it.
     while let Some(answer) = answers.next().await {
         asked.push(answer);
-        if let Some(address) = seerr_at(&all, &asked) {
-            return Client::new(address, api_key);
+        if let Some(at) = seerr_at(&asked) {
+            return Client::new(at, api_key).map_err(nowhere);
         }
     }
     Err(why_not(asked))
 }
 
-/// Which of the addresses Seerr answered at. `asked` has the answers so far, in
-/// the same order.
-fn seerr_at<'a>(all: &'a [String], asked: &[Result<Status, Error>]) -> Option<&'a str> {
+/// Which of the addresses asked so far Seerr answered at.
+fn seerr_at<'a>(asked: &'a [Asked<'_>]) -> Option<&'a str> {
     // A bad certificate is no reason to go on without encryption at the same
     // place. Something else than Seerr may have it, so its own port still counts.
     // The encrypted places come first, so theirs is known by then.
     let place = |address: &str| address.split_once("://").map(|(_, rest)| rest.to_owned());
     let untrusted: Vec<_> =
-        all.iter().zip(asked).filter(|(_, a)| a.as_ref().is_err_and(is_certificate)).map(|(a, _)| place(a)).collect();
-    let mut answered = all.iter().zip(asked).filter(|(_, a)| a.is_ok()).map(|(a, _)| a.as_str());
-    answered.find(|a| !a.starts_with("http://") || !untrusted.contains(&place(a)))
+        asked.iter().filter(|a| a.answer.as_ref().is_err_and(is_certificate)).map(|a| place(a.address)).collect();
+    let mut answered = asked.iter().filter(|a| a.answer.is_ok());
+    answered.find(|a| !a.at.starts_with("http://") || !untrusted.contains(&place(a.address))).map(|a| a.at.as_str())
 }
 
 /// What to say when none will do.
-fn why_not(asked: Vec<Result<Status, Error>>) -> Error {
+fn why_not(asked: Vec<Asked<'_>>) -> Trouble {
     // The one that says the most. Without a key, a "no" isn't about the key.
-    let says = |e: &Error| match e {
+    let says = |t: &Trouble| match &t.why {
         e if is_certificate(e) => 0,
         e if redirected_to(e).is_some() => 1,
         Error::Network(_) => 3,
         _ => 2,
     };
-    match asked.into_iter().filter_map(Result::err).min_by_key(says) {
-        Some(Error::Unauthorized(m) | Error::Forbidden(m)) => Error::NotFound(m),
-        Some(e) => e,
-        None => Error::Network("no address".into()),
+    let troubles = asked.into_iter().filter_map(|a| Some(Trouble { why: a.answer.err()?, at: a.at }));
+    match troubles.min_by_key(says) {
+        Some(Trouble { why: Error::Unauthorized(m) | Error::Forbidden(m), at }) => Trouble { why: Error::NotFound(m), at },
+        Some(trouble) => trouble,
+        None => Trouble { why: Error::Network("no address".into()), at: String::new() },
     }
 }
 
@@ -160,6 +215,7 @@ mod tests {
         assert_eq!(without_page("http://nas:5055/settings/main"), ["http://nas:5055"]);
         assert_eq!(without_page("https://example.com/seerr/login?x=/tv/"), ["https://example.com/seerr"]);
         assert_eq!(without_page("nas:5055/settings"), ["nas:5055"]);
+        assert_eq!(without_page("nas:5055/login?next=http://nas"), ["nas:5055"]);
         // Seerr itself may be under "requests".
         assert_eq!(without_page("https://example.com/requests/settings/main"), ["https://example.com/requests", "https://example.com"]);
         for root in ["http://nas:5055", "http://nas:5055/", "https://example.com/seerr", "https://settings.example.com"] {
@@ -215,17 +271,24 @@ mod tests {
 
     #[test]
     fn a_bad_certificate_doesnt_lead_to_plain_http_at_the_same_place() {
-        let all = candidates("nas");
         let there = || serde_json::from_value::<Status>(json!({"version": "3.5.2"})).map_err(|e| Error::Decode(e.to_string()));
         let untrusted = || Err(Error::Network("invalid peer certificate: UnknownIssuer".into()));
         let refused = || Err(Error::Network("Connection refused".into()));
-        let asked = vec![untrusted(), there(), refused()];
-        assert_eq!(seerr_at(&all, &asked), None);
-        let e = why_not(asked);
+        let all = candidates("nas");
+        let asked = |answers: Vec<Result<Status, Error>>| -> Vec<Asked> {
+            all.iter().zip(answers).map(|(address, answer)| Asked { address, at: address.clone(), answer }).collect()
+        };
+        let none = asked(vec![untrusted(), there(), refused()]);
+        assert_eq!(seerr_at(&none), None);
+        let e = why_not(none).why;
         assert!(is_certificate(&e), "{e}");
         // The NAS's own page has the certificate, and Seerr its own port.
-        assert_eq!(seerr_at(&all, &[untrusted(), there(), there()]), Some("http://nas:5055"));
-        assert_eq!(seerr_at(&all, &[refused(), there()]), Some("http://nas"));
+        assert_eq!(seerr_at(&asked(vec![untrusted(), there(), there()])), Some("http://nas:5055"));
+        assert_eq!(seerr_at(&asked(vec![refused(), there()])), Some("http://nas"));
+        // It leads to another port, with a certificate that is trusted.
+        let mut moved = asked(vec![untrusted(), there()]);
+        moved[1].at = "https://nas:8443".into();
+        assert_eq!(seerr_at(&moved), Some("https://nas:8443"));
     }
 
     #[tokio::test]
@@ -236,7 +299,7 @@ mod tests {
             Mock::given(method("GET")).respond_with(ResponseTemplate::new(answer)).mount(&server).await;
             for typed in [server.uri(), server.uri().replace("http://", "")] {
                 let e = find(&typed, "secret").await.unwrap_err();
-                assert!(connect_error_text(&e).contains("not Seerr"), "{answer} at {typed}: {e}");
+                assert!(e.text().contains("not Seerr"), "{answer} at {typed}: {e:?}");
             }
         }
     }
@@ -247,7 +310,7 @@ mod tests {
         let to = ResponseTemplate::new(302).insert_header("location", "https://login.example.com/start");
         Mock::given(method("GET")).respond_with(to).mount(&server).await;
         let e = find(&server.uri(), "key").await.unwrap_err();
-        let text = connect_error_text(&e);
+        let text = e.text();
         assert!(text.contains("leads on to https://login.example.com."), "{text}");
     }
 

@@ -59,18 +59,19 @@ export component AverageScore inherits Rectangle {
 
 // What the title was made from, after the averages: an icon for its kind stands
 // for "based on", and the number behind it is that work's. Hovering says what
-// kind of work it is and names it, a click opens the work's page on AniList.
+// kind of work it is, names it and says where a click leads: to the work's page.
 export component SourceScore inherits Rectangle {
     in property <BasedOn> source;
     property <string> score-text: root.source.score == "" ? "" : root.source.score + " out of 100 on AniList";
     property <string> words: root.source.said + (root.score-text == "" ? "" : ", " + root.score-text);
     property <bool> live: root.source.url != "";
+    property <string> leads: root.live ? "Open in " + root.source.site : "";
     property <color> ink: root.live && (touch.has-hover || fs.has-focus) ? Theme.text : Theme.text-secondary;
     width: row.preferred-width;
     // Its role can't change, so each kind has its own element for it.
     if root.live: Rectangle {
         accessible-role: AccessibleRole.button;
-        accessible-label: root.words + ". Open in AniList";
+        accessible-label: root.words + ". " + root.leads;
         accessible-action-default => { AppState.open-url(root.source.url); }
     }
     if !root.live: Rectangle {
@@ -114,7 +115,7 @@ export component SourceScore inherits Rectangle {
     if fs.has-focus: FocusRing { x: lead.width - self.gap; w: root.width - lead.width; h: root.height; radius: Theme.radius-small; }
     HoverTip {
         text: root.source.said;
-        detail: root.score-text;
+        detail: root.score-text + (root.score-text != "" && root.leads != "" ? "\n" : "") + root.leads;
         shown: touch.has-hover || fs.has-focus;
         focused: fs.has-focus;
         pressed: touch.pressed;

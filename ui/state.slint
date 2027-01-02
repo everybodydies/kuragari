@@ -205,7 +205,8 @@ export struct BasedOn {
     score: string,       // "87", out of 100 on AniList, or ""
     said: string,        // "Based on the manga Frieren", with an icon
     line: string,        // its line in the details
-    url: string,         // the work's page on AniList, or ""
+    url: string,         // the work's page on `site`, or ""
+    site: string,        // "AniList" | "MyAnimeList", or "" without a page
 }
 
 // A day; a part that isn't known is 0.
@@ -552,6 +553,15 @@ export struct ServiceStatus {
     connected: bool,
     busy: bool,
     label: string,       // "Signed in as mia", "Not connected", error text
+}
+
+// A line about a server's certificate. `mono`: a fingerprint, `dim`: of the one before.
+export struct TrustFact { name: string, value: string, mono: bool, dim: bool }
+
+// How it stands with a server whose certificate only the user trusts.
+export struct ServerTrust {
+    since: string,       // "1 January 2027", or "" when none is trusted
+    refused: bool,       // the one it has now isn't trusted
 }
 
 // One row of the Seerr season picker.
@@ -1033,6 +1043,22 @@ export global AppState {
     callback server-delete-retry();
     callback server-delete-close();
     pure callback server-delete-is-typed(string, string) -> bool;   // the name, what was typed
+
+    // Trust this server? (ui/trust-sheet.slint, src/certificates.rs).
+    in property <bool> trust-open: false;
+    in property <string> trust-title: "";
+    in property <string> trust-text: "";
+    in property <[TrustFact]> trust-facts: [];
+    in property <string> trust-note: "";
+    in property <string> trust-no: "";
+    in property <string> trust-yes: "";
+    in property <bool> trust-changed: false;        // a warning: another was trusted before
+    callback trust-answer(bool);
+    in property <ServerTrust> jellyfin-trust;
+    in property <ServerTrust> seerr-trust;
+    callback trust-review(bool);                    // true for Seerr: asks about its certificate
+    callback trust-stop(bool);                      // true for Seerr
+
     // Opens its page on Seerr in the browser, or Seerr's search for its name.
     callback open-on-seerr(string);             // `Anime.id`
     in property <string> seerr-opening: "";     // the one Seerr is asked about, "" for none

@@ -322,6 +322,8 @@ final class DownloadsModel {
         Task { await Self.leave(rust) }
     }
 
+    func connectAnew() { transfers?.connectAnew() }
+
     /// Why iOS didn't keep the app awake for waiting downloads the last time it
     /// was asked, in short. Kept, as one looks for it later.
     var heldBack = UserDefaults.standard.string(forKey: "downloads.held-back") {

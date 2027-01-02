@@ -53,20 +53,22 @@ struct SettingsView: View {
     private var pages: some View {
         List {
             Section {
-                HStack(spacing: 14) {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.largeTitle)
-                        .foregroundStyle(Theme.secondary)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(account.userName).font(.headline).foregroundStyle(Theme.text)
-                        Text("Jellyfin on \(account.serverName.isEmpty ? "your server" : account.serverName)")
-                            .font(.subheadline)
+                NavigationLink { JellyfinView(account: account) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.largeTitle)
                             .foregroundStyle(Theme.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.userName).font(.headline).foregroundStyle(Theme.text)
+                            Text("Jellyfin on \(account.serverName.isEmpty ? "your server" : account.serverName)")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondary)
+                        }
                     }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
                 }
-                .padding(.vertical, 4)
-                .accessibilityElement(children: .combine)
             }
             Section {
                 page("Appearance", "paintbrush") { AppearanceView() }
@@ -138,6 +140,7 @@ struct SettingsView: View {
         case .simkl: ServiceView(service: .simkl)
         case .aniList: ServiceView(service: .aniList)
         case .myAnimeList: ServiceView(service: .myAnimeList)
+        case .jellyfin: JellyfinView(account: account)
         case .seerr: SeerrView()
         case .about: AboutView()
         }

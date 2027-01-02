@@ -25,6 +25,7 @@ pub enum SettingsPage {
     Simkl,
     AniList,
     MyAnimeList,
+    Jellyfin,
     Seerr,
     About,
 }
@@ -44,6 +45,7 @@ impl SettingsPage {
             Self::Simkl => "Simkl",
             Self::AniList => "AniList",
             Self::MyAnimeList => "MyAnimeList",
+            Self::Jellyfin => "Jellyfin",
             Self::Seerr => "Seerr",
             Self::About => "Help and About",
         }
@@ -178,6 +180,7 @@ const INDEX: &[(P, &str, There, &str)] = &[
     (P::Simkl, "Keep Rewatches on Simkl", There::Simkl, "again repeat vip pro"),
     (P::AniList, "Update Automatically", There::AniList, "scrobble tracking pause stop"),
     (P::MyAnimeList, "Update Automatically", There::MyAnimeList, "mal scrobble tracking pause stop"),
+    (P::Jellyfin, "Jellyfin", Always, "server address account certificate trusted trust stop trusting fingerprint https ssl tls security"),
     (P::Seerr, "Seerr", Always, "connect jellyseerr overseerr request server api key"),
     (P::Seerr, "In Search", There::Seerr, "request results show hide"),
     (P::Seerr, "Missing Seasons on a Series' Page", There::Seerr, "request show hide"),
@@ -251,14 +254,15 @@ mod tests {
             P::AutoDownload => swift!("Downloads/ShowDownloads.swift"),
             P::Tracking => swift!("Settings/SettingsView.swift", "Settings/MyListSettings.swift", "Settings/TrackingSettings.swift"),
             P::Simkl | P::AniList | P::MyAnimeList => swift!("Settings/ServiceView.swift"),
+            P::Jellyfin => swift!("Settings/JellyfinView.swift", "Shared/TrustSheet.swift"),
             P::Seerr => swift!("Settings/SeerrView.swift"),
             P::About => swift!("Settings/AboutView.swift"),
         }
     }
 
-    const PAGES: [P; 16] = [
+    const PAGES: [P; 17] = [
         P::Start, P::Appearance, P::Home, P::Discover, P::Search, P::Notifications, P::Playback, P::Languages, P::Downloads, P::AutoDownload,
-        P::Tracking, P::Simkl, P::AniList, P::MyAnimeList, P::Seerr, P::About,
+        P::Tracking, P::Simkl, P::AniList, P::MyAnimeList, P::Jellyfin, P::Seerr, P::About,
     ];
 
     #[test]
@@ -274,7 +278,7 @@ mod tests {
     #[test]
     fn a_found_setting_can_be_scrolled_to() {
         // At the top of their page, or the page itself.
-        const AT_THE_TOP: [&str; 9] = ["Accent Colour", "Rows on Home", "Rows on Discover", "Search Results", "Simkl", "AniList", "MyAnimeList", "Seerr", "Version"];
+        const AT_THE_TOP: [&str; 10] = ["Accent Colour", "Rows on Home", "Rows on Discover", "Search Results", "Simkl", "AniList", "MyAnimeList", "Jellyfin", "Seerr", "Version"];
         for (page, title, ..) in INDEX {
             let marked = source(*page).iter().any(|s| {
                 [format!(".id(\"{title}\")"), format!("name: \"{title}\"")].iter().any(|m| s.contains(m))
