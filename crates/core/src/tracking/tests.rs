@@ -158,6 +158,14 @@ fn series(ids: &[(&str, &str)]) -> Item {
 }
 
 #[test]
+fn a_collection_of_anime_is_no_anime() {
+    let of = |kind| Item { genres: vec!["Anime".into()], ..item(kind, "known1", &[]) };
+    assert!(known_anime(&of(ItemKind::Series)));
+    assert!(known_anime(&of(ItemKind::Movie)));
+    assert!(!known_anime(&of(ItemKind::BoxSet)));
+}
+
+#[test]
 fn dedupe_keys() {
     assert_eq!(dedupe_key(Service::Simkl, "abc"), "simkl:abc");
     assert_eq!(dedupe_key(Service::AniList, "abc"), "anilist:abc");

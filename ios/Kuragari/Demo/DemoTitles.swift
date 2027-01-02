@@ -133,8 +133,24 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
             seerrId: film ? "movie:\(number)" : "tv:\(number)",
             badges: film ? badges : [], secondsLeft: film ? 2520 : nil, facts: facts(film: film), basedOn: film && kind != .empty ? BasedOn(icon: "book", kind: "Book", score: "", said: "Based on a book", line: "Book") : nil, nextEpisode: film ? nil : isEpisode ? "e4" : "e5",
             versions: kind == .empty ? nil : versions(film: film),
-            trailer: kind == .empty ? nil : film ? .file : .link(url: "https://www.youtube.com"), canDelete: true
+            trailer: kind == .empty ? nil : film ? .file : .link(url: "https://www.youtube.com"), canDelete: true, hasSongs: kind != .empty
         )
+    }
+
+    override func songs(of: SongsOf) async throws -> [SongSection] {
+        try await answer()
+        guard kind != .empty else { return [] }
+        func song(_ label: String, _ episodes: String, _ title: String, _ artist: String) -> Song {
+            Song(
+                label: label, episodes: episodes, title: title, artist: artist, name: "\(title) · \(artist)", copy: "\(title) - \(artist)",
+                spotify: "https://open.spotify.com/search/Meridian", youtube: "https://www.youtube.com/results?search_query=Meridian"
+            )
+        }
+        let here = [song("Opening 2", "Episodes 13–24", "Undercurrent", "Elena Marsh"), song("Ending", "Episodes 1–24", "Low Water", "Jun Ito, Mia Holt")]
+        let other = (0 ..< (kind == .worst ? 40 : 1)).map { n in
+            song("Opening 1", kind == .worst ? "Episodes 1–3, 5–12, 14, 17–25" : "Episodes 1–12", names[n % names.count], kind == .worst ? names[(n + 1) % names.count] : "The Ferry Crew")
+        }
+        return [SongSection(heading: "In this season", songs: here), SongSection(heading: "Other songs", songs: other)]
     }
 
     // MARK: Deleting from the server, which only looks as if

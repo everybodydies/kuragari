@@ -114,13 +114,14 @@ How a screen looks and moves, in both apps, is in its own file in `docs/design/`
 | [library.md](design/library.md) | The posters of a library, and of a collection on the iPhone |
 | [search.md](design/search.md) | Search and its sections |
 | [title.md](design/title.md) | The page of a title and of a person, its buttons, the sliders menu, Delete from server |
+| [songs.md](design/songs.md) | Openings and endings |
 | [episodes.md](design/episodes.md) | Episodes, Hide spoilers, Mark watched, Rewatch |
-| [requests.md](design/requests.md) | Everything from Seerr: the request sheet, the list of requests, the page of a title you don't have |
+| [requests.md](design/requests.md) | Seerr: the request sheet, requests, the page of a title you lack |
 | [lists.md](design/lists.md) | Lists, Discover, Browse and the page of an anime |
 | [list-editor.md](design/list-editor.md) | Rating, the list editor and Fix match |
 | [calendar.md](design/calendar.md) | The Calendar |
 | [player.md](design/player.md) | The player: controls, menus, messages, errors |
-| [up-next.md](design/up-next.md) | In the player: the Up next card, skipping, parts to skip |
+| [up-next.md](design/up-next.md) | The Up next card, skipping, parts to skip |
 | [watch-together.md](design/watch-together.md) | Watch Together |
 | [downloads.md](design/downloads.md) | Downloads, and what a show's page offers for them |
 | [settings.md](design/settings.md) | Settings, signing in, connecting services |
@@ -242,7 +243,7 @@ and the window draws it over everything, so no list or panel clips it.
   then it wraps.
 - Side: above the control, or below it when its middle is within 84 px of the
   window's top, or a tall tip won't fit. A row shares a middle,
-  so it shares a side; don't set one per button. Exceptions:
+  so also a side; none is set per button. Exceptions:
   `beside` for things stacked in a column (the rail, the Calendar's month
   lines), where above and below are the next to click, and `below` for a button whose menu opens there (Sort and
   filter) and for the last row of Details' buttons when they wrap.

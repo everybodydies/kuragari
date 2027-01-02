@@ -1275,6 +1275,11 @@ impl Inner {
         Some(found)
     }
 
+    /// The opening and ending saved with a download.
+    pub(crate) fn saved_songs(&self, id: &str) -> kuragari_core::songs::Heard {
+        self.downloads.get().map(|d| d.shelf.list.songs_of(id)).unwrap_or_default()
+    }
+
     /// The file (media source) a finished download of `id` is of.
     pub(crate) fn downloaded_version(&self, id: &str) -> Option<String> {
         let finished = |e: &mut Entry| e.copy().media_source.as_ref().filter(|_| e.is_here()).map(|s| s.id.clone());

@@ -226,6 +226,15 @@ struct PlayerTests {
         }
     }
 
+    @Test func anotherAppThatOpensPausesOnce() async throws {
+        try await play { model, _ in
+            model.pauseToLeave()
+            try await eventually("it pauses") { model.player.isPaused }
+            model.pauseToLeave()
+            try await always("it stays paused", for: .seconds(1)) { model.player.isPaused }
+        }
+    }
+
     @Test func playingOnAfterAJumpWhilePausedStartsRightThere() async throws {
         try await play(rewind: 10) { model, _ in
             model.togglePlayback()

@@ -21,8 +21,8 @@ While Jellyfin is away, only what works without it can be pressed, in both apps:
 - **Works**: playing and deleting downloads, marking watched (sent when the server is back),
   rating and list entries, Seerr, Open in, and a trailer on the web.
 - **Doesn't**: playing or downloading anything new, Resume and Download again of a download,
-  favourites, Rewatch, picking a version, Fix match, Delete from server, Remove from
-  Continue Watching, and a trailer or extra on the server.
+  favourites, Rewatch, picking a version, Fix match, Songs, Delete from server, Remove
+  from Continue Watching, and a trailer or extra on the server.
 
 While Seerr is away, Request, Request more, Requested, Manage on Seerr and what can be done
 with a request don't work, as nothing is kept to be sent later. Without internet, a trailer
@@ -114,6 +114,7 @@ What is needed now and then. The buttons on the page do the rest.
 | Skip Settings, Download Settings | No: they are for a series' episodes | Yes |
 | Fix Match | Yes, while a service is connected | Yes, while a service is connected |
 | Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
+| Songs | Yes, for anime | Yes, for anime: those of the season that is picked |
 | Open in AniList, MyAnimeList, Simkl or Seerr | Yes, those connected that have it | Yes, those connected that have it |
 | Delete from Server | Yes, if Jellyfin lets this account | Yes, all of it or a season, if Jellyfin lets this account |
 
@@ -241,12 +242,18 @@ What is set once, if ever. The buttons on the page do the rest.
 | What to skip | No: a movie goes by Settings | Yes |
 | Fix match | Yes, also with `M`, while a service is connected | Yes, also with `M`, while a service is connected |
 | Manage on Seerr | Yes, while Seerr is connected | Yes, while Seerr is connected |
+| Songs | Yes, for anime | Yes, for anime: those of the season that is picked |
 | Open in AniList, MyAnimeList, Simkl or Seerr | Yes, those connected that have it | Yes, those connected that have it |
 | Delete from server | Yes, if Jellyfin lets this account | Yes, all of it or a season, if Jellyfin lets this account |
 
 A cover's menu has no Fix match: it is needed rarely, and the page is a click away.
 Nor has it Open in, in both apps and also on Lists: the title's page and the list
-editor have it. An episode has no page of its own on the services.
+editor have it. An episode has no page of its own on the services. Songs isn't in it
+either: a cover may not say that it is anime. An episode's are in the player's menu.
+
+Songs has a row per song, and in the player a ♪ for the one that plays. A press does what
+"Picking a song" in Settings says (Spotify, YouTube or Copy the name), in both apps. The
+other two are in the row's "…"; for the ♪ only on the iPhone, by holding it.
 
 Delete from server is in no cover's menu, has no key or swipe and doesn't take
 several titles at once, in both apps: it can't be undone, so it is only where the

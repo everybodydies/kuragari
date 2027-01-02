@@ -144,6 +144,8 @@ nonisolated final class FakePlayback: Playback, @unchecked Sendable {
     }
 
     override func partAhead(position _: Double) -> String? { nil }
+    override func songsOf() async -> SongsOf? { nil }
+    override func heardSongs() async -> HeardSongs? { nil }
     override func jumpAhead(position _: Double) -> Segment? { answers.moving }
 }
 

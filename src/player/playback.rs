@@ -38,6 +38,10 @@ pub fn current_item_id() -> Option<String> {
     SESSION.with(|s| s.borrow().as_ref().map(|s| s.item.id.clone()))
 }
 
+pub fn playing_item() -> Option<Item> {
+    SESSION.with(|s| s.borrow().as_ref().map(|s| s.item.clone()))
+}
+
 /// The poster of the item in the player, as (item id, image tag): for an
 /// episode its show's or season's, never its own still.
 pub fn current_poster() -> Option<(String, String)> {
@@ -471,7 +475,7 @@ fn begin(
     try_set(mpv, "start", if resume_at > 0.0 { format!("{resume_at:.3}") } else { "none".into() });
     watch::forget_step();
     // A group starts paused; the server unpauses everyone together.
-    try_set(mpv, "pause", group);
+    try_set(mpv, "pause", group || LEFT.get() == PLAY_GEN.get());
     // Track picks made on the last file must not carry over.
     try_set(mpv, "aid", "auto");
     try_set(mpv, "sid", if p.sub_mode == 2 { "no" } else { "auto" });
@@ -566,6 +570,9 @@ fn begin(
     });
     close_parts(w);
     refresh_parts(w);
+    if let Some(item) = playing_item() {
+        crate::songs::now_playing(app, w, &item);
+    }
     setup_trickplay(app, w, generation);
 
     let Some(client) = app.jf() else { return };
@@ -681,6 +688,7 @@ pub(super) fn leave_player(app: &AppRef, w: &AppWindow) {
     clear_trickplay(w);
     dip(w, false);
     play_options::on_leave(w);
+    crate::songs::stopped(w);
     let st = w.global::<AppState>();
     st.set_skip_label("".into());
     st.set_chapters(model(Vec::new()));
