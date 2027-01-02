@@ -31,6 +31,7 @@ struct AboutView: View {
                 credit("JustWatch", "Where titles from Seerr stream, by way of TMDB.", "https://www.justwatch.com")
                 credit("Simkl", "Movie, TV and anime data from Simkl.", "https://simkl.com")
                 credit("AniList and More", "AniList has the anime data, and the lists of Fribb and Anime-Lists match your library to it.", "\(Self.home)#credits")
+                credit("FillerLists", "Which anime episodes are filler, from FillerLists and its sources, shortened to the episode numbers. Under CC BY-SA 4.0.", "https://fillerlists.com/data")
                 link("Licences", "\(Self.home)/blob/main/THIRD-PARTY-LICENSES.txt")
             } header: {
                 Text("Credits")

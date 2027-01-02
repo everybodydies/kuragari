@@ -51,6 +51,7 @@ export global EpisodeWords {
     }
     pure public function label(ep: Episode, marked: bool) -> string {
         return ep.number + " · " + root.title(ep)
+            + (ep.filler != "" ? ", " + ep.filler : "")
             + (ep.runtime != "" ? ", " + ep.runtime : "")
             + (ep.download-size != "" ? ", " + ep.download-size : "")
             + (ep.download-unsynced ? ", progress waiting to sync" : "")
@@ -201,13 +202,18 @@ export component EpisodeCard inherits Rectangle {
                 animate transform-scale { duration: Theme.ms(Theme.move); easing: cubic-bezier(0.22, 1, 0.36, 1); }
             }
         }
-        Text {
+        number := Text {
             x: 12px;
             y: parent.height - self.height - 12px;
             text: root.ep.number;
             color: #ffffff;
             font-size: Theme.size-body;
             font-weight: 700;
+        }
+        if root.ep.filler != "": StatusPill {
+            x: number.text == "" ? 12px : number.x + number.width + 8px;
+            y: number.y + (number.height - self.height) / 2;
+            text: root.ep.filler;
         }
         if root.ep.download-unsynced: UnsyncedMark {
             x: facts.x - self.width - 5px;

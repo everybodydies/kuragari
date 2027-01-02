@@ -106,6 +106,7 @@ export struct Details {
     subtitle: string,    // series name for an episode, tagline otherwise
     meta: string,        // "2019 · 2 h 12 min · PG-13 · ★ 7.8"
     genres: string,      // "Drama, Thriller", after `meta`
+    filler: string,      // as Episode.filler, before `meta`
     overview: string,
     poster: image,
     has-poster: bool,
@@ -365,6 +366,7 @@ export struct Episode {
     progress: float,
     played: bool,
     behind: bool,        // one before it (or of an earlier season) isn't watched
+    filler: string,      // "Filler" or "Recap"
     download-state: string, // "" | "queued" | "no-space" | "downloading" | "paused" | "done" | "failed"
     download-progress: float, // 0..1
     download-status: string, // "1.2 GB of 3.4 GB · 4 MB/s · 5 min left", why it failed; once done ""

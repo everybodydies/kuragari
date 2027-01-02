@@ -111,6 +111,11 @@ impl Fixes {
         self.0.get(id)?.anilist.get(&season).cloned()
     }
 
+    /// All of the title `id`, by season.
+    pub(crate) fn anilist_of(&self, id: &str) -> BTreeMap<u32, Choice> {
+        self.0.get(id).map(|t| t.anilist.clone()).unwrap_or_default()
+    }
+
     pub fn simkl(&self, id: &str, season: u32) -> Option<SimklChoice> {
         let t = self.0.get(id)?;
         if let Some(choice) = t.simkl_seasons.get(&season) {

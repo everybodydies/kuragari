@@ -1,6 +1,6 @@
 # Episodes and rewatching
 
-Code: `ui/details-episodes.slint`, `src/library/season.rs`, `src/watched.rs`, `src/rewatch.rs`, `ios/Kuragari/Browse/Episodes.swift`
+Code: `ui/details-episodes.slint`, `src/library/season.rs`, `src/library/filler.rs`, `src/watched.rs`, `src/rewatch.rs`, `ios/Kuragari/Browse/Episodes.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
@@ -16,7 +16,8 @@ where its number puts it, and a season that only downloads are left of is among 
 
 Select and **Filter** stand at the right end of the "Episodes" line, after the missing seasons' request.
 Filter is the menu of Library and Downloads: Order (First to last, Last to first), Watched (All, Unwatched,
-In progress, Watched) and Only (Downloaded, with those on their way). It stays on in another season and
+In progress, Watched), Only (Downloaded, with those on their way) and, only in a season that has some, Hide
+(Filler). It stays on in another season and
 is off once the page is left; an order alone doesn't light it. When it hides everything, "Nothing here matches"
 stands there with Clear filters. Play and N go by the whole season: N first clears a filter that hides
 the episode it goes to. A focused card that leaves the list hands the keyboard to the one in its place. Under 900 px the seasons take a line
@@ -43,6 +44,12 @@ length and hover are as usual. Once it's started or marked watched the sharp
 still fades up over the blur (240 ms); marked unwatched, it goes at once
 (`Spoilers`, `SpoilerImage`, `images::blurred`). The `safe-` fields in
 `ui/state.slint` hold what to show instead.
+
+### Filler
+
+An episode that the list in the app marks so says "Filler" or "Recap" in a pill right of its
+number, and its own page says it before the length. It is quiet on purpose: neither warns.
+The filter hides filler; recaps stay.
 
 ### Mark watched
 
@@ -122,6 +129,8 @@ shows an episode on a page of its own, from the series page.
   Unwatched, In Progress, Watched) and Only Downloaded, which has those on their way
   too. It stays on in another season and is off again once the list is left. The page of the
   show doesn't follow it. Select All only takes what shows.
+- **Filler** and "Recap" stand before the length in the facts under an episode. The season's
+  filter has a section Hide with Filler, only if the season has some; recaps stay.
 - **Mark Watched** of a show opens a menu with "All Seasons" (Specials aside), each season,
   then Specials. The button says "Watched" once every season is, Specials aside. With
   everything watched, "Mark Unwatched" stands over the menu instead of a note on each.

@@ -244,7 +244,7 @@ nonisolated class DemoDownloads: DemoPlayer, @unchecked Sendable {
                     DownloadedEpisode(
                         id: "e\(n)", number: "E\(n)", title: names[n % names.count], safeTitle: "Episode \(n)",
                         overview: "The ferry runs late, and nobody on the pier will say why. Someone has been in the lighthouse.",
-                        runtime: "48 min", imageUrl: "demo:\(n)",
+                        runtime: "48 min", filler: Self.filler(n), imageUrl: "demo:\(n)",
                         played: n < 5, watched: n == 5 ? 0.62 : 0, started: n == 5, behind: n > 5, mark: mark(Self.episodeStates[n] ?? 0)
                     )
                 })

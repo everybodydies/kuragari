@@ -314,10 +314,14 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
             Episode(
                 id: "e\(n)", number: "E\(n)", title: names[n % names.count], safeTitle: "Episode \(n)",
                 overview: "The ferry runs late, and nobody on the pier will say why. Someone has been in the lighthouse.",
-                runtime: "48 min", imageUrl: "demo:\(n)", progress: n == 5 ? 0.62 : 0, started: n == 5, played: n < 5, behind: n > 5, apart: false, missing: n == 8
+                runtime: "48 min", filler: Self.filler(n), imageUrl: "demo:\(n)", progress: n == 5 ? 0.62 : 0, started: n == 5, played: n < 5, behind: n > 5, apart: false, missing: n == 8
             )
         }
     }
+
+    static func filler(_ n: Int) -> String { [3: "Filler", 6: "Filler", 7: "Recap"][n % 10] ?? "" }
+
+    override func fillerLabels(seriesId _: String, ids _: [String]) async -> [String: String]? { nil }
 
     override func canUndo(id: UInt64) -> Bool { true }
 

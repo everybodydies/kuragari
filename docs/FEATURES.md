@@ -23,6 +23,8 @@ detail, and the [user guide](USER-GUIDE.md) helps with the first steps.
   They can't be downloaded and don't count as watched on your services.
 - **Mark as watched:** an episode, a season, a series, or everything up to an episode.
   What you watch or mark on another device shows by itself.
+- **Filler:** filler episodes of an anime say so, and the episode filter can hide them.
+  The list comes with the app.
 - **Delete from server:** a movie, series, season or episode, if your Jellyfin account
   may. It asks first, and you have 10 seconds to undo. With Seerr connected and allowed
   to manage requests, a whole title leaves Sonarr or Radarr too.

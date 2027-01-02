@@ -33,6 +33,7 @@
 //! PREVIEW_SERVER_DELETE=show|movie|loading|error|worst opens Delete from server on a
 //! details screen, and =menu only lists it and Manage on Seerr in the options menu.
 //! PREVIEW_PLAYER_ERROR=file shows player-error for a file that can't be opened.
+//! PREVIEW_FILLER=1 marks some episodes on details-series as filler or recap, =all every one.
 //! PREVIEW_HOME_LOAD=<ms> plays Home's load sequence; PREVIEW_HOME_REFRESHING=1
 //! shows its reload indicator. PREVIEW_REDUCE_MOTION=1 turns Reduce motion on;
 //! PREVIEW_HIDE_SPOILERS=1 turns Hide spoilers on.
@@ -1127,6 +1128,11 @@ fn episodes(season: i32) -> Vec<Episode> {
                 _ => "",
             }),
             download_progress: if i == 5 { 0.55 } else { 0.0 },
+            filler: s(match (std::env::var("PREVIEW_FILLER").as_deref(), i) {
+                (Ok("all"), _) | (Ok(_), 2 | 5 | 6) => "Filler",
+                (Ok(_), 3) => "Recap",
+                _ => "",
+            }),
             download_status: s(match (season, i) {
                 (1, 5) => "812 MB of 1.5 GB · 11 MB/s · 1 min left",
                 (1, 6) => "Waiting",
@@ -1359,7 +1365,8 @@ fn change_episodes(st: &AppState, which: impl Fn(&Episode) -> bool, change: impl
 
 /// Shows what the filter lets through, as src/library/season.rs does.
 fn show_season(st: &AppState, fresh: bool) {
-    let (rows, next, hides) = SEASON.with_borrow(|(all, menu)| {
+    let (rows, next, hides) = SEASON.with_borrow_mut(|(all, menu)| {
+        filters::offer_hiding_filler(menu, all.iter().any(|e| e.filler == "Filler"));
         let mut rows: Vec<Episode> = all
             .iter()
             .filter(|e| match menu.one("watched") {
@@ -1369,6 +1376,7 @@ fn show_season(st: &AppState, fresh: bool) {
                 _ => true,
             })
             .filter(|e| !menu.has("only", "downloaded") || !e.download_state.is_empty())
+            .filter(|e| !menu.has("hide", "filler") || e.filler != "Filler")
             .cloned()
             .collect();
         if menu.one("order") == "last" {

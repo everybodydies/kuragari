@@ -123,7 +123,7 @@ struct SignInTests {
     @Test func anOpenPageShowsAMarkThatWaits() async {
         await signedIn()
         let episode = Episode(
-            id: "a", number: "E1", title: "", safeTitle: "", overview: "", runtime: "", imageUrl: nil,
+            id: "a", number: "E1", title: "", safeTitle: "", overview: "", runtime: "", filler: "", imageUrl: nil,
             progress: 0.5, started: true, played: false, behind: false, apart: false, missing: false
         )
         #expect(app.marked(episode) == episode)

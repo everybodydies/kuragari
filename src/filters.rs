@@ -780,6 +780,18 @@ pub fn episodes_menu() -> Menu {
     ])
 }
 
+/// "Hide filler" is in [`episodes_menu`] for a season that `has` some, and as long
+/// as it is on. Returns whether that changed the menu.
+pub fn offer_hiding_filler(menu: &mut Menu, has: bool) -> bool {
+    let at = menu.groups.iter().position(|g| g.key == "hide");
+    match at {
+        None if has => menu.groups.push(Group::multi("hide", "Hide", vec![Choice::new("filler", "Filler")]).columns(2)),
+        Some(at) if !has && menu.groups[at].is_default() => drop(menu.groups.remove(at)),
+        _ => return false,
+    }
+    true
+}
+
 /// How many of a bar's tags fit in `width` px (`AppState.tags-fit`), one at
 /// least; when not all do there is room left for the "+N".
 pub fn tags_fit(tokens: &ModelRc<FilterToken>, width: f32) -> i32 {
