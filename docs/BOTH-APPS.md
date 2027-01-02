@@ -181,6 +181,7 @@ line even if it is only in one app: under "iPhone" it says **Yes**, **Part**
 | MyAnimeList with an app of your own there, beside the others or alone: lists, editor, ratings, updates, rewatches | Yes | Yes |
 | Discover, search and airing times with only MyAnimeList connected, from AniList's public data | Yes | Yes |
 | Use an app registration of your own on Simkl or AniList | Yes | Yes |
+| Open the privacy policy where a service is connected, also Seerr | Yes | Yes |
 | Paste an AniList token when signing in through the browser fails | Yes | Not yet |
 | Changes wait while a service can't be reached, with a button to send them now | Yes | Yes |
 | Stop updates to one service without signing out | Yes | Yes |

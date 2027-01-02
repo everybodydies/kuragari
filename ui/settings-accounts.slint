@@ -113,6 +113,11 @@ component ServiceCard inherits Rectangle {
                     }
                 }
             }
+            // Before connecting, when somebody decides what a service gets.
+            if root.action-text == "": TextLink {
+                text: "Privacy policy";
+                clicked => { AppState.open-url("https://github.com/everybodydies/kuragari/blob/main/docs/PRIVACY.md"); }
+            }
         }
         if root.armed: FadeIn {
             Text {

@@ -7,6 +7,7 @@ struct SeerrView: View {
     @State private var address = ""
     @State private var key = ""
     @State private var asksToDisconnect = false
+    @State private var page: WebPage?
     @FocusState private var typing: Field?
 
     private enum Field { case address, key }
@@ -22,12 +23,14 @@ struct SeerrView: View {
                 } else {
                     status(state)
                     connection(state)
+                    PrivacySection(page: $page)
                 }
             }
         }
         .settingsList()
         .navigationTitle("Seerr")
         .navigationBarTitleDisplayMode(.inline)
+        .showsPage($page)
         .onAppear { if address.isEmpty { address = state?.address ?? "" } }
         .onChange(of: state?.connected) { _, connected in
             if connected == true { key = "" }

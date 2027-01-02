@@ -145,6 +145,9 @@ Both open the system browser. Simkl also shows its code in large letters
 with a countdown, for approving on another device. A Simkl sign-in from
 before AUTH V2 keeps working and says on its card when Simkl ends it.
 
+Until a service is connected, its card links to the privacy policy at the top right, where
+Disconnect is afterwards.
+
 Without a built-in app (always so for MyAnimeList), the cards in Settings > Tracking
 show two numbered steps (`SetupStep`: a 24 px `fill-3` circle with the
 number, a 600-weight title, a `text-secondary` help line, then the
@@ -175,7 +178,8 @@ number gets a red line under the field; Connect still works.
   lists each setting with the page it is on, which a tap opens at that setting. Each
   service has a page of its own: what it does, one way to connect, and only
   then the way with an own app. Signing in happens on the service's page,
-  which opens inside the app.
+  which opens inside the app. The last row until then, also for Seerr, opens the
+  privacy policy.
 - **A choice in a settings list** is a `ChoiceRow`: the whole row opens its
   menu, and it has no icon. Where the desktop takes any number, the menu ends
   with "Custom…", which asks for one and says what is possible. The value is in the
