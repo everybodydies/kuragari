@@ -15,9 +15,6 @@ on:
       - Cargo.toml
       - scripts/ios-*
       - .github/workflows/iphone.yml
-  push:
-    branches: [main]
-    paths: *paths
   workflow_dispatch:
     inputs:
       file:
@@ -57,11 +54,21 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the Rust side
         run: scripts/ios-rust.sh --simulator-only
-      - name: Test
+      - name: Crash it, with a test that really fails
         env:
-          # Where the script puts its report.
           TMPDIR: ${{ runner.temp }}
-        run: scripts/ios-test.sh
+        run: |
+          crash() {
+            until pgrep -f 'Kuragari.app/Kuragari' >/dev/null; do sleep 1; done
+            sleep 25; echo "--- crashing it"; killall -BUS SimLaunchHost.arm64
+          }
+          sed -i '' 's|^    // MARK: Calls|    @Test func zTrialFails() { #expect(Bool(false)) }|' ios/KuragariTests/PlayerTests.swift
+          crash & 
+          if scripts/ios-test.sh PlayerTests; then echo "WRONG: green"; exit 1; fi
+          echo "RIGHT: still red"; ls -l ~/Library/Logs/DiagnosticReports | grep Sim || true
+          git checkout ios/KuragariTests/PlayerTests.swift
+          crash &
+          scripts/ios-test.sh PlayerTests && echo "RIGHT: green"
       # Has the pictures and logs of a test that failed. Opens in Xcode.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
