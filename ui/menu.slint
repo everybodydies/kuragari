@@ -154,7 +154,7 @@ export component MenuRow inherits Rectangle {
     border-radius: Theme.radius-control;
     background: root.danger ? (touch.pressed ? Theme.danger.with-alpha(0.28) : root.lit ? Theme.danger.with-alpha(0.2) : Theme.danger-fill)
         : !root.enabled ? (root.ringed ? Theme.fill-1 : transparent)
-        : Theme.row-fill(touch.pressed, root.lit);
+        : Theme.menu-fill(touch.pressed, root.lit);
     animate background { duration: Theme.fast; easing: ease-out; }
     accessible-role: button;
     accessible-label: (root.does != "" ? root.does + " " : "") + (root.spoken != "" ? root.text + ", " + root.spoken : root.detail != "" ? root.text + ", " + root.detail : root.text);
@@ -172,13 +172,14 @@ export component MenuRow inherits Rectangle {
             if root.service != "": ServiceIcon {
                 service: root.service;
                 size: 16px;
-                color: root.lit ? Theme.text : Theme.text-secondary;
+                color: root.enabled ? Theme.accent : Theme.text-secondary;
             }
             if root.icon != "": Icon {
                 name: root.icon;
                 size: 16px;
-                weight: 2px;
-                color: root.danger || root.warns ? Theme.danger : root.lit ? Theme.text : Theme.text-secondary;
+                // Thinner than elsewhere, or the small ones fill in.
+                weight: 1.5px;
+                color: root.danger || root.warns ? Theme.danger : root.enabled ? Theme.accent : Theme.text-secondary;
             }
             if root.icon == "" && root.checked: Icon { name: "check"; size: 16px; color: Theme.accent; }
         }

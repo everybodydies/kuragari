@@ -8,11 +8,13 @@ says so.
 ### New
 
 - Filler episodes of an anime say so, and the episode filter can hide them.
+- Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better
 
 - On very wide screens, the big pictures on Home and on a title's page stay
   sharp: they stand at the right and melt into their own colours. (Linux)
+- The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 
 ## 0.9.0 (2027-01-02)
 

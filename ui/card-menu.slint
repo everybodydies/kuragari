@@ -84,8 +84,8 @@ export component CardMenu inherits Rectangle {
     }
     pure function icon(i: int) -> string {
         return i == 0 ? "play" : i == 1 ? "restart" : i == 2 ? "check-circle"
-            : i == 3 ? (root.card.favourite ? "heart-filled" : "heart") : i == 6 ? "download" : i == 7 ? "close"
-            : i == 4 ? "info" : i == 5 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "folder" : "info")
+            : i == 3 ? (root.card.favourite ? "heart-filled" : "heart") : i == 6 ? (root.download == "show" ? "downloaded" : "download") : i == 7 ? "close"
+            : i == 4 ? "details" : i == 5 ? (root.card.kind == "folder" || root.card.kind == "collection" ? "folder" : "details")
             : i == 8 ? "plus" : "edit";
     }
     pure function label(i: int) -> string {
@@ -256,7 +256,7 @@ export component CardMenu inherits Rectangle {
                     padding-right: 10px;
                     Text {
                         text: Spoilers.title(root.card);
-                        color: Theme.text-secondary;
+                        color: Theme.accent;
                         font-size: Theme.size-small;
                         font-weight: 600;
                         vertical-alignment: center;
