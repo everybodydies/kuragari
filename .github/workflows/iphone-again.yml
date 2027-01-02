@@ -1,0 +1,47 @@
+# Starts a run on a Mac again when GitHub had no free one. It waits 15 minutes for one, then
+# gives up and shows a red check, though nothing was tested. A test that failed stays red.
+#
+# This may start workflows, also after a stranger's pull request. So it must never check out
+# or run anything from there: it only asks GitHub how the run ended.
+name: iphone-again
+
+on:
+  workflow_run:
+    workflows: [iphone]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  again:
+    name: Try for a Mac again
+    # Six times, which is an hour and a half.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 6 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: repos/${{ github.repository }}
+      ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Start it again if it never began
+        run: |
+          # Without a Mac a job ends before its first step.
+          began=$(gh api "$REPO/actions/runs/$ID/jobs" --jq '[.jobs[] | select(.conclusion != "skipped" and (.steps | length) > 0)] | length')
+          if [ "$began" != 0 ]; then
+            echo "It did run, so what it says counts."
+            exit
+          fi
+          # One for an older commit would take the newer one's place. The names come from
+          # outside, so they stay in variables.
+          run=$(gh api "$REPO/actions/runs/$ID")
+          branch=$(jq -r .head_branch <<<"$run")
+          newest=$(gh api -X GET "$REPO/actions/workflows/iphone.yml/runs" -f branch="$branch" -f per_page=50 |
+            jq --argjson run "$run" '[.workflow_runs[] | select(.event == $run.event and .head_repository.id == $run.head_repository.id) | .id] | max')
+          if [ "$newest" != "$ID" ]; then
+            echo "There is a newer one."
+            exit
+          fi
+          gh api -X POST "$REPO/actions/runs/$ID/rerun-failed-jobs"
