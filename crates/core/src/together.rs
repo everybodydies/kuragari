@@ -746,7 +746,6 @@ mod tests {
             playing_item_index: at,
             start_position_ticks: 0,
             is_playing: false,
-            ..Default::default()
         }
     }
 

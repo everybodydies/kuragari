@@ -40,10 +40,10 @@ async fn an_episode_added_while_the_app_was_closed_is_news_once() {
     app.restore().await.expect("restore");
     app.set_look_settings(LookSettings { hide_spoilers: true, ..Default::default() }).expect("save");
     let news = News { title: "Glasshouse".into(), body: "New episode: S2 · E2".into(), id: Some("e2".into()), downloads: false };
-    assert_eq!(app.look_for_news().await, [news.clone()]);
+    assert_eq!(app.look_for_news().await, std::slice::from_ref(&news));
     // iOS closed the app before it was shown.
     let app = launch(&store, &secrets);
-    assert_eq!(app.look_for_news().await, [news.clone()], "the sign-in can't be read yet");
+    assert_eq!(app.look_for_news().await, std::slice::from_ref(&news), "the sign-in can't be read yet");
     app.restore().await.expect("restore");
     assert_eq!(app.look_for_news().await, [news]);
     app.news_told().await;
