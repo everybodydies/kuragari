@@ -110,7 +110,8 @@
 //! on the lists, Browse, a person, Calendar, Search and requests (a downloaded
 //! show: its pictures arrive then);
 //! PREVIEW_DETAILS_LOAD=<ms> makes Details load for that long (the poster
-//! handoff).
+//! handoff), and PREVIEW_DETAILS_POSTER=<ms> brings a poster that isn't the
+//! card's that long after the click, as from the Calendar.
 //! PREVIEW_OFFLINE_FLIPS=<ms>,<ms>,... makes the server go away or come back
 //! at each of those times.
 //! PREVIEW_ITEMS=<n> fills Library, Downloads, Requests and the open season with that many items,
@@ -2647,6 +2648,13 @@ fn mock_calendar(app: &AppWindow, month: bool, open: bool) {
         view(app, month, day);
     });
     on!(on_calendar_open_day, |app, day| view(app, false, day));
+    st.on_calendar_open({
+        let w = app.as_weak();
+        move |key| {
+            let app = w.unwrap();
+            app.global::<AppState>().invoke_open_item(key, s("series"));
+        }
+    });
     let w = app.as_weak();
     st.on_calendar_key(move |what| {
         let app = w.unwrap();
@@ -6729,6 +6737,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show_season(&st, false);
             st.set_details_opened(st.get_details_opened().wrapping_add(1));
             n(Screen::Details);
+            // PREVIEW_DETAILS_POSTER=<ms>: the library's own poster, which isn't
+            // the one on the card, arrives that long after the click.
+            let own = std::env::var("PREVIEW_DETAILS_POSTER").ok().and_then(|v| v.parse::<u64>().ok());
+            if let Some(ms) = own {
+                let w = app_w.clone();
+                slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || {
+                    let app = w.unwrap();
+                    let st = app.global::<AppState>();
+                    let mut d = st.get_details();
+                    d.poster = poster(5);
+                    d.has_poster = true;
+                    st.set_details(d);
+                });
+            }
             // PREVIEW_DETAILS_LOAD=<ms>: the page loads for that long, as
             // over the network, then shows the clicked card's artwork.
             if let Some(ms) = std::env::var("PREVIEW_DETAILS_LOAD").ok().and_then(|v| v.parse::<u64>().ok()) {
@@ -6755,6 +6777,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     st.set_details(d);
                     st.set_details_loading(false);
+                    if own.is_some() {
+                        return;
+                    }
                     let w = w.clone();
                     // The artwork arrives a moment after the page.
                     slint::Timer::single_shot(std::time::Duration::from_millis(120), move || {

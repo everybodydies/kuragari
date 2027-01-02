@@ -13,6 +13,11 @@ pub const BACKDROP_W: u32 = 1920;
 const LOGO_W: u32 = 900;
 pub(crate) const THUMB_W: u32 = 560;
 
+/// The address of the poster on a title's page.
+pub fn page_poster(client: &Client, item: &Item) -> Option<String> {
+    item.poster().map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(DETAILS_POSTER_W), Some(tag)))
+}
+
 /// The address under which a card shows the poster `url` of a title's page. It
 /// was loaded for the list, and stands in while the server is away.
 pub fn as_on_card(url: &str) -> Option<String> {
@@ -457,6 +462,8 @@ mod tests {
         let client = Client::new("http://server/jf", device).unwrap();
         let url = |kind, width| client.image_url("m", kind, Some(width), Some("tag"));
         assert_eq!(as_on_card(&url(ImageType::Primary, DETAILS_POSTER_W)), Some(url(ImageType::Primary, POSTER_W)));
+        let item: Item = serde_json::from_str(r#"{"Id":"m","Type":"Movie","ImageTags":{"Primary":"tag"}}"#).unwrap();
+        assert_eq!(page_poster(&client, &item), Some(url(ImageType::Primary, DETAILS_POSTER_W)));
         for other in [url(ImageType::Primary, POSTER_W), url(ImageType::Backdrop, DETAILS_POSTER_W), "https://image.tmdb.org/t/p/w500/a.jpg".into()] {
             assert_eq!(as_on_card(&other), None);
         }
