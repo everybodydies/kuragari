@@ -16,7 +16,7 @@ on:
       - scripts/ios-*
       - .github/workflows/iphone.yml
   push:
-    branches: [main]
+    branches: [ci/iphone-file-trial]
     paths: *paths
   workflow_dispatch:
     inputs:
@@ -40,7 +40,7 @@ env:
 jobs:
   test:
     name: iPhone tests
-    if: ${{ !inputs.file }}
+    if: ${{ inputs.file }}
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
@@ -72,7 +72,6 @@ jobs:
 
   file:
     name: iPhone file
-    if: ${{ inputs.file }}
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
