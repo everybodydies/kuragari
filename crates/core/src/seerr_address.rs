@@ -1,7 +1,7 @@
 //! Finds Seerr at the address that was typed or copied from the browser, and
 //! says what is wrong with one that doesn't work. The same in both apps.
 
-use futures_util::future::join_all;
+use futures_util::stream::{FuturesOrdered, StreamExt};
 use seerr::{Client, Error, Status};
 
 use crate::address::is_local_address;
@@ -62,21 +62,34 @@ pub async fn find(typed: &str, api_key: &str) -> Result<Client, Error> {
     // Says what is wrong with the address or the key itself.
     Client::new(typed, api_key)?;
     let all = candidates(typed);
-    let asked = join_all(all.iter().map(|address| async move { Client::new(address, "none")?.status().await })).await;
-    Client::new(which(&all, asked)?, api_key)
+    let mut answers: FuturesOrdered<_> = all.iter().map(|address| async move { Client::new(address, "none")?.status().await }).collect();
+    let mut asked = Vec::new();
+    // The likeliest first: a port where nothing answers doesn't hold up the
+    // ones before it.
+    while let Some(answer) = answers.next().await {
+        asked.push(answer);
+        if let Some(address) = seerr_at(&all, &asked) {
+            return Client::new(address, api_key);
+        }
+    }
+    Err(why_not(asked))
 }
 
-/// Which of the addresses Seerr answered at, or why none will do.
-fn which(all: &[String], asked: Vec<Result<Status, Error>>) -> Result<&str, Error> {
+/// Which of the addresses Seerr answered at. `asked` has the answers so far, in
+/// the same order.
+fn seerr_at<'a>(all: &'a [String], asked: &[Result<Status, Error>]) -> Option<&'a str> {
     // A bad certificate is no reason to go on without encryption at the same
     // place. Something else than Seerr may have it, so its own port still counts.
+    // The encrypted places come first, so theirs is known by then.
     let place = |address: &str| address.split_once("://").map(|(_, rest)| rest.to_owned());
     let untrusted: Vec<_> =
-        all.iter().zip(&asked).filter(|(_, a)| a.as_ref().is_err_and(is_certificate)).map(|(a, _)| place(a)).collect();
-    let mut answered = all.iter().zip(&asked).filter(|(_, a)| a.is_ok()).map(|(a, _)| a.as_str());
-    if let Some(address) = answered.find(|a| !a.starts_with("http://") || !untrusted.contains(&place(a))) {
-        return Ok(address);
-    }
+        all.iter().zip(asked).filter(|(_, a)| a.as_ref().is_err_and(is_certificate)).map(|(a, _)| place(a)).collect();
+    let mut answered = all.iter().zip(asked).filter(|(_, a)| a.is_ok()).map(|(a, _)| a.as_str());
+    answered.find(|a| !a.starts_with("http://") || !untrusted.contains(&place(a)))
+}
+
+/// What to say when none will do.
+fn why_not(asked: Vec<Result<Status, Error>>) -> Error {
     // The one that says the most. Without a key, a "no" isn't about the key.
     let says = |e: &Error| match e {
         e if is_certificate(e) => 0,
@@ -84,11 +97,11 @@ fn which(all: &[String], asked: Vec<Result<Status, Error>>) -> Result<&str, Erro
         Error::Network(_) => 3,
         _ => 2,
     };
-    Err(match asked.into_iter().filter_map(Result::err).min_by_key(says) {
+    match asked.into_iter().filter_map(Result::err).min_by_key(says) {
         Some(Error::Unauthorized(m) | Error::Forbidden(m)) => Error::NotFound(m),
         Some(e) => e,
         None => Error::Network("no address".into()),
-    })
+    }
 }
 
 fn is_certificate(e: &Error) -> bool {
@@ -124,6 +137,8 @@ pub fn connect_error_text(e: &Error) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use serde_json::json;
     use wiremock::matchers::{header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -187,17 +202,30 @@ mod tests {
         assert_eq!(find(&typed, "key").await.unwrap().base_url(), typed);
     }
 
+    #[tokio::test]
+    async fn a_silent_place_doesnt_hold_up_the_one_before_it() {
+        let server = MockServer::start().await;
+        let there = ResponseTemplate::new(200).set_body_json(json!({"version": "3.5.2"}));
+        Mock::given(path("/requests/api/v1/status")).respond_with(there.clone()).mount(&server).await;
+        Mock::given(path("/api/v1/status")).respond_with(there.set_delay(Duration::from_secs(15))).mount(&server).await;
+        let typed = format!("{}/requests", server.uri());
+        let found = tokio::time::timeout(Duration::from_secs(5), find(&typed, "key")).await.expect("no waiting").unwrap();
+        assert_eq!(found.base_url(), typed);
+    }
+
     #[test]
     fn a_bad_certificate_doesnt_lead_to_plain_http_at_the_same_place() {
         let all = candidates("nas");
         let there = || serde_json::from_value::<Status>(json!({"version": "3.5.2"})).map_err(|e| Error::Decode(e.to_string()));
         let untrusted = || Err(Error::Network("invalid peer certificate: UnknownIssuer".into()));
         let refused = || Err(Error::Network("Connection refused".into()));
-        let e = which(&all, vec![untrusted(), there(), refused()]).unwrap_err();
+        let asked = vec![untrusted(), there(), refused()];
+        assert_eq!(seerr_at(&all, &asked), None);
+        let e = why_not(asked);
         assert!(is_certificate(&e), "{e}");
         // The NAS's own page has the certificate, and Seerr its own port.
-        assert_eq!(which(&all, vec![untrusted(), there(), there()]).unwrap(), "http://nas:5055");
-        assert_eq!(which(&all, vec![refused(), there(), refused()]).unwrap(), "http://nas");
+        assert_eq!(seerr_at(&all, &[untrusted(), there(), there()]), Some("http://nas:5055"));
+        assert_eq!(seerr_at(&all, &[refused(), there()]), Some("http://nas"));
     }
 
     #[tokio::test]
