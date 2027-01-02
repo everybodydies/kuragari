@@ -40,7 +40,8 @@ The steps, one on each line. A line that starts with # is a note.
                               10 minutes at most
     start COMMAND             the same, but it keeps running beside the app until the end
 
-KURAGARI_TEST_DEVICE is the kind of iPhone, default "iPhone 17".
+KURAGARI_TEST_DEVICE is the kind of iPhone, default "iPhone 17". KURAGARI_TOUR_DEVICE is the
+name of a simulator to use instead of the tour's own.
 """
 
 import json
@@ -108,7 +109,7 @@ def simctl(*args):
 def simulator():
     """One of its own, so nothing else's settings are in the pictures."""
     kind = os.environ.get("KURAGARI_TEST_DEVICE", "iPhone 17")
-    name = f"Kuragari tour, {kind}"
+    name = os.environ.get("KURAGARI_TOUR_DEVICE", f"Kuragari tour, {kind}")
     for devices in json.loads(simctl("list", "devices", "available", "-j"))["devices"].values():
         for device in devices:
             if device["name"] == name:
@@ -120,7 +121,8 @@ def end_group(process):
     """Ends a command of its own group and all that it started."""
     try:
         os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
+    # macOS says the second of a group that has ended.
+    except (ProcessLookupError, PermissionError):
         pass
 
 

@@ -7,7 +7,8 @@ final class TourTests: XCTestCase {
     private var trouble: String?
 
     override func record(_ issue: XCTIssue) {
-        trouble = trouble ?? issue.compactDescription
+        // iOS also warns about the app, as of a slow call when a video plays.
+        if issue.severity != .warning { trouble = trouble ?? issue.compactDescription }
         super.record(issue)
     }
 
