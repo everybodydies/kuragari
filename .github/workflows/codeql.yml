@@ -3,7 +3,9 @@
 # is under Security > Code scanning, which only the owner sees.
 #
 # The screens (crates/ui) aren't read: Slint writes 80 MB of Rust for them, which
-# has none of our own code. Nor are the skills in .claude, which aren't in the apps.
+# has none of our own code. Nor are the skills in .claude and the tests, which aren't
+# in the apps: it took each made-up password in a test for a real one. gitleaks still
+# looks for real ones there.
 name: codeql
 
 on:
@@ -44,6 +46,8 @@ jobs:
           config: |
             paths-ignore:
               - .claude
+              - "**/tests/**"
+              - "**/tests.rs"
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
