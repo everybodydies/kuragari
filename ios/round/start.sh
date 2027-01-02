@@ -59,6 +59,8 @@ printf a >cert-8444
 
 python3 "$here/server.py" &
 server=$!
+python3 "$here/songs.py" >songs.log &
+songs=$!
 python3 "$here/seerr.py" &
-trap 'kill $server $! 2>/dev/null' EXIT
+trap 'kill $server $songs $! 2>/dev/null' EXIT
 python3 "$here/front.py" 7000
