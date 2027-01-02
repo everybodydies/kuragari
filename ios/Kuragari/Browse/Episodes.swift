@@ -350,6 +350,10 @@ struct ShowEpisodes: View {
 
     private var key: String { show?.id ?? local?.card.key ?? "" }
 
+    private func seeAll(_ count: Int, kind: String) -> String {
+        count == 1 ? "See 1 \(kind)episode" : "See all \(count) \(kind)episodes"
+    }
+
     var body: some View {
         let shown = model.shown(season, of: seasons, local, opensHere: opensHere || stoodIn || show == nil, app)
         VStack(alignment: .leading, spacing: 12) {
@@ -367,7 +371,7 @@ struct ShowEpisodes: View {
                     }
                     .padding(.vertical, -10)
                     .padding(textSize.isAccessibilitySize ? .leading : .trailing, Theme.margin)
-                    .accessibilityLabel("See all \(shown.episodes.count) \(shown.isWhole ? "" : "downloaded ")episodes")
+                    .accessibilityLabel(seeAll(shown.episodes.count, kind: shown.isWhole ? "" : "downloaded "))
                 }
             }
             if let shown {
