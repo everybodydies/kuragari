@@ -238,8 +238,10 @@ final class PlayerModel: Identifiable {
     /// Its place may still be on its way to the server.
     @ObservationIgnored private var before: PlayerModel?
     /// Where a seek is heading: until mpv gets there or gives up, it still
-    /// tells the times from before.
-    @ObservationIgnored private var seeking: (target: Double, until: ContinuousClock.Instant)? {
+    /// tells the times from before. `begun`: mpv has set off. Until then, a
+    /// time near the target says nothing: after two quick jumps there and back,
+    /// it's the one from before the first.
+    @ObservationIgnored private var seeking: (target: Double, until: ContinuousClock.Instant, begun: Bool)? {
         // The way there doesn't count for what waits or runs out.
         didSet { if seeking == nil { followedAt = .now } }
     }
@@ -672,8 +674,8 @@ final class PlayerModel: Identifiable {
                 if floats { setAudioSession(active: true) }
             }
             report()
-        case .stateChanged(.seeking) where phase == .open && seeking == nil:
-            jumpsByWindow = true
+        case .stateChanged(.seeking) where phase == .open:
+            if seeking == nil { jumpsByWindow = true } else { seeking?.begun = true }
         case .stateChanged(.ended):
             // It went to the very end, and no position came from there.
             if jumpsByWindow, windowReachesEnd { position = length }
@@ -706,7 +708,7 @@ final class PlayerModel: Identifiable {
         if new < position { playback?.wentBack(position: new) }
         position = new
         jumpsByWindow = false
-        if let takes { seeking = (new, .now + takes) }
+        if let takes { seeking = (new, .now + takes, player.state == .seeking) }
         gate.jumped(paused: player.isPaused)
     }
 
@@ -726,7 +728,7 @@ final class PlayerModel: Identifiable {
         if now.duration > .zero, length != now.duration.seconds { length = now.duration.seconds }
         let new = now.position.seconds
         if let seeking {
-            let arrived = abs(new - seeking.target) < 2 && player.state != .seeking
+            let arrived = seeking.begun && abs(new - seeking.target) < 2 && player.state != .seeking
             guard arrived || ContinuousClock.now > seeking.until else { return }
             self.seeking = nil
         } else if jumpsByWindow {

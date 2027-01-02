@@ -248,6 +248,23 @@ struct PlayerTests {
         }
     }
 
+    /// mpv still says it's at the old spot when the second jump leads back there.
+    @Test func jumpingBackBeforeAJumpIsThereStaysThere() async throws {
+        try await play { model, _ in
+            for gap in [0, 5, 10, 20, 40] {
+                model.seek(to: 10)
+                try await eventually("it plays there") {
+                    model.player.state == .playing && abs(model.player.position.seconds - 10) < 2 && model.position > 10
+                }
+                let here = model.position
+                model.seek(to: 30)
+                try await Task.sleep(for: .milliseconds(gap))
+                model.seek(to: here)
+                try await always("it stays there, \(gap) ms later", for: .seconds(1)) { model.position < 20 }
+            }
+        }
+    }
+
     // MARK: Subtitles
 
     @Test func pictureSubtitlesComeBackAfterAJump() async throws {
