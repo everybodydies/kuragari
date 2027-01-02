@@ -245,6 +245,7 @@ These run by themselves. Each file in `.github/workflows` says at its top what i
 | `checks` | Every pull request, and `main` | All Rust tests, Clippy, and gitleaks, which looks for keys in every commit |
 | `codeql` | The same, and once a week | Looks for security holes in our own code |
 | `iphone` | The same, if the iPhone app or its Rust code changed | `scripts/ios-test.sh` on a Mac of GitHub's |
+| `screens` | A pull request that changes the desktop app | Pictures of its screens from before and after, on one page under "Artifacts" of the run. `scripts/screens.py` does the same here |
 | `libraries` | Every day, and when `Cargo.lock` changes | Looks for known security holes in the Rust libraries |
 | `links` | Once a week | Looks for dead links in the README and these documents |
 

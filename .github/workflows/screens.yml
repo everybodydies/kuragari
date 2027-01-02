@@ -1,0 +1,111 @@
+# Shows what a pull request changes on the desktop screens: pictures of ui-preview from before
+# and after. They are on one page, under "Artifacts" of the run. A difference is no error, so
+# it is only red when a screen can't be shown any more.
+#
+# As in checks.yml, nothing here gets a secret or may write.
+name: screens
+
+on:
+  pull_request:
+    paths: &paths
+      - ui/**
+      - src/**
+      - crates/**
+      - assets/**
+      - "!crates/ffi/**"
+      - Cargo.lock
+      - Cargo.toml
+      - scripts/screens.py
+      - .github/workflows/screens.yml
+  # Keeps main's ui-preview for the pull requests, which then build only their own.
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The same as in checks.yml, whose cache this reads.
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_BUILD_PIPELINING: false
+
+jobs:
+  compare:
+    name: Desktop screens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      # A pull request is checked out merged into main, so the commit before is main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Name the version before
+        id: before
+        env:
+          COMMIT: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
+        run: |
+          # By what it is built from, because most commits don't change that.
+          echo "commit=$(git rev-parse "$COMMIT")" >>"$GITHUB_OUTPUT"
+          echo "code=$(git ls-tree "$COMMIT" ui src crates assets Cargo.lock Cargo.toml | sha256sum | cut -c1-20)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: before/ui-preview
+          key: screens-${{ steps.before.outputs.code }}
+      - if: ${{ github.event_name == 'pull_request' || !steps.built.outputs.cache-hit }}
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - if: ${{ github.event_name == 'pull_request' || !steps.built.outputs.cache-hit }}
+        uses: ./.github/actions/linux-setup
+      - if: ${{ github.event_name == 'pull_request' || !steps.built.outputs.cache-hit }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: checks-test
+          save-if: false
+      - if: ${{ !steps.built.outputs.cache-hit }}
+        name: Build the version before
+        env:
+          COMMIT: ${{ steps.before.outputs.commit }}
+        run: |
+          now="$(git rev-parse HEAD)"
+          git checkout --quiet "$COMMIT"
+          cargo build --locked --bin ui-preview
+          mkdir -p before
+          strip -o before/ui-preview target/debug/ui-preview
+          git checkout --quiet "$now"
+      - if: ${{ !steps.built.outputs.cache-hit }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: before/ui-preview
+          key: screens-${{ steps.before.outputs.code }}
+      - if: ${{ github.event_name == 'pull_request' }}
+        name: Build the version after
+        run: cargo build --locked --bin ui-preview
+      - if: ${{ github.event_name == 'pull_request' }}
+        name: Compare
+        # Named, because only then a failure before the "|" counts.
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth xdotool imagemagick faketime libxkbcommon-x11-0 libgl1-mesa-dri fonts-noto-cjk
+          code=0
+          scripts/screens.py before/ui-preview target/debug/ui-preview screens.html | tee said.txt || code=$?
+          cat said.txt >>"$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Desktop screens::$(head -n 1 said.txt)"
+          exit "$code"
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: screens.html
+          # As it is, so that a browser can open it without unpacking.
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 14
