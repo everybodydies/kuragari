@@ -76,11 +76,12 @@ which takes a while; later runs reuse them.
   drivers, fontconfig and ALSA come from the system it runs on, the rest is
   inside. `package.sh` stops when something in it is too new or missing.
 - FFmpeg, mpv and what they need are pinned in `packaging/linux/sources.txt`.
-  Update them there; nothing else does it for you, so look for security fixes
-  before a release, above all in FFmpeg and OpenSSL. Lua, uchardet and
-  libxcb-xkb come from Ubuntu and stay as they were when Docker first built the
-  image: `docker build --pull --no-cache -t kuragari-linux-build packaging/linux`
-  gets their updates.
+  Renovate opens a pull request with new addresses (`.github/renovate.json5`), and
+  `packaging/linux/update-sources.py` then fills in the checksums. Renovate doesn't look
+  for security holes, so search for them before a release, above all in FFmpeg and
+  OpenSSL. Lua, uchardet and libxcb-xkb come from Ubuntu and stay as they were when
+  Docker first built the image: `docker build --pull --no-cache -t kuragari-linux-build
+  packaging/linux` gets their updates.
 - The GPL asks for the source of what is bundled. The build puts it in
   `kuragari-<version>-bundled-sources.tar`: publish that next to the AppImage.
 
