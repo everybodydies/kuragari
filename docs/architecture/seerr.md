@@ -1,6 +1,6 @@
 # Seerr
 
-Code: `crates/seerr/`, `crates/core/src/requests.rs`, `crates/core/src/next_season.rs`, `crates/core/src/seerr_link.rs`, `src/requests.rs`
+Code: `crates/seerr/`, `crates/core/src/requests.rs`, `crates/core/src/next_season.rs`, `crates/core/src/seerr_link.rs`, `crates/core/src/seerr_address.rs`, `src/requests.rs`
 
 How titles are requested, and what is asked for by itself.
 
@@ -17,6 +17,10 @@ download is), `approve`, `decline`, `retry` and `delete_request`,
 and `poster_url` for the TMDB image CDN. The key is sent as an
 `X-Api-Key` header marked sensitive, never in a URL. 403s for quota and
 missing permission are told apart.
+
+`seerr_address::find` finds the server from what was typed: without `http://`, without the
+port, or with the address of one of Seerr's pages. It asks each place what it is without the
+API key, and only Seerr gets that.
 
 ## Which seasons are missing
 

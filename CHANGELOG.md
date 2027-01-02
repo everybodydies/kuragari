@@ -35,6 +35,11 @@ says so.
 
 - A long tooltip near the top of the window is no longer cut off. (Linux)
 
+### Fixed
+
+- Seerr at home connects with a short address such as `192.168.1.20:5055`, and with
+  the address of any of its pages. If it doesn't work, Kuragari says what to check.
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:

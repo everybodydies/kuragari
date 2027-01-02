@@ -14,6 +14,7 @@ use crate::away;
 use crate::certificates::{self, Server};
 use crate::requests::{RestoreFailure, check, connected_label, restore_failure};
 use crate::saved::save_sign_in;
+use crate::seerr_address::{Trouble, connect_error_text, find};
 
 pub const URL_KEY: &str = "seerr.url";
 pub const SECRET_KEY: &str = "seerr.api_key";
@@ -228,12 +229,12 @@ pub fn connect<H: Host>(app: &Arc<H>, address: &str, api_key: String) {
         now.leave();
         match &client {
             Ok(_) => now.state.says(false, true, "Connecting…"),
-            Err(e) => now.state.says(false, false, e.to_string()),
+            Err(e) => now.state.says(false, false, connect_error_text(e)),
         }
         News::Other
     });
-    if let Ok(client) = client {
-        app.rt().spawn(first(app.clone(), client, api_key, generation));
+    if client.is_ok() {
+        app.rt().spawn(first(app.clone(), address.trim().to_owned(), api_key, generation));
     }
 }
 
@@ -276,34 +277,35 @@ async fn saving<H: Host>(app: &Arc<H>, work: impl FnOnce(&H) -> store::Result<()
     done.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
-async fn first<H: Host>(app: Arc<H>, mut client: Client, api_key: String, generation: u64) {
-    let mut checked = check(&client).await;
-    // From here on without the detour, and it is known which server's certificate it is.
-    if let Some(Ok(moved)) = client.moved_to().map(|to| Client::new(&to, &api_key)) {
-        let found = check(&moved).await;
-        if found.is_ok() || checked.is_err() {
-            (client, checked) = (moved, found);
+async fn first<H: Host>(app: Arc<H>, address: String, api_key: String, generation: u64) {
+    let checked = async {
+        let client = find(&address, &api_key).await?;
+        match check(&client).await {
+            Ok((status, user)) => Ok((client, status, user)),
+            Err(why) => Err(Trouble::new(why, &client)),
         }
-    }
-    let there = checked.is_ok();
-    let base = client.base_url().to_owned();
+    };
+    let checked = checked.await;
+    let connected = checked.as_ref().ok().map(|(client, ..)| client.clone());
     let current = change(&app, generation, |now| match checked {
-        Ok((status, user)) => {
-            now.state.says(true, false, connected_label(&base, &user, &status.version));
-            now.state.address.clone_from(&base);
-            (now.client, now.user) = (Some(client.clone()), Some(user));
+        Ok((client, status, user)) => {
+            let base = client.base_url();
+            now.state.says(true, false, connected_label(base, &user, &status.version));
+            now.state.address = base.to_owned();
+            (now.client, now.user) = (Some(client), Some(user));
             News::Other
         }
         Err(e) => {
-            log::warn!("seerr: connecting: {e}");
-            now.state.says(false, false, e.to_string());
-            now.state.refused = Server::of(&base).filter(|s| e.is_away() && trust::refused(s).is_some());
+            log::warn!("seerr: connecting: {}", e.why);
+            now.state.says(false, false, e.text());
+            now.state.refused = e.refused();
             News::Looks
         }
     });
-    if !current || !there {
+    let Some(client) = connected.filter(|_| current) else {
         return;
-    }
+    };
+    let base = client.base_url().to_owned();
     let saved = saving(&app, move |app| {
         let link = app.seerr_link();
         if link.generation() != generation {
