@@ -47,11 +47,7 @@ pub fn format_bytes(b: u64) -> String {
 
 pub fn subtitle_of(item: &Item) -> String {
     if item.kind == ItemKind::Episode {
-        match (item.parent_index_number, item.index_number) {
-            (Some(s), Some(e)) => format!("S{s} · E{e}"),
-            (None, Some(e)) => format!("E{e}"),
-            _ => String::new(),
-        }
+        crate::cards::episode_code(item)
     } else {
         item.production_year.map(|y| y.to_string()).unwrap_or_default()
     }

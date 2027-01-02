@@ -103,6 +103,27 @@ fn season_row<'a>(name: &str, episodes: &[&'a Item], states: &HashMap<String, St
     }
 }
 
+/// The episode that Play names, as a row over the others, by its id: "Next
+/// episode" with "S2 · E5" beside it. None for a show of one episode, whose
+/// season says the same.
+pub fn next_row<'a>(seasons: &'a [SeasonEpisodes], next: &str, states: &HashMap<String, State>, no_room: &HashSet<String>) -> Option<SeasonRow<'a>> {
+    let all: Vec<&Item> = seasons.iter().flat_map(|s| &s.episodes).collect();
+    let next = all.iter().copied().find(|e| e.id == next).filter(|_| all.len() > 1)?;
+    let mut row = season_row("Next episode", &[next], states, no_room);
+    let code = crate::cards::episode_code(next);
+    let state = match row.status.state {
+        "downloading" => "downloading",
+        "no-space" => "waiting for space",
+        "failed" => "download failed",
+        "paused" => "download paused",
+        "done" => "downloaded",
+        _ => "",
+    };
+    row.status.note = [code.as_str(), state].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+    row.status.short = code;
+    Some(row)
+}
+
 /// The menu's rows: "All seasons" (Specials aside) when there are two or
 /// more, then each season.
 pub fn season_rows<'a>(seasons: &'a [SeasonEpisodes], states: &HashMap<String, State>, no_room: &HashSet<String>) -> Vec<SeasonRow<'a>> {

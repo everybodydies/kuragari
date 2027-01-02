@@ -344,9 +344,10 @@ pub(crate) fn episode_shown(id: &str) -> Option<Episode> {
     LIST.with_borrow(|l| l.all.iter().find(|e| e.id == id).cloned())
 }
 
-/// Where the server has the episode `id` of those on the page.
-pub(crate) fn home_of(id: &str) -> Home {
-    LIST.with_borrow(|l| l.server.iter().flatten().find(|e| e.row.id == id).map(|e| e.home.clone())).unwrap_or_default()
+/// Where the server has the episode `id` of those on the page, and its number
+/// there, which the row of a special inside a regular season doesn't show.
+pub(crate) fn place_of(id: &str) -> (Home, Option<i32>) {
+    LIST.with_borrow(|l| l.server.iter().flatten().find(|e| e.row.id == id).map(|e| (e.home.clone(), e.number))).unwrap_or_default()
 }
 
 /// The server lists the episode `id`, as far as is known.
@@ -640,9 +641,9 @@ mod tests {
         let server = vec![Listed { home: home(1, "s1"), ..listed("e1", 1) }, Listed { home: home(0, "s0"), apart: true, ..listed("sp9", 9) }];
         // Another season may be picked already while this one still shows.
         LIST.set(List { season: "s1".into(), server: Some(server), ..List::default() });
-        assert_eq!(home_of("e1"), home(1, "s1"));
-        assert_eq!(home_of("sp9"), home(0, "s0"));
-        assert_eq!(home_of("gone"), Home::default());
+        assert_eq!(place_of("e1"), (home(1, "s1"), Some(1)));
+        assert_eq!(place_of("sp9"), (home(0, "s0"), Some(9)));
+        assert_eq!(place_of("gone"), (Home::default(), None));
         LIST.set(List::default());
     }
 

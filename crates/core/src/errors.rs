@@ -35,7 +35,7 @@ pub fn signin_error_text(e: &jellyfin::Error, address: &str, device: &str, sent:
             } else if h.is_timeout() {
                 format!("{address} didn't answer in time. Check that the server is running and {device} can reach it.")
             } else {
-                format!("Couldn't reach {address}. Check the address, that the server is running, and that {device} is online.")
+                format!("Couldn't reach {address}. Check the address and port, that the server is running, and that {device} is online.")
             }
         }
         jellyfin::Error::Status { status, .. } if *status >= 500 => {

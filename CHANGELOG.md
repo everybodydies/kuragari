@@ -15,6 +15,8 @@ says so.
   certificate. It shows you the certificate and asks before it sends your password,
   trusts only that one, and warns you if it changes. You can take this back in
   Settings.
+- The Download menu of a series begins with the next episode, so one can be downloaded
+  without looking for it.
 - Messages can be thrown away with the mouse, in any direction. (Linux)
 
 ### Better
@@ -29,6 +31,12 @@ says so.
 - The icon for the manga or novel an anime is based on opens MyAnimeList if that is
   connected and AniList isn't. Point at it to see where a click leads; on the iPhone,
   tap it.
+- A special is called "Special 1" instead of "S0 · E1", and one that stands among the
+  episodes of a season says "Special" there.
+- The subtitles in the player's menu are named by their language, and by their format
+  only where two would look the same. The button "Skip Parts" under the timeline is
+  now "Parts to Skip". (iPhone)
+- If a server can't be reached, the message also names the port to check.
 - Without a keychain, Kuragari says which programs keep your sign-ins. (Linux)
 
 ### Fixed

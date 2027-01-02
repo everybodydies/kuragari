@@ -156,7 +156,7 @@ in [motion.md](motion.md).
   times beside it, that grows under the
   finger, with a gap where each chapter starts. It moves half as far once the
   finger is 50 points away from it, and a quarter from 100. Under it are capsules with
-  words: Up Next, Chapters, Skip Parts, and at the right end one with speed,
+  words: Up Next, Chapters, Parts to Skip, and at the right end one with speed,
   audio and subtitles, and "…" (previous episode, sleep timer, sync, file
   info and, for anime, Songs in a panel at the side). They say what is on: the
   speed stands there as "1.5×", the subtitles' symbol is filled in, and a small

@@ -342,7 +342,7 @@ pub fn next_episode_text(tv: &TvDetails, today: Date, named: bool) -> Option<Str
         return None;
     }
     let when = day_text(date, today);
-    Some(join(&[format!("S{} · E{}", e.season, e.episode), if named { e.name.clone() } else { String::new() }, when]))
+    Some(join(&[crate::cards::code(e.season, e.episode), if named { e.name.clone() } else { String::new() }, when]))
 }
 
 pub const NEXT_EPISODE: &str = "Next episode";

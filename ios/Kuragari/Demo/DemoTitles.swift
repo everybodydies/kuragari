@@ -131,7 +131,7 @@ nonisolated class DemoTitles: DemoAccount, @unchecked Sendable {
                 return Face(id: n == 8 ? "" : "p\(n)", name: name, role: n % 4 == 3 ? "" : kind == .worst ? names[(n + 1) % names.count] : "Captain Reyes", initials: String(name.prefix(1)), photoUrl: n % 3 == 1 ? nil : "demo:\(n)")
             },
             seerrId: film ? "movie:\(number)" : "tv:\(number)",
-            badges: film ? badges : [], secondsLeft: film ? 2520 : nil, facts: facts(film: film), basedOn: film && kind != .empty ? BasedOn(icon: "book", kind: "Book", score: "", said: "Based on a book", line: "Book") : nil, nextEpisode: film ? nil : isEpisode ? "e4" : "e5",
+            badges: film ? badges : [], secondsLeft: film ? 2520 : nil, facts: facts(film: film), basedOn: film && kind != .empty ? BasedOn(icon: "book", kind: "Book", score: "", said: "Based on a book", line: "Book") : nil, nextEpisode: film ? nil : isEpisode ? "e4" : "e5", nextCode: film ? "" : isEpisode ? "S2 · E4" : "S2 · E5",
             versions: kind == .empty ? nil : versions(film: film),
             trailer: kind == .empty ? nil : film ? .file : .link(url: "https://www.youtube.com"), canDelete: true, hasSongs: kind != .empty
         )

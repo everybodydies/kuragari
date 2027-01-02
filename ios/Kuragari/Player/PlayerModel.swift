@@ -906,11 +906,15 @@ final class PlayerModel: Identifiable {
         // As the menu names them.
         let asked = audioToAskFor.enumerated().first { $1.index == source?.convertedAudio }.map { $1.title.isEmpty ? "Track \($0 + 1)" : $1.title }
         let heard = asked ?? audioChoices.first { $0.id == audio }?.title
-        let read = subtitleChoices.first { $0.id == subtitles }?.title
+        let read = choices(player.subtitleTracks).first { $0.id == subtitles }?.title
         return playback?.fileInfo(picture: picture, length: length, audio: heard, subtitles: read) ?? []
     }
 
-    var subtitleChoices: [Choice] { choices(player.subtitleTracks) }
+    /// Without their format, unless it tells two apart.
+    var subtitleChoices: [Choice] {
+        let all = choices(player.subtitleTracks)
+        return zip(all, subtitleNames(names: all.map(\.title))).map { Choice(id: $0.id, title: $1) }
+    }
 
     /// Why there are no subtitles to choose from.
     var subtitlesMissing: String {
