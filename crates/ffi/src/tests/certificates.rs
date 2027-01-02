@@ -18,8 +18,16 @@ type Shown = Arc<Mutex<TlsAcceptor>>;
 
 /// A new certificate, and what answers with it.
 fn own_made() -> (Vec<u8>, TlsAcceptor) {
-    let made = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).expect("a certificate");
-    let (certificate, key) = (made.cert.der().clone(), PrivatePkcs8KeyDer::from(made.signing_key.serialize_der()));
+    made_until(4096)
+}
+
+/// The same, but it expires with the start of `year`.
+fn made_until(year: i32) -> (Vec<u8>, TlsAcceptor) {
+    let mut params = rcgen::CertificateParams::new(vec!["localhost".to_owned()]).expect("a name");
+    params.not_after = rcgen::date_time_ymd(year, 1, 1);
+    let key = rcgen::KeyPair::generate().expect("a key");
+    let certificate = params.self_signed(&key).expect("a certificate").der().clone();
+    let key = PrivatePkcs8KeyDer::from(key.serialize_der());
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
@@ -152,4 +160,16 @@ async fn a_short_address_of_seerr_leads_to_the_question_before_the_key_is_sent()
     assert!(now.connected && now.asks.is_none(), "{}", now.label);
     assert_eq!(now.address, format!("https://localhost:{port}"));
     assert!(!app.server_trust(true).since.is_empty());
+}
+
+#[tokio::test]
+async fn the_question_says_when_an_own_certificate_has_expired() {
+    let server = server().await;
+    for (year, name) in [(2021, "Expired on"), (4096, "Valid until")] {
+        let port = in_front(&server, Arc::new(Mutex::new(made_until(year).1))).await;
+        let (store, secrets) = fresh();
+        let signed_in = launch(&store, &secrets).sign_in(format!("https://localhost:{port}"), "demo".into(), "demo".into()).await;
+        let Err(Error::Untrusted { question, .. }) = signed_in else { panic!("nobody trusts it") };
+        assert!(question.facts.iter().any(|fact| fact.name == name && fact.value.contains(&year.to_string())), "{question:?}");
+    }
 }

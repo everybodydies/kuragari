@@ -10,6 +10,7 @@ struct TrustSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
+    @State private var isScrolled = false
 
     /// The two to compare are what counts once it changed.
     private var facts: [TrustFact] {
@@ -49,7 +50,8 @@ struct TrustSheet: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .contentMargins(.top, 0, for: .scrollContent)
-            .barGround(stays: true)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
+            .barGround(stays: isScrolled)
             .safeAreaInset(edge: .bottom) {
                 answer
                     .padding(.horizontal, 20)

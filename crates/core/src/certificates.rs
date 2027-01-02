@@ -149,7 +149,9 @@ pub fn question(store: &Store, server: &Server, unsent: Unsent, device: &str) ->
         (_, None) => "Unknown".to_owned(),
     };
     let mut facts = vec![fact("Server", server.to_string()), fact("Issued by", issuer)];
-    facts.extend(until.clone().map(|day| fact("Valid until", day)));
+    // The server's own certificate can be past its day too, and the text doesn't say so.
+    let is_past = refused.valid_until.is_some_and(|until| until < store::unix_now());
+    facts.extend(until.clone().map(|day| fact(if is_past { "Expired on" } else { "Valid until" }, day)));
     let fingerprint = refused.fingerprint.to_string();
     let host = server.host();
     Some(match refused.instead_of {
