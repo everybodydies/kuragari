@@ -854,6 +854,8 @@ export component DetailsScreen inherits Rectangle {
                                     AnimeActions {
                                         room: root.info-w;
                                         rate-refocus: root.rate-refocus;
+                                        options-refocus: root.options-refocus;
+                                        sheet-opened(by-key) => { root.options-by-key = by-key; }
                                         rate-opened(by-key) => { root.rate-by-key = by-key; }
                                         edit(by-key) => { root.edit-absent(by-key); }
                                     }

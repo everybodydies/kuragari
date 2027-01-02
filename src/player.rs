@@ -61,7 +61,7 @@ use kuragari_core::skipping::Skipping;
 use kuragari_core::skips::{ShowSkips, show_skips};
 use kuragari_core::tracks::TrackChoice;
 use kuragari_core::trickplay::{Origin, Previews};
-pub(crate) use tracks::audio_to_keep;
+pub(crate) use tracks::{audio_to_keep, show_hud};
 use landing::Landing;
 pub(crate) use jump::{group_jumps, ordered as ordered_jump};
 use jump::How;
@@ -251,6 +251,9 @@ thread_local! {
     /// Bumped by every play / stop, so late responses for an older request
     /// are ignored.
     static PLAY_GEN: Cell<u64> = const { Cell::new(0) };
+    /// The `PLAY_GEN` that [`pause_to_leave`] last paused: a video that still loads
+    /// starts paused.
+    static LEFT: Cell<u64> = const { Cell::new(u64::MAX) };
     /// Send a progress report on the next poll (after a seek).
     static FORCE_REPORT: Cell<bool> = const { Cell::new(false) };
     /// The speed picked last, which a group doesn't change, for "Keep the
@@ -415,6 +418,21 @@ pub(crate) fn try_set(mpv: &Mpv, name: &str, value: impl libmpv2::SetData) {
 pub(crate) fn pause_for_group(mpv: &Mpv, pause: bool) {
     watch::forget_step();
     try_set(mpv, "pause", pause);
+}
+
+/// Another app or the browser opens: the episode waits for the user to come back
+/// and play on. A Watch Together group isn't stopped for one of them.
+pub(crate) fn pause_to_leave(w: &AppWindow) {
+    if crate::syncplay::in_group() {
+        return;
+    }
+    if !w.get_paused() {
+        pause_cancels(w);
+    }
+    LEFT.set(PLAY_GEN.get());
+    if let Some(mpv) = mpv().filter(|_| playing_item().is_some()) {
+        watch::send(mpv, &["set", "pause", "yes"]);
+    }
 }
 
 /// Like [`try_set`], for a command.

@@ -102,6 +102,21 @@ export component PlaybackPage inherits SettingsPage {
         }
         RowDivider { }
         ToggleRow {
+            title: "Show songs while playing";
+            description: "A note in the player when Kuragari knows the anime's opening or ending. Asks AnimeThemes while you watch and download.";
+            checked <=> Prefs.show-songs;
+            toggled => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ChoiceRow {
+            title: "Picking a song";
+            description: "In the player and in Songs. The other two are behind … there.";
+            options: [{ label: "Find it on Spotify", value: 0 }, { label: "Find it on YouTube", value: 1 }, { label: "Copy the name", value: 2 }];
+            value <=> Prefs.song-pick;
+            picked => { Prefs.changed(); }
+        }
+        RowDivider { }
+        ToggleRow {
             title: "Use chapter names when the server has no marks";
             description: "Finds these parts by chapters named Opening, Ending and so on. Server marks need Jellyfin 10.10 or newer and a plugin.";
             checked <=> Prefs.skip-by-chapters;

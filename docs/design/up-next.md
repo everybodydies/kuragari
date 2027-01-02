@@ -1,6 +1,6 @@
 # Up next and skipping
 
-Code: `ui/player.slint`, `ui/skip-parts.slint`, `src/player/up_next.rs`, `src/player/segments.rs`, `src/player/parts.rs`, `ios/Kuragari/Player/PartsPanel.swift`, `ios/Kuragari/Player/PlayerPanels.swift`
+Code: `ui/player.slint`, `ui/skip-parts.slint`, `src/player/up_next.rs`, `src/player/segments.rs`, `src/player/parts.rs`, `ios/Kuragari/Player/PartsPanel.swift`, `ios/Kuragari/Player/PlayerPanels.swift`, `ios/Kuragari/Browse/Songs.swift`
 
 Rules for every screen are in [DESIGN.md](../DESIGN.md), animations that every screen has
 in [motion.md](motion.md).
@@ -101,11 +101,29 @@ in [motion.md](motion.md).
   episode the next press of play starts the next one. Stopped over the
   credits, a fresh card comes over the last seconds.
 
+### The song
+
+With "Show songs while playing" (Settings > Playback, off at first), a note left of the
+skip button says that Kuragari knows the opening or ending that plays:
+
+- It comes and goes with what it stands beside: the skip button, "Skipped intro · Go
+  back" or the Up next card. Where there is none of them, it shows for 5 s. For a minute
+  after the part it is there with the controls, and `H` works on.
+- While a skip counts down it waits, as "Go back" and "Cancel" need the room.
+- Under the pointer or with the keys it opens to the left into "Haru · Yorushika". The
+  note and the skip button stay where they are. A click does what "Picking a song" says.
+- Spotify and YouTube open over the player, so finding a song pauses the episode, but
+  never a Watch Together group. Copying the name and opening Songs don't.
+- Where the Up next card leaves no room beside it, the note goes over its left corner.
+- On the timeline, the name takes the chapter's place over the part where it is heard.
+- A name that isn't sure, such as with two openings that may be it, isn't shown.
+
 ### Animations
 
 | What | How |
 |---|---|
 | Skip intro | Fades up in 200 ms while rising 12 px (300 ms); after 5 s with the controls hidden it steps back to a quieter ghost (70 %) over 400 ms. A new label cross-fades in place; it leaves in 140 ms. Unused for "Hide skip button after" (5 s at first) it leaves in 240 ms, and from then on comes and goes with the controls. "Cancel" beside a countdown arrives with it and fades out where it is (140 ms) as the button narrows |
+| Song | Arrives and leaves as Skip intro, and moves with it in 240 ms. It opens into its name in 240 ms and closes the same way, turning back wherever it is |
 | Up next | Fades in and rises 16 px over 420 ms; the still pushes in to 106 % over the countdown (not with Reduce motion) while an accent bar drains along its bottom edge. It fades out in 140 ms with its last words |
 
 ## iPhone
@@ -127,6 +145,11 @@ in [motion.md](motion.md).
   same rules as on the desktop: pausing or jumping elsewhere calls off a skip that counts down, and
   its button stays. The Up next list and the file info slide in from the right, and sync sits at
   the top, clear of the subtitles; both take the controls' place.
+- **The song's note** opens with a tap, picks the song with the next one and closes after
+  5 s or with the controls. While it says the name, the title makes room. Beside the Up
+  Next card it stands at the top, clear of the subtitles, and with the controls at the
+  foot, clear of the play button. While the timeline is dragged, the time and the name
+  stand under the picture without a bubble, a song with the note before it.
 - **Parts to skip** under the timeline ("Skip Parts") slides in from the right like
   Up next: the four parts, the user's own and "Add a Part", then a page for each
   with its chapters, and marking by hand. While a part is marked the picture moves beside the panel, with the

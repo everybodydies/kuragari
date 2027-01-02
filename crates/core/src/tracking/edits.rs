@@ -262,6 +262,33 @@ pub async fn anime_mapper(app: &Arc<impl Host>) -> Option<animemap::Mapper> {
     t.mapper(&anime_lists_dir(app)).await.inspect_err(|_| crate::again::note_unanswered()).ok()
 }
 
+/// Whether a movie or series of the library is anime, as far as that is known
+/// without asking anyone: by what Jellyfin says, by a match corrected by hand, or by
+/// the anime lists if they are loaded. Never a collection, which has the genres of its
+/// titles.
+pub fn known_anime(title: &Item) -> bool {
+    if !matches!(title.kind, ItemKind::Movie | ItemKind::Series) {
+        return false;
+    }
+    let ids = ids_of(title);
+    // TMDB has no genre for it.
+    let drawn = title.genres.iter().any(|g| g.eq_ignore_ascii_case("animation"));
+    let japanese = title.production_locations.iter().any(|l| l.eq_ignore_ascii_case("japan"));
+    if says_anime(title) || (drawn && japanese) || ids.anilist.is_some() || title.provider_id("AniDB").is_some() {
+        return true;
+    }
+    if match_fixes::with(|f| f.is_anime(&title.id)) {
+        return true;
+    }
+    let Some(mapper) = TRACKER.get().and_then(|t| t.loaded_mapper()) else { return false };
+    let (tvdb, tmdb) = (parse_id(title, "Tvdb"), parse_id(title, "Tmdb"));
+    match title.kind {
+        ItemKind::Movie => mapper.resolve_movie(tmdb, imdb_id(title).as_deref()).is_some(),
+        ItemKind::Series => !mapper.series_of_show(tvdb, tmdb).is_empty(),
+        _ => false,
+    }
+}
+
 /// Where a library episode is on AniList: the entry `wanted` accepts and its
 /// number there. A correction (Fix match) decides alone; otherwise
 /// Jellyfin's own AniList ids and the anime lists are asked in turn. The

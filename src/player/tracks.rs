@@ -267,7 +267,7 @@ pub(super) fn cycle_subtitle(app: &AppRef, mpv: &'static Mpv) {
 }
 
 /// Shows `text` in the player's top HUD.
-pub(super) fn show_hud(w: &AppWindow, text: &str) {
+pub(crate) fn show_hud(w: &AppWindow, text: &str) {
     let st = w.global::<AppState>();
     st.set_player_hud(text.into());
     st.set_player_hud_seq(st.get_player_hud_seq().wrapping_add(1));

@@ -3,6 +3,15 @@
 For both apps, on Linux and on the iPhone. A change that is only in one of them
 says so.
 
+## Not released yet
+
+### New
+
+- Songs lists the openings and endings of an anime. One press finds a song on Spotify
+  or YouTube, or copies its name. You find it in the menu of an anime's page and in the
+  player's menu. If you turn on "Show songs while playing" in the settings, a note beside
+  the skip button and the timeline name the song that plays.
+
 ## 0.9.0 (2027-01-02)
 
 The first version, 0.9.0, and still a beta. What Kuragari can do:

@@ -70,6 +70,12 @@ pub struct Prefs {
     /// Seconds until a skip button that nobody presses leaves, and then only
     /// shows with the controls. 0: it stays.
     pub hide_skip_after: u32,
+    /// The player shows that it knows the song of an opening or ending. Off,
+    /// AnimeThemes is only asked by the Songs list.
+    pub show_songs: bool,
+    /// What picking a song does: 0 finds it on Spotify, 1 on YouTube, 2 copies its
+    /// name.
+    pub song_pick: u8,
     /// Where the server marked nothing, chapter names say what to skip.
     pub skip_by_chapters: bool,
     pub rewind_on_resume: u32,
@@ -259,6 +265,8 @@ impl Default for Prefs {
             skip_delay: 0,
             skip_joined: true,
             hide_skip_after: 5,
+            show_songs: false,
+            song_pick: 0,
             skip_by_chapters: true,
             rewind_on_resume: 0,
             skip_small: 10,
@@ -412,6 +420,7 @@ impl Prefs {
             (&mut self.request_seasons, 3),
             (&mut self.request_next_season, 2),
             (&mut self.delete_watched, 3),
+            (&mut self.song_pick, 2),
         ] {
             *choice = (*choice).min(last);
         }
@@ -1371,6 +1380,8 @@ fn to_ui(w: &AppWindow, p: &Prefs) {
     u.set_skip_delay(i(p.skip_delay));
     u.set_skip_joined(p.skip_joined);
     u.set_hide_skip_after(i(p.hide_skip_after));
+    u.set_show_songs(p.show_songs);
+    u.set_song_pick(i(p.song_pick));
     u.set_skip_by_chapters(p.skip_by_chapters);
     u.set_rewind_on_resume(i(p.rewind_on_resume));
     u.set_skip_small(i(p.skip_small));
@@ -1481,6 +1492,8 @@ fn from_ui(w: &AppWindow, old: &Prefs) -> Prefs {
         skip_delay: u32_of(u.get_skip_delay()),
         skip_joined: u.get_skip_joined(),
         hide_skip_after: u32_of(u.get_hide_skip_after()),
+        show_songs: u.get_show_songs(),
+        song_pick: u8_of(u.get_song_pick()),
         skip_by_chapters: u.get_skip_by_chapters(),
         rewind_on_resume: u32_of(u.get_rewind_on_resume()),
         skip_small: u32_of(u.get_skip_small()),

@@ -13,7 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::home::Choices;
 use crate::tracking::SavedRules;
-use crate::player::{REWIND_MAX, SKIP_MAX};
+use crate::player::{REWIND_MAX, SKIP_MAX, SongPick};
 use crate::{
     CardSize, DownloadSettings, Error, Inner, Kuragari, LibraryLanguages, LookSettings, MessageSettings, NewsSettings, PlayerSettings, Result, SeerrSettings,
     SkipMode, SoundChannels, StyledSubtitles, SubtitleBox, SubtitlesShown,
@@ -59,6 +59,8 @@ struct File {
     skip_delay: u32,
     skip_joined: bool,
     hide_skip_after: u32,
+    show_songs: bool,
+    song_pick: u8,
     skip_by_chapters: bool,
     rewind_on_resume: u32,
     skip_small: u32,
@@ -434,6 +436,8 @@ impl File {
             skip_delay: p.skip_delay,
             skip_joined: p.skip_joined,
             hide_skip_after: p.hide_skip_after,
+            show_songs: p.show_songs,
+            song_pick: p.song_pick.number(),
             skip_by_chapters: p.skip_by_chapters,
             rewind_on_resume: p.rewind_on_resume,
             skip_small: p.skip_length,
@@ -570,6 +574,8 @@ impl Kuragari {
             skip_delay: f.skip_delay,
             skip_joined: f.skip_joined,
             hide_skip_after: f.hide_skip_after,
+            show_songs: f.show_songs,
+            song_pick: SongPick::from_number(f.song_pick),
             skip_by_chapters: f.skip_by_chapters,
             show_chapters: f.show_chapters,
             rewind_on_resume: f.rewind_on_resume,

@@ -1,0 +1,436 @@
+// Songs: the openings and endings of an anime, to copy or to search for on
+// Spotify and YouTube. Rust opens it (AppState.songs-open) and fills it
+// (src/songs.rs), from the menu on a title's page or in the player.
+
+import { Theme } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { AppState, SongRow } from "state.slint";
+import { EmptyState, ErrorState, FocusRing, Icon, IconButton, KeyFocus, ScrollIndicator, ServiceIcon, SheetEnd, Spinner, Viewport } from "components.slint";
+import { MenuPanel, MenuRow } from "menu.slint";
+import { FadeIn, Switch } from "settings-widgets.slint";
+
+component SongLine inherits VerticalLayout {
+    in property <SongRow> song;
+    in property <bool> copied;
+    // Its menu is open.
+    in property <bool> lit;
+    callback more(length, length);
+    // What a click does.
+    property <bool> copies: AppState.offline || Prefs.song-pick == 2;
+    property <string> service: Prefs.song-pick == 1 ? "YouTube" : "Spotify";
+    callback copy();
+    callback focused();
+    function pick() {
+        if root.copies { root.copy(); } else { AppState.song-find(root.song, Prefs.song-pick); }
+    }
+    if root.song.heading != "": Rectangle {
+        height: heading.preferred-height + Theme.sp-2;
+        heading := Text {
+            x: Theme.sp-3;
+            width: parent.width - 2 * Theme.sp-3;
+            text: root.song.heading;
+            color: Theme.accent;
+            font-size: Theme.size-caption;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+    }
+    row := Rectangle {
+        property <bool> hot: touch.has-hover || more-button.hovered || keys.has-focus || root.lit;
+        border-radius: Theme.radius-control;
+        background: Theme.row-fill(touch.pressed, self.hot);
+        animate background { duration: Theme.fast; easing: ease-out; }
+        accessible-role: button;
+        accessible-label: (root.copies ? "Copy the name" : "Find on " + root.service) + ": " + root.song.title + (root.song.artist == "" ? "" : ", " + root.song.artist);
+        accessible-action-default => { root.pick(); }
+        keys := KeyFocus {
+            activated => { root.pick(); }
+            got-focus => { root.focused(); }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.pick(); }
+        }
+        HorizontalLayout {
+            padding: Theme.sp-3;
+            padding-top: Theme.sp-2;
+            padding-bottom: Theme.sp-2;
+            spacing: Theme.sp-3;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                spacing: Theme.sp-1;
+                alignment: center;
+                Text {
+                    text: root.song.title;
+                    color: Theme.text;
+                    font-size: Theme.size-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: (root.song.artist == "" ? "" : root.song.artist + " · ") + root.song.label + (root.song.episodes == "" ? "" : " · " + root.song.episodes);
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                }
+            }
+            if root.copied: Text {
+                horizontal-stretch: 0;
+                text: "Copied";
+                color: Theme.text-secondary;
+                font-size: Theme.size-caption;
+                vertical-alignment: center;
+            }
+            // Spotify's is never smaller, and neither may be tinted.
+            if !root.copied: Rectangle {
+                horizontal-stretch: 0;
+                width: 21px;
+                opacity: row.hot ? 1 : 0;
+                animate opacity { duration: Theme.fast; easing: ease-out; }
+                if root.copies: Icon { name: "copy"; size: 18px; color: Theme.text; }
+                if !root.copies: ServiceIcon { service: root.service; size: 21px; color: #ffffff; } // own value: a logo may not be tinted
+            }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                more-button := IconButton {
+                    size: 32px;
+                    icon-size: 18px;
+                    icon: "more";
+                    label: "More";
+                    clicked => { root.more(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+                    changed has-focus => { if self.has-focus { root.focused(); } }
+                }
+            }
+        }
+        if keys.has-focus: FocusRing {
+            w: row.width;
+            h: row.height;
+            gap: 0px;
+        }
+    }
+}
+
+export component SongsSheet inherits Rectangle {
+    // The keys come back here when what had them is gone.
+    public function take-focus() { keys.focus(); }
+    property <bool> open: AppState.songs-open;
+    property <bool> loading: AppState.songs-loading;
+    property <bool> failed: AppState.songs-error != "";
+    property <bool> empty: AppState.songs.length == 0;
+
+    // The song whose "…" is open, -1 for none.
+    property <int> menu-of: -1;
+    // What a click doesn't do already: 0 Spotify, 1 YouTube, 2 copy.
+    property <[int]> others: Prefs.song-pick == 0 ? [1, 2] : Prefs.song-pick == 1 ? [0, 2] : [0, 1];
+    // The row the keys or the pointer are on, and the one picked, -1 for none.
+    property <int> cur: -1;
+    property <bool> by-key: false;
+    property <int> picked: -1;
+    property <length> menu-x;
+    property <length> menu-y;
+    property <bool> closing: false;
+    property <bool> menu-open: more.is-open;
+    changed menu-open => { AppState.menu-open = self.menu-open; }
+    function pick(i: int) {
+        if root.closing { return; }
+        root.picked = root.others[i];
+        root.closing = true;
+    }
+    more := PopupWindow {
+        close-policy: no-auto-close;
+        forward-focus: menu-keys;
+        width: Viewport.width;
+        height: Viewport.height;
+        MenuPanel {
+            closing <=> root.closing;
+            closed => {
+                more.close();
+                if root.picked == 2 { root.copy(root.menu-of); }
+                else if root.picked >= 0 { AppState.song-find(AppState.songs[root.menu-of], root.picked); }
+                root.menu-of = -1;
+            }
+            panel-width: 220px;
+            panel-x: root.menu-x - 220px;
+            panel-y: root.menu-y + Theme.sp-1;
+            panel-height: rows.preferred-height;
+            label: "Song";
+            menu-keys := FocusScope {
+                focus-on-click: false;
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab {
+                        root.closing = true;
+                    } else if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                        root.by-key = true;
+                        root.cur = root.cur < 0 ? (event.text == Key.DownArrow ? 0 : 1) : 1 - root.cur;
+                    } else if (event.text == Key.Return || event.text == " ") && root.cur >= 0 && !event.repeat {
+                        root.pick(root.cur);
+                    }
+                    accept
+                }
+            }
+            rows := VerticalLayout {
+                padding: Theme.sp-1;
+                for other[i] in root.others: MenuRow {
+                    service: other == 0 ? "Spotify" : other == 1 ? "YouTube" : "";
+                    icon: other == 2 ? "copy" : "";
+                    text: other == 2 ? "Copy the name" : "Find on " + self.service;
+                    lit: root.cur == i;
+                    ringed: root.by-key && root.cur == i;
+                    hovered => { root.cur = i; root.by-key = false; }
+                    picked => { root.pick(i); }
+                }
+            }
+        }
+    }
+    // Its song is gone.
+    function drop-menu() {
+        if more.is-open { root.picked = -1; root.closing = true; }
+    }
+
+    // The song whose name was just copied, -1 for none.
+    property <int> copied: -1;
+    copied-timer := Timer {
+        interval: 2s;
+        running: root.copied >= 0;
+        triggered => { root.copied = -1; }
+    }
+    function copy(i: int) {
+        name.text = AppState.songs[i].copy;
+        name.select-all();
+        name.copy();
+        root.copied = i;
+        copied-timer.restart();
+    }
+    // Only a text input can copy.
+    name := TextInput {
+        visible: false;
+        enabled: false;
+        read-only: true;
+        single-line: true;
+    }
+
+    // Stays drawn while it fades out.
+    visible: open || scrim.opacity > 0.01;
+    // Follows `open` one tick later when opening, so its entrance animates.
+    property <bool> entered: false;
+    Timer {
+        interval: 1ms;
+        running: root.open && !root.entered;
+        triggered => { root.entered = true; }
+    }
+    changed open => {
+        if !root.open { root.entered = false; root.drop-menu(); }
+        root.copied = -1;
+        if root.open {
+            list.content-y = 0px;
+            keys.focus();
+        }
+    }
+    // Try again is gone.
+    changed loading => {
+        root.copied = -1;
+        root.drop-menu();
+        if root.loading && root.open { keys.focus(); }
+    }
+
+    function close() { AppState.songs-close(); }
+    function scroll(by: length) {
+        list.content-y = Math.clamp(list.content-y - by, Math.min(0px, list.height - list.content-height), 0px);
+    }
+
+    scrim := Rectangle {
+        background: Theme.scrim;
+        opacity: root.entered ? 1 : 0;
+        animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+        TouchArea {
+            clicked => { root.close(); }
+            // Over a video the wheel would change the volume.
+            scroll-event(e) => { accept }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.close();
+                return accept;
+            }
+            if event.text == Key.Return && root.failed && !event.repeat {
+                AppState.songs-retry();
+                return accept;
+            }
+            if event.text == Key.DownArrow { root.scroll(60px); return accept; }
+            if event.text == Key.UpArrow { root.scroll(-60px); return accept; }
+            if event.text == Key.PageDown { root.scroll(list.height); return accept; }
+            if event.text == Key.PageUp { root.scroll(-list.height); return accept; }
+            // Tab moves between the controls; SheetEnd keeps it in the sheet.
+            // Everything else stops here.
+            if keys.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { sheet-end.focus(); }
+            event.text == Key.Tab || event.text == Key.Backtab ? reject : accept
+        }
+
+        panel := Rectangle {
+            width: Math.min(560px, root.width - 32px);
+            property <length> list-height: root.empty ? 208px : lines.preferred-height;
+            property <length> foot-height: root.empty ? Theme.sp-5 : foot.preferred-height;
+            height: Math.min(head.preferred-height + self.list-height + self.foot-height, root.height - 32px);
+            // Eases to the songs once they are there.
+            animate height { duration: root.entered ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+            clip: true;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2 + self.rise;
+            // Rises 12 px and settles from 98 % as it opens; drops back a
+            // little as it closes (the sheet pattern, as RequestSheet).
+            property <length> rise: root.entered ? 0px : Theme.travel(12px);
+            animate rise { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? ease-out-quint : ease-in; }
+            opacity: root.entered ? 1 : 0;
+            transform-scale: root.entered || Prefs.reduce-motion ? 1 : 0.98;
+            animate opacity { duration: root.entered ? Theme.sheet-in : Theme.sheet-out; easing: root.entered ? ease-out : ease-in; }
+            animate transform-scale { duration: Theme.ms(root.entered ? Theme.move : Theme.leave); easing: root.entered ? ease-out-quint : ease-in; }
+            border-radius: Theme.radius-panel;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: Theme.shadow-sheet;
+
+            // Clicks and the wheel must not reach the scrim.
+            TouchArea {
+                scroll-event(e) => { accept }
+            }
+
+            head := HorizontalLayout {
+                y: 0px;
+                height: self.preferred-height;
+                // As Watch Together's.
+                padding: Theme.sp-5;
+                padding-top: Theme.sp-4;
+                padding-bottom: Theme.sp-3;
+                VerticalLayout {
+                    spacing: Theme.sp-1;
+                    HorizontalLayout {
+                        spacing: Theme.sp-3;
+                        Rectangle {
+                            width: 22px;
+                            Icon { name: "songs"; size: 22px; color: Theme.accent; }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Songs";
+                            color: Theme.text;
+                            font-size: Theme.size-headline;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            size: 32px;
+                            icon-size: 16px;
+                            icon: "close";
+                            label: "Close";
+                            tip-keys: ["Esc"];
+                            clicked => { root.close(); }
+                        }
+                    }
+                    Text {
+                        text: AppState.songs-title;
+                        color: Theme.text-secondary;
+                        font-size: Theme.size-caption;
+                        overflow: elide;
+                    }
+                }
+            }
+            Rectangle {
+                y: head.height;
+                height: max(0px, panel.height - head.height - panel.foot-height);
+                if root.loading: Spinner { size: 28px; }
+                if !root.loading && root.failed: FadeIn {
+                    width: parent.width - 2 * Theme.sp-5;
+                    height: parent.height;
+                    ErrorState {
+                        title: "Couldn't load the songs";
+                        message: AppState.songs-error;
+                        retry => { AppState.songs-retry(); }
+                    }
+                }
+                if !root.loading && !root.failed && root.empty: FadeIn {
+                    width: parent.width - 2 * Theme.sp-5;
+                    height: parent.height;
+                    EmptyState {
+                        icon: "songs";
+                        title: "No songs known";
+                        message: "AnimeThemes has no opening or ending for this anime yet.";
+                    }
+                }
+                list := Flickable {
+                    interactive: self.content-height > self.height;
+                    content-width: self.width;
+                    content-height: lines.preferred-height;
+                    lines := VerticalLayout {
+                        width: list.width;
+                        padding-left: Theme.sp-3;
+                        padding-right: Theme.sp-3;
+                        for song[i] in AppState.songs: line := SongLine {
+                            padding-top: song.heading == "" ? 0px : i > 0 ? Theme.sp-4 : Theme.sp-1;
+                            song: song;
+                            lit: root.menu-of == i;
+                            copied: root.copied == i;
+                            more(x, y) => { root.menu-of = i; root.menu-x = x; root.menu-y = y; root.cur = -1; root.by-key = false; root.picked = -1; more.show(); }
+                            copy => { root.copy(i); }
+                            focused => {
+                                list.content-y = Math.clamp(list.content-y, -line.y, Math.max(-line.y, list.height - line.y - line.height));
+                            }
+                        }
+                    }
+                }
+                ScrollIndicator {
+                    x: parent.width - self.width - Theme.sp-1;
+                    height: parent.height;
+                    viewport-height: list.height;
+                    content-height: list.content-height;
+                    content-y <=> list.content-y;
+                }
+            }
+            foot := VerticalLayout {
+                y: panel.height - self.height;
+                height: self.preferred-height;
+                visible: !root.empty;
+                padding: Theme.sp-5;
+                padding-top: Theme.sp-3;
+                spacing: Theme.sp-4;
+                Text {
+                    text: "Names from AnimeThemes. A click " + (AppState.offline || Prefs.song-pick == 2 ? "copies the name." : "looks for the song on " + (Prefs.song-pick == 1 ? "YouTube." : "Spotify."));
+                    color: Theme.text-secondary;
+                    font-size: Theme.size-caption;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Theme.hairline;
+                }
+                // As in Settings.
+                HorizontalLayout {
+                    spacing: Theme.sp-3;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Show songs while playing";
+                        color: Theme.text;
+                        font-size: Theme.size-body;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Switch {
+                        label: "Show songs while playing";
+                        checked <=> Prefs.show-songs;
+                        toggled => { Prefs.changed(); }
+                    }
+                }
+            }
+        }
+        sheet-end := SheetEnd { to-start => { keys.focus(); } }
+    }
+}

@@ -499,6 +499,11 @@ component SeekBar inherits Rectangle {
     property <float> hover-fraction: Math.clamp(touch.mouse-x / Math.max(1px, root.width), 0, 1);
     property <float> preview-fraction: root.dragging ? root.drag-fraction : root.hover-fraction;
     property <float> preview-time: root.preview-fraction * root.duration;
+    // An episode has one opening and one ending at most.
+    property <bool> on-song: root.over-song(0) || root.over-song(1);
+    pure function over-song(i: int) -> bool {
+        return i < AppState.song-parts.length && AppState.song-parts[i].from <= root.preview-time && AppState.song-parts[i].to > root.preview-time;
+    }
     // Right after a click the fill and thumb glide to the new spot, so the
     // jump reads as cause and effect; a drag then follows the pointer.
     property <bool> glide: false;
@@ -647,8 +652,27 @@ component SeekBar inherits Rectangle {
             padding-bottom: 5px;
             spacing: 0;
             alignment: center;
-            // Name of the chapter under the pointer, if any.
-            for c[i] in root.show-chapters ? root.chapters : []: HorizontalLayout {
+            // The song of the opening or ending under the pointer, else the
+            // name of the chapter, if any.
+            for s in AppState.song-parts: HorizontalLayout {
+                if s.from <= root.preview-time && s.to > root.preview-time: HorizontalLayout {
+                    padding-right: Theme.sp-2;
+                    spacing: Theme.sp-1;
+                    Rectangle {
+                        width: 12px;
+                        Icon { name: "songs"; size: 12px; color: Theme.text; }
+                    }
+                    Text {
+                        vertical-alignment: center;
+                        text: s.name;
+                        color: Theme.text;
+                        font-size: Theme.size-caption;
+                        max-width: 220px;
+                        overflow: elide;
+                    }
+                }
+            }
+            for c[i] in root.show-chapters && !root.on-song ? root.chapters : []: HorizontalLayout {
                 if c.title != "" && c.time <= root.preview-time
                     && (i + 1 >= root.chapters.length || root.chapters[i + 1].time > root.preview-time): HorizontalLayout {
                     padding-right: 8px;
@@ -1304,6 +1328,13 @@ export component PlayerOverlay inherits Rectangle {
     public function show-help() {
         root.menu = 0;
         KeysSheet.open = true;
+        root.poke();
+    }
+
+    // As that one, a sheet of the window's (songs-sheet.slint).
+    function show-songs() {
+        root.menu = 0;
+        AppState.songs-of-playing();
         root.poke();
     }
 
@@ -2363,6 +2394,7 @@ export component PlayerOverlay inherits Rectangle {
             y: panel.y - self.height - 4px + self.drop;
             settings-menu := PlaybackSettings {
                 show-help => { root.show-help(); }
+                show-songs => { root.show-songs(); }
                 marking => { root.menu = 0; root.poke(); }
                 let-go => { root.release-focus(); }
                 open: root.menu == 4;
@@ -2622,6 +2654,135 @@ export component PlayerOverlay inherits Rectangle {
         key: "Esc";
         picked => { root.stop-skip(); root.poke(); }
         let-go => { root.release-focus(); }
+    }
+
+    // Kuragari knows the song of the opening or ending that plays: a note left of
+    // what else is in the corner, which opens into the name. A click looks for the
+    // song; without internet it copies the name.
+    song := Reveal {
+        property <string> live: AppState.song-now;
+        property <string> shown-text;
+        init => { self.shown-text = self.live; }
+        changed live => { if self.live != "" { self.shown-text = self.live; } }
+        property <string> does: AppState.offline || Prefs.song-pick == 2 ? "Copy the name" : "Find on " + (Prefs.song-pick == 1 ? "YouTube" : "Spotify");
+        property <bool> named: song-touch.has-hover || song-keys.has-focus;
+        // It comes and goes with what stands there.
+        property <bool> beside-shown: skip.open || up.open || where-box.open;
+        open: self.live != "" && (root.controls-visible || self.beside-shown || AppState.song-alone || self.named) && !root.cards-aside && !root.marking;
+        changed open => {
+            if self.open { self.place(); }
+            else if song-keys.has-focus { root.release-focus(); }
+        }
+        rise: 12px;
+        fade-in: 200ms; // own value: as BesideSkip
+        move-in: 300ms; // own value: as BesideSkip
+        fade-out: skip.fade-out;
+        // Left of the next episode, the question about a part or Skip, until that has
+        // faded out: moving earlier it would run over it.
+        property <bool> by-next: up.live != "" || up.visible;
+        property <length> beside: self.by-next ? up.x : where-box.live || where-box.visible ? where-box.x : skip.open || skip.visible ? skip.x : root.width - Theme.sp-5 + Theme.sp-2;
+        // They leave it no room: over their left corner.
+        property <bool> over: self.beside < Theme.sp-5 + self.height + Theme.sp-2;
+        property <length> under: self.by-next ? up.height : where-box.height;
+        // Stays put as it leaves, whatever it stood beside.
+        property <length> kept-right;
+        property <length> kept-left;
+        property <length> kept-under;
+        property <bool> kept-over;
+        function place() {
+            if !self.open { return; }
+            self.kept-right = self.beside - Theme.sp-2;
+            self.kept-left = self.beside;
+            self.kept-under = self.under + Theme.sp-2;
+            self.kept-over = self.over;
+        }
+        changed beside => { self.place(); }
+        changed under => { self.place(); }
+        changed over => { self.place(); }
+        song-shown := Settled { open: song.open; }
+        animate kept-right { duration: song-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+        x: self.kept-over ? self.kept-left : self.kept-right - self.width;
+        y: root.height - self.height - skip.lift - (self.kept-over ? self.kept-under : 0px) + self.drop;
+        property <length> space: self.kept-over ? root.width - self.kept-left - Theme.sp-5 : self.kept-right - Theme.sp-5;
+        property <length> name-width: Math.min(song-name.preferred-width, self.space - self.height - Theme.sp-4);
+        width: self.height + (self.named ? self.name-width + Theme.sp-4 : 0px);
+        animate width { duration: song-shown.yes ? Theme.ms(Theme.move) : 0ms; easing: ease-out-quint; }
+        height: 44px;
+        accessible-role: button;
+        accessible-label: self.does + ": " + self.shown-text;
+        accessible-action-default => { root.pick-song(); }
+        song-keys := KeyFocus {
+            enabled: song.open;
+            activated => { root.pick-song(); }
+            changed has-focus => { PlayerFocus.count = Math.max(0, PlayerFocus.count + (self.has-focus ? 1 : -1)); }
+        }
+        Pressable {
+            pressed: song-touch.pressed;
+            border-radius: Theme.radius-control;
+            background: song-touch.pressed ? Theme.glass-pressed
+                : song-touch.has-hover ? Theme.glass-hover : Theme.glass-strong;
+            border-width: 1px;
+            border-color: #ffffff33; // own value: as BesideSkip
+            clip: true;
+            // The note keeps its place while the name comes out beside it.
+            Icon {
+                x: song.kept-over ? (song.height - self.width) / 2 : parent.width - (song.height + self.width) / 2;
+                name: "songs";
+                size: 16px;
+                color: Theme.text;
+            }
+            song-name := Text {
+                x: song.kept-over ? song.height : parent.width - song.height - self.width;
+                width: song.name-width;
+                height: parent.height;
+                text: song.shown-text;
+                color: Theme.text;
+                font-size: Theme.size-body;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+                opacity: song.named ? 1 : 0;
+                animate opacity { duration: Theme.fade(Theme.appear); easing: ease-out; }
+            }
+            song-touch := PressArea {
+                w: parent.width;
+                h: parent.height;
+                scale: parent.transform-scale;
+                clicked => { root.pick-song(); }
+            }
+        }
+        if song-keys.has-focus: FocusRing {
+            w: song.width;
+            h: song.height;
+        }
+        // As wide as the open button from the start: a tip goes when its control moves.
+        HoverTip {
+            x: song.kept-over ? 0px : song.width - self.width;
+            width: song.height + song.name-width + Theme.sp-4;
+            text: song.does;
+            keys: ["H"];
+            shown: song.open && song.named;
+            focused: song-keys.has-focus;
+            pressed: song-touch.pressed;
+        }
+    }
+
+    // Only a text input can copy.
+    song-copier := TextInput {
+        visible: false;
+        enabled: false;
+        read-only: true;
+        single-line: true;
+    }
+    public function pick-song() {
+        if (AppState.offline || Prefs.song-pick == 2) && AppState.song-copy != "" {
+            song-copier.text = AppState.song-copy;
+            song-copier.select-all();
+            song-copier.copy();
+            root.show-hud("Copied the song's name");
+        } else {
+            AppState.song-now-picked();
+        }
     }
 
     // The way back to the part skipped just before the one counting down,

@@ -174,6 +174,8 @@ export component Icon inherits Path {
         // The parts a show can skip: a note (its opening), a clock going back,
         // lines rolling by.
         name == "music" ? "M 9 17.5 L 9 5.5 L 19 3.5 L 19 15.5 M 3.5 17.5 A 2.75 2.75 0 1 0 9 17.5 A 2.75 2.75 0 1 0 3.5 17.5 Z M 13.5 15.5 A 2.75 2.75 0 1 0 19 15.5 A 2.75 2.75 0 1 0 13.5 15.5 Z" :
+        name == "more" ? "M 4 12 A 1.2 1.2 0 1 0 6.4 12 A 1.2 1.2 0 1 0 4 12 Z M 10.8 12 A 1.2 1.2 0 1 0 13.2 12 A 1.2 1.2 0 1 0 10.8 12 Z M 17.6 12 A 1.2 1.2 0 1 0 20 12 A 1.2 1.2 0 1 0 17.6 12 Z" :
+        name == "songs" ? "M 11.5 17.5 L 11.5 3 C 11.5 7.5 18.5 7 18.5 12.5 M 5 17.5 A 3.25 3.25 0 1 0 11.5 17.5 A 3.25 3.25 0 1 0 5 17.5 Z" :
         name == "history" ? "M 4.2 8.5 A 8.5 8.5 0 1 1 3.5 12 M 4 3.5 L 4 8.5 L 9 8.5 M 12 7.5 L 12 12 L 15 14" :
         name == "credits" ? "M 9 4 L 15 4 M 5 9.3 L 19 9.3 M 9 14.7 L 15 14.7 M 5 20 L 19 20" :
         name == "minus" ? "M 5 12 L 19 12" :
@@ -1350,6 +1352,8 @@ export component ServiceIcon inherits Image {
     height: root.size;
     source: root.service == "AniList" ? @image-url("../assets/credits/anilist.svg")
         : root.service == "MyAnimeList" ? @image-url("../assets/credits/myanimelist.svg")
+        : root.service == "Spotify" ? @image-url("../assets/credits/spotify.svg")
+        : root.service == "YouTube" ? @image-url("../assets/credits/youtube.svg")
         : root.service == "Seerr" ? @image-url("../assets/credits/seerr.svg") : @image-url("../assets/credits/simkl.svg");
     colorize: root.color;
 }

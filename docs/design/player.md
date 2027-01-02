@@ -38,7 +38,8 @@ in [motion.md](motion.md).
   keeps it and goes back, 0 sets it back to 0. A switch
   that is on tints its icon `accent`. The button carries the 2 px accent
   mark while the sleep timer runs. Speed, zoom, sleep timer, sync, audio
-  output, shaders and the overlay live only here; autoplay, loudness and
+  output, shaders and the overlay live only here, and Songs, for anime, opens the
+  [sheet of its page](songs.md); autoplay, loudness and
   channels are the same settings as in Settings.
 - Up next list (Q, episodes only): a 400 px list with the episode playing on
   top ("Now playing" in `accent`), then those after it: 96 px still, title,
@@ -154,7 +155,7 @@ in [motion.md](motion.md).
   finger is 50 points away from it, and a quarter from 100. Under it are capsules with
   words: Up Next, Chapters, Skip Parts, and at the right end one with speed,
   audio and subtitles, and "…" (previous episode, sleep timer, sync, file
-  info). They say what is on: the
+  info and, for anime, Songs in a panel at the side). They say what is on: the
   speed stands there as "1.5×", the subtitles' symbol is filled in, and a small
   moon is on the "…" while the sleep timer runs. All of it is there from the
   start, dimmed until the video is, so no button comes in late.

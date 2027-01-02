@@ -119,6 +119,32 @@ impl SoundChannels {
     }
 }
 
+/// What picking a song does: finds it there, or copies its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum SongPick {
+    Spotify,
+    YouTube,
+    Copy,
+}
+
+impl SongPick {
+    pub(crate) fn number(self) -> u8 {
+        match self {
+            Self::Spotify => 0,
+            Self::YouTube => 1,
+            Self::Copy => 2,
+        }
+    }
+
+    pub(crate) fn from_number(n: u8) -> Self {
+        match n {
+            1 => Self::YouTube,
+            2 => Self::Copy,
+            _ => Self::Spotify,
+        }
+    }
+}
+
 /// The languages of one library. `None`: as for all the others.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 #[serde(default)]
@@ -150,6 +176,10 @@ pub struct PlayerSettings {
     /// Seconds until a skip button that nobody presses leaves, and then only
     /// shows with the controls. 0: it stays.
     pub hide_skip_after: u32,
+    /// The player shows that it knows the song of an opening or ending. Off,
+    /// AnimeThemes is only asked by the Songs list.
+    pub show_songs: bool,
+    pub song_pick: SongPick,
     /// Where the server marked nothing, chapter names say what to skip.
     pub skip_by_chapters: bool,
     pub show_chapters: bool,
@@ -217,6 +247,8 @@ impl Default for PlayerSettings {
             skip_delay: 0,
             skip_joined: true,
             hide_skip_after: 5,
+            show_songs: false,
+            song_pick: SongPick::Spotify,
             skip_by_chapters: true,
             show_chapters: true,
             rewind_on_resume: 0,
