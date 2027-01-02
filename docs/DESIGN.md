@@ -219,9 +219,9 @@ to `text` while the pointer is over them.
   number in `accent`; a title they didn't rate has only the average. The same accent star and number stand in the tracker pill.
 - Primary button: `brand` fill, white text. Secondary: `surface-raised`
   with a faint border.
-- Rows that light up (menus, lists, search results, settings, the rail,
+- Rows that light up (lists, search results, settings, the rail,
   queue): `Theme.row-fill(pressed, lit)`, clear at rest, `fill-2` under the
-  pointer or keyboard, `fill-3` pressed. A row never sets its own fills.
+  pointer or keyboard, `fill-3` pressed. In menus `menu-fill`. A row never sets its own fills.
 - Buttons on a picture (row arrows, an episode's marks, Skip): glass at
   rest, `glass-hover`, then `glass-pressed`, one step lighter each, so they
   stay readable on any picture.
@@ -241,8 +241,8 @@ and the window draws it over everything, so no list or panel clips it.
   line in `text-secondary` says more ("Choose seasons"). At most 360 px wide,
   then it wraps.
 - Side: above the control, or below it when its middle is within 84 px of the
-  window's top, or tall tips won't fit. All in a row share a
-  middle, so they share a side; don't set one per button. The exceptions:
+  window's top, or a tall tip won't fit. A row shares a middle,
+  so it shares a side; don't set one per button. Exceptions:
   `beside` for things stacked in a column (the rail, the Calendar's month
   lines), where above and below are the next to click, and `below` for a button whose menu opens there (Sort and
   filter) and for the last row of Details' buttons when they wrap.
@@ -309,7 +309,7 @@ part instead of building another.
 | Action | Name | Icon |
 |---|---|---|
 | Start a title | Play, or Resume once it is started | `play` |
-| Go to a title's page | Open details ("Details" only where that doesn't fit). An anime page, which is one already, says "Open in library" | `info` |
+| Go to a title's page | Open details ("Details" only where that doesn't fit). An anime page, which is one already, says "Open in library" | `details` |
 | Load again | Try again after a failure, Refresh otherwise. `F5` and `Ctrl`+`R` do it on every page that comes from a server | `reload`, never for anything else |
 | Go to a title's page on a service | Open in, which leads to a page with each service and its logo; "Open in Simkl" when it is the only one | `external` |
 | Watched | Mark watched / Mark unwatched. At once, with Undo when a place to resume is lost | `check-circle` for both, in the accent once watched |
@@ -352,7 +352,7 @@ books too, and "Partly in library" a half-filled circle.
 | `MediaCard` | Every poster and still, on every screen: where it stands top left (`StandMark`), watched tick (22 px) or count top right, time or score bottom left, progress (4 px, `accent-pressed`) along the bottom. A quiet Request button is always there on what can be requested and takes the brand fill on hover, but not on the AniList and Simkl pages or on their titles in Search (R and the menu there); Play comes on hover |
 | `CardMenu` | Right-click, the Menu key or Shift+F10 on any of them |
 | `ConfirmButtons` | A question before something is lost |
-| `MenuPanel`, `MenuRow` | Every pop-up menu and choice list: 12 px corners, solid `paper`, 36 px rows in `text` (54 px when a long detail goes under the text), a tick on the choice that is set. The player's menus are the exception: 40 px rows, since they are read over moving video from further away |
+| `MenuPanel`, `MenuRow` | Every pop-up menu and choice list: 12 px corners, solid `paper`, 36 px rows in `text`, `accent` icons (54 px when a long detail goes under the text), a tick on the choice that is set. The player's menus are the exception: 40 px rows in grey, read over video from afar |
 | `FilterTags` | The filters that are on, in the bar of every list with a Sort and filter button |
 
 ## Icons

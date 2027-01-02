@@ -9,6 +9,7 @@ says so.
 
 - On very wide screens, the big pictures on Home and on a title's page stay
   sharp: they stand at the right and melt into their own colours. (Linux)
+- The pop-up menus have colour now, in the accent you picked in Settings. (Linux)
 - The icon for the manga or novel an anime is based on opens MyAnimeList if that is
   connected and AniList isn't. Point at it to see where a click leads; on the iPhone,
   tap it.
