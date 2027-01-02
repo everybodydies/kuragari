@@ -21,10 +21,14 @@ esac
 rm -rf "$ROUND"
 mkdir -p "$ROUND"/{fs,fs9,fs15,fs24,rq40,certs}
 cd "$ROUND"
-command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >&2
+if ! command -v ffmpeg >/dev/null; then
+    # Nothing is installed on a Mac that belongs to somebody.
+    [ -n "${GITHUB_ACTIONS:-}" ] || { echo "Needs ffmpeg." >&2; exit 1; }
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >&2
+fi
 # The one of macOS can't set a date of its own.
 openssl=openssl
-if command -v brew >/dev/null; then openssl="$(brew --prefix openssl@3)/bin/openssl"; fi
+if [ -x /opt/homebrew/opt/openssl@3/bin/openssl ]; then openssl=/opt/homebrew/opt/openssl@3/bin/openssl; fi
 
 python3 - <<'P'
 at = lambda s: f"{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d},000"

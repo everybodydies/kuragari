@@ -1,0 +1,61 @@
+# The main pages of the iPhone app. How a step is written: scripts/ios-tour.py
+part pages
+tap Keep
+wait 2
+shot home
+swipe up
+wait 1
+shot home-below
+tap Library
+wait 1
+shot library
+tap Calendar
+wait 1
+shot calendar
+tap Downloads
+wait 1
+shot downloads
+tap Search
+wait 1
+type mer
+wait 1
+shot search
+part title
+tap Keep
+tap Library
+wait 1
+tap 0.25,0.5
+wait 2
+shot title
+swipe up
+wait 1
+shot title-below
+back
+wait 1
+shot back-in-library
+part steps -demo worst
+start python3 -m http.server 8765 --bind 127.0.0.1
+run curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8765/README.md -o /dev/null
+shot worst
+tap Keep
+tap Search
+type mer
+wait 1
+shot typed
+see Mer
+tap Library
+hold 0.25,0.5 for 1
+wait 1
+shot held
+texts held
+turn sideways
+wait 1
+shot sideways
+turn upright
+leave
+wait 1
+return
+restart
+see Home
+part fails
+see Nothing has this name
