@@ -79,6 +79,7 @@ struct DetailsView: View {
     @State private var friendsSeason: String?
     @State private var asksSeasons: SeerrPick?
     @State private var deleted: ServerDeletePick?
+    @State private var songs: SongsPick?
     /// No other page is over it.
     @State private var isInFront = false
     @State private var setsDownloads = false
@@ -239,6 +240,7 @@ struct DetailsView: View {
         .sheet(item: $matched) { FixMatchSheet(pick: $0, services: app.tracking.matchedServices) }
         .sheet(item: $asksSeasons) { RequestSheet(pick: $0, isOnPage: true) }
         .sheet(item: $deleted) { ServerDeleteSheet(pick: $0) }
+        .sheet(item: $songs) { SongsSheet(pick: $0) }
         .environment(\.deletedEpisode, details?.canDelete == true ? $deleted : nil)
         .onAppear {
             isInFront = true
@@ -770,6 +772,10 @@ struct DetailsView: View {
                     }
                     .offInMenu(app.lacksSeerr)
                 }
+                if hasSongs(details) {
+                    SongsButton { songs = SongsPick(of: .title(id: details.id, season: asked), title: details.title) }
+                        .offInMenu(app.isCutOff)
+                }
                 openIn
             }
             if details.canDelete {
@@ -781,6 +787,11 @@ struct DetailsView: View {
         }
         .menuOrder(.fixed)
         .tint(.primary)
+    }
+
+    /// It is on one of the lists that only have anime, too.
+    private func hasSongs(_ details: Details) -> Bool {
+        details.hasSongs || tracked?.standings.contains { !$0.url.isEmpty && ($0.service == "AniList" || $0.service == "MyAnimeList") } == true
     }
 
     private var openIn: some View {

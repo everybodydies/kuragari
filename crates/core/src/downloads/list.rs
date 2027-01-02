@@ -82,6 +82,12 @@ pub struct Entry {
     pub markers_asked: i64,
     /// Seconds from then until it is asked again.
     pub markers_wait: i64,
+    /// Its opening and ending, `None` until they were found out.
+    pub songs: Option<crate::songs::Heard>,
+    /// Unix seconds when they were last looked for.
+    pub songs_asked: i64,
+    /// Seconds from then until they are looked for again.
+    pub songs_wait: i64,
     pub thumb: Option<String>,
     /// Unix seconds.
     pub added: i64,

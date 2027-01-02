@@ -102,6 +102,11 @@ pub(crate) fn open_tmdb() -> Option<crate::person::Via> {
     Some((if o.series { seerr::MediaType::Tv } else { seerr::MediaType::Movie }, o.tmdb?))
 }
 
+/// The movie or series on the page.
+pub(crate) fn open_item() -> Option<Box<Item>> {
+    Some(open()?.item)
+}
+
 pub(crate) fn is_current(generation: u64, w: &AppWindow, id: &str) -> bool {
     GEN.load(Ordering::SeqCst) == generation && w.global::<AppState>().get_details().id == id
 }
@@ -224,6 +229,7 @@ pub fn clear(w: &AppWindow) {
     st.set_missing_seasons_label(SharedString::new());
     st.set_on_seerr(false);
     st.set_details_can_delete(false);
+    st.set_title_has_songs(false);
     st.set_on_seerr_waiting(SharedString::new());
     crate::airing::clear(w);
 }
@@ -267,6 +273,7 @@ pub fn load(app: &AppRef, w: &AppWindow, item: &Item, next_up: Option<Item>) {
     crate::airing::load_details(app, w, item, next_up.clone());
     let st = w.global::<AppState>();
     st.set_on_seerr(tmdb.is_some() && item.kind != ItemKind::Video);
+    crate::songs::title_shown(w, item);
     st.set_details_can_delete(item.can_delete && matches!(item.kind, ItemKind::Movie | ItemKind::Series));
     if !same {
         st.set_on_seerr_waiting(SharedString::new());
@@ -454,6 +461,8 @@ fn load_trackers(app: &AppRef, generation: u64, item: &Item, next_up: Option<Ite
                 return;
             }
             let Some(keep) = LINES.answered(round) else { return };
+            // The anime lists may have come with the answer.
+            crate::songs::title_shown(w, &item2);
             let asked = id.clone();
             again::settle(&app3, Part::Trackers, missed, move |app, w| {
                 if is_current(generation, w, &asked) {

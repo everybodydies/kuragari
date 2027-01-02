@@ -448,6 +448,16 @@ pub(super) async fn fill_in(app: &AppRef) {
     if list.fill_markers(&client, &acct, now_unix(), || server() == Server::Up).await {
         save(app);
     }
+    if crate::prefs::get().show_songs {
+        let last = Arc::new(kuragari_core::songs::LastSeries::default());
+        let heard = |item: Item| {
+            let (app, last) = (app.clone(), last.clone());
+            async move { kuragari_core::songs::heard(&app, &item, &last, crate::library::THIS_DEVICE).await }
+        };
+        if list.fill_songs(&acct, now_unix(), || server() == Server::Up, heard).await {
+            save(app);
+        }
+    }
     list.fill_previews(&client, &acct, || may_start() && server() == Server::Up).await;
 }
 

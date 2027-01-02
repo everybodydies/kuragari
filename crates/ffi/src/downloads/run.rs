@@ -589,6 +589,16 @@ impl Desk {
                         if desk.shelf.list.fill_markers(&client, &account, now_unix(), || desk.may_start()).await {
                             desk.changed();
                         }
+                        if desk.inner.player_settings().show_songs {
+                            let last = Arc::new(kuragari_core::songs::LastSeries::default());
+                            let heard = |item: Item| {
+                                let (inner, last) = (desk.inner.clone(), last.clone());
+                                async move { kuragari_core::songs::heard(&inner, &item, &last, &inner.this_device).await }
+                            };
+                            if desk.shelf.list.fill_songs(&account, now_unix(), || desk.may_start(), heard).await {
+                                desk.changed();
+                            }
+                        }
                         let go_on = || desk.may_start() && desk.shelf.link().may_start(desk.shelf.settings().not_on_cellular);
                         desk.shelf.list.fill_previews(&client, &account, go_on).await;
                     }
