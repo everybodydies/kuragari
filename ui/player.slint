@@ -1070,10 +1070,11 @@ export component PlayerOverlay inherits Rectangle {
     // way there, so what makes room for it moves with it.
     pure function card-top(right: length) -> length {
         let lift = root.controls-visible ? 124px : 40px;
-        return mark-box.open && right > mark-box.x ? lift + mark-box.height
+        let note = song.open && right > song.x ? lift + song.height + (song.kept-over ? song.kept-under : 0px) : 0px;
+        return Math.max(note, mark-box.open && right > mark-box.x ? lift + mark-box.height
             : where-box.open && right > where-box.x ? lift + where-box.height
             : up.open && right > up.x ? lift + up.height
-            : skip.open && right > (back.open ? back.x : cancel.open ? cancel.x : skip.x) ? lift + skip.height : 0px;
+            : skip.open && right > (back.open ? back.x : cancel.open ? cancel.x : skip.x) ? lift + skip.height : 0px);
     }
     // The toasts, in the middle of the window: how wide they are, how far up
     // from the bottom they are, and how far up they should be to clear the
@@ -1091,13 +1092,15 @@ export component PlayerOverlay inherits Rectangle {
     property <bool> recently-active: true;
     property <string> hud-text;
     property <bool> hud-visible: false;
-    // Jumps show in their own pill above the seek bar; one of the two is up
-    // at a time, sharing the timer.
+    // Jumps, and what the Skip and Up next cards say, show in their own pill
+    // above the seek bar; one of the two is up at a time, sharing the timer.
     property <string> jump-text;
     property <string> jump-time;
     // Where the way back leads, "" without one.
     property <string> jump-back-to;
     property <bool> jump-visible: false;
+    // A card says something: it may still be fading out where the pill goes.
+    property <bool> jump-waits: false;
     // Kept up 4 s instead of 1.4 s (the undo offer after a long jump).
     property <bool> hud-long: false;
     // A brief swell when the HUD is already up and its text changes again.
@@ -1206,9 +1209,17 @@ export component PlayerOverlay inherits Rectangle {
         }
     }
 
-    // Track changes from Rust (A / S keys) show in the same HUD.
+    // Track changes from Rust (A / S keys) show in the same HUD. What the
+    // Skip and Up next cards say shows where the jumps are told.
     property <int> rust-hud: AppState.player-hud-seq;
-    changed rust-hud => { root.show-hud(AppState.player-hud); }
+    changed rust-hud => {
+        if AppState.player-hud-low {
+            root.show-low(AppState.player-hud);
+            root.jump-waits = true;
+        } else {
+            root.show-hud(AppState.player-hud);
+        }
+    }
 
     public function poke() {
         root.recently-active = true;
@@ -1475,9 +1486,17 @@ export component PlayerOverlay inherits Rectangle {
         root.jump-text = text;
         root.jump-time = time;
         root.jump-back-to = "";
+        root.jump-waits = false;
         root.jump-visible = true;
         root.hud-visible = false;
         root.restart-hud(false);
+    }
+
+    // What a card or the song's note says, there too. In a window too low for that
+    // it stands at the top, as nothing else says it.
+    function show-low(text: string) {
+        root.show-jump(text, "");
+        if jump-hud.over-all > jump-hud.highest { root.show-hud(text); }
     }
 
     function bump-hud() {
@@ -1874,9 +1893,10 @@ export component PlayerOverlay inherits Rectangle {
         y: 96px - Theme.travel(8px) * self.away;
     }
 
-    // Jumps ("+10 s 27:35", "Chapter 3 2:51 | U Back to 1:23"), centred over
-    // the seek bar where the eye already is. It keeps the same height with the
-    // controls hidden, and makes room for whatever else sits down there.
+    // Jumps ("+10 s 27:35", "Chapter 3 2:51 | U Back to 1:23") and what
+    // the cards say ("Skip cancelled"), centred over the seek bar where the eye already is. It keeps
+    // the same height with the controls hidden, and makes room for whatever
+    // else sits down there.
     jump-hud := HudPill {
         property <length> gap: Theme.sp-3;
         property <length> right: self.x + self.width + self.gap;
@@ -1906,7 +1926,12 @@ export component PlayerOverlay inherits Rectangle {
         back-to: root.jump-back-to;
         // Not behind what reaches that high in a low window. U works all the
         // same.
-        open: root.jump-visible && self.over-all <= self.highest;
+        // What a card says as it goes, or as its "Cancel" does, waits until
+        // that has faded where it would come up over it.
+        property <bool> over-leaving: (!up.open && up.visible && self.right > up.x)
+            || (!cancel.open && cancel.visible && self.right > cancel.x)
+            || (!back.open && back.visible && self.right > back.x);
+        open: root.jump-visible && self.over-all <= self.highest && !(root.jump-waits && self.over-leaving);
         offers: root.undo-to >= 0;
         clicked => {
             root.undo-seek();
@@ -2668,7 +2693,9 @@ export component PlayerOverlay inherits Rectangle {
         property <bool> named: song-touch.has-hover || song-keys.has-focus;
         // It comes and goes with what stands there.
         property <bool> beside-shown: skip.open || up.open || where-box.open;
-        open: self.live != "" && (root.controls-visible || self.beside-shown || AppState.song-alone || self.named) && !root.cards-aside && !root.marking;
+        // In the lowest windows not there either, over the back button. H still works.
+        property <bool> fits: !self.over || self.under + self.height + skip.lift + 3 * Theme.sp-2 <= root.height;
+        open: self.live != "" && self.fits && (root.controls-visible || self.beside-shown || AppState.song-alone || self.named) && !root.cards-aside && !root.marking;
         changed open => {
             if self.open { self.place(); }
             else if song-keys.has-focus { root.release-focus(); }
@@ -2779,7 +2806,7 @@ export component PlayerOverlay inherits Rectangle {
             song-copier.text = AppState.song-copy;
             song-copier.select-all();
             song-copier.copy();
-            root.show-hud("Copied the song's name");
+            root.show-low("Copied the song's name");
         } else {
             AppState.song-now-picked();
         }

@@ -114,7 +114,8 @@ skip button says that Kuragari knows the opening or ending that plays:
   note and the skip button stay where they are. A click does what "Picking a song" says.
 - Spotify and YouTube open over the player, so finding a song pauses the episode, but
   never a Watch Together group. Copying the name and opening Songs don't.
-- Where the Up next card leaves no room beside it, the note goes over its left corner.
+- Where the Up next card leaves no room beside it, the note goes over its left corner. In
+  a window too low for that it stays away, and `H` works.
 - On the timeline, the name takes the chapter's place over the part where it is heard.
 - A name that isn't sure, such as with two openings that may be it, isn't shown.
 

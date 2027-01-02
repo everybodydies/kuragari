@@ -267,9 +267,19 @@ pub(super) fn cycle_subtitle(app: &AppRef, mpv: &'static Mpv) {
 }
 
 /// Shows `text` in the player's top HUD.
-pub(crate) fn show_hud(w: &AppWindow, text: &str) {
+pub(super) fn show_hud(w: &AppWindow, text: &str) {
+    put_hud(w, text, false);
+}
+
+/// Shows `text` above the seek bar, where the jumps are told.
+pub(crate) fn show_hud_low(w: &AppWindow, text: &str) {
+    put_hud(w, text, true);
+}
+
+fn put_hud(w: &AppWindow, text: &str, low: bool) {
     let st = w.global::<AppState>();
     st.set_player_hud(text.into());
+    st.set_player_hud_low(low);
     st.set_player_hud_seq(st.get_player_hud_seq().wrapping_add(1));
 }
 

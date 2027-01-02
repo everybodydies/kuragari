@@ -68,10 +68,10 @@ pub fn init(app: &AppRef, w: &AppWindow) {
             match song.filter(|_| prefs::get().show_songs) {
                 Some(song) => {
                     look_for(&app, prefs::get().song_pick, &song);
-                    crate::player::show_hud(&w, &format!("Looking for “{}”", song.title));
+                    crate::player::show_hud_low(&w, &format!("Looking for “{}”", song.title));
                 }
                 None if st.get_playing_has_songs() => st.invoke_songs_of_playing(),
-                None => crate::player::show_hud(&w, "No song known here"),
+                None => crate::player::show_hud_low(&w, "No song known here"),
             }
         });
     }

@@ -147,7 +147,7 @@ fn cancel_countdown(w: &AppWindow, paused: bool) -> bool {
         // The others' players count down too, and would skip for everyone:
         // a pause cancels it for all of them.
         let everyone = !paused && crate::syncplay::pause_group();
-        show_hud(w, if everyone { "Paused to cancel the skip for everyone" } else { "Skip cancelled" });
+        show_hud_low(w, if everyone { "Paused to cancel the skip for everyone" } else { "Skip cancelled" });
     }
     cancelled
 }

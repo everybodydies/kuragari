@@ -61,7 +61,7 @@ use kuragari_core::skipping::Skipping;
 use kuragari_core::skips::{ShowSkips, show_skips};
 use kuragari_core::tracks::TrackChoice;
 use kuragari_core::trickplay::{Origin, Previews};
-pub(crate) use tracks::{audio_to_keep, show_hud};
+pub(crate) use tracks::{audio_to_keep, show_hud_low};
 use landing::Landing;
 pub(crate) use jump::{group_jumps, ordered as ordered_jump};
 use jump::How;
@@ -992,7 +992,7 @@ pub fn init(app: &AppRef, w: &AppWindow, mpv: &'static Mpv) -> Result<(), slint:
                         }
                     });
                     if at == CardAt::Ending {
-                        show_hud(&w, "Stops when this ends");
+                        show_hud_low(&w, "Stops when this ends");
                     }
                     return;
                 }

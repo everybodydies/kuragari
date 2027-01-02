@@ -8,7 +8,7 @@ use kuragari_core::again::{note, noting};
 use kuragari_core::away;
 use kuragari_core::bonus;
 use kuragari_core::browse::{self as core, Picks, Watched, collection_kind, favourites_query, kinds_of};
-use kuragari_core::cards::{self, BACKDROP_W, CardData, DETAILS_POSTER_W, HeroData};
+use kuragari_core::cards::{self, BACKDROP_W, CardData, HeroData};
 use kuragari_core::details::{count_seasons, details_text, opens_at, season_of};
 use kuragari_core::errors::log_failure;
 use kuragari_core::facts::remaining_secs;
@@ -919,8 +919,7 @@ async fn load_details(inner: &Arc<Inner>, client: &Client, id: &str) -> jellyfin
     let may_stand = may_stand(inner, &item, seasons.get(initial_season).and_then(|s| s.index_number)).await;
     let text = details_text(&item, next_up.as_ref());
     let (directors, writers) = crew(&item);
-    let poster_url =
-        item.poster().map(|(id, tag)| client.image_url(id, ImageType::Primary, Some(DETAILS_POSTER_W), Some(tag)));
+    let poster_url = cards::page_poster(client, &item);
     let backdrop_url =
         item.backdrop().map(|(id, tag)| client.image_url(id, ImageType::Backdrop, Some(BACKDROP_W), Some(tag)));
     whole &= !client.is_remembered() || client.remembers_all_of(&item.id);
