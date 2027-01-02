@@ -1,6 +1,6 @@
 # The iPhone app's tests, on a Mac of GitHub's. Started by hand with "file" ticked,
 # it builds an unsigned app file to try instead. The one for a release comes from
-# the owner's Mac (docs/RELEASING.md).
+# the owner's Mac (docs/RELEASING.md). nightly.yml does that too.
 #
 # As in checks.yml, nothing here gets a secret or may write.
 name: iphone
@@ -90,4 +90,4 @@ jobs:
         with:
           name: iphone
           path: target/ios-ipa/*
-          retention-days: 14
+          retention-days: 7

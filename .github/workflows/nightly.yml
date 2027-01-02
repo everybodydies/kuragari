@@ -1,0 +1,32 @@
+# Starts a test build of both apps every night, unless there is one of main as it
+# is now. The files are under Actions > build and > iphone, for a week. They
+# are no release: nobody is offered them, and there is no key here to sign them.
+name: nightly
+
+on:
+  schedule:
+    - cron: "7 2 * * *"
+
+permissions: {}
+
+jobs:
+  start:
+    name: Start the test builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To start the two workflows.
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start what isn't built yet
+        run: |
+          # Asks for the files themselves, so a build that failed gets another try.
+          built() {
+            gh api "repos/$GH_REPO/actions/artifacts?name=$1&per_page=100" --jq '.artifacts[].workflow_run.head_sha' | grep -qx "$GITHUB_SHA"
+          }
+          built linux || gh workflow run release.yml --ref main
+          built iphone || gh workflow run iphone.yml --ref main -f file=true
